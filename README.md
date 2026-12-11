@@ -109,7 +109,7 @@ Use Docker with **Compose V2**, Git, Make, Bash, Python 3, curl and OpenSSL
 
 | Tool | Repository requirement |
 |---|---|
-| .NET SDK | `10.0.112` with the roll-forward policy in [backend/global.json](backend/global.json) |
+| .NET SDK | Version floor and roll-forward policy in [backend/global.json](backend/global.json) |
 | Node.js | Exactly `22.23.1` under [ADR-0083](docs/decisions/0083-owned-next-response-compression-cleanup.md) |
 | pnpm | `9.12.3`, pinned in [frontend/package.json](frontend/package.json) |
 

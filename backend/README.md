@@ -51,12 +51,9 @@ backend/
 
 ## Prerequisites
 
-- **.NET SDK 10.0.112 or later in the 10.0 line is required** (pinned in
-  [global.json](global.json), the same version CI builds with). 10.0.112 is the floor
-  because its runtime, 10.0.12, carries the .NET security fixes 10.0.0 did not. The
-  `rollForward: latestFeature` policy only walks forward within 10.0 — a workstation with
-  only .NET 9, or an older 10.0 SDK, will fail at SDK resolution. Install
-  the .NET 10 SDK from <https://dotnet.microsoft.com/download/dotnet/10.0>
+- [global.json](global.json) pins the minimum .NET SDK for local and CI builds.
+  The `rollForward: latestFeature` policy allows newer SDKs in the 10.0 line.
+  Install the .NET 10 SDK from <https://dotnet.microsoft.com/download/dotnet/10.0>
   before `dotnet build`.
 - A local infrastructure stack — see [../infra/compose/dev.yml](../infra/compose/dev.yml).
 - Install the matching identity authority before API startup, following

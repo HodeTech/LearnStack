@@ -267,7 +267,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         };
         Action plantedPolicy = () => AssertEndpointAuthorization(planted, planted.EndpointMetadata);
         plantedPolicy.Should().Throw<Xunit.Sdk.XunitException>("the census reports a federation descriptor that lacks its policy")
-            .WithMessage("*authorizations to contain a single item, but the collection is empty*");
+            .WithMessage("*each protected endpoint declares exactly one authorization*");
         Action extra = () => AssertActionInventory(actions.Append(planted));
         extra.Should().Throw<Xunit.Sdk.XunitException>("a second federation Activate descriptor is not the approved inventory");
         Action dropped = () => AssertActionInventory(actions.Where(action => !ReferenceEquals(action, activate)));
@@ -311,7 +311,8 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         if (expected.Policy is not null)
         {
             anonymous.Should().BeEmpty("authenticated endpoint metadata must never bypass authorization");
-            var authorization = authorizations.Should().ContainSingle().Which.Should().BeOfType<AuthorizeAttribute>().Subject;
+            var authorization = authorizations.Should().ContainSingle("each protected endpoint declares exactly one authorization")
+                .Which.Should().BeOfType<AuthorizeAttribute>().Subject;
             authorization.AuthenticationSchemes.Should().Be("TenantBearer");
             authorization.Roles.Should().BeNull();
             authorization.Policy.Should().Be("LearnStackOperation:" + expected.Policy);

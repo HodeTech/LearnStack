@@ -20,6 +20,8 @@
          that references Infrastructure. Raise the two pins with it. -->
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.19.2" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.19.2" />
+    <!-- IdentityModel resolves 10.0.2 unless overridden. 10.0.16 fixes CVE-2026-128145. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 
     <!-- EF Core (per-module Infrastructure projects). One servicing release for the
          whole EF set, and every project that references the Npgsql provider references
@@ -187,7 +189,7 @@
     Roslyn host packages — the analyzers under backend/analyzers/ compile against them, and
     the unit and architecture suites run those analyzers over real source.
 
-    Pinned to the compiler the pinned SDK carries (global.json: 10.0.112, roll-forward by
+    Pinned to the compiler the pinned SDK carries (see global.json, roll-forward by
     feature band), for two reasons that point the same way. An analyzer cannot load in a
     compiler OLDER than the Roslyn it was built against, so this version is also the floor
     for every host that builds the solution — and the architecture test that runs LS0001

@@ -83,6 +83,8 @@ cd learnstack
 make .env                 # creates a missing local-only file with private permissions
 # Before make dev, prepare KEYCLOAK_WEB_CLIENT_SECRET and KEYCLOAK_FEDERATION_ADMIN_SECRET
 # (with the identical Federation__ClientSecret) in that private file.
+# Set KEYCLOAK_ACCOUNT_REMOVAL_SECRET there as well. The account-removal runbook
+# describes the matching AccountRemoval__ClientSecret used by the API.
 
 (cd backend && dotnet restore LearnStack.slnx --locked-mode)
 node frontend/scripts/install-frontend.mjs
@@ -91,6 +93,8 @@ node frontend/scripts/install-frontend.mjs
 Use the guarded installer for frontend restoration; raw `pnpm install` refuses
 before dependency mutation. Follow the [framework maintenance guide](../../../frontend/framework/next-response-cleanup/README.md)
 for an intentional lockfile update or correction regeneration.
+See [Account removal client](../../../docs/runbooks/account-removal-client.md)
+for credential setup.
 
 Never overwrite an existing private source or regenerate its BFF secret on a
 routine rerun. For a legacy source, first verify it is your regular, nonsymlink,
