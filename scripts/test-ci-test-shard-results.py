@@ -533,25 +533,27 @@ class AggregateControls(unittest.TestCase):
             self.refuses('fixture_setup_deadline_exhausted', RESULTS.prepare_fixture_images, 'ordinary-0')
         self.assertEqual('', output.getvalue(), 'an incomplete four-image preparation publishes no success metadata')
 
-    def test_fixture_image_timeout_retries_only_within_the_original_image_budget(self):
-        for first_wall, second_fails, expected_calls in ((23, False, 5), (55, False, 1), (23, True, 2)):
-            with self.subTest(first_wall=first_wall, second_fails=second_fails):
+    def test_fixture_image_transient_failure_retries_within_the_original_image_budget(self):
+        cases = (('timeout', 23, False, 5), ('unavailable', 12, False, 5),
+                 ('timeout', 55, False, 1), ('unavailable', 12, True, 2))
+        for kind, first_wall, second_fails, expected_calls in cases:
+            with self.subTest(kind=kind, first_wall=first_wall, second_fails=second_fails):
                 now, pulls = 500, []
                 def pull(argv, deadline, reason, **kwargs):
                     nonlocal now
                     pulls.append((argv, deadline))
                     if len(pulls) == 1:
                         now += first_wall
-                        raise RESULTS.OWNER.Refusal(reason + '_timeout')
+                        raise RESULTS.OWNER.Refusal(reason + '_' + kind)
                     if len(pulls) == 2 and second_fails:
-                        raise RESULTS.OWNER.Refusal(reason + '_timeout')
+                        raise RESULTS.OWNER.Refusal(reason + '_' + kind)
                     return b''
                 with self.fixture_preparation(pull=pull, monotonic=lambda: now) as (_, output):
                     if expected_calls == 5:
                         self.assertEqual(0, RESULTS.prepare_fixture_images('ordinary-0'))
                         self.assertEqual(first_wall, json.loads(output.getvalue())['images'][0]['pullSeconds'])
                     else:
-                        self.refuses('fixture_image_pull_failed_keycloak_timeout',
+                        self.refuses('fixture_image_pull_failed_keycloak_' + kind,
                                      RESULTS.prepare_fixture_images, 'ordinary-0')
                         self.assertEqual('', output.getvalue())
                 self.assertEqual(expected_calls, len(pulls))

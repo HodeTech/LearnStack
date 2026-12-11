@@ -107,7 +107,7 @@ def prepare_fixture_images(mode):
         try:
             OWNER.command(pull, image_deadline, reason, cap=55, diagnose=True)
         except OWNER.Refusal as failure:
-            if failure.reason != reason + '_timeout' or time.monotonic() >= image_deadline:
+            if failure.reason not in {reason + '_timeout', reason + '_unavailable'} or time.monotonic() >= image_deadline:
                 raise
             OWNER.command(pull, image_deadline, reason, cap=55, diagnose=True)
         images.append({'image': image, 'pullSeconds': round(time.monotonic() - image_started, 3)})
