@@ -245,6 +245,8 @@ User and tenant fences, an administrator's erasure stops if the subject holds
 an Active or Suspended Membership in the request's group. The job records
 `blocked` with `lastRefusal = blocked_membership_current` and commits its MUST
 outcome before any participant runs. The receipt frees the one-active slot.
+The storage migration is forward-only to preserve these receipts during a
+refused rollback.
 The rule covers the group-wide exports and issued invitations that the job
 would otherwise withdraw after readmission, even when the frozen Membership
 snapshot excludes the new Membership. The subject may still file their own

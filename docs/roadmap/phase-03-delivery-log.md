@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,121 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,136 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -554,6 +554,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 PR 48 CI triage and erasure decisions (2026-12-11)](#p03-10-pr-48-ci-triage-and-erasure-decisions-2026-12-11) — 20 lines
   - [P03-10 Browser retirement and fixture pulls (2026-12-11)](#p03-10-browser-retirement-and-fixture-pulls-2026-12-11) — 14 lines
   - [P03-10 Docker fixture availability (2026-12-11)](#p03-10-docker-fixture-availability-2026-12-11) — 8 lines
+  - [P03-10 Hosted migration and audit proof corrections (2026-12-11)](#p03-10-hosted-migration-and-audit-proof-corrections-2026-12-11) — 15 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26764,3 +26765,18 @@ also refused preparation for Docker pulls classified as `unavailable` before
 the affected images' deadlines. That classification uses the same single
 retry and the same shared deadlines as a pull timeout. Authorization,
 manifest and rate-limit refusals still terminate the preparation at once.
+
+### P03-10 Hosted migration and audit proof corrections (2026-12-11)
+
+[Hosted run 48868694393](https://github.com/HodeTech/LearnStack/actions/runs/48868694393)
+passed base, OpenAPI, native crash proof, all twelve fixture image preparations,
+and the public demo with 27 Lighthouse reports and confirmed cleanup. Two
+integration checks retained expectations from before the erasure amendments.
+The new constraint is forward-only to protect existing receipts and refuse a
+multi-step rollback before Entity Framework can reverse any part of it. The
+migration test verifies the installed schema and history survive that refusal.
+The platform erasure test checks the actual redaction
+counts and the preserved actor fields on both entity and payload matches.
+The run also recorded one failure in the capacity retry acknowledgment case.
+That case passed locally on the same production sources. The partial hosted
+evidence leaves the final two-layout qualification open.

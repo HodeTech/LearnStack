@@ -488,14 +488,18 @@ public sealed class DataRequestOperatorOperationsTests(SchemaFixture schema)
         report.RowsSelected.Should().Be(3, "the actor row, the Membership row and the payload row of a person's own request");
         (report.Redacted[AuditRedactedColumn.IpAddress], report.Redacted[AuditRedactedColumn.UserAgent],
             report.Redacted[AuditRedactedColumn.ActorEmail], report.Redacted[AuditRedactedColumn.AfterState])
-            .Should().Be((3L, 3L, 3L, 1L));
+            .Should().Be((1L, 1L, 1L, 1L));
         result.Retained.Should().Contain(new KeyValuePair<string, long>("audit_actor_reference", 1))
             .And.Contain(new KeyValuePair<string, long>("audit_entity_reference", 1));
 
-        foreach (var selected in new[] { actor, entity, payload })
+        (await proof.AuditColumnsAsync(actor)).Should().Match<AuditColumns>(
+            row => row.Address == null && row.Agent == null && row.Email == null,
+            "the subject's own actor details are removed");
+        foreach (var selected in new[] { entity, payload })
         {
             (await proof.AuditColumnsAsync(selected)).Should().Match<AuditColumns>(
-                row => row.Address == null && row.Agent == null && row.Email == null, "{0} is selected", selected);
+                row => row.Address == "198.51.100.7" && row.Agent == "UA/1.0" && row.Email == "a@example.test",
+                "{0} names the subject while retaining the other actor's details", selected);
         }
 
         var redacted = JsonDocument.Parse((await proof.AuditColumnsAsync(payload)).After!).RootElement;
