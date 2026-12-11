@@ -15,9 +15,9 @@ each with its own publication state and translation satellites; an ordered lesso
 list; and ADR-0051's bounded ordered plain-text lesson presentation (G18 in
 [Phase 02d's decision register](phase-02d-walking-skeleton.md#the-decision-register)).
 P02d-4 delivers the public projection and P02d-5 its trusted transport; actual
-product pages are delivered by P02d-6. Phase 05 adds the structure a real catalog needs:
-programs, versioning, modules, lesson
-items, and tenant-defined item types.
+product pages are delivered by P02d-6. Phase 05 adds programs, course versions,
+modules, lesson items, and tenant-defined item types for institutions and later
+marketplace offers that include structured learning content.
 
 This phase also carries the decision the customization model has been running without.
 **[ADR-0025](../decisions/README.md#open-adr-drafts) — the scoring and completion DSL
@@ -94,6 +94,27 @@ catalog data. [ADR-0027](../decisions/0027-frontend-i18n.md) supplies UI message
 through shared verified request admission; UI fallback never substitutes content
 language or revises stored schema/taxonomy pins. Richer item renderers and the
 full registry remain this phase and Phase 06 work, not P02d-6 delivery.
+
+### Course delivery dependencies
+
+Versioned course authoring works against the inherited Education model and its
+explicit access policy. The definition authoring path consumes P04-1's revision
+lifecycle before its first affected writer. The first changed writer in a shared
+route namespace consumes the applicable Phase 04 G7 decision. Active URL or
+markup sinks require the shared G11 decision, and shared validation and limits
+bind each first affected writer under G19. Authored media uses the accepted Phase 04
+asset contract wherever it is introduced. See the
+[Phase 04 handoffs](phase-04-cms-media-pages.md#marketplace-and-institution-site-dependencies)
+for their delivery owners.
+
+Phase 06's institution catalog renderer consumes the versioned course read and
+composition contract. Phase 07 binds enrollment to a course version and consumes
+the completion runtime. Phase 08a's assessment delivery consumes the scoring
+runtime. [Phase 09a](phase-09a-course-marketplace-pilot.md) takes the Education
+read and version identity when a marketplace offer includes course content.
+Standalone session delivery uses Scheduling and Classroom, so discovery and
+reservation of that session carry no prerequisite for course authoring,
+lesson-item rendering, or rule evaluation.
 
 ### ADR-0025 — the scoring and completion DSL engine
 
@@ -317,9 +338,9 @@ this phase extends what Phase 02d shipped and measures the whole.
 
 **Limits.**
 
-Each limit is enforced at **write time** — a payload no reader can render must not be
-storable — and each is a `LimitKeys` entry a plan may raise up to a platform ceiling
-that no plan exceeds.
+Limits apply at **write time** so readers can render every admitted payload. The
+table sets the Phase 05 target. The applicable first-writer decision sets the
+enforced ceiling and whether a plan can raise it through a `LimitKeys` entry.
 
 | Limit | Default | Why it exists |
 |---|---|---|
@@ -337,12 +358,12 @@ including productive recursion, is refused by
 [Tenant Customization Model § 8.4](../architecture/32-tenant-customization-model.md#84-declared-limits)
 owns the schema's separate depth and expansion limits.
 
-Phase 04's page, block and content-entry writers reach four of these limits first —
-block instances per page version, reference depth, array items per field and resolved
-references per render — so each is enforced from the first writer it binds, not from
-this phase. How each enters the Hub's limit vocabulary is Phase 04's
-[G19](phase-04-cms-media-pages.md#the-decision-register), and this table changes with
-its answer.
+Phase 04's page, block and content-entry writers reach the page-version block count,
+reference depth, array size, and resolved reference count first. Phase 04's
+[G19](phase-04-cms-media-pages.md#the-decision-register) decides their initial
+write-time ceilings and any Hub key before those writers. Phase 05 consumes the
+accepted ceilings and proves compatibility with stored payloads before applying
+a different limit.
 
 **The `embed-html` sanitisation contract.**
 
@@ -438,8 +459,10 @@ cross-phase screen ownership table lives in **one** place —
   cannot substitute for those commands.
 - Migration tests preserve the existing seed rows' stable IDs, localized URLs,
   scopes, lesson order, translated bodies, exact definition pins and access policy.
-- `CourseVersion` behaviour is covered by integration tests, including that an existing
-  enrollment reference stays pinned to its version when a new version publishes.
+- `CourseVersion` integration tests show that publishing a new version leaves the
+  previous version's identity and content addressable under the applicable policy.
+  [Phase 07](phase-07-enrollment-learner-portal.md#completion-criteria) proves that a
+  real enrollment retains that version reference across publication.
 - Both seed tenants from [Phase 02a Packet 7](phase-02a-kernel-tenancy.md) — the English
   school and the yoga studio — have a lesson built from a **tenant-defined**
   `TenantLessonItemType` rendering through a built-in player composite, with their own
@@ -455,8 +478,8 @@ cross-phase screen ownership table lives in **one** place —
 
 ## Risks
 
-- **ADR-0025 slipping past this phase.** It is the phase's only hard blocker, and the
-  temptation is to ship the catalog and leave rule evaluation for
+- **ADR-0025 slipping past this phase.** It gates the rule runtime and full course
+  exit. The temptation is to ship the catalog and leave rule evaluation for
   [Phase 08a](phase-08a-assessment-notifications.md). That is how the schema decision
   gets made implicitly by whichever engine someone prototypes with. Mitigated by the
   exit gate below.
@@ -481,7 +504,8 @@ cross-phase screen ownership table lives in **one** place —
 
 ## Phase Exit Decision
 
-[Phase 06](phase-06-renderer-admin-studio.md) begins when:
+Consumers use the [named course delivery contracts](#course-delivery-dependencies).
+Phase 05 closes its structured-learning scope once the following proof is complete.
 
 - **ADR-0025 is Accepted** and its engine is implemented, sandboxed, budgeted and
   covered by a sandbox-escape test. This is an unconditional blocker — the phase does

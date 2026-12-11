@@ -8,6 +8,14 @@ customization aggregate LearnStack ships. The question this phase answers is not
 the platform serve more than one domain?" but "**is the customization surface complete
 enough for one domain to be finished on it?**"
 
+Prepare sample offers, availability and course content as their owning capabilities
+become available. Adult English conversation is a candidate
+[Phase 09a pilot segment](phase-09a-course-marketplace-pilot.md); Phase 09a owns the
+decision about launch demand, seller admission and paid delivery. A standalone
+conversation session can be tested early. Qualification of the full English school
+here additionally exercises the curriculum and customization paths. The two
+milestones have separate evidence.
+
 That is a change of direction from the earlier plan, and the reason is that the original
 question is already answered. Two tenants in unrelated domains — an English school and a
 yoga studio — exist from
@@ -42,7 +50,7 @@ eight, and where a gap in any of them stops being theoretical.
 |---|---|---|
 | `TenantContentType` | [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) | `vocabulary-card` (word + part of speech + definition + examples + audio reference), `grammar-topic` (title + summary + examples + level reference), `speaking-prompt` (prompt + difficulty + sample answers), `lesson-package` (composite referencing courses + supplementary content) |
 | `TenantLevelTaxonomy` | [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) | CEFR levels A1 … C2. The taxonomy declares the vocabulary; the `Level` table holds items keyed by `(tenant_id, taxonomy_key, key)` |
-| `TenantCustomFieldDef` | [Phase 03](phase-03-identity-admin.md) | `Membership.preferredAccent` (BrE / AmE / AusE / other), `InstructorProfile.dialectsTaught`, `Enrollment.preferredPace` |
+| `TenantCustomFieldDef` | [Phase 03](phase-03-identity-admin.md) | `Membership.preferredAccent` (BrE / AmE / AusE / other) |
 | `TenantPageBlock` | [Phase 04](phase-04-cms-media-pages.md) | `vocabulary-list`, `level-card`, `placement-test-entry`, `instructor-grid` — each pointing at a built-in `content-list` / `card-grid` / `default-card` composite renderer |
 | `TenantLessonItemType` | [Phase 05](phase-05-education-learning-content.md) | `SpeakingPracticeItem` (prompts + live-session reference), `VocabularyDrillItem` (deck reference + drill mode), `GrammarExerciseItem` (exercise reference + scoring config) |
 | `TenantScoringRule` | [Phase 05](phase-05-education-learning-content.md) | Placement test → CEFR level recommendation. Takes an attempt's answer map, returns a level key from the tenant's own taxonomy |
@@ -136,7 +144,8 @@ when they are built.
 ### Instructor experience
 
 Instructor profile, availability management, session list, join-classroom action,
-learner notes backed by `TenantCustomFieldDef`, attendance marking.
+and attendance marking. The showcase uses the supported Membership custom-field
+target. Any additional target needs its owning capability before the related screen.
 
 ### Admin experience
 
@@ -152,9 +161,11 @@ learner notes backed by `TenantCustomFieldDef`, attendance marking.
 
 ### Commercial flow
 
-Manual enrollment, manual payment approval, an optional online payment adapter from
-[Phase 09](phase-09-billing-integrations-analytics.md)'s storefront billing, and lead-form
-follow-up. The tenant's own LearnStack subscription is Hub-side
+Manual enrollment and lead-form follow-up suffice for the institution workflow in
+this showcase. When the showcase selects paid storefront commerce, use the manual
+approval or online payment path delivered by
+[Phase 09](phase-09-billing-integrations-analytics.md). The tenant's own LearnStack
+subscription is Hub-side
 ([Phase 09b](phase-09b-hub-billing.md)) and appears read-only in Studio; the showcase
 also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstrations.
 
@@ -200,8 +211,8 @@ also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstra
 ## Risks
 
 - **Polluting core boundaries to ship the showcase faster.** The pressure is highest
-  here, because the showcase is the first thing that looks like a product and the
-  temptation is to make one screen work rather than make the aggregate express it.
+  here because a concrete school exposes the temptation to make one screen work
+  without checking what the aggregate can express.
   Architecture tests catch the naming; only review catches the intent.
 - **Hardcoding CEFR into the generic level model.** Rejected — CEFR is a
   `TenantLevelTaxonomy` instance, not a core concept. The same screen must keep serving
@@ -222,14 +233,15 @@ also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstra
 
 ## Phase Exit Decision
 
-[Phase 11](phase-11-production-hardening.md) begins when the English tenant is a product
-a real school could operate — public site, placement test, enrollment, lesson delivery,
-speaking sessions and admin, all driven by data in all eight customization aggregates —
-**and** the customization gap list is closed, with every entry either shipped as an
+Phase 10 closes when a school can operate its public site, placement test, enrollment,
+lesson delivery, speaking sessions and admin using all eight customization aggregates.
+The customization gap list must close with every entry either shipped as an
 aggregate extension, named as a platform feature with an owning decision, or accepted in
 writing as a limitation. The yoga tenant must still be running unchanged on the same
 binary with the isolation suite green.
 
-If the gap list contains an unresolved entry that blocks the tenant from operating, the
-phase does not exit: a customization surface that a single real tenant cannot finish on
-is not ready to be hardened for production.
+An unresolved customization gap blocking the school's operation keeps this showcase
+open. [Phase 11's marketplace pilot
+readiness](phase-11-production-hardening.md#marketplace-pilot-production-readiness)
+can proceed independently for the selected standalone offer. Any production launch of
+the school uses the operational qualification applicable to its own product and deployment.

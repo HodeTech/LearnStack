@@ -156,9 +156,9 @@ records hosted qualification. Phase 11 owns production qualification.
 
 | # | Title | Topic | Target phase / decision point |
 |---|---|---|---|
-| 0049 | [Institution Sites and an Optional Course Marketplace](0049-institution-sites-and-course-marketplace.md) | Direction endorsed 2026-10-02; architecture still Proposed, no gate accepted | P02d-2 preparation hold released; remaining contracts before proposed Phase 09a's first consumers |
+| 0049 | [Marketplace-First Live Education and Institution Sites](0049-institution-sites-and-course-marketplace.md) | Marketplace-first direction revised 2026-12-12. Pilot architecture and commerce remain Proposed. | Phase 09a scope and first-consumer decisions under the [execution order](../roadmap/README.md#execution-order-after-phase-03) |
 
-The maintainer endorsed the marketplace direction and accepted ADR-0050/0051 and
+The maintainer endorsed the earlier institution-first hybrid direction and accepted ADR-0050/0051 and
 the P02d-2 package on 2026-10-02. Their rows are now in Active ADRs; ADR-0049 remains
 Proposed and its commerce contracts are not hidden P02d-2 dependencies. The
 [phase record](../roadmap/phase-02d-delivery-log.md#approval-boundary-and-readiness)

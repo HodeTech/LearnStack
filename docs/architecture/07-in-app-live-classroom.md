@@ -84,7 +84,10 @@ flowchart LR
 The flow:
 
 1. Learner or instructor authenticates with LearnStack.
-2. LearnStack verifies enrollment / session permission and issues a **scoped, short-lived LiveKit join token**.
+2. LearnStack applies the [Phase 08c admission contract](../roadmap/phase-08c-classroom.md#authorization-surface)
+   for the session type and issues a **scoped, short-lived LiveKit join token**.
+   Standalone admission uses the approved booking and current participant authority.
+   Course-linked admission also checks the applicable course grant.
 3. The client connects to LiveKit OSS via WebRTC (`wss://livekit.<tenant-domain>`), using TURN relay only when direct connectivity is blocked.
 4. LiveKit emits webhooks (`participant_joined`, `track_published`, `room_finished`, etc.); LearnStack records them as `LiveSessionEvent` rows.
 5. Optional recording: LearnStack triggers a LiveKit Egress job; the Egress worker writes the composite recording to S3/SeaweedFS, and LearnStack stores `LiveRecording` metadata.
@@ -236,5 +239,7 @@ The local development setup runs all of these in `infra/compose/livekit.yml`. Pr
 - Phase 08b — scheduling and booking primitives (`LiveSession`, `LiveBooking`, materials) — no WebRTC yet.
 - Phase 08c — in-app classroom MVP: room runtime, scoped join tokens, attendance, recording metadata + consent flow.
 - Phase 09 — classroom usage analytics (participant minutes, recording minutes, bandwidth) feed cost dashboards.
+- Phase 09a — [standalone marketplace lesson delivery](../roadmap/phase-09a-course-marketplace-pilot.md#inputs-and-timing)
+  consumes booking, classroom admission and attendance evidence.
 - Phase 10 — English vertical uses the classroom for speaking sessions.
 - Phase 11 — production hardening: TURN, monitoring, recording retention, bandwidth budget, cost dashboards.

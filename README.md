@@ -1,7 +1,7 @@
 <h1 align="center">LearnStack</h1>
 
 <p align="center">
-  <strong>A shared platform for education businesses that teach live.</strong>
+  <strong>Live education from independent instructors and institutions.</strong>
 </p>
 
 <p align="center">
@@ -18,27 +18,23 @@
   <a href="#where-to-start">Documentation</a>
 </p>
 
-LearnStack is being built as a **white-label platform for multi-branch education
-businesses**. A language school, a yoga studio and a music school share one codebase
-and database schema, while keeping their own content, branding and tenant boundaries.
-The product design supports a platform subdomain and optional custom domains; a
-business does not need to bring its own domain.
+LearnStack is building a **marketplace for live education**. Learners discover
+independent instructors and institutions, book and pay for lessons, and attend
+them in LearnStack. Institutions can also run their own sites, with their own
+branding and domain, on the same education foundation. The
+[pilot plan](docs/roadmap/phase-09a-course-marketplace-pilot.md) and
+[direction ADR](docs/decisions/0049-institution-sites-and-course-marketplace.md)
+are Proposed. The [roadmap](docs/roadmap/README.md#execution-order-after-phase-03)
+tracks the work from the current foundation to the first live purchase.
 
-The endorsed direction adds an **optional Course Marketplace** alongside those
-sites: shared discovery, platform checkout, commission and institution payouts.
-Its [pilot plan](docs/roadmap/phase-09a-course-marketplace-pilot.md) and
-[direction ADR](docs/decisions/0049-institution-sites-and-course-marketplace.md) are
-Proposed; payment, seller operations and marketplace delivery are still ahead.
-
-The difference between those businesses lives in
+Differences in how instructors and institutions teach live in
 [tenant customization data](docs/architecture/32-tenant-customization-model.md).
 The [platform vision](docs/architecture/01-platform-vision.md) defines the scope and
 the boundary between customization and capabilities that require platform code.
 
-> **Under active development.** The backend foundation and Education schema are
-> implemented. The first working browser experience is the current milestone;
-> the optional native BFF supplies guarded sign-in/session scaffolds; enrolment,
-> payments and live teaching are still ahead.
+> **Under active development.** The backend foundation, tenant site baseline
+> and initial identity and Studio workflows are implemented. Booking, live
+> teaching and marketplace commerce are planned.
 > See [current status](#where-it-is-today) before trying the local scaffold.
 
 ## What it does
@@ -48,10 +44,10 @@ The planned surfaces serve the people on each side of that experience:
 
 | Surface | Who it serves | Intended experience |
 |---|---|---|
-| **Public site** | Visitors and prospective learners | Discover a school, browse its catalog and explore its content. |
+| **Course Marketplace** | Learners, independent instructors and participating institutions | Discover, publish and purchase live teaching offers. |
+| **Institution site** | Visitors and prospective learners | Discover a school and browse its catalog on its own branded site. |
 | **Admin Studio** | Institution staff and instructors | Author content, manage people and organize teaching. |
-| **Learner portal** | Enrolled learners | Work through lessons, track progress and join live sessions. |
-| **Optional Course Marketplace** | Learners and participating institutions | Shared discovery and central checkout; endorsed target, architecture approval pending. |
+| **Learner and instructor portals** | Learners and instructors | Manage bookings, join live sessions and work through course content where included. |
 
 The public catalog, course and lesson pages and bounded Studio/member-account
 forms are implemented. Phase 06 owns the full renderer, Studio and portal
@@ -89,16 +85,8 @@ distinguishes implemented global/contextual foundations, seed admission and live
 authorization from remaining new-user entry and administration surfaces. Content
 and Media remain scaffolded.
 
-The subsequent product milestones are CMS and media ([04](docs/roadmap/phase-04-cms-media-pages.md)),
-the full course catalog ([05](docs/roadmap/phase-05-education-learning-content.md)),
-renderer and Studio ([06](docs/roadmap/phase-06-renderer-admin-studio.md)),
-enrolment and progress ([07](docs/roadmap/phase-07-enrollment-learner-portal.md)),
-assessment and notifications ([08a](docs/roadmap/phase-08a-assessment-notifications.md)),
-scheduling ([08b](docs/roadmap/phase-08b-scheduling.md)),
-live classroom ([08c](docs/roadmap/phase-08c-classroom.md)),
-and billing ([09](docs/roadmap/phase-09-billing-integrations-analytics.md)).
-The [roadmap dependency map](docs/roadmap/README.md) owns the order: **02d runs before
-02b**, despite the filenames.
+The [roadmap](docs/roadmap/README.md#execution-order-after-phase-03) lists the
+post-03 implementation handoffs and links each owning phase's scope and gates.
 
 ## Quickstart
 
@@ -258,8 +246,8 @@ The service inventory and optional `gated` profile live in
 ## How it fits together
 
 **A modular monolith:** one ASP.NET Core host, explicit module boundaries and a
-PostgreSQL database with a `DbContext` per module. One Next.js application holds the
-three product surfaces. See the
+PostgreSQL database with a `DbContext` per module. One Next.js application serves
+the LearnStack product surfaces. See the
 [technical architecture](docs/architecture/04-technical-architecture.md) and
 [cross-module contracts](docs/architecture/10-cross-module-contracts.md).
 
@@ -324,7 +312,7 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 | Your question | Start here |
 |---|---|
 | What are we building, and for whom? | [Platform vision](docs/architecture/01-platform-vision.md) · [MVP scope](docs/architecture/05-mvp-scope.md) |
-| What works today, and what comes next? | [Roadmap](docs/roadmap/README.md) · [Next phase](docs/roadmap/phase-03-identity-admin.md) |
+| What works today, and what comes next? | [Execution order](docs/roadmap/README.md#execution-order-after-phase-03) · [Phase 03](docs/roadmap/phase-03-identity-admin.md) |
 | How do I contribute? | [Contributing](.github/CONTRIBUTING.md) · [Working agreement](CLAUDE.md) · [Engineering standards](docs/standards/README.md) |
 | Why was a decision made? | [ADR index](docs/decisions/README.md) |
 | How are institutions isolated? | [Tenant isolation](docs/architecture/09-tenant-isolation.md) · [Tenancy module](docs/modules/tenancy/README.md) |

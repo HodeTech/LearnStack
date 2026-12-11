@@ -6,12 +6,13 @@ the conventions you must follow when contributing.
 
 ## What this is
 
-LearnStack is a **white-label platform for multi-branch education
-businesses that teach live**. Its endorsed product direction adds an optional
-LearnStack-branded Course Marketplace while preserving independent institution
-sites. [ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md)
-and [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md) remain Proposed;
-marketplace architecture, commerce and delivery are not implemented or Accepted.
+LearnStack's product direction is a **marketplace for live education**, with
+independent instructors and institutions as sellers. Institutions can also run
+their own branded and independently operated sites. The
+[roadmap](docs/roadmap/README.md#execution-order-after-phase-03) owns execution
+order. [ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md)
+and [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md) remain Proposed.
+The delivered foundation serves the current institution-site workflows.
 One binary, one schema, and one set of container
 images serve a language school, a yoga studio, a music school, or a
 coding bootcamp. What differs between them is **tenant customization

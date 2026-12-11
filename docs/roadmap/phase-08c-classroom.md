@@ -2,10 +2,11 @@
 
 ## Goal
 
-Deliver the in-app WebRTC classroom on top of the [Phase 08b](phase-08b-scheduling.md)
-scheduling primitives: a provider-agnostic room runtime behind `ILiveClassProvider`,
-scoped join tokens, attendance computed from classroom events, and a recording flow
-that cannot start without consent.
+Deliver the in-app WebRTC classroom on top of [Phase 08b](phase-08b-scheduling.md):
+a provider-agnostic room runtime behind `ILiveClassProvider`, scoped join tokens,
+attendance computed from classroom events, and consent-gated recording. Prove
+standalone session delivery for [Phase 09a](phase-09a-course-marketplace-pilot.md)
+first and use the same classroom for course-linked delivery.
 
 Phase 08c is the highest-density architectural milestone in the roadmap. It is split
 out from the original combined "08B: Scheduling and In-App Classroom" so that
@@ -144,16 +145,28 @@ external Zoom or Google Meet link.
 
 ### Authorization surface
 
-Joining a live session requires, in order:
+Approve the standalone admission contract before its first booking-to-access writer
+or room-token consumer. It must identify the trusted tenant and organization source,
+the authorized membership creation or admission path, the active authority required at
+join time, and which domain supplies current booking and participant facts. Coordinate
+this decision with [Phase 03](phase-03-identity-admin.md) and
+[Phase 09a](phase-09a-course-marketplace-pilot.md#decision-register).
+
+For either offer type, joining a live session requires, in order:
 
 1. Authenticated user ([Phase 02b](phase-02b-events-auth.md) +
    [Phase 03](phase-03-identity-admin.md)).
-2. Membership in the resolved tenant and organization
-   ([Phase 03](phase-03-identity-admin.md)).
-3. Permission to join the session ([Phase 03](phase-03-identity-admin.md) +
-   [Phase 07](phase-07-enrollment-learner-portal.md) entitlement check).
-4. Resource-scope match — the user is a booked participant or an instructor on **this**
-   session.
+2. Tenant and organization authority through the accepted admission path for this offer
+   type. Existing tenant-scoped admission checks verified context and live Membership.
+   Qualify any new operation under its own accepted admission contract. Resolve that
+   authority independently of platform login, offer identifiers and payment status.
+3. Permission to join the session. On a standalone offer, use the accepted booking-backed
+   path. On a course-linked offer, also check the applicable
+   [Phase 07](phase-07-enrollment-learner-portal.md) course access. Each path uses
+   the authorization facts of the actual purchased offer.
+4. Resource-scope match on **this** session. The learner's reservation is still
+   confirmed, or the instructor is currently assigned. Recheck current facts on token
+   reissue, including a cancellation or reassignment.
 5. Recording consent, if recording is enabled for this session.
 
 Failures at any layer produce a Problem Details response with a specific `code`
@@ -161,6 +174,21 @@ Failures at any layer produce a Problem Details response with a specific `code`
 these to actionable copy. The token is minted only after all five pass — a token that
 exists is a token that was authorised, so an expired-token retry re-runs the whole
 chain rather than refreshing a previously granted claim.
+
+### Standalone session delivery readiness
+
+For the [approved standalone booking](phase-08b-scheduling.md#standalone-session-booking-readiness),
+prove an actual one-to-one lesson in the portal from two networks, including connection
+recovery, a trusted attendance result, and signature-verified, idempotent provider
+events. Before paid checkout is wired, use the authorized non-commerce reservation
+path named under M7 in the pilot test environment. It creates a real Phase 08b
+booking and exercises the same admission checks that the paid booking will use.
+P09a-3 repeats the proof with an attributable purchase. Unconfirmed, expired and
+cancelled bookings, unrelated users, and foreign tenant
+or organization contexts cannot get a token. Include the session cost counters and the
+provider recovery evidence needed by [Phase 11's pilot gate](phase-11-production-hardening.md#marketplace-pilot-production-readiness).
+Keep recording disabled in the first marketplace pilot. Recording activation and
+course-linked deliveries retain their own evidence below.
 
 ### Attendance
 
@@ -302,12 +330,12 @@ which means the answer defaults to "no" forever.
 
 ## Phase Exit Decision
 
-[Phase 09](phase-09-billing-integrations-analytics.md) begins when two people in
-different networks can join a scheduled session from the portal and hold a working
-class — audio, video, screen share, chat, reconnection — with attendance computed from
-the event stream, recording blocked without consent and audited durably when granted,
-the webhook handler signature-verified and idempotent, cross-tenant join attempts
-rejected under test, and the classroom cost counters producing real numbers.
+The [standalone delivery handoff](#standalone-session-delivery-readiness) gates
+[Phase 09a's live offer delivery](phase-09a-course-marketplace-pilot.md). Phase 08c
+closes when the classroom completion criteria are proven, including audio, video,
+screen share, chat and reconnection, and the course-linked and recording paths in
+scope. [Phase 09's classroom reporting](phase-09-billing-integrations-analytics.md#live-classroom-usage-analytics)
+consumes actual classroom usage events. Its payment capability has its own entry.
 
 The provider question does not gate the exit. Running on LiveKit Cloud is the expected
 state at exit; what gates the exit is that the switch to self-hosted has been performed

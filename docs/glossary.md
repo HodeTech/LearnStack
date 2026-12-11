@@ -152,7 +152,9 @@ This glossary defines LearnStack-specific terms. When a term is ambiguous across
 
 | Term | Definition |
 |------|------------|
-| **Course Marketplace** | The endorsed learner-facing target for discovering and buying institutions' education through platform checkout, commission and seller payouts. [ADR-0049](decisions/0049-institution-sites-and-course-marketplace.md) and [Phase 09a](roadmap/phase-09a-course-marketplace-pilot.md) remain Proposed; initial pilot candidate is a dated cohort, not the Hub Marketplace or a shipped commerce capability. |
+| **Course Marketplace** | The LearnStack-branded sales channel where learners discover and buy approved live education offers from independent instructors and institutions through platform checkout. [ADR-0049](decisions/0049-institution-sites-and-course-marketplace.md) and [Phase 09a](roadmap/phase-09a-course-marketplace-pilot.md) define the proposed implementation. |
+| **Marketplace Seller** | The admitted person or institution that offers the education under the purchase terms. A seller can designate the instructor who teaches the lesson. Verify payee and authority under the [Phase 09a gates](roadmap/phase-09a-course-marketplace-pilot.md#decision-register). |
+| **Marketplace Offer** | The marketplace's purchasable terms for a defined education service, including its seller, price and delivery promise. The first proposed offer is a [scheduled standalone lesson](architecture/34-course-marketplace-scoping.md#first-sale-and-delivery). |
 | **Hub Marketplace** | The optional, post-MVP exchange of reusable tenant customization bundles owned by [Phase 12](roadmap/phase-12-hub-marketplace.md). Its initial scope is free-only and its ADR-0034 content-boundary decision remains open; it is distinct from the Course Marketplace. |
 | **Product** | A sellable platform item. |
 | **Plan (tenant storefront)** | A package or subscription definition referencing one or more products. Lives in the LearnStack core `Billing` module — what a tenant sells to its own learners. Distinct from the Hub-side `Plan` (see *Hub & Licensing*) that governs the tenant's own LearnStack subscription. |

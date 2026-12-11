@@ -488,6 +488,6 @@ To be authored:
 - [04-technical-architecture.md](04-technical-architecture.md) — overall stack.
 - [Phase 11: Production Hardening, Operations, and Scale](../roadmap/phase-11-production-hardening.md)
   — owns resource fairness and the three prepared seams.
-- [ADR-0049 — Institution Sites and an Optional Course Marketplace](../decisions/0049-institution-sites-and-course-marketplace.md)
+- [ADR-0049 — Marketplace-First Live Education and Institution Sites](../decisions/0049-institution-sites-and-course-marketplace.md)
   — **Proposed** product direction; does not change this support matrix or authorize
   cross-installation marketplace participation.

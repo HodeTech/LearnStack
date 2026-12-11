@@ -27,6 +27,10 @@ a listing never carries executable capability, only shape, presentation and pure
 marketplace never ships, no LearnStack feature breaks. Nothing on the roadmap spine
 depends on this phase.
 
+[Phase 09a](phase-09a-course-marketplace-pilot.md) owns the learner-facing marketplace,
+where eligible sellers offer live education. Phase 12's supply is reusable
+customization bundles for institutions, with the Hub trigger below.
+
 ## Scope on the LearnStack side
 
 - A marketplace browser and an install action inside Studio, both reading through a

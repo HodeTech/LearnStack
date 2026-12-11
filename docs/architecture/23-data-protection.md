@@ -708,6 +708,9 @@ requires a purpose-based role, consent, DSAR, retention, transfer and media-righ
 decision before the first marketplace PII writer. Its
 [scoping companion](34-course-marketplace-scoping.md#privacy-residency-and-media)
 records those open boundaries; no new legal role or retention period is selected here.
+M5 applies to platform buyers, both proposed seller types and marketplace staff.
+Its data inventory distinguishes private seller and payment data from approved
+profile fields and records the associated publication, export and erasure authorities.
 
 For tenants subject to KVKK / GDPR, LearnStack acts as a **data processor** while the tenant is the **data controller**. The processor agreement template lives outside this repository (legal). Engineering-side commitments:
 
@@ -745,6 +748,10 @@ For tenants subject to KVKK / GDPR, LearnStack acts as a **data processor** whil
   integrate with Phase 03's export/erasure workflows.
 - **Phase 08c** — Recordings (PII-Sensitive). Consent flow + retention.
 - **Phase 09** — Billing payment data. 7-year retention.
+- **Phase 09a** — [M5](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register)
+  governs the first marketplace PII writer, including the decision on financial
+  retention. Phase 09 and 09a coordinate before the earliest writer that can create
+  a hold under [ADR-0106 § Decision, item 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision).
 - **Phase 11** — Complete the Phase 03 workflows across later modules and retained
   copies; decide purge/retention operations, backup reconciliation, sub-processor
   list, incident-notification runbook and KVKK / GDPR compliance review.

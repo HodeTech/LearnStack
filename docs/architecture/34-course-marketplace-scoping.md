@@ -7,16 +7,15 @@ checklist. Existing Accepted decisions remain binding. No marketplace module, ph
 table, endpoint, feature key, payment provider or deployment adapter is implemented or
 approved here.
 
-**Review date:** 2026-10-02. The maintainer's target remains institution sites plus a
-full marketplace, with Turkey and international sales. Initial seller geography is
-deliberately undecided. The maintainer endorsed the recommendations and authorized
-P02d-2 preparation, then approved ADR-0050/0051 and the exact packet package.
-Marketplace security and commerce contracts still require approval; legal/provider
-feasibility does not follow from a product preference.
+**Review date:** 2026-12-12. The revised direction prioritizes a LearnStack marketplace
+for independent instructors and institutions and keeps branded institution sites as
+an independent channel. ADR-0049 records the historical endorsements and the current
+proposal. Initial geography, seller-type eligibility and the detailed contracts are
+decided through Phase 09a.
 
 ## Proposed delivery ownership
 
-**Endorsed planning target:** a product-side `Marketplace` module inside the
+**Proposed owner.** A product-side `Marketplace` module inside the
 existing modular monolith, with catalog/operations and commerce responsibilities.
 The proposed [Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md) records the
 pilot packets and gates; it is not an Accepted delivery commitment.
@@ -26,21 +25,20 @@ software billing, and Phase 12 keeps the Hub customization-bundle market.
 | Owner | Boundary and dependencies |
 |---|---|
 | Education | Tenant-owned authoring, lessons and versions; versions belong to [Phase 05](../roadmap/phase-05-education-learning-content.md). No marketplace prices, inventory or payout state |
-| Proposed Marketplace | Approved public profiles/listings, seller eligibility and moderation; channel offers and central orders, payables, refunds, payouts and reconciliation. Exact aggregates and global table classes require the commerce/security decisions |
-| Billing | Existing [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md) institution orders/payment contracts. Reuse of provider capabilities across the two commerce boundaries requires an approved application contract; no second owner for the same order |
-| Enrollment | Sole owner of course access, enrollment and cohorts under [Phase 07](../roadmap/phase-07-enrollment-learner-portal.md); owns any accepted cohort-seat inventory, not implied by `CourseAccess` |
-| Scheduling | [Phase 08b](../roadmap/phase-08b-scheduling.md) session availability, capacity, reservations, cancellation and rescheduling; shared site/marketplace capacity contract is still open |
+| Proposed Marketplace | Approved public profiles/listings, verification and moderation of individual and institutional sellers, offers, marketplace orders, commission, payables, refunds, payouts and reconciliation. Security and commerce decisions govern global table classes and ownership |
+| Billing | [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md) institution orders and payment capabilities. Where approved, Marketplace consumes a narrow payment application contract and remains the sole owner of its order |
+| Enrollment | [Phase 07](../roadmap/phase-07-enrollment-learner-portal.md) owns course access, enrollment and cohorts when an offer includes them. Any future cohort reservation authority requires an explicit contract |
+| Scheduling | [Phase 08b](../roadmap/phase-08b-scheduling.md) owns instructor availability, overlap checks, temporary holds, reservations, cancellations and rescheduling. The same authority decides competing reservations across applicable channels and listings |
+| Classroom | [Phase 08c](../roadmap/phase-08c-classroom.md) owns room admission, participant and attendance evidence, and bounded recording/consent policy. Standalone admission consumes the approved booking and participant contract |
 | Identity / Audit | [Phase 03](../roadmap/phase-03-identity-admin.md) identity and authorization inputs; separate staff-access and data-protection decisions before their marketplace consumers |
 | Hub | Software subscriptions and permitted tenant metadata under [ADR-0019](../decisions/0019-learnstack-hub.md); crossings remain bounded by [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md). No learner commerce or source content |
 
-Candidate P09a sequencing is: approve the scope and feasibility packet; implement
-public catalog and seller operations; implement the selected offer's central checkout,
-delivery and reconciliation; then run a bounded live pilot. Each packet has security
-and failure proofs before its first consumer. Full checkout uses Phase 03 identity,
-Phase 05 version identity, Phase 07 enrollment/access and Phase 09 payment inputs;
-a live offer additionally needs the accepted capacity and classroom delivery contracts
-in Phases 08b/08c. A referral pilot can omit central commerce dependencies, but its
-scope must be explicitly selected.
+Phase 09a owns the [packet gates and handoffs](../roadmap/phase-09a-course-marketplace-pilot.md#inputs-and-timing).
+For a standalone lesson the paid path depends on identity, booking notifications,
+reservation, Classroom delivery and an accepted payment capability. Course version
+and enrollment dependencies apply when an offer includes versioned course access or
+cohort participation. This distinction matters before approving a route that mints
+live admission from a purchase.
 
 Live sales also require the applicable production-readiness controls and exit proofs
 in [Phase 11](../roadmap/phase-11-production-hardening.md), including recovery,
@@ -49,45 +47,46 @@ gate or explicitly bring the required controls into the pilot's earlier delivery
 Do not assume foundation wiring is a production release, or require every demand-gated
 adapter regardless of its trigger.
 
-The proposed exit is an end-to-end purchase of the selected product, verified delivery,
-recoverable payment/refund/payout handling, approved operational/privacy boundaries
-and a recorded pilot stop/go decision. Broad rollout requires positive pilot evidence.
-Approve the phase's contracts before moving its draft into the Accepted roadmap.
-No new service, repository or frontend app follows from this proposal;
-[ADR-0009](../decisions/0009-frontend-single-app-first.md) still governs frontend splits.
+The proposed exit is a completed paid lesson, recoverable payment/refund/payout
+handling, approved operational/privacy boundaries and a recorded pilot stop/go
+decision. Broad rollout requires positive evidence. The proposed module belongs in
+the existing product deployment and [ADR-0009](../decisions/0009-frontend-single-app-first.md)
+governs frontend ownership.
 
 ## First sale and delivery
 
-A course/version identifies educational content, not every sellable delivery promise.
-The same version can support several offers, but the first pilot selects **one** unit:
+A course version identifies educational content. An offer identifies the delivery
+promise. The first pilot selects one paid unit.
 
 | Candidate | What the learner buys | Required delivery contract |
 |---|---|---|
 | Content access | Access to the identified version | Phase 07 course grant and protected content/media evaluation |
-| Dated cohort place | Enrollment in a named cohort, schedule and any associated content | Phase 07 enrollment/cohort-seat authority; Phase 08b scheduling; capacity shared across institution site and marketplace |
-| Session reservation | A specified live session or time slot | Phase 08b availability, temporary hold/expiry if used, confirmation, cancellation and rescheduling |
-| Consumable session pack | A balance redeemable against future sessions | Separate ledger ADR and named release; no existing phase delivers consumption/refund/expiry accounting |
+| Dated cohort place | Enrollment in a named cohort, schedule and any associated content | Phase 07 enrollment and an approved cohort-seat authority with Phase 08b scheduling; distinct from a standalone booking |
+| Standalone one-to-one session reservation | One online lesson with a known instructor, duration and time | Proposed pilot unit. Phase 08b capacity, bounded hold/expiry, confirmation, cancellation and rescheduling; Phase 08c scoped admission and attendance |
+| Consumable session pack | A balance redeemable against future sessions | Separate ledger ADR and named release for consumption/refund/expiry accounting |
 
-**Endorsed pilot candidate:** a dated cohort place. It is not ready to sell until its
-inventory, delivery and commercial contracts exist. Recorded content is the smaller
-delivery scope; session packages
-must not be selected on the false assumption that Phase 09 supplies their ledger.
+Before checkout, fix the listing revision, instructor, teaching language, duration,
+time zone, applicable branch and purchase-time seller, price, channel and cancellation
+terms. Validate the current offer and capacity when creating a hold. An approved
+policy defines how a pending order releases a hold and how late payment after an
+expiry, competing reservation or cancellation is compensated or reviewed.
 
-For any live offer, decide before checkout: authoritative seat/reservation owner,
-branch, instructor, dates/time zone, teaching language, hold/confirmation behavior,
-cancellation, schedule changes, no-shows and content-access inclusion. Institution
-and marketplace writers consume the **same** authority; two grants do not prove two
-available seats. If the last seat is bought through one channel, the other cannot
-confirm it independently. Define recovery when payment succeeds but enrollment or
-reservation fails, including buyer notification and refund obligations.
+Scheduling supplies **one authority for competing claims on an instructor's time**.
+Multiple listings or channels offering the same instructor must contend for that
+authority. If an instructor teaches personally and on behalf of an institution,
+the accepted scope must prevent overlap without exposing the other seller's roster
+or event details. Where identity or calendar ownership cannot honestly support that
+proof, restrict the affected pilot listings explicitly. A new cross-tenant reader
+or writer, if required, needs its own class, authority, purpose and audit decision.
 
-Prices and capacity do not belong on Education's course or lesson aggregates.
-`OrderPaidV1` and `source = billing` in the existing plan do not prove live delivery
-or identify which purchase justifies a grant. Resolve product-specific fulfillment
-and durable order/fulfillment attribution before Phase 07's first billing consumer
-contract/grant, with matching Phase 09 and P09a producer contracts. An alternative
-requires a separately versioned marketplace consumer and migration before its first
-grant. Refunds remove only that justification; independently justified access survives.
+Keep purchase, reservation, admission, attendance, payout and refund independently
+traceable. A confirmed reservation and the approved participant authority govern
+standalone room entry. Payment success can precede failed delivery. Cancellation,
+rescheduling, expiry and refund invalidate only the applicable booking or grant
+according to its state and the accepted buyer contract. For offers that include
+version or cohort grants, define product-specific attribution before Phase 07's
+first applicable billing consumer and coordinate matching P09 and P09a producers.
+Independent course grants survive revocation of a different purchase justification.
 
 ## Publication, discovery and access
 
@@ -114,10 +113,10 @@ Marketplace commerce remains independent and Proposed.
 ## Public catalog and search
 
 The candidate catalog is a dedicated projection containing **only approved public
-fields** and stable source/revision identifiers, not a view exposing private Education
-rows. An institution profile is not its private tenant record. Instructor biography,
-image and discoverable attributes need explicit publication permission; moderation of
-a listing grants no private lesson or learner access.
+fields** and stable seller, offer and source/revision identifiers. An instructor's
+published name, biography, image and teaching attributes require explicit publication
+permission. Treat contact, identity-verification, financial and private teaching data
+as separately protected sources. Moderation permissions are scoped to their purpose.
 
 [ADR-0010](../decisions/0010-cross-module-communication.md)'s fourth mechanism,
 read-model projection, owns the read path. Source application contracts and durable
@@ -136,10 +135,11 @@ drop tenant filters or borrow a platform-admin connection. Phase 09's tenant-sea
 isolation work stays intact. Register the public index/query/writer boundary before
 P09a's first search consumer; this proposal does not amend ADR-0012.
 
-Shared marketplace facets need their own controlled meanings and localization.
-Do not equate different institutions' level/taxonomy values merely because both are
-called "beginner". Explicit mappings for public discovery do not rewrite tenant
-taxonomies or access rules.
+Start with bounded filters over approved categories, instructor/teaching language,
+price, duration and bookable times as the public contract allows. Any availability
+summary reveals the available slot while protecting private calendar facts.
+Marketplace facets own their localized meanings. Explicit mappings from institution
+taxonomy values preserve source taxonomies and access rules.
 
 `learnstack.com` is the maintainer's illustrative address, not an allocated domain,
 configured platform host or replacement for `learnstack.app`, `learnstack.dev` or local
@@ -167,11 +167,13 @@ Commerce ledgers, capacity state and external payments are platform code under
 [ADR-0018](../decisions/0018-tenant-driven-customization-model.md), not tenant-authored
 customization. Public descriptions and tenant presentation can remain data.
 
-Separate plan availability, institution eligibility, listing consent, moderation and
-operational suspension. Being on an eligible plan does not approve a seller or listing.
-The endorsed business preference includes participation in all eligible SaaS plans,
-with commission on marketplace sales. Plan availability is not seller admission;
-eligibility, feature enforcement and financial terms still need accepted contracts.
+Separate software-plan availability, seller eligibility, listing consent, moderation
+and operational suspension. Both an individual and an institution can apply subject
+to the commercial and identity gates. A seller owns the agreement for an offer.
+The actual instructor owns their authenticated participation and teaching assignment.
+An authorized publisher can act for an institution only within the approved scope.
+Plan availability, fees and commission require explicit commercial decisions for
+each seller and channel.
 
 The owning P09a decision uses [ADR-0021](../decisions/0021-feature-based-entitlement.md)
 and [ADR-0045](../decisions/0045-entitlement-and-feature-flag-socket.md) for any feature,
@@ -182,11 +184,10 @@ effects on new sales, existing access and outstanding money; specify them togeth
 
 ## Marketplace operations and support
 
-**Endorsed business split:** LearnStack handles seller/listing
-admission, marketplace checkout support and payment/refund/dispute coordination.
-Institutions handle teaching, delivery and their own site customers. Record escalation,
-cancellation authority, buyer notification, response targets and financial-loss
-responsibility; "institution site independence" does not settle these duties.
+LearnStack handles seller/listing admission, marketplace checkout support, and
+payment, refund and dispute coordination. Sellers handle teaching and delivery.
+Institutions also handle their direct site customers. Define escalation, cancellation
+authority, buyer notification, response targets and loss responsibility by channel.
 
 The P09a staff-access decision names the backoffice owner, human staff population,
 realm/token audience, permissions, resource scope and audit responsibility. Existing
@@ -218,10 +219,11 @@ arrangement merely because a course remains tenant-owned. The EDPB evaluates rol
 processing activity and actual purpose/means, not just entity or contract labels
 ([final Guidelines 07/2020](https://www.edpb.europa.eu/system/files/documents/2023-10/EDPB_guidelines_202007_controllerprocessor_final_en.pdf)).
 
-Before P09a's first identity/order/support PII writer, approve a purpose matrix:
-data categories, authority and legal roles; consent/legal basis; platform/institution
-recipients; access, export, erasure, retention and payment-record exceptions;
-subprocessor and incident responsibility. Update Architecture 23 and
+Before P09a's first seller application, marketplace identity, order or support PII
+writer, approve a purpose matrix covering data categories, authority, legal roles,
+consent or other legal basis, platform and seller recipients, access, export, erasure,
+retention and payment-record exceptions, subprocessors and incident responsibility.
+Update Architecture 23 and
 [Phase 03's DSAR boundary](../roadmap/phase-03-identity-admin.md) together.
 
 Resolve what happens to central purchases when a tenant membership is erased, what
@@ -239,8 +241,9 @@ buyer continuity need explicit rights even without external-source federation.
 
 ## Installation and identity scope
 
-**Recommended launch boundary:** one identified LearnStack-operated SaaS installation,
-one selected region and institution sellers. Region and seller countries are unresolved.
+The proposed launch boundary is one identified LearnStack-operated SaaS installation,
+one region, one market and currency, and the approved individual and institution
+seller types. Geography and individual eligibility remain open.
 [Residency architecture](23-data-protection.md#data-residency) permits separate regional
 SaaS instances; `SaaS` alone therefore identifies neither one database nor one issuer.
 International buyers are a commercial/transfer decision, not an instruction to federate
@@ -259,10 +262,14 @@ These are topologies within existing enum values, not new deployment modes or
 module-level branches. Prepared seams are not supported releases; see
 [Deployment Models](25-deployment-models.md#supported-today-versus-prepared-seam).
 
-Within one installation the planned [global User / tenant Membership model](13-identity-and-auth.md#multi-tenant-identity-model)
-can serve a learner across institutions. A combined library projects only their grants,
-not cross-tenant rosters. Supported OIDC redirects and origin-scoped sessions handle
-custom domains; arbitrary domains cannot share a session cookie by assumption.
+Within one installation, use the existing [global User / tenant Membership model](13-identity-and-auth.md#multi-tenant-identity-model).
+Separate marketplace account use, seller admission and any tenant-scoped operating
+authority. Before the first seller writer decide where individual offers and
+availability live, who may publish and attach an instructor, and how an individual
+who also teaches for an institution is represented. An organization membership
+authorizes only the granted organization operations. A buyer view projects its
+user's own orders, bookings and applicable grants. Supported OIDC redirects and
+origin-scoped sessions handle custom domains.
 
 External identity needs verified issuer/subject binding, not email equality. A customer
 issuer cannot mint central privileges. Before any external source, decide authenticated
@@ -282,32 +289,29 @@ is selected or needed for P02d-2.
 
 The approved P09a scope must identify the contractual education seller, invoice issuer,
 payment collector and provider/card-network merchant of record. Those roles can differ;
-a UI hostname does not select them. Stripe's
-[merchant-of-record contract](https://docs.stripe.com/connect/merchant-of-record)
-illustrates that charge configuration changes that provider role; it is not a provider
-choice or a legal conclusion for LearnStack.
+resolve them for the commercial arrangement before configuring the payment flow.
+Stripe's [merchant-of-record guidance](https://docs.stripe.com/connect/merchant-of-record)
+illustrates how provider settings and buyer-facing terms must reflect the selected role.
 
-The endorsed business preference is that institutions sell the education and
-LearnStack operates the marketplace. It does not determine those legal/provider
-roles or approve an unvalidated country/currency arrangement.
+The product preference is that the admitted individual or institution provides the
+teaching and LearnStack operates the marketplace. M1 decides the actual legal and
+provider roles, fees and corridor for each seller type.
 
-Record platform/seller/buyer countries, currencies, institution seller types, KYC,
-tax/invoicing and any applicable payment-intermediation or funds-handling requirements.
-Provider and legal validation are needed before commerce implementation, not just a
-generic `IPaymentProvider` interface. Turkey/international comparisons remain open:
+Record platform/seller/buyer countries, currency, KYC and eligibility for each seller
+type, tax/invoicing and applicable payment-intermediation or funds-handling
+requirements. Provider and legal validation precede commerce implementation.
+Turkey and international sales remain product targets. Validate candidate corridors
+separately.
 
-- Turkish institution sellers / international buyers: international payment acceptance,
-  refunds, currencies and applicable buyer obligations still need validation.
-- Multiple-country sellers / international buyers: additionally validate onboarding,
-  each payout corridor, settlement/currency restrictions and provider loss allocation.
+- Turkish individual or institutional sellers with international buyers require
+  checking accepted payments, refunds, currencies and buyer obligations.
+- Sellers in multiple countries also require checking onboarding, each payout
+  corridor, settlement or currency restrictions and provider loss allocation.
 
-Stripe's [business-country availability](https://stripe.com/global) does not list
-Turkey for standard payment acceptance as reviewed on 2026-10-01.
-[Connect cross-border payouts](https://docs.stripe.com/connect/cross-border-payouts)
-have their own platform/account restrictions; international cards do not prove every
-seller can receive a payout. [iyzico's marketplace documentation](https://docs.iyzico.com/urunler/pazaryeri)
-describes sub-sellers, commission and foreign-currency payments, but does not establish
-eligibility for every intended foreign seller. No provider is selected here.
+Check provider [business-country availability](https://stripe.com/global),
+[cross-border payouts](https://docs.stripe.com/connect/connect-cross-border-payouts)
+and [seller types](https://docs.iyzico.com/urunler/pazaryeri/pazaryeri-entegrasyonu/alt-uye-olusturma)
+as separate capabilities. The documented options inform M1 provider validation.
 
 Determine commission/fees, attribution, cancellation/refund policy, payout timing,
 reserves or other accepted loss allocation, reconciliation and support duties from the
@@ -318,32 +322,40 @@ and record duties against the
 [Ministry's distance-contract guidance](https://tuketici.ticaret.gov.tr/yayinlar/tuketici-bilgi-rehberi/mesafeli-sozlesmeler-hakkinda-bilgilendirme);
 a referral pilot is not assumed to remove all intermediary responsibilities.
 
-**Endorsed initial target:** one seller per checkout. That reduces splitting but still
-requires central payment, commission, seller liability and payout. Payment collection,
-delivery confirmation and money release are separate transitions: iyzico's
+The pilot uses one seller and one lesson per checkout. It still requires central
+payment, commission, seller liability and payout. Payment collection,
+delivery confirmation and money release are separate transitions. iyzico's
 [approval API](https://docs.iyzico.com/urunler/pazaryeri/pazaryeri-entegrasyonu/onay)
 is one concrete example. The eventual provider contract chooses their ordering and
 recovery; it must not promise an atomic transaction spanning provider and database.
 
+Decide the durable reconciliation and recovery owner before its first producer,
+job definition or operator action. Tenant-scoped source events and jobs inherit
+the actual source scope. Before a mechanism operates on central commerce, give it
+an accepted authority, durable store, audit, replay and retention contract, or
+qualify a bounded operator recovery path for the pilot. The inherited outbox and
+job contracts under [ADR-0057](../decisions/0057-transactional-event-production-and-completion.md)
+and [ADR-0047](../decisions/0047-transactional-background-job-runtime.md) require
+an admitted scope for business work. A projection or purchaser account supplies
+no tenant context. Assign a separate decision to any proposed tenantless work.
+
 ## Pilot evidence
 
-The proposed P09a pilot needs approved scope and an explicit decision record **before
-live sales**: participating institutions/offers/commission, selected product and
-capacity contract, provider/legal eligibility, protected delivery, support/refund
-readiness, applicable Phase 11 launch controls and reconciliation/recovery proofs.
-A manual or referral discovery experiment can inform demand without pretending to
-implement a central checkout.
+Before live sales record the participant segment, participating sellers, lesson and
+capacity contract, offer and commission terms, provider and legal eligibility,
+protected delivery, support/refund readiness, applicable Phase 11 launch controls
+and financial recovery proofs. Manual matching or referral can separately test
+whether learners find offered times useful.
 
-Record measurement owners, cohort/sample and observation window, numeric stop/go
-thresholds, and which costs count before the pilot starts. Measure opt-in supply,
-incremental buyer discovery/conversion, delivered purchases, cancellation/refund/dispute
-rates, support burden and contribution after payment fees, losses, acquisition and
-delivery obligations. No numbers or demand evidence are invented in this draft.
-
-Do not require live-pilot results before building its bounded implementation; require
-feasibility before implementation, readiness before live sales, and positive evidence
-before broad rollout. Unviable provider corridors, delivery promises or contribution
-economics stop or re-scope that offer rather than authorize unchecked expansion.
+Record measurement owners, sample, window, denominators and numeric stop/go
+thresholds before launch. Measure discovery sessions with a genuinely bookable slot,
+first paid bookings and delivered lessons, subsequent paid bookings after the first
+attended lesson, cancellations/refunds/disputes and support effort. Track marketplace
+commission after direct fees, refunds and losses borne by LearnStack, acquisition,
+support and classroom delivery costs. Where the sample supports it, distinguish
+individual from institution supply and marketplace-acquired from direct traffic.
+The gate requires positive evidence before increasing scope. A failed provider
+corridor, poor delivery or weak contribution produces a stop or explicit re-scope.
 
 ## One-way-door assessment
 
@@ -353,12 +365,13 @@ economics stop or re-scope that offer rather than authorize unchecked expansion.
 | Boundary | Required before the first affected code |
 |---|---|
 | Protected publication | ADR-0050 and dated G3 supersession Accepted 2026-10-02; P02d-2 policy, migration, writers and seed delivered; P02d-4 anonymous-read enforcement delivered |
-| Source identity and organization scope | Keep P02d-1 tenant ownership and parent-derived scope; listings are not tenant authority |
+| Source identity and organization scope | Keep P02d-1 tenant ownership and parent-derived scope for institution content. Decide individual seller source ownership, publisher authority and instructor relationship before the first affected write |
 | Global catalog / commerce | Accept table classes, roles, host/context, audit and export rules before P09a migration or reader/producer; no broader Education filters |
 | Source publication/export | Consent, revisions, withdrawal and durable delivery before the first listing producer; P02d-2 promises tenant-local publication only |
-| Live capacity and fulfillment | Shared authority, holds/confirmation, cancellation and payment/delivery-failure recovery before the first live offer |
-| Purchase-attributed access | Grant/fulfillment attribution before Phase 07's first billing consumer; coordinate Phase 09/P09a producers or explicitly version the new consumer before its first grant |
+| Live capacity and fulfillment | Same-instructor cross-channel conflicts, capacity authority, holds/confirmation, cancellation and payment/delivery-failure recovery before the first affected booking or offer writer |
+| Purchase-attributed access | Exact reservation and scoped room admission before standalone fulfillment or admission. Apply grant attribution before Phase 07's first applicable billing consumer when selling versioned content or cohorts |
 | Financial/PII writers | Country/provider/role feasibility, purpose-based privacy and recoverable accounting contracts before central commerce |
+| Asynchronous marketplace work | Accepted source-scoped event or job authority, or a separately approved central recovery owner, before its first producer or executor |
 | External source | Accepted identity, trust, delivery and lifecycle contract before any other installation participates; excluded from initial P09a |
 
 Later projection backfill can use tenant-scoped source contracts. Marketplace design
@@ -377,11 +390,12 @@ existing isolation, module and audit tests continue to run.
 - Participation/withdrawal cannot transfer content ownership. Public catalog admission
   obeys its host/context matrix and read-only policy; no invented tenant or privileged
   source query. Tenant and administrative search boundaries remain intact.
-- Valid access works across authorized channels for its learner/version; another
-  learner's grant fails. Refund removes only its purchase justification.
-- Both sales channels contend for the same last live place; at most one confirmation.
-  Expired holds, instructor cancellation and payment-without-delivery resolve according
-  to the accepted buyer contract, not just a successful course grant.
+- The confirmed participant can join its exact room. A different buyer, an expired
+  hold, cancellation or an unrelated order fails admission. Future course grants
+  preserve the learner/version and independent purchase justifications.
+- Applicable sales channels and listings compete for the same instructor time, with
+  at most one confirmation and no cross-seller exposure. Expired holds, instructor
+  cancellation and payment-without-delivery resolve under the buyer contract.
 - Checkout rejects stale/ineligible offers and sellers. Duplicate payment/delivery
   events cannot duplicate grants, payable movements, reservations or provider payouts.
 - A crash after provider completion but before local persistence, or a lost response,
@@ -399,7 +413,8 @@ existing isolation, module and audit tests continue to run.
   auditable repair cannot create double access, charge, refund or payout.
 - Staff approval, suspension and exceptional private inspection enforce permission,
   purpose/resource scope and audit; tenant admins gain no platform authority.
-- Privacy proofs cover membership erasure versus central retained orders, tenant export
-  minimization and independently scoped platform/institution consent.
+- Privacy proofs cover individual seller and institution data, membership erasure
+  versus central retained orders, tenant export minimization and independently scoped
+  platform and seller permissions.
 - Before external participation, prove issuer/source binding, delivery recovery and
   rejection of restored clones or stale authority in addition to all initial proofs.

@@ -27,11 +27,10 @@ error in this corpus, so it is written out:
 
 **Separate proposal, not a third accepted row:**
 [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md#commerce-and-the-hub-boundary)
-proposes learner payment through a Course Marketplace, followed by commission and
-institution payouts. That is a third commercial relationship; it is neither Hub
-subscription billing nor an existing Phase 09 capability. Its ownership and delivery
-phase must be accepted separately. ADR-0019's existing two-port boundary remains
-binding while the proposal is under review.
+proposes learner payment through LearnStack's marketplace, with commission and payouts
+to eligible individual or institution sellers. [Phase 09a](phase-09a-course-marketplace-pilot.md)
+owns that proposed commercial relationship on the LearnStack product side. Hub plans,
+subscriptions and usage reporting continue under ADR-0019 and ADR-0034.
 
 The two ports share a shape — idempotency key, webhook signature verification, status
 mapping — and never run in the same process. Self-Hosted tenants skip this phase
@@ -55,7 +54,8 @@ design needs requires an ADR, per ADR-0034's second invariant.
 
 Phase 09b starts when a tenant must be invoiced commercially — a signed SaaS or
 Dedicated contract with a paying customer. Until then the roadmap holds the slot and the
-Hub repository holds the design.
+Hub repository holds the design. A marketplace learner purchase follows the separate
+Phase 09a launch gate.
 
 ## Phase Exit Decision
 

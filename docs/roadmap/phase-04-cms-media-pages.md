@@ -23,9 +23,9 @@
 
 ## Goal
 
-Turn LearnStack into an education-aware headless CMS and page-composition platform, not
-merely a course-management system. This phase enables landing pages, blog content,
-catalog pages, campaign pages, and tenant-defined page blocks.
+Give institutions an education-aware headless CMS for their independent branded
+sites. This phase enables landing pages, blog content, catalog pages, campaign pages,
+and tenant-defined page blocks.
 
 [Phase 02d](phase-02d-walking-skeleton.md) delivered the anonymous public read API, the
 trusted server transport, the catalog, course-detail/outline and lesson pages, and the
@@ -67,6 +67,26 @@ Decisions consumed in this phase:
 
 ## Scope
 
+### Marketplace and institution site dependencies
+
+[Phase 09a](phase-09a-course-marketplace-pilot.md#inputs-and-timing) owns marketplace
+profiles, listings, and public discovery over its approved projection. The standalone
+session pilot does not depend on tenant-authored pages or P04-8 tenant search. If the
+pilot chooses to display uploaded profile or listing assets through the shared Media
+pipeline, it takes the approved, evidenced storage and public-asset handoff from
+P04-6 before its first such consumer. The platform asset classification,
+publication rights, and withdrawal policy still belong to Phase 09a. P04-7 video
+transcoding stays in institution-site delivery. Any later reuse of
+institution-authored content requires its source publication contract and the
+Phase 09a approval and projection handoff.
+
+[Phase 05](phase-05-education-learning-content.md#course-delivery-dependencies)
+consumes P04-1's revision lifecycle and the shared route, URL/markup, and validation
+decisions where its writers reach them. Phase 06's tenant renderer consumes the
+published-page contract and the relevant media handoff. Those dependencies refer
+to the contracts the consumers use. P04-9 closes the full institution-site CMS
+scope against the proof below, including media and tenant search.
+
 ### Packets and decision gates
 
 Each packet is independently reviewable and mergeable. Its decision pass re-verifies the
@@ -107,10 +127,12 @@ acceptance and vehicle.
 **Inherited dependency.**
 [Phase 03 G20](phase-03-identity-admin.md#the-decision-register) asks how the closed
 administration grant contract grows when the pinned OpenAPI gate refuses every further
-assignable permission key. It is Open and held in Phase 03's register. No Phase 04
-packet that adds an assignable permission key merges before it is Accepted; P04-1 is
-the earliest. Phase 03's exit either closes it or transfers it here explicitly, and
-this register then carries its row.
+assignable permission key. Follow the gate state and any explicit transfer at
+Phase 03 exit. The accepted answer binds the first affected writer across the CMS
+and [marketplace](phase-09a-course-marketplace-pilot.md#inputs-and-timing) lanes.
+P04-1 is the first such consumer in this phase. If Phase 03 assigns the open gate
+to Phase 04, carry its row here and publish the answer for any earlier affected
+marketplace writer before it can proceed.
 
 | Gate | Question | Existing boundary / required answer | First consumer | Vehicle | Status |
 |---|---|---|---|---|---|
@@ -129,7 +151,7 @@ this register then carries its row.
 | G13 | Which permission keys, scopes and role defaults does CMS add? | Closed action set, with publication and preview as sub-resources (the [Customization matrix](../modules/customization/permissions.md) precedent); built-in roles exist and `Editor` holds no grant in `IdentityFoundationManifest.Version1`; content-type and taxonomy writers are Seed-only today. An assignable key needs Phase 03 G20 | Each module's first keyed endpoint: Customization P04-1, page blocks P04-2, Content P04-3, Pages P04-4, preview P04-5, Media P04-6 | Permission Standards, module matrices and a role-manifest version | Open |
 | G14 | Which Content and Media operations are audited, and how? | [Audit Coverage Standards](../standards/18-audit-coverage.md) list page publication, content-type schema change and redirect change; nothing yet covers upload, deletion, media access issuance, preview, navigation, entry publication or origin-policy change. Page publication designates its subject; bulk operations write plural intents | First writer per module (P04-1, P04-3, P04-4, P04-6) | Module specs and Audit Coverage Standards | Open |
 | G15 | What are the storage port and upload path? | No storage port exists. [ADR-0029](../decisions/0029-object-storage-seaweedfs.md)'s statement that `IStorageProvider` already abstracts the adapter was false when written, so an [ADR-0041](../decisions/0041-correcting-false-statements-in-accepted-adrs.md) erratum and dated Amendment are owed; [Architecture 06](../architecture/06-extension-model.md) calls the port `IFileStorageService`. [Media Pipeline](../architecture/16-media-pipeline.md) describes a presigned direct-to-storage PUT, while the API caps request bodies at 1 MiB and the native BFF caps input at 16 KiB. Decide presigned or proxied upload, CORS and `connect-src`, the object-key layout, MIME sniffing, malware scanning, source retention, `limits.media_storage_gb` enforcement at upload (Hard; a nightly computation cannot refuse a write), and whether `IDataExportArtifactStore` adopts the object-storage adapter, whose [ADR-0107 § 4](../decisions/0107-data-request-fulfillment-and-account-closure.md#4-artifact-custody-retrieval-and-expiry) trigger is this phase shipping the port | P04-6 first upload or finalise writer | New ADR; ADR-0029 erratum and amendment; ADR-0107 amendment if the trigger is not honoured as written | Open |
-| G16 | How are public, tenant-scoped and per-user media served? | [ADR-0050](../decisions/0050-publication-and-course-content-access.md): no protected body-derived media or bearer URL in public DTOs, previews, logs or errors, and the first protected media producer enforces access on issuance and retrieval; no authenticated learner evaluator exists before Phase 07; ADR-0107's export retrieval issues no bearer URL; public responses are `no-store`, which a CDN path must reconcile | P04-6 first media URL issuance | New ADR, which may merge with G15's | Open |
+| G16 | How are public, tenant-scoped and per-user media served? | [ADR-0050](../decisions/0050-publication-and-course-content-access.md): no protected body-derived media or bearer URL in public DTOs, previews, logs or errors, and the first protected media producer enforces access on issuance and retrieval; the protected course-content evaluator belongs to Phase 07; ADR-0107's export retrieval issues no bearer URL; public responses are `no-store`, which a CDN path must reconcile | P04-6 first media URL issuance | New ADR, which may merge with G15's | Open |
 | G17 | Which image library, variant set and processing rules? | The library and its licence (the backend has no dependency-licence policy, and Self-Hosted distributes the binary); variant set and formats; the synchronous or queued threshold; EXIF handling; SVG sanitisation and serving; alt text as authored, localized data. [Media Pipeline](../architecture/16-media-pipeline.md) describes a candidate profile, not a decision | P04-6 first variant writer | New ADR | Open |
 | G18 | Where and how does ffmpeg run? | [ADR-0047](../decisions/0047-transactional-background-job-runtime.md): this phase uses the existing API host, adds no service and owns ffmpeg's image, process and resource limits. The runtime's single job registry is composed in Identity's infrastructure with its pools hard-coded there, and no production recurrence is registered. No container image exists; [Phase 11](phase-11-production-hardening.md) owns production images. Decide the ffmpeg build, pin and acquisition for development, CI and Self-Hosted; its licence (GPL or LGPL build, codecs); sandboxing; process-tree supervision and termination evidence; stale-output rejection; the failure policy; job recovery, which [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) leaves to the phase whose adapter can supply process-tree termination evidence; CPU and memory budgets; the recurrences of ADR-0047's daily media scans and per-scope jobs | P04-7 first media job definition | New ADR; ADR-0047 and ADR-0103 amendments | Open |
 | G19 | Which new limits does this phase enforce, and how do they enter the Hub vocabulary? | Limit keys are the Hub's ([ADR-0045](../decisions/0045-entitlement-and-feature-flag-socket.md) Amendment 1), so a new key lands in the Hub first. Parts: (a) the coordinated Hard `LimitKey` ADR-0047 requires for transcode capacity; (b) the write-time limits in [Phase 05 § Customization runtime cost model](phase-05-education-learning-content.md#customization-runtime-cost-model) that this phase's writers reach first — block instances per page version, reference depth and resolved references, array items — each a plan-raisable key or a fixed platform ceiling | Part (b): P04-3 or P04-4, the first writer bound by it; part (a): P04-7 first media job definition | ADR-0021/0045 amendment and the Hub counterpart; Phase 05's limits table | Open |
@@ -171,8 +193,8 @@ this register then carries its row.
 ### Rendering boundary with Phase 06
 
 [Phase 06](phase-06-renderer-admin-studio.md) completes the public renderer this phase
-starts. Phase 05 sits between them on the dependency spine, so this phase cannot lean on
-Phase 06's renderer to show a published page. The split:
+starts. Phase 04 demonstrates a published tenant page through its own production
+route. Phase 06 consumes that contract for full tenant-site composition. The split:
 
 | Concern | Phase 04 | Phase 06 |
 |---|---|---|
@@ -496,7 +518,7 @@ Storage and asset management:
   Accepted [ADR-0050](../decisions/0050-publication-and-course-content-access.md)
   makes protected Education media an explicit first-producer boundary: public DTOs
   emit no protected bearer URL; issuance and retrieval require effective access.
-  It does not claim an authenticated evaluator exists before Phase 07. The first
+  The protected course-content evaluator belongs to Phase 07. The first
   active URL/markup sink also needs the shared safety contract named in ADR-0051.
   This phase owns the tenant media-origin allow-policy: approved origin provenance,
   permitted schemes/hosts and enforcement at authored URL validation and the first
@@ -552,7 +574,9 @@ before exit (C23).
 
 [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) demand-gates Meilisearch
 behind `ITenantSearch`, with a PostgreSQL full-text default. This is the first phase
-with content to index, so the port and its default land here.
+with tenant CMS content to index, so the port and its default land here.
+Marketplace discovery uses the
+[Phase 09a public projection](../architecture/34-course-marketplace-scoping.md#public-catalog-and-search).
 
 - `ITenantSearch` in `LearnStack.SharedKernel`.
   [ADR-0012](../decisions/0012-search-strategy.md) specifies no signatures and still
@@ -769,8 +793,8 @@ conformance or external exactly-once effect is inferred from local fixtures.
 
 ## Phase Exit Decision
 
-[Phase 05](phase-05-education-learning-content.md) begins when all of the following
-hold:
+Cross-phase consumers use the [named handoffs](#marketplace-and-institution-site-dependencies).
+Phase 04 closes its institution-site CMS scope once the following proof is complete.
 
 - A tenant admin composes a complete, localized, published page from tenant-defined
   content types and page blocks, with media, without a LearnStack code change — on both

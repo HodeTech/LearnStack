@@ -1,28 +1,47 @@
 # MVP Vertical Slice
 
-The roadmap is broad. The first implementation should still move through a narrow vertical slice.
+Use a narrow learner journey to verify the marketplace and a separate tenant
+journey to verify the institution-site capabilities.
 
 ## Relationship to the Roadmap
 
-The roadmap (`docs/roadmap/`) is organised **module by module**: tenancy → identity → CMS → catalog → renderer → portal → assessment → classroom → billing. This is a deliberate construction order — clean module boundaries are easier to enforce when each phase builds one module deeply rather than thin layers across many.
-
-The vertical slice described here is not an alternative construction plan. It is the **exit validation milestone** that every applicable phase must support by its completion:
-
-- After Phase 02b — the slice's "tenant resolves; request lands" portion works.
-- After Phase 04 — the slice's "tenant publishes a landing page" portion works, and the page renders publicly through [Phase 04's minimum page renderer](../roadmap/phase-04-cms-media-pages.md#rendering-boundary-with-phase-06).
-- After Phase 05 — "publish one course version" works.
-- After Phase 06 — the landing page renders with navigation and SEO, and the catalog and course detail pages render with tenant-defined blocks over Phase 05 data.
-- After Phase 07 — manual enrollment + learner sees the course + completes a lesson.
-- After Phase 08b/08c — booking a speaking session, joining the in-app classroom, attendance recorded.
-- After Phase 10 — the English vertical layers CEFR / placement / vocabulary on top.
-
-So: the **module-per-phase order is the build sequence**; the **vertical slice is the readiness test** at each phase exit. A phase is not "done" if the slice up to that point cannot be re-run end to end against a clean seed.
+Use the [roadmap execution order](../roadmap/README.md#execution-order-after-phase-03)
+to choose work. The journeys below describe the evidence to capture when a
+capability is handed over. [Proposed Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md)
+assigns the marketplace proof and pilot admission. Each institution phase retains
+its completion criteria and provides the corresponding regression evidence.
 
 ## Goal
 
-Prove that LearnStack can power one real English learning flow without building every platform capability first.
+Prove that an eligible seller can deliver a live lesson to a learner who discovers
+and pays for it in LearnStack. Separately prove that a tenant can operate its own
+education site and learning journey on the same generic foundation.
 
 ## Slice
+
+### Marketplace lesson
+
+```mermaid
+flowchart LR
+    Seller[Admit seller and approve offer] --> Browse[Learner finds offer and available time]
+    Browse --> Reserve[Hold a time slot]
+    Reserve --> Buy[Pay and confirm reservation]
+    Buy --> Attend[Learner and instructor join]
+    Attend --> Deliver[Record lesson outcome]
+    Deliver --> Settle[Reconcile seller settlement]
+```
+
+Admit the seller and publish the offer. The learner discovers it, selects a time,
+pays and receives a confirmed booking. Both parties join through the portal.
+The delivery outcome and seller settlement are traceable to that purchase. Run it
+with each seller path approved for the pilot. Exercise competing reservations,
+expired holds, payment without confirmed delivery, cancellation and refund,
+wrong-session admission and replayed provider events. The
+[Phase 09a proof](../roadmap/phase-09a-course-marketplace-pilot.md#completion-criteria)
+and [Phase 11 readiness](../roadmap/phase-11-production-hardening.md#marketplace-pilot-production-readiness)
+determine when a real sale is admissible.
+
+### Institution site and course
 
 ```mermaid
 flowchart LR
@@ -35,7 +54,21 @@ flowchart LR
     Room --> Attendance["Record attendance"]
 ```
 
+Publish a branded landing page and course on a tenant host. Enroll a learner in
+the published version, complete a lesson, book a session and verify classroom
+attendance. The [Phase 10 showcase](../roadmap/phase-10-english-learning-mvp.md)
+uses tenant-authored placement scoring, taxonomy, content and completion rules.
+The English school and yoga studio exercise equivalent generic paths with
+different content and isolated records.
+
 ## Included
+
+For the marketplace, the selected offer is a standalone scheduled online
+one-to-one lesson, with an approved seller, one reservation, one order, and
+recoverable payment, refund and seller settlement. The agreed session admission
+checks authorize the learner and instructor who belong to that booking.
+
+For the institution proof:
 
 - One tenant.
 - One public landing page.
@@ -51,14 +84,17 @@ flowchart LR
 
 ## Excluded
 
-- Full billing.
+- Recurring or prepaid marketplace session packages, group-course sales and
+  cross-installation fulfillment for the first marketplace pilot.
+- Full storefront billing as a prerequisite for the institution validation.
 - Full page builder polish.
 - Advanced assessment engine.
 - AI pronunciation feedback.
 - Multi-region classroom operations.
-- Marketplace features.
 
 ## Why This Matters
 
-This slice keeps the platform honest. It exercises tenancy, content, catalog, enrollment, portal, scheduling, classroom, and analytics without requiring every module to reach final maturity.
+The marketplace path tests whether public discovery, private booking, live
+delivery and money agree across failures. The institution path tests whether
+different tenants can operate their own schools with the same core implementation.
 

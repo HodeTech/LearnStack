@@ -2,8 +2,9 @@
 
 ## Goal
 
-Turn a working product into an operable one, and build the infrastructure that was
-deliberately not built earlier.
+Qualify the first marketplace deployment for the live sales it admits. Extend that
+qualification as supported products, capacity and deployment modes grow. Deliver the
+demand-gated adapters when their recorded triggers fire.
 
 **Tenant authentication handoff — P02b-5.**
 [ADR-0064](../decisions/0064-tenant-api-authentication-boundary.md) qualifies the
@@ -13,7 +14,10 @@ qualification, mapped readiness and distributed/edge quota capacity. Existing
 visitor/peer floors still apply; the in-process subject limit promises no
 independent end-to-end throughput or immediate JWT/session revocation.
 
-Phase 11 carries two distinct bodies of work that share one exit gate.
+Phase 11 carries production qualification and demand-gated infrastructure work. The
+[marketplace pilot gate](#marketplace-pilot-production-readiness) is an early,
+deployment-scoped checkpoint. The full [phase exit](#phase-exit-decision) covers the
+support claims and triggered work for the broader release.
 
 The first is the classical hardening surface: security posture, reliability, backups,
 observability backends, performance budgets, live-classroom operations, deployment
@@ -30,16 +34,38 @@ as one.
 
 Two consequences follow, and both are stated plainly rather than implied:
 
-- **Until this phase ships, LearnStack supports `Development` and `SaaS` end to end.**
-  `Dedicated`, `SelfHostedOnline` and `SelfHostedAirGapped` are prepared seams in the
-  composition root — the enum values exist, the branches exist, the ports exist — but no
-  integration suite proves them. Phase 11 builds those suites, and until it does, the
-  product claim is two modes, not five.
+- [Deployment Models § Supported today versus prepared seam](../architecture/25-deployment-models.md#supported-today-versus-prepared-seam)
+  owns the current foundation and support state. The initial marketplace gate qualifies
+  the selected SaaS installation and its actual configuration. Each additional mode
+  needs its own qualification before it is offered.
 - **A trigger may fire early.** Each demand-gated item below carries an observable
   condition, not a date. If one fires during an earlier phase, the item moves to that
   phase and ADR-0035's table is amended. Nothing here is waiting on the calendar.
 
 ## Scope
+
+### Marketplace pilot production readiness
+
+Start qualification planning with [P09a-0](phase-09a-course-marketplace-pilot.md).
+Before **any real marketplace sale**, Phase 11 and P09a-4 verify evidence for the
+selected installation, region, provider accounts, deployed topology and bounded
+offer. The decision package records each applicable requirement, responsible owner,
+evidence reference and tested release configuration. A changed topology or provider
+triggers requalification of the affected controls.
+
+| Control | Evidence required before live sales |
+|---|---|
+| Deployment and recovery | Staging and reproducible release, rollback and health checks. Restore a backup on a fresh instance and verify booking, order and applicable entitlement integrity, including reconciliation of external effects after restore. |
+| Authentication, isolation and privacy | Qualify applicable [authentication activation checks](#tenant-authentication-production-activation), real roles, secrets, host admission, and protected browser and data paths. Prove tenant/organization isolation with the app role and verify the separate public projection, staff access, audit and data-request contracts. |
+| Commerce and capacity safety | Exercise duplicate events, late or failed confirmation, provider uncertainty, refunds and payout/dispute recovery with the selected provider. Demonstrate ownership and reconciliation across reservation, payment, delivery and settlement and exercise the stop-sales mechanism. |
+| Classroom and support | Verify real join and reconnect across expected network conditions, access revocation, attendance and known provider failure. Exercise support, cancellations, failed delivery, refund and escalation runbooks. Document recording policy and requalify applicable consent/storage controls before enabling recording. |
+| Operations and measurement | Demonstrate monitoring, alerts, operational owners and bounded pilot capacity. Publish a working dashboard and recovery drills for failed jobs, stalled or ambiguous payments and bookings, provider outages and classroom cost or availability. |
+
+The applicable portions of the security, data, observability, deployment and classroom
+sections below supply that evidence. The pilot uses only qualified capabilities.
+Independent installation support, optional recording activation and infrastructure
+adapters follow their own obligations and demand triggers. Pilot readiness and the
+P09a commercial and operational decision must both pass before admitting real sales.
 
 ### Demand-gated building blocks
 
@@ -181,8 +207,7 @@ the test asserting no network telemetry exporter is ever wired when `DeploymentM
 
 **`Dedicated` / `SelfHostedOnline` / `SelfHostedAirGapped` integration suites** —
 *trigger: a contract or a deployment exists for the mode.* These three `DeploymentMode`
-values are prepared seams until this phase builds their suites. **Until then, LearnStack
-supports `Development` and `SaaS` end to end and nothing else.** A suite here means: the
+values are prepared seams until this phase builds their suites. A suite here means: the
 composition root resolves every port to the implementation that mode requires, a full
 user journey runs against that resolution in CI, and the mode's distinctive constraints
 are asserted rather than assumed — no network egress for `SelfHostedAirGapped`, a
@@ -653,12 +678,16 @@ counters continue during suppression; their volume and retention need sizing too
 
 ### Live Classroom Operations
 
-LearnStack's classroom media stack is **self-hosted LiveKit OSS**
-([ADR-0005](../decisions/0005-live-classroom-media-stack.md)). Phase 11 validates the
-self-hosted deployment for production and documents the Cloud-fallback path behind the
-same `ILiveClassProvider`.
+Phase 11 validates the target selected under
+[Phase 08c's provider decision](phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+for the actual production workload, including the selected SaaS pilot. Self-hosted
+LiveKit OSS and Cloud share the `ILiveClassProvider` boundary in
+[ADR-0005](../decisions/0005-live-classroom-media-stack.md). Demonstrate the
+configuration switch outside production and qualify each target before using it for
+production delivery.
 
-- Validate the self-hosted LiveKit deployment under expected MVP load.
+- Validate the selected deployment under expected pilot load, and the self-hosted
+  deployment under its target load before offering that production configuration.
 - Define the first production region strategy.
 - Configure TURN/STUN: Coturn capacity, UDP/TCP ports, TLS for TURNS, network review when TURN traffic exceeds ~30% of total bandwidth.
 - Confirm the LiveKit Cloud fallback path is still configurable in one switch (provider registration), even if not active.
@@ -772,27 +801,35 @@ new erasure permission.
 
 ## Deliverables
 
-- Dapr, Kafka, Valkey, Vault and APISIX adapters registered behind their existing ports,
-  with the `DeploymentMode` composition root resolving each per mode.
-- Integration suites for `Dedicated`, `SelfHostedOnline` and `SelfHostedAirGapped`, and
-  the support claim updated from two modes to five.
+- A source-bound evidence record for the
+  [marketplace pilot production gate](#marketplace-pilot-production-readiness).
+- Dapr, Kafka, Valkey, Vault and APISIX adapters once their triggers fire, registered
+  behind their existing boundaries and resolved by the `DeploymentMode` composition
+  root.
+- Integration suites for each additional mode whose trigger fires:
+  `Dedicated`, `SelfHostedOnline` or `SelfHostedAirGapped`. Update the support
+  claim for each mode that qualifies.
 - When multiple native web processes must serve one browser session, a distributed
   adapter behind `BffSessionStore` with qualified credential custody/retention and
   atomic refresh, revocation and interruption behavior before that topology is
   activated. A sticky route does not satisfy this trigger.
-- `audit_log` converted to monthly range partitions — the parent created, the Packet 9
+- When the audit partition trigger fires, `audit_log` converted to monthly range
+  partitions — the parent created, the Packet 9
   table attached, indexes and policy recreated on it — with the partition-management and
   retention-purge jobs registered and monitored, and
   `Partition_Manager_Job_Is_Registered_AtStartup` catalogued here and green.
-- Licence-key operational surround: rotation procedure, revocation-list distribution,
+- When the Self-Hosted licence trigger fires, licence-key operational surround:
+  rotation procedure, revocation-list distribution,
   hot-reload runbook, grace-period load-test results.
-- Custom-domain TLS automation — ACME client, DNS provider adapters, renewal job, and
+- When a tenant needs its own domain in production, custom-domain TLS automation —
+  ACME client, DNS provider adapters, renewal job, and
   the edge certificate installation path — with certificate material travelling by
   secret-store replication rather than by payload. The `host-mappings` endpoint itself
   shipped in [Phase 02c](phase-02c-hub-foundation.md).
 - Managed-transcoder adapter behind `IVideoTranscoder`, or a recorded decision that its
   trigger has not fired.
-- Air-gapped telemetry file target with its operational controls and its no-egress test.
+- When the air-gapped deployment trigger fires, the telemetry file target with its
+  operational controls and no-egress test.
 - `GET /readyz` mapped and reading the registered health checks — the `audit` check from
   [Packet 9](phase-02a-kernel-tenancy.md) and the `outbox` check from
   [Phase 02b](phase-02b-events-auth.md) — plus the deployment-level backstop that stops
@@ -835,9 +872,10 @@ new erasure permission.
   access and artifact handling. Recovery preserves uncertain jobs and reservations;
   neither API restart nor missing/orphan child processes release external occupancy.
   The worker-host separation decision and any fired trigger have an explicit owner.
-- Every `DeploymentMode` value has an integration suite that runs a full user journey in
-  CI, and the documented support claim matches what those suites prove.
-- A second application instance can be started without a correctness regression:
+- Every claimed `DeploymentMode` has an integration suite that runs a full user
+  journey in CI. Document the state of modes that have yet to qualify.
+- Before qualifying a second application instance, demonstrate that it starts without
+  a correctness regression:
   distributed cache, cross-instance invalidation, and outbox dispatch under two
   dispatchers all behave.
 - Before multi-process web sessions are activated, two real web owners exercise
@@ -846,7 +884,7 @@ new erasure permission.
   replayed, and actual settlement governs cleanup. Restart/failover, credentials
   and provider-event retention have explicit evidence; sticky routing or the
   existing volatile store alone cannot establish continuity.
-- An integration event crosses a process boundary through Dapr and is delivered
+- When the Dapr trigger fires, an integration event crosses a process boundary and is delivered
   **at-least-once** to a subscriber in another process, with tenant context restored on
   the consumer side — and a forced redelivery of the same envelope produces exactly one
   effective business side effect, absorbed by `IInboxGuard`. That contract is stated by
@@ -854,7 +892,8 @@ new erasure permission.
   and by the glossary, and a cross-process transport does not change it. The retry and
   dead-letter contract being exercised here is
   [Phase 02b](phase-02b-events-auth.md)'s, unchanged.
-- Two dispatcher processes in separate pods drain the same queue with no duplicate
+- Before activating a multi-pod topology, two dispatcher processes in separate pods
+  drain the same queue with no duplicate
   business effect; a lease that expires mid-dispatch is reclaimed, the stale processor's
   writes are no-ops under the ownership fence, and `learnstack_outbox_lease_lost_total`
   both increments and pages. The lease duration is set against measured tail latency
@@ -877,7 +916,7 @@ new erasure permission.
   racing it is absorbed by `IInboxGuard`; and a terminal job has no operator requeue,
   because ADR-0103 admits none until a provider can prove quiescence, so its recovery is
   the domain's own, for example invitation reissue. Each case names the single effect it
-  expects, and each runs while a second pod holds the lease.
+  expects. A multi-pod qualification also runs each case while a second pod holds the lease.
 - Each asynchronous-store purge writer satisfies its bounded decision and exact
   migration/grant contract, using a named principal admitted by the required
   audited gate. Existing Platform outbox DELETE is not inbox, delivery or job
@@ -911,11 +950,10 @@ new erasure permission.
   bound.** Demonstrated, not asserted: a load test that runs a pathological query pattern
   and a large job burst on tenant A while measuring tenant B's p95 on the public read
   path.
-- `audit_log` partitions exist for the current and next two months, the retention purge
-  runs on schedule, and dropping a partition never removes a row still inside its
-  retention class.
-- No network telemetry exporter is wired under `SelfHostedAirGapped`, asserted by test
-  rather than by review.
+- After the partition trigger fires, partitions exist for the current and next two
+  months, the retention purge runs on schedule, and dropping a partition never removes
+  a row still inside its retention class.
+- Qualification of `SelfHostedAirGapped` includes an automated no-egress telemetry test.
 - Critical flows have sufficient logging and tracing, including the Hub contract surface.
 - Every [tenant authentication activation task](#tenant-authentication-production-activation)
   has deployment-specific evidence. Cold/warm cache, failing refresh, key withdrawal,
@@ -926,9 +964,11 @@ new erasure permission.
 - File uploads are safely constrained.
 - In-app classroom flows are load-tested for the expected MVP usage, and classroom cost
   monitoring exists before production launch.
-- Hub outage tolerance proven: entitlement resolution survives a Hub outage on a cold
-  cache by falling through to `platform_entitlement_cache` and honouring `grace_until`.
-- Self-Hosted 30-day grace period proven end to end on a running instance.
+- Qualification of Hub-backed deployment includes outage on a cold cache, where
+  entitlement resolution falls through to `platform_entitlement_cache` and honours
+  `grace_until`.
+- Qualification of licensed Self-Hosted deployment includes the 30-day grace period
+  end to end on a running instance.
 - ADR-0026 is Accepted.
 
 ## Risks
@@ -964,7 +1004,9 @@ new erasure permission.
 
 ## Phase Exit Decision
 
-LearnStack is production-ready when all of the following hold:
+The [marketplace pilot production gate](#marketplace-pilot-production-readiness)
+qualifies the bounded deployment before P09a admits real sales. The broader release
+is production-ready when all of the following hold:
 
 - Every `DeploymentMode` value that the product claims to support has a green integration
   suite, and any value without one has been publicly reclassified as unsupported.
@@ -975,8 +1017,8 @@ LearnStack is production-ready when all of the following hold:
   a stated bound, on both the request path and the job queue.
 - A backup has been restored to a fresh instance and the integration suite passed against
   it, within the last quarter.
-- The isolation regression suite covers every module shipped in Phases 04–09, runs as
-  `learnstack_app`, and is not skippable.
+- The isolation regression suite covers every shipped module, including marketplace data
+  boundaries when that capability ships, runs as `learnstack_app`, and is not skippable.
 - ADR-0026 is Accepted and the release process follows it.
 - The operational runbooks under `docs/runbooks/` cover the incidents this phase's
   subsystems can produce: Hub outage, licence expiry, partition-management failure,
