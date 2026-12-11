@@ -412,10 +412,14 @@ public sealed partial class GlobalIdentitySchemaTests
                     : attributes.Contains("STABLE", StringComparison.Ordinal) ? "s" : "v",
                 attributes.Contains("STRICT", StringComparison.Ordinal));
         }).OrderBy(function => function.Name, StringComparer.Ordinal).ToArray();
-        functions.Should().HaveCount(42, "the closed set includes three provider definers, one target transition guard, the federation connection guard, the operator resolver, the identity authority key guard, "
+        functions.Should().HaveCount(43, "the closed set includes three provider definers, one target transition guard, the federation connection guard, the operator resolver, the identity authority key guard, "
             + "the four data-request guards, their chunk and completed-export completeness checks, three canonical parent-scope checks, the retained own data-request scope definer, "
-            + "the request guard's User status witness and the delayed provider mirror's subject status");
-        functions.Count(function => function.Definer).Should().Be(19);
+            + "the request guard's User status witness, the delayed provider mirror's subject status and the erasure administrator standing read");
+        functions.Count(function => function.Definer).Should().Be(20);
+        functions.Single(function => function.Name == "fn_data_request_administrator_standing").Signature
+            .Should().Be("public.fn_data_request_administrator_standing(uuid,uuid)");
+        functions.Single(function => function.Name == "fn_data_request_administrator_standing").ReturnType
+            .Should().Be("table(subject_eligible boolean, other_eligible boolean)");
         functions.Single(function => function.Name == "fn_identity_provider_event_subject_status").Signature
             .Should().Be("public.fn_identity_provider_event_subject_status(uuid)");
         functions.Single(function => function.Name == "fn_identity_user_status").Signature
@@ -437,7 +441,7 @@ public sealed partial class GlobalIdentitySchemaTests
                 ? ProviderForbiddenFunctionBody()
                 : function.Name.StartsWith("fn_invitation_", StringComparison.Ordinal) ? EntryForbiddenFunctionBody()
                 : function.Name is "fn_identity_creation_attempt_admission" or "fn_identity_self_membership_scopes" or "fn_identity_invitation_entry" or "fn_tenancy_own_field_consent_scope"
-                    or "fn_identity_own_data_request_scopes"
+                    or "fn_identity_own_data_request_scopes" or "fn_data_request_administrator_standing"
                 ? EntryForbiddenFunctionBody()
                 : globalNames.Contains(function.Name) ? ForbiddenFunctionBody() : ContextualForbiddenFunctionBody();
             forbidden.IsMatch(function.Body).Should().BeFalse(

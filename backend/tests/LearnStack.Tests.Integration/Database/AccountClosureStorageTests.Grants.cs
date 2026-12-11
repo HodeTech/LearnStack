@@ -1,4 +1,3 @@
-using System.Reflection;
 using FluentAssertions;
 using LearnStack.Modules.Identity.Infrastructure.DataRequests;
 using Npgsql;
@@ -99,29 +98,18 @@ public sealed partial class AccountClosureStorageTests
     }
 
     /// <summary>
-    /// The last-administrator judgment of a participant tenant runs on the platform connection over exactly the predicate of
-    /// the deferred complete-graph guard, less <c>member.deleted_by IS NULL</c>, which <c>ck_memberships_lifecycle</c> makes
-    /// redundant beside <c>member.status = 'Active'</c> and which the role cannot read; it answers as the application role's
-    /// tenant-announced read answers.
+    /// The platform owner's judgment agrees with the confined application function when the app has its tenant and fences.
+    /// The platform uses its closed-column SQL and has no execute grant on the application function.
     /// </summary>
     [Fact]
     public async Task The_last_administrator_predicate_reads_the_same_answer_on_the_platform_connection()
     {
+        const string applicationStanding = "SELECT * FROM public.fn_data_request_administrator_standing(@tenant, @subject)";
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
-        var standing = (string)typeof(DataRequestStore).GetField("AdministratorStanding", BindingFlags.Static | BindingFlags.NonPublic)!
-            .GetValue(null)!;
-        const string Redundant = " AND member.deleted_by IS NULL";
-        standing.IndexOf(Redundant, StringComparison.Ordinal).Should().BeGreaterThan(0)
-            .And.Be(standing.LastIndexOf(Redundant, StringComparison.Ordinal), "the predicate names the Membership's deleter exactly once");
-        var platformStanding = standing.Replace(Redundant, string.Empty, StringComparison.Ordinal);
-
         await using var platform = await OpenAsync(database.PlatformConnectionString);
-        await using (var transaction = await platform.BeginTransactionAsync())
-        {
-            var verbatim = () => StandingAsync(platform, transaction, standing, SchemaFixture.TenantA, AdminA);
-            (await verbatim.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501",
-                "the deleter of a Membership is not among the role's columns");
-        }
+        (await ScalarAsync<bool>(platform, null, """
+            SELECT has_function_privilege(current_user,'public.fn_data_request_administrator_standing(uuid,uuid)','EXECUTE')
+            """)).Should().BeFalse();
 
         await using var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString);
         foreach (var (tenant, subject, expected) in new[]
@@ -133,22 +121,28 @@ public sealed partial class AccountClosureStorageTests
             await using (var read = await app.BeginTransactionAsync())
             {
                 await ScopeAsync(app, read, tenant);
-                (await StandingAsync(app, read, standing, tenant, subject)).Should().Be(expected);
+                var refusal = await DataExportTestKit.RefuseAsync(read,
+                    () => ExecuteAsync(app, read, applicationStanding, ("tenant", tenant), ("subject", subject)));
+                refusal.SqlState.Should().Be("P0301", "a tenant announcement alone grants no administrator standing read");
+                await LockAsync(app, read, tenant, subject, exclusive: false);
+                (await StandingAsync(app, read, applicationStanding, "tenant", tenant, subject, 0)).Should().Be(expected);
             }
 
             await using var transaction = await platform.BeginTransactionAsync();
-            (await StandingAsync(platform, transaction, platformStanding, tenant, subject)).Should().Be(expected,
+            (await StandingAsync(platform, transaction, AccountClosureOperatorOperations.AdministratorStandingSql,
+                "tenants", new[] { tenant }, subject, 1)).Should().Be(expected,
                 "the platform connection reads the application's answer for every tenant without announcing any");
         }
     }
 
-    private static async Task<string> StandingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Guid tenant, Guid subject)
+    private static async Task<string> StandingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql,
+        string scopeParameter, object scope, Guid subject, int firstOutcome)
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);
-        command.Parameters.AddWithValue("tenant", tenant);
+        command.Parameters.AddWithValue(scopeParameter, scope);
         command.Parameters.AddWithValue("subject", subject);
         await using var row = await command.ExecuteReaderAsync();
         (await row.ReadAsync()).Should().BeTrue();
-        return (row.GetBoolean(0) ? "True" : "False") + ":" + (row.GetBoolean(1) ? "True" : "False");
+        return $"{row.GetBoolean(firstOutcome)}:{row.GetBoolean(firstOutcome + 1)}";
     }
 }

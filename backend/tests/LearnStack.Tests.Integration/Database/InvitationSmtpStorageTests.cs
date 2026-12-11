@@ -14,6 +14,7 @@ public sealed class InvitationSmtpStorageTests(InvitationSmtpStorageFixture fixt
 {
     private static readonly string[] DefinerFunctions = new[]
         {
+            "fn_data_request_administrator_standing",
             "fn_identity_admin_admission_state", "fn_identity_audit_creation_guard", "fn_identity_audit_evidence",
             "fn_identity_creation_attempt_admission", "fn_identity_invitation_entry", "fn_identity_membership_admission_guard",
             "fn_identity_operator_resolve_user", "fn_identity_own_data_request_scopes", "fn_identity_provider_event_accept",
@@ -24,6 +25,7 @@ public sealed class InvitationSmtpStorageTests(InvitationSmtpStorageFixture fixt
         };
     private static readonly string[] AppExecutableDefinerFunctions = new[]
         {
+            "fn_data_request_administrator_standing",
             "fn_identity_admin_admission_state", "fn_identity_audit_evidence", "fn_identity_creation_attempt_admission",
             "fn_identity_invitation_entry", "fn_identity_operator_resolve_user", "fn_identity_own_data_request_scopes",
             "fn_identity_provider_event_subject_status", "fn_identity_self_membership_scopes", "fn_identity_user_status",

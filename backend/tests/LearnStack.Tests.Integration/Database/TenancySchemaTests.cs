@@ -1366,7 +1366,8 @@ public sealed partial class TenancySchemaTests
                 "learnstack_app data_subject_requests INSERT,SELECT",
                 "learnstack_app data_export_artifacts INSERT,SELECT",
                 "learnstack_app data_export_tickets INSERT,SELECT",
-                "learnstack_app data_export_chunks DELETE,INSERT,SELECT"]),
+                "learnstack_app data_export_chunks DELETE,INSERT,SELECT",
+                "learnstack_platform account_closure_finalization_receipts INSERT,SELECT"]),
         "every line is one line of the migration chains' grant matrices, and "
         + "learnstack_outbox_admin holds only declared outbox/delivery scheduling columns "
         + "and terminal audit INSERT");

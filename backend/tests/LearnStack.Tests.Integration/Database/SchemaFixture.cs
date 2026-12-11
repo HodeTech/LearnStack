@@ -157,6 +157,8 @@ public sealed class SchemaFixture : IAsyncLifetime
         RowsVisibleToTenantB["identity_authority"] = 1;
         RowsVisibleToTenantA["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
         RowsVisibleToTenantB["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
+        RowsVisibleToTenantA["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
+        RowsVisibleToTenantB["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
         foreach (var table in SchemaTableClasses.IdentityContextual)
         {
             RowsVisibleToTenantA[table] = table == "roles" ? 8 : table == "role_permission_grants" ? 7 : 2;

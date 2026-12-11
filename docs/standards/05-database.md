@@ -1105,7 +1105,7 @@ Step 3; contextual Membership/Role grants are implemented in Step 4.
 | `data_export_artifacts` | `SELECT, INSERT`; `UPDATE` of status, `purged_at`, `row_version` and the update stamps | `SELECT` of `id`, `tenant_id`, `request_id`, `status` and `expires_at` only ([ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) § 8) | — |
 | `data_export_tickets` | `SELECT, INSERT`; `UPDATE (consumed_at)` | — | — |
 | `data_export_chunks` | `SELECT, INSERT, DELETE` | — | — |
-| `account_closure_finalization_receipts` | — | `SELECT, INSERT` only. Finalize writes the bounded group list with its result and uses that receipt for repeats. | — |
+| `account_closure_finalization_receipts` | — | `SELECT, INSERT` only. Finalize writes the bounded group list with its result and uses that receipt for repeats. Forced RLS uses PostgreSQL's default deny for roles subject to row policies. | — |
 | `tenants` | `SELECT, INSERT, UPDATE` | `SELECT, INSERT, UPDATE, DELETE` | Lifecycle-column `SELECT` only; exact [projection grant](#job-lifecycle-projection) |
 | `organizations` | `SELECT, INSERT, UPDATE, DELETE` | `SELECT, INSERT, UPDATE, DELETE` | Lifecycle-column `SELECT` only; exact [projection grant](#job-lifecycle-projection) |
 | `tenant_domains` | `SELECT, INSERT, UPDATE, DELETE` | `SELECT` | — |

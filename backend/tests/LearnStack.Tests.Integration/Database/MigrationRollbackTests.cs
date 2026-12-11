@@ -192,7 +192,6 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
     private const string TenancyReversibleHead = "20261017210806_grant_job_lifecycle_projection";
     private const string PlatformReversibleHead = "20261017231821_index_background_job_control_quarantines";
     private const string IdentityReversibleHead = "20261028155736_add_identity_self_entry";
-    private const string IdentityAdministratorStandingHead = "20261211225000_bind_erasure_to_active_administrator_standing";
     private const string IdentityClosureReceiptHead = "20261211225100_record_account_closure_finalization_receipts";
     private const string CustomizationReversibleHead = "20260906100809_create_customization_schema";
 
@@ -259,8 +258,8 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
                 "20261109230237_membership_field_consent_evidence", "Retained consent evidence requires a reviewed forward migration."),
             (platform, "20261120120000_grant_platform_delivery_inspection", PlatformReversibleHead,
                 "20261122160000_add_data_request_protected_receipts", "Retained data request receipts require a reviewed forward migration."),
-            (identity, IdentityAdministratorStandingHead, IdentityReversibleHead,
-                IdentityClosureReceiptHead, "Account closure finalization receipts require a reviewed forward migration."),
+            (identity, IdentityClosureReceiptHead, IdentityReversibleHead,
+                "20261211234500_force_closure_receipt_row_security", "Closure receipt row security requires a reviewed forward migration."),
             (customization, CustomizationReversibleHead, CustomizationReversibleHead,
                 "20261109230218_membership_custom_field_definitions", "Retained custom field definitions require a reviewed forward migration."),
         })

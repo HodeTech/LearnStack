@@ -55,18 +55,18 @@ public sealed partial class GlobalIdentitySchemaTests(GlobalIdentitySchemaFixtur
     }
 
     [Fact]
-    public async Task Applied_census_has_seventy_tables_and_exactly_nineteen_confined_definers()
+    public async Task Applied_census_has_seventy_one_tables_and_exactly_twenty_confined_definers()
     {
         await using var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(fixture.Postgres.MigrationConnectionString);
         await SchemaTableClasses.AssertCompleteAsync(owner);
-        (await SchemaTableClasses.ReadAsync(owner)).Should().HaveCount(70, "sixty-six before P03-10 and its four data-request tables");
+        (await SchemaTableClasses.ReadAsync(owner)).Should().HaveCount(71, "sixty-six before P03-10 and its five data-request tables");
         var names = await SchemaQueries.ReadStringsAsync(owner, """
             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             WHERE n.nspname='public' AND p.prosecdef ORDER BY p.proname
             """, null);
         // The eighteenth is the request guard's User status witness (ADR-0107 § 7); the nineteenth is the delayed provider
         // mirror's subject status (ADR-0107 § 9). They are the two reads of another person's status.
-        names.Should().Equal("fn_identity_admin_admission_state", "fn_identity_audit_creation_guard", "fn_identity_audit_evidence",
+        names.Should().Equal("fn_data_request_administrator_standing", "fn_identity_admin_admission_state", "fn_identity_audit_creation_guard", "fn_identity_audit_evidence",
             "fn_identity_creation_attempt_admission", "fn_identity_invitation_entry", "fn_identity_membership_admission_guard",
             "fn_identity_operator_resolve_user", "fn_identity_own_data_request_scopes", "fn_identity_provider_event_accept",
             "fn_identity_provider_event_claim", "fn_identity_provider_event_retire", "fn_identity_provider_event_subject_status",
@@ -80,7 +80,7 @@ public sealed partial class GlobalIdentitySchemaTests(GlobalIdentitySchemaFixtur
               AND r.rolname='learnstack_migration' AND NOT r.rolbypassrls
               AND 'search_path=pg_catalog'=ANY(p.proconfig)
               AND NOT EXISTS (SELECT 1 FROM aclexplode(p.proacl) acl WHERE acl.grantee=0)
-            """)).Should().Be(19);
+            """)).Should().Be(20);
         (await ScalarAsync<long>(owner, null, """
             SELECT count(*) FROM pg_class WHERE oid IN ('public.users'::regclass,'public.identity_authority'::regclass)
               AND relrowsecurity AND relforcerowsecurity
@@ -167,9 +167,10 @@ public sealed partial class GlobalIdentitySchemaTests(GlobalIdentitySchemaFixtur
 
     [Theory]
     [InlineData("DELETE FROM public.users")]
-    // The data-request tables reference users, so a TRUNCATE that reaches the users guard names them too.
+    // Include the data-request tables and their dependent receipts so TRUNCATE reaches the users guard.
     [InlineData("TRUNCATE public.users, public.memberships, public.membership_profiles, public.membership_role_assignments, public.invitations, "
-        + "public.data_subject_requests, public.data_export_artifacts, public.data_export_tickets, public.data_export_chunks")]
+        + "public.data_subject_requests, public.data_export_artifacts, public.data_export_tickets, public.data_export_chunks, "
+        + "public.account_closure_finalization_receipts")]
     [InlineData("UPDATE public.users SET status='Closing'")]
     public async Task Owner_execution_cannot_remove_or_mutate_the_permanent_binding(string sql)
     {

@@ -223,7 +223,7 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
 
         // Removal: refused by the missing grant, and by the trigger once the grant is widened.
         string[] references = ["users", "memberships", "membership_profiles", "membership_role_assignments", "invitations",
-            "data_subject_requests", "data_export_artifacts", "data_export_tickets", "data_export_chunks"];
+            "data_subject_requests", "data_export_artifacts", "data_export_tickets", "data_export_chunks", "account_closure_finalization_receipts"];
         // The users table first, so its own statement trigger is the first TRUNCATE trigger to fire.
         var truncate = "TRUNCATE " + string.Join(", ", references.Select(table => "public." + table));
         var delete = $"DELETE FROM public.users WHERE id='{PersonA:D}'";
