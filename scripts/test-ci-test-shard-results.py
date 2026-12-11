@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -608,13 +609,16 @@ class AggregateControls(unittest.TestCase):
                     if step.get('name') == 'Compose stack validates, with and without the gated profile')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / '.env.example').write_text('DEVELOPMENT_PLACEHOLDER=value\n')
+            (root / 'scripts').mkdir()
+            for name in ('Makefile', '.env.example', 'scripts/development-env.mjs'):
+                shutil.copyfile(ROOT / name, root / name)
             docker = root / 'docker'
-            docker.write_text('#!/bin/sh\nexit 17\n')
+            docker.write_text('#!/bin/sh\ntest -s .env || exit 16\nexit 17\n')
             docker.chmod(0o700)
             failed = subprocess.run(['/bin/bash', '-e', '-c', step['run']], cwd=root,
-                env={'PATH': str(root) + ':/usr/bin:/bin'}, capture_output=True, text=True, timeout=5)
-            self.assertEqual(17, failed.returncode)
+                env={'PATH': os.pathsep.join((str(root), os.environ['PATH']))},
+                capture_output=True, text=True, timeout=5)
+            self.assertEqual(17, failed.returncode, failed.stderr)
             self.assertFalse((root / '.env').exists())
 
     def test_yaml_parser_refuses_duplicates_aliases_tags_multiple_documents_and_complex_keys(self):

@@ -22,7 +22,6 @@ public sealed partial class DataRequestHttpTests
 
         using var minted = await SendAsync(client, session, OwnPath + "/" + first.ToString("D") + "/artifact/tickets", "POST", "{}");
         var ticket = (await JsonAsync(minted)).GetProperty("ticket").GetString()!;
-        minted.Headers.CacheControl!.NoStore.Should().BeTrue();
 
         // Another session of the same person: a different validated credential.
         var other = AccountSiteHttpTests.Token(proof.Issuer, English, actor: EnglishLearner.Value,
@@ -68,13 +67,16 @@ public sealed partial class DataRequestHttpTests
             await ProblemAsync(revoked, HttpStatusCode.NotFound, "not_found");
 
         // An expired ticket refuses although unconsumed.
-        using var fresh = await SendAsync(client, session, OwnPath + "/" + second.ToString("D") + "/artifact/tickets", "POST", "{}");
-        var current = (await JsonAsync(fresh)).GetProperty("ticket").GetString()!;
+        var tickets = OwnPath + "/" + second.ToString("D") + "/artifact/tickets";
+        using var expiring = await SendAsync(client, session, tickets, "POST", "{}");
+        var unused = (await JsonAsync(expiring)).GetProperty("ticket").GetString()!;
+        await BackdateTicketsAsync(proof, tenant);
+        using (var late = await ChunkAsync(client, session, second, unused, 0))
+            await ProblemAsync(late, HttpStatusCode.NotFound, "not_found");
+        using var replacement = await SendAsync(client, session, tickets, "POST", "{}");
+        var current = (await JsonAsync(replacement)).GetProperty("ticket").GetString()!;
         using (var ok = await ChunkAsync(client, session, second, current, 0))
             await JsonAsync(ok);
-        await BackdateTicketsAsync(proof, tenant);
-        using (var late = await ChunkAsync(client, session, second, current, 0))
-            await ProblemAsync(late, HttpStatusCode.NotFound, "not_found");
 
         // An administrator who files nothing and is not the subject reaches no ticket.
         using (var admin = await SendAsync(client, proof.Token(EnglishAdmin, English), OwnPath + "/" + second.ToString("D") + "/artifact/tickets", "POST", "{}"))

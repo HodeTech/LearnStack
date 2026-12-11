@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using FluentAssertions;
 using LearnStack.Infrastructure.Identity.AccountRemoval;
 using LearnStack.SharedKernel.Identity;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace LearnStack.Tests.Architecture;
@@ -92,11 +94,30 @@ public sealed partial class AccountRemovalAdapterConventionTests
     [Fact]
     public void Account_Removal_Adapter_Sends_Only_The_Token_Post_And_The_User_Delete()
     {
-        VerbOffenders(Sources()).Should().BeEmpty(
+        var sources = Sources();
+        VerbOffenders(sources).Should().BeEmpty(
             "Fix: the adapter's client can also create and update users; it sends the token POST and the deletion DELETE and no other verb (ADR-0107 § 7)");
-        var adapter = Sources()[AdapterSource];
-        adapter.Should().Contain("HttpMethod.Post").And.Contain("HttpMethod.Delete",
-            "the premise: the scan reads the file that sends the two admitted requests");
+        UsesOnlyAdmittedMethodRoutePairs(sources[AdapterSource]).Should().BeTrue();
+
+        var swapped = """
+            new HttpRequestMessage(HttpMethod.Delete, KeycloakAccountRemovalRoutes.Token(options));
+            new HttpRequestMessage(HttpMethod.Post, KeycloakAccountRemovalRoutes.User(options, user));
+            """;
+        UsesOnlyAdmittedMethodRoutePairs(swapped).Should().BeFalse("both methods and both routes occur, but on the wrong requests");
+    }
+
+    private static bool UsesOnlyAdmittedMethodRoutePairs(string source)
+    {
+        var requests = CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+            .Where(creation => creation.Type.ToString().Split('.').Last() == "HttpRequestMessage")
+            .Select(creation => creation.ArgumentList?.Arguments.ToArray() ?? [])
+            .Select(arguments => arguments is [var method, { Expression: InvocationExpressionSyntax route }]
+                ? (method.Expression.ToString(), route.Expression.ToString()) : (string.Empty, string.Empty))
+            .OrderBy(pair => pair.Item1, StringComparer.Ordinal);
+        return requests.SequenceEqual([
+            ("HttpMethod.Delete", "KeycloakAccountRemovalRoutes.User"),
+            ("HttpMethod.Post", "KeycloakAccountRemovalRoutes.Token"),
+        ]);
     }
 
     [Fact]

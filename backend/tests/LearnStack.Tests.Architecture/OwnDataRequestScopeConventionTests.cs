@@ -75,8 +75,8 @@ public sealed class OwnDataRequestScopeConventionTests
         try
         {
             string[] Callers(string targetType, string member) => modules.SelectMany(module => module.Types)
-                .SelectMany(Flatten).Where(type => !type.Name.Contains('<', StringComparison.Ordinal)
-                    && !type.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute"))
+                .SelectMany(Flatten)
+                .Where(type => !type.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute"))
                 .SelectMany(type => Il.Methods(type).Where(method => method.Definition.HasBody)
                     .SelectMany(method => method.Definition.Body.Instructions.Where(instruction => instruction.Operand is MethodReference target
                         && target.DeclaringType.FullName == targetType && target.Name == member)
@@ -112,12 +112,14 @@ public sealed class OwnDataRequestScopeConventionTests
             module.Types.Remove(rogueMinter);
             Minters().Select(type => type.FullName).Should().Equal(Source);
             var target = witnessType.Methods.Single(method => method.Name == "TryBindTo");
-            var probe = new TypeDefinition("ReviewProbe", "DataRequestBinding", Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
+            // Roslyn puts angle brackets in file-local type names. Such types can still exercise production authority.
+            const string fileLocal = "<ReviewProbe>F0000000000000000000000000000000000000000000000000000000000000000__DataRequestBinding";
+            var probe = new TypeDefinition("ReviewProbe", fileLocal, Mono.Cecil.TypeAttributes.Class, module.TypeSystem.Object);
             var method = new MethodDefinition("Bind", Mono.Cecil.MethodAttributes.Static, module.TypeSystem.Void);
             method.Body.Instructions.Add(Instruction.Create(OpCodes.Call, target));
             method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
             probe.Methods.Add(method); module.Types.Add(probe);
-            Callers(Witness, "TryBindTo").Should().Contain("ReviewProbe.DataRequestBinding.Bind");
+            Callers(Witness, "TryBindTo").Should().Contain("ReviewProbe." + fileLocal + ".Bind");
             module.Types.Remove(probe);
             Callers(Witness, "TryBindTo").Should().Equal(Unit + ".SetTenantContextCoreAsync");
         }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using FluentAssertions;
 using LearnStack.Api.Composition;
+using LearnStack.Modules.Identity.Domain;
 using LearnStack.Modules.Identity.Infrastructure.Bindings;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
@@ -40,6 +41,13 @@ public sealed class UserDataParticipantCensusTests
             .Should().Contain("User data participant outside a module boundary: " + typeof(PlantedParticipant).FullName);
         var twice = registered.Append(registered.First(type => ModuleOf(type.Assembly) == "Identity")).ToArray();
         CensusOffenders(referencing, twice).Should().Contain("More than one user data participant: Identity");
+
+        const string membershipOnly = "MembershipOnly";
+        var planted = new[] { (Name: "MembershipId", ClrType: typeof(Guid)), (Name: "TenantId", ClrType: typeof(Guid)) };
+        var plantedModules = planted.Any(property => IsPersonReference(property.Name, property.ClrType))
+            ? new[] { membershipOnly } : [];
+        CensusOffenders(plantedModules, []).Should().Equal("Missing user data participant registration: " + membershipOnly);
+        IsPersonReference("TenantId", typeof(Guid)).Should().BeFalse();
     }
 
     [Fact]
@@ -74,16 +82,23 @@ public sealed class UserDataParticipantCensusTests
             .ToArray();
     }
 
-    /// <summary>A module whose mapped model has a <see cref="UserId"/> property holds a person reference.</summary>
+    /// <summary>A module that maps a User or Membership identifier holds a person reference.</summary>
     private static string[] ModulesWithPersonReferences() =>
         Modules.Mapped.Where(module =>
             {
                 using var context = module.Context();
                 return context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
-                    .Any(property => property.ClrType == typeof(UserId) || property.ClrType == typeof(UserId?));
+                    .Any(property => IsPersonReference(property.Name, property.ClrType));
             })
             .Select(module => ModuleOf(module.Domain)!)
             .Order(StringComparer.Ordinal).ToArray();
+
+    private static bool IsPersonReference(string name, Type mappedType)
+    {
+        var type = Nullable.GetUnderlyingType(mappedType) ?? mappedType;
+        return type == typeof(UserId) || type == typeof(MembershipId)
+            || type == typeof(Guid) && name.EndsWith("MembershipId", StringComparison.Ordinal);
+    }
 
     private static List<string> CensusOffenders(IReadOnlyCollection<string> referencing, IReadOnlyCollection<Type> registered)
     {

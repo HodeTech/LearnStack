@@ -70,7 +70,7 @@ public sealed partial class DataRequestHttpTests(PublicReadFixture parent)
     {
         var text = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(expected, text);
-        response.Headers.CacheControl?.NoStore.Should().BeTrue();
+        (response.Headers.CacheControl?.NoStore).Should().BeTrue("the response must carry Cache-Control: no-store");
         using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
     }

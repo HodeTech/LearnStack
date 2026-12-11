@@ -5,6 +5,8 @@ using FluentAssertions;
 using LearnStack.Application.Jobs;
 using LearnStack.Infrastructure.DataProtection;
 using LearnStack.Infrastructure.Jobs;
+using LearnStack.Infrastructure.Messaging;
+using LearnStack.Infrastructure.Persistence;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.Modules.Identity.Domain;
@@ -148,25 +150,65 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
     public async Task A_failed_attempt_rolls_every_write_back_and_the_retry_stores_exactly_once()
     {
         await using var database = await OpenDatabaseAsync();
-        var probe = new FailingParticipant();
-        await using var host = Host(services => services.AddSingleton<IUserDataParticipant>(probe));
+        await using var host = Host();
         var request = await FileExportAsync(SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        var earlier = TenantWideA.Artifact!.Value;
+        var before = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
+        var job = await SubmitAsync(SchemaFixture.TenantA, null, request);
 
-        var failed = await RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
+        await using var owner = await PostgresFixture.OpenAsync(database.MigrationConnectionString);
+        await SchemaQueries.ExecuteAsync(owner, null, $$"""
+            CREATE SEQUENCE public.export_chunk_write_reached;
+            GRANT USAGE ON SEQUENCE public.export_chunk_write_reached TO learnstack_app;
+            CREATE FUNCTION fail_export_chunk() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $test$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM public.data_export_artifacts WHERE id='{{earlier:D}}' AND status='revoked')
+                   AND EXISTS (SELECT 1 FROM public.data_subject_requests WHERE id='{{request:D}}' AND status='fulfilling') THEN
+                    PERFORM nextval('public.export_chunk_write_reached');
+                    RAISE EXCEPTION 'synthetic late export conflict' USING ERRCODE='40001';
+                END IF;
+                RAISE EXCEPTION 'export did not reach the expected write boundary' USING ERRCODE='23514';
+            END $test$;
+            CREATE TRIGGER fail_export_chunk BEFORE INSERT ON public.data_export_chunks
+                FOR EACH ROW EXECUTE FUNCTION fail_export_chunk();
+            """);
+        var failed = await RunAsync(host.Services, job);
+        await SchemaQueries.ExecuteAsync(owner, null, "DROP TRIGGER fail_export_chunk ON public.data_export_chunks; DROP FUNCTION fail_export_chunk();");
 
         failed.CommitAcknowledged.Should().BeFalse();
         failed.KnownRollback.Should().BeTrue();
-        failed.Decision.ErrorCode.Should().Be("unexpected_fault", "a participant's own refusal is not a dependency outage");
+        failed.Decision.ErrorCode.Should().Be("dependency_unavailable");
+        await using (var reached = owner.CreateCommand())
+        {
+            // PostgreSQL sequence advancement survives the business rollback.
+            reached.CommandText = "SELECT is_called FROM public.export_chunk_write_reached";
+            (await reached.ExecuteScalarAsync()).Should().Be(true, "the attempt reached the chunk insert after both transitions ran");
+        }
         (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("requested", "the attempt's transitions rolled back");
-        var untouched = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
-        untouched.Should().NotContain(artifact => artifact.Request == request);
-        untouched.Single(artifact => artifact.Id == TenantWideA.Artifact!.Value).Status.Should().Be("available",
-            "the earlier artifact is withdrawn only together with its successor");
+        (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(before,
+            "the previous artifact and ciphertext survive and no new artifact is left behind");
 
-        var retried = await RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
+        var dispatcher = host.Services.GetRequiredKeyedService<PrivilegedDataSource>(OutboxDispatcherDataSource.Key);
+        var control = new PostgresBackgroundJobControlStore(dispatcher, host.Services.GetRequiredService<BackgroundJobDefinitionRegistry>(),
+            host.Services.GetRequiredService<BackgroundJobRuntimeOptions>(), host.Services.GetRequiredService<IGuidFactory>());
+        var rollback = await control.FinishKnownRollbackAsync(BackgroundJobExecutionIdentity.FromReceipt(failed.Receipt), failed.Decision);
+        rollback.ThrowIfFailed();
+        rollback.CommitAcknowledged.Should().BeTrue();
+        rollback.Value!.Phase.Should().Be("pending");
+        rollback.Value.WakeGeneration.Should().Be(2);
+        var routing = host.Services.GetRequiredService<PostgresBackgroundJobRoutingStore>();
+        (await routing.TryClaimAsync(job, 2)).Should().BeNull("backoff still gates the retry");
+        await using (var connection = await PostgresFixture.OpenAsync(database.OutboxConnectionString))
+            await SchemaQueries.ExecuteAsync(connection, null,
+                "UPDATE background_jobs SET available_after=clock_timestamp() WHERE id=@id", ("id", job.Value));
+        var retry = await routing.TryClaimAsync(job, 2);
+        retry.Should().NotBeNull();
+        var retried = await RunAsync(host.Services, retry!);
         var again = await RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
 
         retried.CommitAcknowledged.Should().BeTrue();
+        retried.Receipt.NormalAttemptOrdinal.Should().Be(2);
+        (await BackgroundJobRuntimeRows.CountAttemptsAsync(database.AppConnectionString, job)).Should().Be(2);
         again.CommitAcknowledged.Should().BeTrue();
         (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("completed");
         var artifacts = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
@@ -345,10 +387,13 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
             organization: organization, tenant: tenant, parameters: BackgroundJobPayloadContract.Serialize(new DataExportJobParameters(request),
                 typeof(DataExportJobParameters), BackgroundJobPayloadKind.Parameters));
 
-    private async Task<JobBusinessExecutionResult> RunAsync(IServiceProvider services, BackgroundJobId job)
+    private async Task<JobBusinessExecutionResult> RunAsync(IServiceProvider services, BackgroundJobId job) =>
+        await RunAsync(services, await DataExportTestKit.RoutingClaim.ClaimAsync(_database!.OutboxConnectionString, job));
+
+    private static async Task<JobBusinessExecutionResult> RunAsync(IServiceProvider services, BackgroundJobRoutingClaim claim)
     {
         var executor = services.GetRequiredService<JobExecutor>();
-        var start = await executor.ExecuteAsync(await DataExportTestKit.RoutingClaim.ClaimAsync(_database!.OutboxConnectionString, job), BackgroundJobTestRun.Create());
+        var start = await executor.ExecuteAsync(claim, BackgroundJobTestRun.Create());
         start.Outcome.Should().Be(JobStartExecutionOutcome.Started);
         return await executor.ExecuteBusinessAsync(start.Receipt!, start.Receipt!.Run.OpenBoundary(BackgroundJobCheckpointKind.Transactional));
     }
@@ -493,22 +538,6 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
 
     [GeneratedRegex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")]
     private static partial Regex Identifier();
-
-    /// <summary>Throws on its first export and succeeds afterwards: a transient failure inside the business transaction.</summary>
-    private sealed class FailingParticipant : IUserDataParticipant
-    {
-        private int _calls;
-
-        public string Key => "probe";
-
-        public Task ExportAsync(UserDataSubject subject, IUserDataExportWriter writer, CancellationToken cancellationToken) =>
-            Interlocked.Increment(ref _calls) == 1
-                ? throw new InvalidOperationException("Synthetic transient export failure.")
-                : Task.CompletedTask;
-
-        public Task<IReadOnlyCollection<RetainedReferenceCount>> DescribeRetainedAsync(UserDataSubject subject,
-            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyCollection<RetainedReferenceCount>>([]);
-    }
 
     /// <summary>Writes past any ceiling until refused.</summary>
     private sealed class BulkParticipant : IUserDataParticipant
