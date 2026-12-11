@@ -12,7 +12,8 @@ namespace LearnStack.Modules.Identity.Application.DataRequests;
 /// <b>What it judges.</b> The subject holds a Membership of any status in the group (a Revoked tombstone counts);
 /// at creation no non-terminal request of the same kind, subject and group exists, and at execution none but the
 /// executing one; an erasure of the tenant-wide group is refused while the subject is the tenant's only eligible
-/// tenant-wide administrator; and the registered <see cref="IDataRequestHoldSource"/> reports no hold. It reads on the
+/// tenant-wide administrator; an administrator's erasure still requires a Revoked Membership at execution;
+/// and the registered <see cref="IDataRequestHoldSource"/> reports no hold. It reads on the
 /// caller's announced group transaction as <c>learnstack_app</c> and confers no authority.
 /// </para>
 /// <para>
@@ -60,6 +61,13 @@ public sealed class DataRequestEligibility(IDataRequestStore store, IDataRequest
         if (active is not null && (query.Stage == DataRequestEligibilityStage.Creation || active.Id.Value != query.RequestId))
         {
             return DataRequestEligibilityDecision.Refused(DataRequestIneligibility.RequestAlreadyActive);
+        }
+
+        if (query.Kind == DataRequestKind.Erasure && query.Origin == DataRequestOrigin.Administrator
+            && query.Stage == DataRequestEligibilityStage.Execution
+            && await store.HoldsCurrentMembershipAsync(query.SubjectUserId, cancellationToken).ConfigureAwait(false))
+        {
+            return DataRequestEligibilityDecision.Refused(DataRequestIneligibility.BlockedMembershipCurrent);
         }
 
         if (query.Kind == DataRequestKind.Erasure && query.Group.IsTenantWide

@@ -27,6 +27,8 @@ namespace LearnStack.SharedKernel.DataProtection;
 /// cannot both pass; at execution the request being executed is that row and is not counted;</item>
 /// <item>an <see cref="DataRequestKind.Erasure"/> is refused when the subject is the only eligible
 /// tenant-wide administrator (<see cref="DataRequestIneligibility.BlockedLastAdministrator"/>);</item>
+/// <item>at execution of an administrator's erasure, the subject still has no Active or Suspended
+/// Membership in its group (<see cref="DataRequestIneligibility.BlockedMembershipCurrent"/>);</item>
 /// <item>the registered <see cref="IDataRequestHoldSource"/> is consulted, and a hold refuses with
 /// <see cref="DataRequestIneligibility.BlockedHold"/>.</item>
 /// </list>
@@ -54,6 +56,7 @@ public enum DataRequestIneligibility
     RequestAlreadyActive = 2,
     BlockedLastAdministrator = 3,
     BlockedHold = 4,
+    BlockedMembershipCurrent = 5,
 }
 
 /// <summary>What eligibility is asked about.</summary>
@@ -116,13 +119,13 @@ public sealed record DataRequestEligibilityDecision
     public bool IsEligible => Reason is null;
 
     /// <summary>
-    /// The refusal a request records, for the two reasons that are refusals rather than structural
-    /// answers; <see langword="null"/> otherwise.
+    /// The refusal a request records, or <see langword="null"/> for a structural failure.
     /// </summary>
     public DataRequestRefusal? Refusal => Reason switch
     {
         DataRequestIneligibility.BlockedHold => DataRequestRefusal.BlockedHold,
         DataRequestIneligibility.BlockedLastAdministrator => DataRequestRefusal.BlockedLastAdministrator,
+        DataRequestIneligibility.BlockedMembershipCurrent => DataRequestRefusal.BlockedMembershipCurrent,
         _ => null,
     };
 }

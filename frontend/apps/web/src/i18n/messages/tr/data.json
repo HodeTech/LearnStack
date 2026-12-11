@@ -146,7 +146,8 @@
   },
   "blocked_reason": {
     "blocked_hold": "Buradaki verileriniz bekletmeye alındığı için, örneğin açık bir ödeme konusu nedeniyle, durduruldu. Kurumla iletişime geçin; bekletme kaldırıldığında yeniden talepte bulunabilirsiniz.",
-    "blocked_last_administrator": "Bu kurumun tek yöneticisi siz olduğunuz için durduruldu. Başka bir yönetici atandıktan sonra yeniden talepte bulunabilirsiniz."
+    "blocked_last_administrator": "Bu kurumun tek yöneticisi siz olduğunuz için durduruldu. Başka bir yönetici atandıktan sonra yeniden talepte bulunabilirsiniz.",
+    "blocked_membership_current": "Bu kapsamda güncel bir üyeliğiniz olduğu için kurumunuzun talebi durduruldu. Verilerinizin silinmesini hâlâ istiyorsanız kendiniz talepte bulunabilirsiniz."
   },
   "last_refusal": {
     "blocked_window": "Bir operatör bekleme süresi dolmadan işleme başlamayı denedi. Talebiniz hâlâ planlı durumda.",

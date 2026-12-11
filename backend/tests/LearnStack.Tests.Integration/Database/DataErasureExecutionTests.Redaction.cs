@@ -93,20 +93,22 @@ public sealed partial class DataErasureExecutionTests
         string.Join(Environment.NewLine, await IdentifiersInPayloadsAsync(_database!.PlatformConnectionString, SchemaFixture.TenantA, identifiers)).Should()
             .BeEmpty("no payload names the person or a request Membership after the privileged step, except own keys");
 
-        // The scalar columns of every row that named the person, and of the row the person acted in, are cleared.
+        // The subject's actor details are cleared. Rows that named them remain present.
         var rows = named.Select(occurrence => occurrence.Row).Append(attributed).Distinct().ToArray();
         await using var reader = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.PlatformConnectionString);
         await using var survivors = new NpgsqlCommand("""
-            SELECT count(*) FILTER (WHERE actor_email IS NOT NULL), count(*) FILTER (WHERE ip_address IS NOT NULL),
-                count(*) FILTER (WHERE user_agent IS NOT NULL), count(*)
+            SELECT count(*) FILTER (WHERE actor_user_id = @subject AND actor_email IS NOT NULL),
+                count(*) FILTER (WHERE actor_user_id = @subject AND ip_address IS NOT NULL),
+                count(*) FILTER (WHERE actor_user_id = @subject AND user_agent IS NOT NULL), count(*)
             FROM public.audit_log WHERE tenant_id = @tenant AND id = ANY(@rows)
             """, reader);
         survivors.Parameters.AddWithValue("tenant", SchemaFixture.TenantA);
+        survivors.Parameters.AddWithValue("subject", PersonA);
         survivors.Parameters.AddWithValue("rows", rows);
         await using var counts = await survivors.ExecuteReaderAsync();
         (await counts.ReadAsync()).Should().BeTrue();
         (counts.GetInt64(0), counts.GetInt64(1), counts.GetInt64(2)).Should().Be((0, 0, 0),
-            "no e-mail, address or agent survives on a row that named the person");
+            "no e-mail, address or agent survives where the person was the actor");
         counts.GetInt64(3).Should().Be(rows.Length, "every row the proof names is still there: redaction rewrites rows, it deletes none");
     }
 

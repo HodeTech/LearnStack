@@ -76,8 +76,10 @@ internal sealed class DataSubjectRequestConfiguration : IEntityTypeConfiguration
                     AND ((status = 'failed' AND failure_reason IN ('export_too_large','execution_failed')
                             AND (failure_reason <> 'export_too_large' OR kind = 'export'))
                         OR (status <> 'failed' AND failure_reason IS NULL))
-                    AND (last_refusal IS NULL OR last_refusal IN ('blocked_window','blocked_hold','blocked_last_administrator'))
-                    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator'))) IS TRUE
+                    AND (last_refusal IS NULL OR last_refusal IN ('blocked_window','blocked_hold','blocked_last_administrator')
+                        OR (last_refusal = 'blocked_membership_current' AND status = 'blocked'
+                            AND kind = 'erasure' AND origin = 'administrator'))
+                    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator','blocked_membership_current'))) IS TRUE
                 """);
             table.HasCheckConstraint("ck_data_subject_requests_times",
                 "(isfinite(created_at) AND (updated_at IS NULL OR (isfinite(updated_at) AND updated_at >= created_at)) AND (execute_at IS NULL OR isfinite(execute_at))) IS TRUE");

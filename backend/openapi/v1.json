@@ -30776,13 +30776,14 @@
               "blocked_window",
               "blocked_hold",
               "blocked_last_administrator",
+              "blocked_membership_current",
               null
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys."
+            "description": "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. blocked_membership_current means an administrator\u0027s erasure stopped before changing data because the person holds a current membership in the group."
           },
           "failureReason": {
             "enum": [
@@ -32608,13 +32609,14 @@
               "blocked_window",
               "blocked_hold",
               "blocked_last_administrator",
+              "blocked_membership_current",
               null
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. For a scheduled closure it is the reason an operator\u0027s Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable."
+            "description": "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. blocked_membership_current means an administrator\u0027s erasure stopped before changing data because the person holds a current membership in the group. For a scheduled closure it is the reason an operator\u0027s Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable."
           },
           "failureReason": {
             "enum": [

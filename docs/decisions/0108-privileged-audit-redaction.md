@@ -200,3 +200,17 @@ implemented.
   [ADR-0107](0107-data-request-fulfillment-and-account-closure.md)
 - [Audit Subsystem](../architecture/31-audit-subsystem.md),
   [Audit Coverage](../standards/18-audit-coverage.md)
+
+## Amendments
+
+### Amendment 1 — Confine actor-field redaction to the subject (2026-12-11)
+
+In § 5, set `ip_address`, `user_agent` and `actor_email` to NULL only where
+`actor_user_id` equals the subject. A match through the entity or a payload
+reference can select a row written by another actor. Preserve that actor's
+request details and redact references to the subject at declared payload
+pointers. Same-actor rows and payload fields report actual per-column changes.
+The selection, retained references, six-column grant and commit boundary
+continue to follow §§ 3–9. The global identity creation guard already requires
+the actor fields to be NULL on creation attempts. The
+[erasure runbook](../runbooks/data-erasure.md) describes the result.

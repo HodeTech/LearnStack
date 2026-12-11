@@ -327,7 +327,8 @@ public sealed class DataSubjectRequestDomainTests
         DataRequestCodes.Statuses.Codes.Should().Equal("requested", "scheduled", "fulfilling", "awaiting_privileged_step",
             "completed", "blocked", "failed", "cancelled");
         DataRequestCodes.Origins.Codes.Should().Equal("self", "administrator", "closure_fanout");
-        DataRequestCodes.Refusals.Codes.Should().Equal("blocked_window", "blocked_hold", "blocked_last_administrator");
+        DataRequestCodes.Refusals.Codes.Should().Equal("blocked_window", "blocked_hold", "blocked_last_administrator",
+            "blocked_membership_current");
         DataRequestCodes.FailureReasons.Codes.Should().Equal("export_too_large", "execution_failed");
         DataRequestCodes.ArtifactStatuses.Codes.Should().Equal("available", "revoked", "expired", "purged");
         DataRequestCodes.RetainedKinds.Codes.Should().Equal("consent_evidence", "invitation_record", "invitation_envelope",

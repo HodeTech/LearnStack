@@ -269,18 +269,13 @@ public sealed partial class DataErasureExecutionTests
     }
 
     /// <summary>
-    /// CHARACTERIZATION of a decision still owed (amendments-owed item 34, ADR-0106 § 3): "an administrator erases only for a
-    /// Revoked Membership" holds at creation only. An administrator files for a Revoked Membership M1; the person is then
-    /// admitted again as M2 (Active) inside the 24-hour window; the job runs. Today the request's snapshot names only M1,
-    /// so M2 is not touched: it stays Active with its profile and assignment. But the withdrawal of exports, artifacts and
-    /// issued invitations is by subject and group, not by snapshot, so the NEW admission's artifact, pending export and
-    /// issued invitation are withdrawn, and the request ends <c>awaiting_privileged_step</c>: an erasure the person never
-    /// asked for takes the data of an admission it was not filed for. If the maintainer adds a closed refusal at execution
-    /// (<c>blocked_membership_current</c>) or accepts this, this case changes with that decision; an accidental change in
-    /// either direction fails it. The operator's audit redaction of the group is a separate act and not run here.
+    /// ADR-0106 requires the administrator's erasure to stop before it changes any data if the subject holds
+    /// a current Membership in the group when the job begins.
     /// </summary>
-    [Fact]
-    public async Task An_administrator_erasure_of_a_revoked_membership_withdraws_what_a_person_admitted_again_in_the_window_owns_and_leaves_the_new_membership_active()
+    [Theory]
+    [InlineData("Active")]
+    [InlineData("Suspended")]
+    public async Task An_administrator_erasure_blocks_after_readmission_and_preserves_the_groups_data(string currentStatus)
     {
         await using var database = await OpenDatabaseAsync();
         await SetStatusAsync(SchemaFixture.TenantA, null, LearnerMembershipA, "Revoked");
@@ -315,25 +310,26 @@ public sealed partial class DataErasureExecutionTests
 
         var export = await FileAsync(SchemaFixture.TenantA, null, PersonA, [LearnerMembershipA, readmitted], "export");
         var issued = await IssueInvitationAsync(SchemaFixture.TenantA, null, PersonA);
+        if (currentStatus == "Suspended")
+            await SetStatusAsync(SchemaFixture.TenantA, null, readmitted, currentStatus);
+        var original = await MembershipAsync(SchemaFixture.TenantA, null, LearnerMembershipA);
+        var artifact = await ArtifactAsync(SchemaFixture.TenantA, null, TenantWideA.Artifact!.Value);
         await DataErasureTestKit.BackdateAsync(database.MigrationConnectionString, SchemaFixture.TenantA, null, erasure);
         await using var host = Host();
 
         (await RunAsync(host.Services, await DataErasureTestKit.SubmitAsync(database, SchemaFixture.TenantA, null, erasure))).Committed();
 
-        (await RequestAsync(SchemaFixture.TenantA, null, erasure)).Status.Should().Be("awaiting_privileged_step");
-        (await MembershipAsync(SchemaFixture.TenantA, null, LearnerMembershipA)).Should().Be(
-            new MembershipState("Revoked", SystemActor, null, null, "[]", 0), "the Membership the request names is erased");
+        var state = await RequestAsync(SchemaFixture.TenantA, null, erasure);
+        (state.Status, state.Refusal, state.Progress).Should().Be(("blocked", "blocked_membership_current", "{}"));
+        (await MembershipAsync(SchemaFixture.TenantA, null, LearnerMembershipA)).Should().Be(original);
         (await MembershipAsync(SchemaFixture.TenantA, null, readmitted)).Should().Be(
-            new MembershipState("Active", null, "profile-canary", "en", "[]", 1),
-            "the new admission is not in the snapshot: it stays Active with its profile and its role");
-        (await AuditAsync(SchemaFixture.TenantA, null, "identity.membership.erase", LearnerMembershipA)).Should().Be(1);
+            new MembershipState(currentStatus, null, "profile-canary", "en", "[]", 1));
+        (await AuditAsync(SchemaFixture.TenantA, null, "identity.membership.erase", LearnerMembershipA)).Should().Be(0);
         (await AuditAsync(SchemaFixture.TenantA, null, "identity.membership.erase", readmitted)).Should().Be(0);
-        (await ArtifactAsync(SchemaFixture.TenantA, null, TenantWideA.Artifact!.Value)).Should().Be(("revoked", 0L),
-            "withdrawn by subject and group: the person's artifact is revoked though the person is a current member again");
-        (await RequestAsync(SchemaFixture.TenantA, null, export)).Status.Should().Be("cancelled",
-            "the pending export of the person in the group is cancelled by subject and group");
-        (await InvitationAsync(SchemaFixture.TenantA, null, issued)).Status.Should().Be("Revoked",
-            "the offer the person issued after being admitted again is revoked by subject and group");
+        (await AuditAsync(SchemaFixture.TenantA, null, "identity.data_request.fulfill_erasure", erasure)).Should().Be(1);
+        (await ArtifactAsync(SchemaFixture.TenantA, null, TenantWideA.Artifact!.Value)).Should().Be(artifact);
+        (await RequestAsync(SchemaFixture.TenantA, null, export)).Status.Should().Be("requested");
+        (await InvitationAsync(SchemaFixture.TenantA, null, issued)).Status.Should().Be("Pending");
     }
 
     /// <summary>

@@ -51,6 +51,7 @@ public enum DataRequestRefusal
     BlockedWindow = 1,
     BlockedHold = 2,
     BlockedLastAdministrator = 3,
+    BlockedMembershipCurrent = 4,
 }
 
 /// <summary>The closed reasons a request ends <see cref="DataRequestStatus.Failed"/>.</summary>
@@ -127,7 +128,8 @@ public static class DataRequestCodes
     public static ClosedCodeTable<DataRequestRefusal> Refusals { get; } = new(
         (DataRequestRefusal.BlockedWindow, "blocked_window"),
         (DataRequestRefusal.BlockedHold, "blocked_hold"),
-        (DataRequestRefusal.BlockedLastAdministrator, "blocked_last_administrator"));
+        (DataRequestRefusal.BlockedLastAdministrator, "blocked_last_administrator"),
+        (DataRequestRefusal.BlockedMembershipCurrent, "blocked_membership_current"));
 
     public static ClosedCodeTable<DataRequestFailureReason> FailureReasons { get; } = new(
         (DataRequestFailureReason.ExportTooLarge, "export_too_large"),

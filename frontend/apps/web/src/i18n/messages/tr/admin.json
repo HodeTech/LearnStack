@@ -195,7 +195,8 @@
     "last_refusal": {
       "blocked_window": "Bir operatör bekleme süresi dolmadan işleme başlamayı denedi.",
       "blocked_hold": "Kurumun bu kişinin verilerini şimdilik saklaması gerektiği için, örneğin açık bir ödeme konusu nedeniyle, işlem durduruldu.",
-      "blocked_last_administrator": "Bu kişi kurumun tek yöneticisi olduğu için işlem durduruldu. Başka bir yönetici atandıktan sonra yeni bir silme talebinde bulunulabilir."
+      "blocked_last_administrator": "Bu kişi kurumun tek yöneticisi olduğu için işlem durduruldu. Başka bir yönetici atandıktan sonra yeni bir silme talebinde bulunulabilir.",
+      "blocked_membership_current": "Bu kişinin bu kapsamda güncel bir üyeliği olduğu için işlem durduruldu. Hiçbir veri silinmedi."
     },
     "failure": {
       "export_too_large": "Kişinin verileri tek bir dosyaya sığmayacak kadar büyük olduğu için dışa aktarma başarısız oldu. Dışa aktarma boyut sınırı için platform operatörüne başvurun."

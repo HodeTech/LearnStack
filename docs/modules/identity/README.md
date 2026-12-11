@@ -1180,7 +1180,9 @@ The erasure of [ADR-0107](../../decisions/0107-data-request-fulfillment-and-acco
   transaction. It takes the person's User fence and the tenant key exclusively,
   re-judges eligibility (`blocked`), runs each participant's `EraseAsync` in key order
   (a resumed run skips those its progress records), records the retained report and
-  parks the request `awaiting_privileged_step`.
+  parks the request `awaiting_privileged_step`. An administrator's request reaches
+  the participants only after the
+  [membership re-check](../../decisions/0106-subject-data-requests-authority-and-status.md#amendment-1--recheck-membership-before-administrator-erasure-2026-12-11).
 - **What the Identity participant erases** (`DataErasureService`, in this order): the
   person's available export artifact and unstarted export request; the Memberships of
   the request's frozen snapshot (role assignments removed, profile cleared, left as a

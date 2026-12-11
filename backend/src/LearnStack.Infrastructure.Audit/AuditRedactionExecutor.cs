@@ -411,23 +411,27 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
     // not recompressed, rewritten to TOAST and logged again only because the rewrite rebuilt an equal copy.
     private static readonly string RedactSql = Checked(Sql(
         "WITH locked AS MATERIALIZED (",
-        "SELECT a.id, a.\"timestamp\",", RedactedBefore, "AS before_state,", RedactedAfter, "AS after_state,", RedactedChanges, "AS changes",
+        "SELECT a.id, a.\"timestamp\", a.actor_user_id = @subject AS redact_actor,",
+        RedactedBefore, "AS before_state,", RedactedAfter, "AS after_state,", RedactedChanges, "AS changes",
         """
         FROM unnest(@ids, @timestamps) AS t(id, "timestamp")
         JOIN public.audit_log AS a ON a.id = t.id AND a."timestamp" = t."timestamp"
         WHERE a.tenant_id = @tenant
         FOR UPDATE OF a)
         UPDATE public.audit_log AS a
-        SET ip_address = NULL, user_agent = NULL, actor_email = NULL,
+        SET ip_address = CASE WHEN l.redact_actor THEN NULL ELSE a.ip_address END,
+            user_agent = CASE WHEN l.redact_actor THEN NULL ELSE a.user_agent END,
+            actor_email = CASE WHEN l.redact_actor THEN NULL ELSE a.actor_email END,
             before_state = CASE WHEN a.before_state IS DISTINCT FROM l.before_state THEN l.before_state ELSE a.before_state END,
             after_state = CASE WHEN a.after_state IS DISTINCT FROM l.after_state THEN l.after_state ELSE a.after_state END,
             changes = CASE WHEN a.changes IS DISTINCT FROM l.changes THEN l.changes ELSE a.changes END
         FROM locked AS l
         WHERE a.id = l.id AND a."timestamp" = l."timestamp"
-          AND (a.ip_address IS NOT NULL OR a.user_agent IS NOT NULL OR a.actor_email IS NOT NULL
+          AND ((l.redact_actor AND (a.ip_address IS NOT NULL OR a.user_agent IS NOT NULL OR a.actor_email IS NOT NULL))
             OR a.before_state IS DISTINCT FROM l.before_state OR a.after_state IS DISTINCT FROM l.after_state
             OR a.changes IS DISTINCT FROM l.changes)
-        RETURNING old.ip_address IS NOT NULL, old.user_agent IS NOT NULL, old.actor_email IS NOT NULL,
+        RETURNING old.ip_address IS DISTINCT FROM new.ip_address, old.user_agent IS DISTINCT FROM new.user_agent,
+            old.actor_email IS DISTINCT FROM new.actor_email,
             old.before_state IS DISTINCT FROM new.before_state, old.after_state IS DISTINCT FROM new.after_state,
             old.changes IS DISTINCT FROM new.changes
         """));

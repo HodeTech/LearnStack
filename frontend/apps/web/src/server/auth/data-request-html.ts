@@ -156,9 +156,10 @@ const LAST_REFUSALS: Readonly<Record<NonNullable<OwnDataRequest['lastRefusal']>,
     blocked_window: 'last_refusal.blocked_window',
     blocked_hold: 'last_refusal.blocked_hold',
     blocked_last_administrator: 'last_refusal.blocked_last_administrator',
+    blocked_membership_current: 'blocked_reason.blocked_membership_current',
   };
 /**
- * Why an erasure stopped at its execution re-check (ADR-0106 § 7): the two codes `blocked` is stored with, each with
+ * Why an erasure stopped at its execution re-check (ADR-0106 § 7): the codes `blocked` is stored with, each with
  * what the person can do. A new request is refused for the same reason while it lasts, so none promises one.
  */
 const BLOCKED_REASONS: Readonly<
@@ -166,6 +167,7 @@ const BLOCKED_REASONS: Readonly<
 > = {
   blocked_hold: 'blocked_reason.blocked_hold',
   blocked_last_administrator: 'blocked_reason.blocked_last_administrator',
+  blocked_membership_current: 'blocked_reason.blocked_membership_current',
 };
 const FAILURES: Readonly<Record<NonNullable<OwnDataRequest['failureReason']>, DataRequestKey>> = {
   export_too_large: 'failure.export_too_large',

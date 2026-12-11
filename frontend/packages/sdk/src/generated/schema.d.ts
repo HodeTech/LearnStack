@@ -1866,10 +1866,10 @@ export interface components {
              */
             completedAt: null | string;
             /**
-             * @description The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys.
+             * @description The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. blocked_membership_current means an administrator's erasure stopped before changing data because the person holds a current membership in the group.
              * @enum {null|string}
              */
-            lastRefusal: "blocked_window" | "blocked_hold" | "blocked_last_administrator" | null;
+            lastRefusal: "blocked_window" | "blocked_hold" | "blocked_last_administrator" | "blocked_membership_current" | null;
             /** @enum {null|string} */
             failureReason: "export_too_large" | "execution_failed" | null;
             /** @description What the request retains, a partial list: a kind not listed is retained and not counted, never zero. The audit log's kinds appear only once the request is completed. invitation_record counts the offers the person issued or accepted; a pending offer addressed to their e-mail address is retained and not counted, because it is not locatable by person. */
@@ -2264,10 +2264,10 @@ export interface components {
              */
             completedAt: null | string;
             /**
-             * @description The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. For a scheduled closure it is the reason an operator's Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable.
+             * @description The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. blocked_membership_current means an administrator's erasure stopped before changing data because the person holds a current membership in the group. For a scheduled closure it is the reason an operator's Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable.
              * @enum {null|string}
              */
-            lastRefusal: "blocked_window" | "blocked_hold" | "blocked_last_administrator" | null;
+            lastRefusal: "blocked_window" | "blocked_hold" | "blocked_last_administrator" | "blocked_membership_current" | null;
             /** @enum {null|string} */
             failureReason: "export_too_large" | "execution_failed" | null;
             /** @description What the request retains, a partial list: a kind not listed is retained and not counted, never zero. The audit log's kinds appear only once the request is completed. invitation_record counts the offers the person issued or accepted; a pending offer addressed to their e-mail address is retained and not counted, because it is not locatable by person. */

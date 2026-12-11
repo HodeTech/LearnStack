@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,079 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,099 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -551,6 +551,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 — owed ADR amendments and maintainer decisions (2026-11-23)](#p03-10--owed-adr-amendments-and-maintainer-decisions-2026-11-23) — 380 lines
   - [P03-10 Steps 3 and 4 — verification and closeout (2026-11-23)](#p03-10-steps-3-and-4--verification-and-closeout-2026-11-23) — 46 lines
   - [P03-10 Steps 3 and 4 — review round 2 completed and its fixes (2026-11-26)](#p03-10-steps-3-and-4--review-round-2-completed-and-its-fixes-2026-11-26) — 97 lines
+  - [P03-10 PR 48 CI triage and erasure decisions (2026-12-11)](#p03-10-pr-48-ci-triage-and-erasure-decisions-2026-12-11) — 20 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26719,3 +26720,23 @@ fixture in two more hosted runs, in three of the four runs of this round, so the
 maintainer agreed to raise the fixture's start bound to four minutes (`KeycloakFixture`,
 `InitializeAsync`); the provider-recreation path keeps its two. The hosted CI is the
 full architecture and integration run of the final head.
+
+### P03-10 PR 48 CI triage and erasure decisions (2026-12-11)
+
+[Hosted run 46966169184](https://github.com/HodeTech/LearnStack/actions/runs/46966169184)
+reported one failing endpoint inventory test in base and one failed test in each
+of ordinary shards 6, 9 and 10. The two aggregate jobs refused the failed
+producers. No job reached its deadline. The local Docker-free Release population
+reproduced the endpoint test's dependency on FluentAssertions' inferred name
+for the collection. Commit `9918d04c` binds the planted control to an explicit
+assertion reason. It also updates the SDK and IdentityModel's cryptography
+dependency for CVE-2026-128145, which was published after the failed run. The
+three ordinary tests passed locally. The original hosted diagnostic packages
+had expired by the time of this review.
+
+The maintainer delegated the decisions in items 34 and 38 during PR review.
+[ADR-0106 Amendment 1](../decisions/0106-subject-data-requests-authority-and-status.md#amendment-1--recheck-membership-before-administrator-erasure-2026-12-11)
+requires the administrator's erasure to stop before processing data when the
+person again holds a current Membership in the group.
+[ADR-0108 Amendment 1](../decisions/0108-privileged-audit-redaction.md#amendment-1--confine-actor-field-redaction-to-the-subject-2026-12-11)
+limits scalar redaction to the subject's own actor details on selected rows.

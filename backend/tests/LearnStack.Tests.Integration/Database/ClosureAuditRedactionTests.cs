@@ -134,6 +134,7 @@ public sealed class ClosureAuditRedactionTests(SchemaFixture schema)
         var scope = Scope(platform);
         var request = Guid.CreateVersion7();
         var original = await SnapshotAsync(world);
+        string[] changed = ["undetermined attempt", "actor", "a actor", "b payload"];
 
         // An act abandoned before its checkpoint redacts nothing: the passes ran on the first transaction, which the
         // disposal rolls back, so no state exists where the redaction is done and its evidence is not (ADR-0108 § 8).
@@ -177,8 +178,8 @@ public sealed class ClosureAuditRedactionTests(SchemaFixture schema)
 
             // The checkpoint committed the redaction with its evidence, before any effect the act goes on to make.
             var committed = await SnapshotAsync(world);
-            ChangedLabels(original, committed).Should().BeEquivalentTo(
-                ["undetermined attempt", "actor", "a actor", "a membership", "b payload", "b membership"]);
+            ChangedLabels(original, committed).Should().BeEquivalentTo(changed,
+                "the membership-only matches preserve the other actor's details");
             var intent = (await RowsAsync(world, admission.Operator.CorrelationId!)).Should().HaveCount(2).And.Subject.Last();
             (intent.Tenant, intent.Operation, intent.Outcome, intent.Reason, intent.Actor).Should().Be(
                 (TenantId.PlatformSentinel.Value, "platform.closure.finalize_attempt", "indeterminate", "closure_finalize", (Guid?)null));
@@ -201,7 +202,7 @@ public sealed class ClosureAuditRedactionTests(SchemaFixture schema)
         document.Should().Contain(world.ParticipantA.ToString("D")).And.Contain(world.ParticipantB.ToString("D"))
             .And.NotContain(world.Person.ToString("D")).And.NotContain(world.Key.Hex);
         aggregate.Total.RowsSelected.Should().Be(9, "two rows in each participant and five in the sentinel");
-        Columns(aggregate.Total).Should().Equal(5, 5, 5, 0, 2, 0);
+        Columns(aggregate.Total).Should().Equal(2, 2, 2, 0, 2, 0);
         Kinds(aggregate.Total).Should().Equal(new Dictionary<RetainedReferenceKind, long>
         {
             [RetainedReferenceKind.AuditActorReference] = 2,
@@ -229,8 +230,7 @@ public sealed class ClosureAuditRedactionTests(SchemaFixture schema)
             (await completion.QueryAsync("SELECT 1", null, reader => reader.GetInt32(0))).Should().Equal([1]);
         }
 
-        ChangedLabels(original, await SnapshotAsync(world)).Should().BeEquivalentTo(
-            ["undetermined attempt", "actor", "a actor", "a membership", "b payload", "b membership"],
+        ChangedLabels(original, await SnapshotAsync(world)).Should().BeEquivalentTo(changed,
             "the outsider tenant, the other person and the operator rows were never touched");
     }
 

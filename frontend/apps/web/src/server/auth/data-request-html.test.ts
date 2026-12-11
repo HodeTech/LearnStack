@@ -581,15 +581,20 @@ const leaves = (catalogue: object, prefix = ''): [string, string][] =>
   );
 
 describe('truthful next steps on the person’s requests', () => {
-  it('names why an erasure stopped and promises no new request while that reason lasts', () => {
+  it('names why an erasure stopped and what the person can do', () => {
     const blocked = (lastRefusal: OwnDataRequest['lastRefusal']) =>
       base({ kind: 'erasure', status: 'blocked', lastRefusal, updatedAt: '2026-11-19T10:00:00Z' });
     const document = render(
-      listed([blocked('blocked_hold'), blocked('blocked_last_administrator')]),
+      listed([
+        blocked('blocked_hold'),
+        blocked('blocked_last_administrator'),
+        blocked('blocked_membership_current'),
+      ]),
     );
     expect(articleText(document, 0)).toContain(en.next.blocked);
     expect(articleText(document, 0)).toContain(en.blocked_reason.blocked_hold);
     expect(articleText(document, 1)).toContain(en.blocked_reason.blocked_last_administrator);
+    expect(articleText(document, 2)).toContain(en.blocked_reason.blocked_membership_current);
     for (const text of articles(document).map((article) => article.textContent!)) {
       expect(text).not.toContain('make a new request');
       // A stopped erasure is not a scheduled one: the scheduled closure's sentences never describe it.

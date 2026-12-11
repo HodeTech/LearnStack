@@ -891,6 +891,7 @@ describe('the closed data-request vocabularies', () => {
         item({
           id: '019a154b-0000-7000-8000-0000000005' + String(index).padStart(2, '0'),
           kind: 'erasure',
+          origin: lastRefusal === 'blocked_membership_current' ? 'administrator' : 'self',
           status: 'blocked',
           completedAt: null,
           executeAt: null,
@@ -934,6 +935,25 @@ describe('the closed data-request vocabularies', () => {
 });
 
 describe('the data-request response gate', () => {
+  it('rejects a current membership refusal outside a blocked administrator erasure', async () => {
+    const blocked = item({
+      kind: 'erasure',
+      origin: 'administrator',
+      status: 'blocked',
+      lastRefusal: 'blocked_membership_current',
+      completedAt: null,
+      artifact: null,
+    });
+    for (const changed of [
+      { ...blocked, kind: 'export', executeAt: null },
+      { ...blocked, origin: 'self' },
+      { ...blocked, status: 'scheduled' },
+    ]) {
+      const { sdk } = sdkWith(json(changed, 200, { ETag: '"' + blocked.version + '"' }));
+      expect((await sdk.getOwnDataRequest(blocked.id)).kind).toBe('invalid-response');
+    }
+  });
+
   it('refuses a success that is not application/json, with or without no-store', async () => {
     for (const type of [
       'text/plain',

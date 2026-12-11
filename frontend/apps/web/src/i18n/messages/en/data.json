@@ -146,7 +146,8 @@
   },
   "blocked_reason": {
     "blocked_hold": "It stopped because your data here is on hold, for example for an open payment matter. Contact the institution; once the hold is lifted, you can ask again.",
-    "blocked_last_administrator": "It stopped because you are the only administrator of this institution. Once another administrator has been appointed, you can ask again."
+    "blocked_last_administrator": "It stopped because you are the only administrator of this institution. Once another administrator has been appointed, you can ask again.",
+    "blocked_membership_current": "The institution’s request stopped because you have a current membership in this scope. If you still want your data erased, you can ask again yourself."
   },
   "last_refusal": {
     "blocked_window": "An operator tried to begin before the waiting time had ended. Your request is still scheduled.",

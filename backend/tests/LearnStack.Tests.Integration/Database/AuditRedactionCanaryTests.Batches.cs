@@ -73,8 +73,11 @@ public sealed partial class AuditRedactionCanaryTests
 
         foreach (var row in rows.Where(row => row.Selected))
         {
+            var before = tiny.Before[row.Id];
             var after = tiny.After[row.Id];
-            (after.IpAddress, after.UserAgent, after.ActorEmail).Should().Be((null, null, null), row.Label);
+            (after.IpAddress, after.UserAgent, after.ActorEmail).Should().Be(row.Actor == Subject
+                ? (null, null, null)
+                : (before.IpAddress, before.UserAgent, before.ActorEmail), row.Label);
             new[] { after.BeforeText, after.AfterText, after.ChangesText }.Should()
                 .NotContain(text => text != null && text.Contains(Text(Subject), StringComparison.OrdinalIgnoreCase), row.Label);
         }

@@ -14084,12 +14084,6 @@
     },
     {
       "assembly": "learnstack.tests.integration",
-      "method": "LearnStack.Tests.Integration.Database.DataErasureExecutionTests.An_administrator_erasure_of_a_revoked_membership_withdraws_what_a_person_admitted_again_in_the_window_owns_and_leaves_the_new_membership_active",
-      "milliseconds": 2521,
-      "source": "p035-hosted-45720274372-a3"
-    },
-    {
-      "assembly": "learnstack.tests.integration",
       "method": "LearnStack.Tests.Integration.Database.DataErasureExecutionTests.An_export_filed_before_the_erasure_is_discarded_by_its_own_job_after_the_erasure",
       "milliseconds": 2410,
       "source": "p035-hosted-45720274372-a3"

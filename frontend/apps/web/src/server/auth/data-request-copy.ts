@@ -127,6 +127,7 @@ export const dataRequestKeys = [
   'next.cancelled',
   'blocked_reason.blocked_hold',
   'blocked_reason.blocked_last_administrator',
+  'blocked_reason.blocked_membership_current',
   'last_refusal.blocked_window',
   'last_refusal.blocked_hold',
   'last_refusal.blocked_last_administrator',

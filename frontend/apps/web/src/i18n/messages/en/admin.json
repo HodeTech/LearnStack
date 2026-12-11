@@ -195,7 +195,8 @@
     "last_refusal": {
       "blocked_window": "An operator tried to begin before the waiting time had ended.",
       "blocked_hold": "It stopped because the institution has to keep this person's data for now, for example for an open payment matter.",
-      "blocked_last_administrator": "It stopped because this person is the institution's only administrator. Once another administrator is appointed, a new erasure can be requested."
+      "blocked_last_administrator": "It stopped because this person is the institution's only administrator. Once another administrator is appointed, a new erasure can be requested.",
+      "blocked_membership_current": "The erasure stopped because this person has a current membership in this scope. No data was erased."
     },
     "failure": {
       "export_too_large": "The person's data was too large for one file, so the export failed. Ask the platform operator about the export size limit."

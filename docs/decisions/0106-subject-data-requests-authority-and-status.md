@@ -234,3 +234,19 @@ choices).
 - [Data Protection](../architecture/23-data-protection.md),
   [Identity module](../modules/identity/README.md),
   [Phase 03](../roadmap/phase-03-identity-admin.md)
+
+## Amendments
+
+### Amendment 1 — Recheck membership before administrator erasure (2026-12-11)
+
+The Revoked requirement in § 3 applies at filing and at execution. Under
+[ADR-0107 § 5](0107-data-request-fulfillment-and-account-closure.md#5-tenant-scoped-erasure)'s
+User and tenant fences, an administrator's erasure stops if the subject holds
+an Active or Suspended Membership in the request's group. The job records
+`blocked` with `lastRefusal = blocked_membership_current` and commits its MUST
+outcome before any participant runs. The receipt frees the one-active slot.
+The rule covers the group-wide exports and issued invitations that the job
+would otherwise withdraw after readmission, even when the frozen Membership
+snapshot excludes the new Membership. The subject may still file their own
+request under § 3. The [erasure runbook](../runbooks/data-erasure.md) owns
+operator handling.

@@ -501,7 +501,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("createdAt", DateTime()),
             ("updatedAt", With(DateTime(true), "When the request last changed; for a cancelled, blocked or failed request this is when it ended.")),
             ("completedAt", With(DateTime(true), "Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).")),
-            ("lastRefusal", With(Nullable(Enum([.. DataRequestCodes.Refusals.Codes])), "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys."
+            ("lastRefusal", With(Nullable(Enum([.. DataRequestCodes.Refusals.Codes])), "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. "
+                + "blocked_membership_current means an administrator's erasure stopped before changing data because the person holds a current membership in the group."
                 + (own ? " For a scheduled closure it is the reason an operator's Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable." : ""))),
             ("failureReason", Nullable(Enum([.. DataRequestCodes.FailureReasons.Codes]))),
             ("retained", With(Array(Ref(document, "DataRequestRetainedResponse"), DataRequestCodes.RetainedKinds.Codes.Length),

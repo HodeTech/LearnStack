@@ -35,14 +35,14 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                     b.Property<long>("ByteCount")
                         .HasColumnType("bigint")
                         .HasColumnName("byte_count")
-                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.Audit)
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Record of the size of the person's bundle and of the closed truncation statement: how many of the person's records each capped collection held.");
 
                     b.Property<int>("ChunkCount")
                         .HasColumnType("integer")
                         .HasColumnName("chunk_count")
-                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.Audit)
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Record of the size of the person's bundle and of the closed truncation statement: how many of the person's records each capped collection held.");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -72,7 +72,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, key-ring version label and expiry; no content or key.");
 
                     b.Property<string>("KeyVersion")
                         .IsRequired()
@@ -81,7 +81,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnName("key_version")
                         .UseCollation("C")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, key-ring version label and expiry; no content or key.");
 
                     b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid")
@@ -93,7 +93,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("purged_at")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, key-ring version label and expiry; no content or key.");
 
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid")
@@ -106,7 +106,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, key-ring version label and expiry; no content or key.");
 
                     b.Property<Guid>("SubjectUserId")
                         .HasColumnType("uuid")
@@ -126,8 +126,8 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValue("{}")
                         .HasColumnName("truncation")
-                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed artifact lifecycle, plaintext size, chunk count, key-ring version label, expiry and the closed truncation statement (collection names and counts); no content or key.");
+                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.Audit)
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Record of the size of the person's bundle and of the closed truncation statement: how many of the person's records each capped collection held.");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -295,7 +295,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("completed_at")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -325,26 +325,26 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("execute_at")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<string>("FailureReason")
                         .HasColumnType("text")
                         .HasColumnName("failure_reason")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("kind")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<string>("LastRefusal")
                         .HasColumnType("text")
                         .HasColumnName("last_refusal")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<string>("MembershipSnapshotJson")
                         .IsRequired()
@@ -364,7 +364,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("origin")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<string>("ProgressJson")
                         .IsRequired()
@@ -373,7 +373,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("{}")
                         .HasColumnName("progress")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<Guid?>("RequesterUserId")
                         .HasColumnType("uuid")
@@ -387,15 +387,15 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValue("{}")
                         .HasColumnName("result")
-                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.Audit)
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Record of how many references to the person each closed retained kind holds in the group.");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status")
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
-                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes, participant progress and retained-kind counts.");
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed request kind, origin, status, window, refusal and failure codes and participant progress.");
 
                     b.Property<Guid>("SubjectUserId")
                         .HasColumnType("uuid")
@@ -461,7 +461,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_data_subject_requests_origin", "((kind IN ('export','erasure') AND origin IN ('self','administrator')) OR (kind = 'erasure' AND origin = 'closure_fanout') OR (kind = 'closure' AND origin = 'self')) IS TRUE");
 
-                            t.HasCheckConstraint("ck_data_subject_requests_outcome", "((status = 'completed') = (completed_at IS NOT NULL)\n    AND (completed_at IS NULL OR (isfinite(completed_at) AND completed_at >= created_at))\n    AND ((status = 'failed' AND failure_reason IN ('export_too_large','execution_failed')\n            AND (failure_reason <> 'export_too_large' OR kind = 'export'))\n        OR (status <> 'failed' AND failure_reason IS NULL))\n    AND (last_refusal IS NULL OR last_refusal IN ('blocked_window','blocked_hold','blocked_last_administrator'))\n    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator'))) IS TRUE");
+                            t.HasCheckConstraint("ck_data_subject_requests_outcome", "((status = 'completed') = (completed_at IS NOT NULL)\n    AND (completed_at IS NULL OR (isfinite(completed_at) AND completed_at >= created_at))\n    AND ((status = 'failed' AND failure_reason IN ('export_too_large','execution_failed')\n            AND (failure_reason <> 'export_too_large' OR kind = 'export'))\n        OR (status <> 'failed' AND failure_reason IS NULL))\n    AND (last_refusal IS NULL OR last_refusal IN ('blocked_window','blocked_hold','blocked_last_administrator')\n        OR (last_refusal = 'blocked_membership_current' AND status = 'blocked'\n            AND kind = 'erasure' AND origin = 'administrator'))\n    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator','blocked_membership_current'))) IS TRUE");
 
                             t.HasCheckConstraint("ck_data_subject_requests_progress", "CASE WHEN jsonb_typeof(progress) = 'object'\n    THEN jsonb_array_length(jsonb_path_query_array(progress, '$.keyvalue()')) <= 32\n        AND NOT jsonb_path_exists(progress,\n            '$.keyvalue() ? (!(@.key like_regex \"^[a-z][a-z0-9_]{0,31}$\") || @.value.type() != \"string\" || !(@.value like_regex \"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{7}Z$\"))')\n    ELSE false END");
 

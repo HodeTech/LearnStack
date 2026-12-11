@@ -124,15 +124,20 @@ public sealed partial class AuditRedactionCanaryTests(SchemaFixture schema)
                 continue;
             }
 
-            (now.IpAddress, now.UserAgent, now.ActorEmail).Should().Be((null, null, null), row.Label);
+            (now.IpAddress, now.UserAgent, now.ActorEmail).Should().Be(
+                (was.IpAddress, was.UserAgent, was.ActorEmail), "the locator found the subject in another actor's row ({0})", row.Label);
             JsonNode.DeepEquals(Parse(now.BeforeText), row.ExpectedBefore).Should().BeTrue("{0}: {1}", row.Label, now.BeforeText);
             JsonNode.DeepEquals(Parse(now.AfterText), row.ExpectedAfter).Should().BeTrue("{0}: {1}", row.Label, now.AfterText);
             JsonNode.DeepEquals(Parse(now.ChangesText), row.ExpectedChanges).Should().BeTrue("{0}: {1}", row.Label, now.ChangesText);
         }
 
         report.RowsSelected.Should().Be(own.Count);
-        report.Redacted.Values.Should().AllSatisfy(count => count.Should().Be(own.Count),
-            "every canary row the subject is named in carries all six columns");
+        report.Redacted[AuditRedactedColumn.IpAddress].Should().Be(0);
+        report.Redacted[AuditRedactedColumn.UserAgent].Should().Be(0);
+        report.Redacted[AuditRedactedColumn.ActorEmail].Should().Be(0);
+        report.Redacted[AuditRedactedColumn.BeforeState].Should().Be(own.Count);
+        report.Redacted[AuditRedactedColumn.AfterState].Should().Be(own.Count);
+        report.Redacted[AuditRedactedColumn.Changes].Should().Be(own.Count);
         Retained(report).Should().Equal(new Dictionary<RetainedReferenceKind, long>
         {
             [RetainedReferenceKind.AuditActorReference] = 0,
@@ -202,7 +207,9 @@ public sealed partial class AuditRedactionCanaryTests(SchemaFixture schema)
             }
 
             Retained(report).Should().Equal(expected, "{0} in {1}", origin, organization);
-            report.Redacted[AuditRedactedColumn.IpAddress].Should().Be(selected.Length, "every selected row carried an address");
+            report.Redacted[AuditRedactedColumn.IpAddress].Should().Be(actor, "only the subject's address is redacted");
+            report.Redacted[AuditRedactedColumn.UserAgent].Should().Be(actor);
+            report.Redacted[AuditRedactedColumn.ActorEmail].Should().Be(actor);
 
             // The re-run changes nothing and keeps the rows the actor or the entity selects.
             var again = await RedactAsync(scope, Plan(tenant, origin, organization));

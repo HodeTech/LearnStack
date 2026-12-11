@@ -165,7 +165,8 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
     public Result<None> Block(DataRequestRefusal refusal, DateTimeOffset at, UserId actor)
     {
         var admitted = Kind == DataRequestKind.Erasure && Status == DataRequestStatus.Fulfilling
-            && refusal is DataRequestRefusal.BlockedHold or DataRequestRefusal.BlockedLastAdministrator;
+            && (refusal is DataRequestRefusal.BlockedHold or DataRequestRefusal.BlockedLastAdministrator
+                || (refusal == DataRequestRefusal.BlockedMembershipCurrent && Origin == DataRequestOrigin.Administrator));
         if (!ValidChange(admitted, at, actor))
         {
             return IdentityFailures.BusinessRule();
@@ -199,12 +200,14 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
     /// </summary>
     public Result<None> RecordRefusal(DataRequestRefusal refusal, DateTimeOffset at, UserId actor)
     {
-        if (Enum.IsDefined(refusal) && Status == DataRequestStatus.Scheduled && LastRefusal == refusal)
+        var admitted = Enum.IsDefined(refusal) && refusal != DataRequestRefusal.BlockedMembershipCurrent
+            && Status == DataRequestStatus.Scheduled;
+        if (admitted && LastRefusal == refusal)
         {
             return Result<None>.Ok(None.Value);
         }
 
-        if (!ValidChange(Enum.IsDefined(refusal) && Status == DataRequestStatus.Scheduled, at, actor))
+        if (!ValidChange(admitted, at, actor))
         {
             return IdentityFailures.BusinessRule();
         }

@@ -159,12 +159,11 @@ The body is `{}` or `{"ticket":"..."}`. In order, and in one transaction:
    only the rows of its group's organization, or the rows with no organization for the
    tenant-wide group, so an organization administrator's request never changes another
    branch's record ([ADR-0108 § 4](../decisions/0108-privileged-audit-redaction.md)).
-4. The audit rows are redacted by the Audit module's one executor: on every selected row
-   `ip_address`, `user_agent` and `actor_email` become NULL, and in `before_state`,
-   `after_state` and `changes` a value at a reference a module declares becomes
-   `***REDACTED***` when it is the person's identifier or one of the request's
-   Memberships. Another person's value at the same reference, such as an administrator
-   who updated the record, is left as it is.
+4. The Audit module's executor clears `ip_address`, `user_agent` and `actor_email`
+   where the person was the actor. In `before_state`, `after_state` and `changes`,
+   a declared reference becomes `***REDACTED***` when it equals the person's
+   identifier or one of the request's Memberships. The report counts actual
+   changes by column. See [ADR-0108 Amendment 1](../decisions/0108-privileged-audit-redaction.md#amendment-1--confine-actor-field-redaction-to-the-subject-2026-12-11).
 5. The request moves to `completed`. The database stamps `completedAt` and the system
    actor itself. The request's audit kinds are replaced by the redaction's exact counts
    (the Audit participant's counts from before the act were a lower bound), and every
@@ -396,9 +395,12 @@ are in [Platform operator access](operator-access.md#signals).
   awaiting vacuum can still hold one.
 - What survives by decision: `actor_user_id`, `entity_id`, `metadata` and the
   identifiers of every audit row.
-- A request that is `blocked`, `failed` or `cancelled`: the person files a new one. A
-  `blocked` receipt shows why in its `lastRefusal` (`blocked_last_administrator` or
-  `blocked_hold`): the person or the tenant resolves that first.
+- A request that is `blocked`, `failed` or `cancelled` releases its active slot.
+  A `blocked` receipt shows the reason in `lastRefusal`. Resolve
+  `blocked_last_administrator` or `blocked_hold` before filing again. For
+  `blocked_membership_current`, the administrator's erasure stopped before
+  changing any data because the person holds a current Membership in that group.
+  The person can file an erasure for themselves.
 - Copies outside the database, such as the identity provider's events, backups, WAL
   archives and mail copies (`external_copy`):
   [Phase 11](../roadmap/phase-11-production-hardening.md) owns their purge.

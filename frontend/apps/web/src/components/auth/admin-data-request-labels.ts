@@ -163,6 +163,8 @@ export function dataRequestLastRefusal(
       return admin('data_requests.last_refusal.blocked_hold');
     case 'blocked_last_administrator':
       return admin('data_requests.last_refusal.blocked_last_administrator');
+    case 'blocked_membership_current':
+      return admin('data_requests.last_refusal.blocked_membership_current');
   }
 }
 export function dataRequestFailure(

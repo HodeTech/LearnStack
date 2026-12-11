@@ -17,6 +17,7 @@ export const DATA_REQUEST_LAST_REFUSALS = [
   'blocked_window',
   'blocked_hold',
   'blocked_last_administrator',
+  'blocked_membership_current',
 ] as const;
 export const DATA_REQUEST_FAILURE_REASONS = ['export_too_large', 'execution_failed'] as const;
 export const DATA_EXPORT_ARTIFACT_STATUSES = ['available', 'revoked', 'expired', 'purged'] as const;
@@ -170,6 +171,10 @@ function receipt(value: unknown, keys: readonly string[]): boolean {
     !nullableInstant(value.completedAt) ||
     (value.completedAt !== null && value.status !== 'completed') ||
     !(value.lastRefusal === null || oneOf(value.lastRefusal, DATA_REQUEST_LAST_REFUSALS)) ||
+    (value.lastRefusal === 'blocked_membership_current' &&
+      (value.kind !== 'erasure' ||
+        value.origin !== 'administrator' ||
+        value.status !== 'blocked')) ||
     !(value.failureReason === null || oneOf(value.failureReason, DATA_REQUEST_FAILURE_REASONS)) ||
     !version(value.version) ||
     !nullableInstant(value.executeAt) ||
