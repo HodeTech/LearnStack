@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  browserFailureDetail,
   readBrowserDevToolsPort,
   waitForBrowserDevTools,
   withBrowserCleanup,
@@ -16,6 +17,7 @@ import {
 import { startBffProof } from './bff-proof-host.mjs';
 import {
   bffPageKind,
+  createBffBrowserCleanup,
   createBffCookieScanner,
   startBffBrowser,
   withProofWaiters,
@@ -259,6 +261,15 @@ async function observeNativeBrowser(host, config, command, privateValues) {
     };
   };
   let browser;
+  const browserCleanup = createBffBrowserCleanup(() => ({
+    browser,
+    browserProcess: child,
+    owner: {
+      dispose: async () => {
+        if (child !== undefined) await owner.retireChild(child);
+      },
+    },
+  }));
   return withBrowserCleanup(
     async () => {
       const { port, artifacts } = await startBffBrowser({
@@ -372,21 +383,12 @@ async function observeNativeBrowser(host, config, command, privateValues) {
         networkPrivateFree,
       };
     },
-    async () => {
-      const failures = [];
-      try {
-        await browser?.close();
-      } catch {
-        failures.push(true);
-      }
-      try {
-        if (child !== undefined && (await stopTestChild(child)).forced) failures.push(true);
-      } catch {
-        failures.push(true);
-      }
-      assert.equal(failures.length, 0, 'actual entry browser cleanup');
-    },
-  );
+    () => browserCleanup.run(),
+  ).catch((error) => {
+    if (browserFailureDetail(error) === ' browser-shutdown' && browserCleanup.failureStage)
+      stage = browserCleanup.failureStage;
+    throw error;
+  });
 }
 try {
   const shutdownCounter = process.argv[2] === '--without-successful-native-stop';

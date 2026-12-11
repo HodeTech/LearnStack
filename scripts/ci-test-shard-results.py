@@ -101,8 +101,15 @@ def prepare_fixture_images(mode):
             'fixture_setup_images_invalid')
     for component, image in _FIXTURE_IMAGE_COMPONENTS:
         image_started = time.monotonic()
-        OWNER.command([OWNER.DOCKER, 'pull', image], deadline,
-                      'fixture_image_pull_failed_' + component, cap=55, diagnose=True)
+        image_deadline = min(deadline, image_started + 55)
+        reason = 'fixture_image_pull_failed_' + component
+        pull = [OWNER.DOCKER, 'pull', image]
+        try:
+            OWNER.command(pull, image_deadline, reason, cap=55, diagnose=True)
+        except OWNER.Refusal as failure:
+            if failure.reason != reason + '_timeout' or time.monotonic() >= image_deadline:
+                raise
+            OWNER.command(pull, image_deadline, reason, cap=55, diagnose=True)
         images.append({'image': image, 'pullSeconds': round(time.monotonic() - image_started, 3)})
     require(time.monotonic() < deadline, 'fixture_setup_deadline_exhausted')
     print(json.dumps({'protocol': 1, 'fixtureImagePreparationSeconds': round(time.monotonic() - beginning, 3),

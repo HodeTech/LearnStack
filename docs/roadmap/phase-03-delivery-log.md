@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,099 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,113 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -552,6 +552,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Steps 3 and 4 — verification and closeout (2026-11-23)](#p03-10-steps-3-and-4--verification-and-closeout-2026-11-23) — 46 lines
   - [P03-10 Steps 3 and 4 — review round 2 completed and its fixes (2026-11-26)](#p03-10-steps-3-and-4--review-round-2-completed-and-its-fixes-2026-11-26) — 97 lines
   - [P03-10 PR 48 CI triage and erasure decisions (2026-12-11)](#p03-10-pr-48-ci-triage-and-erasure-decisions-2026-12-11) — 20 lines
+  - [P03-10 Browser retirement and fixture pulls (2026-12-11)](#p03-10-browser-retirement-and-fixture-pulls-2026-12-11) — 14 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26740,3 +26741,17 @@ requires the administrator's erasure to stop before processing data when the
 person again holds a current Membership in the group.
 [ADR-0108 Amendment 1](../decisions/0108-privileged-audit-redaction.md#amendment-1--confine-actor-field-redaction-to-the-subject-2026-12-11)
 limits scalar redaction to the subject's own actor details on selected rows.
+
+### P03-10 Browser retirement and fixture pulls (2026-12-11)
+
+The [entry shard's diagnostic package](https://github.com/HodeTech/LearnStack/actions/runs/48861352630/artifacts/16563777697)
+recorded `browser-history-revalidation_cleanup_failed`. The session fixture now
+uses the shared CDP browser shutdown sequence for its entry and invitation
+proofs and retires the browser after observing the result of process cleanup.
+Navigation, privacy and graceful-exit evidence remain required.
+
+In [run 48864273891](https://github.com/HodeTech/LearnStack/actions/runs/48864273891),
+some ordinary producers failed on Docker pull timeouts during image preparation.
+Each image can retry a timeout once within its original 55-second cap and
+the preparation's shared 110-second cap. The whole-job window and cleanup
+reserve follow [ADR-0094](../decisions/0094-forty-five-minute-backend-execution-windows.md).
