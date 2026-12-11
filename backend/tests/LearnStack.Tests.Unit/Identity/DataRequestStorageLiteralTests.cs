@@ -194,8 +194,13 @@ public sealed class DataRequestStorageLiteralTests
         // The refusal record takes exactly the closed refusal codes.
         var refusals = System.Text.RegularExpressions.Regex.Match(platformArm, @"NEW\.last_refusal NOT IN \((?<codes>[^)]+)\)");
         refusals.Success.Should().BeTrue();
+        var beginRefusals = new[]
+        {
+            DataRequestRefusal.BlockedWindow, DataRequestRefusal.BlockedHold, DataRequestRefusal.BlockedLastAdministrator,
+        };
         refusals.Groups["codes"].Value.Split(',').Select(code => code.Trim().Trim('\'')).Order(StringComparer.Ordinal).Should()
-            .Equal(Enum.GetValues<DataRequestRefusal>().Select(DataRequestCodes.Refusals.ToCode).Order(StringComparer.Ordinal));
+            .Equal(beginRefusals.Select(DataRequestCodes.Refusals.ToCode).Order(StringComparer.Ordinal),
+                "the closure Begin guard accepts only refusals that can leave a closure scheduled");
 
         // The result changes only in the audit log's four retained kinds (ADR-0107 § 6), and a closure's Finalize also in
         // the unserved groups: three arrows each name their list twice, and only Finalize's names the unserved kind.
