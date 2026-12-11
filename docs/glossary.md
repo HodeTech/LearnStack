@@ -88,7 +88,7 @@ This glossary defines LearnStack-specific terms. When a term is ambiguous across
 
 | Term | Definition |
 |------|------------|
-| **Content Type** | A schema definition for structured content (e.g. `BlogPost`, `Testimonial`). Defined by a tenant. |
+| **Content Type** | A tenant's schema for structured content (e.g. `testimonial`, `vocabulary-card`), stored as a `TenantContentType` revision — a [Tenant Customization Aggregate](#extension-model) the [Customization module](modules/customization/README.md) owns. There is no separate `ContentType` aggregate. |
 | **Content Entry** | An instance of a content type. |
 | **Page** | A public URL surface owned by a tenant. Has a slug, SEO metadata, and an ordered set of blocks. |
 | **Page Version** | A draft or published snapshot of a page. |

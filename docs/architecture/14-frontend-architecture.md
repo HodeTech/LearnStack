@@ -234,8 +234,11 @@ errors are noindex without misleading resource alternates. Restricted marketing,
 empty catalog/public outline, empty ready content and unavailable content remain
 distinct. The lesson view renders only ADR-0051's ordered plain-string
 `default-card` fields; unsupported presentation has a bounded fallback. No active
-URL sink, HTML, Markdown, linkification or richer primitive is introduced. Full
-menus, media, preview, authored error pages and Studio remain Phase 06.
+URL sink, HTML, Markdown, linkification or richer primitive is introduced.
+[Phase 04](../roadmap/phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)'s
+minimum page renderer adds the first published-page route, its media and markup sinks
+and page preview; full menus, authored error pages, the complete block registry and
+Studio consolidation remain Phase 06.
 
 UI configuration shares verified request-local admission without i18n routing
 middleware or another locale authority. Admission/content loaders use a private

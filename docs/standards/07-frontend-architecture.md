@@ -148,7 +148,9 @@ evidence belongs to the [delivery record](../roadmap/phase-02d-delivery-log.md#r
   GET HMR upgrade path and closes failed/unhandled delegation. Health/asset
   exemptions grant no method, provenance or tenant authority.
 - Future Server Actions/write routes and WebSocket consumers require an explicit
-  admission decision in their owning Phase 02b BFF/auth or Phase 06 admin work.
+  admission decision by their owning phase, as Phase 03's administration surfaces
+  had; Phase 04's CMS editors come under its
+  [G24](../roadmap/phase-04-cms-media-pages.md#the-decision-register).
   Disable `poweredByHeader` independently, including framework fallback responses.
 - Signed raw targets select route/locale identity. Match observed middleware URLs
   only against pinned Next 15.5.28's explicit full-URL RSC/`_rsc` projection; do
@@ -967,8 +969,11 @@ linkification, authored URL sink or new primitive is admitted. Unknown renderers
 and unavailable presentation use bounded fallbacks. Metadata shares the page's
 request-local content read: verified live host/local segments only, actual eligible
 alternate slugs, noindex pagination with a first-page canonical and no misleading
-resource alternates on errors. Full menus, media, preview and Studio remain
-Phase 06. The accepted replacement and current delivery boundary live in
+resource alternates on errors. [Phase 04's minimum page
+renderer](../roadmap/phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)
+adds the first published-page route, its media and markup sinks and page preview;
+full menus, the complete block registry and Studio consolidation remain Phase 06.
+The accepted replacement and current delivery boundary live in
 [Request-Local Bootstrap Admission](#request-local-bootstrap-admission); no retry
 or shared DTO cache is added.
 
@@ -997,7 +1002,8 @@ names the controls; the remediation record owns execution evidence.
 
 - P03-3's bounded member/Role screens use the accepted
   [native entry and administration](#native-entry-and-administration) contract.
-  Full data-heavy/optimistic editors remain Phase 06's separately admitted work.
+  Data-heavy/optimistic editors are admitted by their owning phase's decision,
+  Phase 04's CMS screens first; Phase 06 consolidates them.
 - Context choices disclose only the person's current usable contexts; Platform
   operator administration remains P03-9, without an all-tenant native switcher.
 - Permission-aware UI hides unavailable actions but never replaces server-side authorization.

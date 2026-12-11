@@ -337,6 +337,13 @@ including productive recursion, is refused by
 [Tenant Customization Model § 8.4](../architecture/32-tenant-customization-model.md#84-declared-limits)
 owns the schema's separate depth and expansion limits.
 
+Phase 04's page, block and content-entry writers reach four of these limits first —
+block instances per page version, reference depth, array items per field and resolved
+references per render — so each is enforced from the first writer it binds, not from
+this phase. How each enters the Hub's limit vocabulary is Phase 04's
+[G19](phase-04-cms-media-pages.md#the-decision-register), and this table changes with
+its answer.
+
 **The `embed-html` sanitisation contract.**
 
 `embed-html` is the one primitive that accepts author-supplied HTML inside a set the

@@ -147,7 +147,7 @@ Renaming a field is a breaking change → bump schema version, dual-write, drop 
 |-------|--------|
 | `id` | `ContentEntry.Id` |
 | `tenant_id` | `ContentEntry.TenantId` (mandatory filter) |
-| `content_type_key` | `ContentType.Key` |
+| `content_type_key` | `TenantContentType.Key` |
 | `slug` | per locale |
 | `title` | per locale |
 | `body` | per locale, stripped of markup |

@@ -55,6 +55,8 @@ not deferred to the showcase phase.
   — its Status block owns current packet state; its packet plan and decision
   register define dependencies and first-writer boundaries.
 - [Phase 04: Headless CMS, Page Builder, and Media Library](phase-04-cms-media-pages.md)
+  — its Status block owns packet state; its decision register holds the gates each
+  packet opens with.
 - [Phase 05: Education Catalog and Learning Content](phase-05-education-learning-content.md)
 - [Phase 06: Public Site Renderer and Admin Studio](phase-06-renderer-admin-studio.md)
 - [Phase 07: Enrollment, Learner Portal, and Progress Tracking](phase-07-enrollment-learner-portal.md)

@@ -9,9 +9,9 @@ The roadmap (`docs/roadmap/`) is organised **module by module**: tenancy → ide
 The vertical slice described here is not an alternative construction plan. It is the **exit validation milestone** that every applicable phase must support by its completion:
 
 - After Phase 02b — the slice's "tenant resolves; request lands" portion works.
-- After Phase 04 — the slice's "tenant publishes a landing page" portion works.
+- After Phase 04 — the slice's "tenant publishes a landing page" portion works, and the page renders publicly through [Phase 04's minimum page renderer](../roadmap/phase-04-cms-media-pages.md#rendering-boundary-with-phase-06).
 - After Phase 05 — "publish one course version" works.
-- After Phase 06 — the landing page and the course detail page render publicly.
+- After Phase 06 — the landing page renders with navigation and SEO, and the catalog and course detail pages render with tenant-defined blocks over Phase 05 data.
 - After Phase 07 — manual enrollment + learner sees the course + completes a lesson.
 - After Phase 08b/08c — booking a speaking session, joining the in-app classroom, attendance recorded.
 - After Phase 10 — the English vertical layers CEFR / placement / vocabulary on top.

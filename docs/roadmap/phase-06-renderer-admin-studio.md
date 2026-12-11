@@ -10,8 +10,11 @@ learner-facing and instructor-facing screen after this phase is built into.
 server transport through P02d-5. P02d-6 owns catalog, course-detail/outline and
 lesson pages, now implemented with product proofs and passing manual accessibility
 smoke. P02d-7 implements the demo, narrow Playwright library browser proof and
-Lighthouse audits. This phase deepens that bounded path with authored navigation,
-tenant error pages, complete block composition and editing surfaces.
+Lighthouse audits.
+[Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06) adds a minimum
+published-page renderer, its first media and markup sinks and page preview. This phase
+deepens that bounded path with authored navigation, tenant error pages, complete block
+composition and editing surfaces.
 
 After this phase, LearnStack publishes a simple but real education website for a tenant,
 and a non-developer tenant admin can maintain it.
@@ -48,8 +51,9 @@ The [P02d-6 package](phase-02d-delivery-log.md#p02d-6-decision-package-2026-10-0
 uses plain same-host anchors, opaque signed-target pagination, safe four-color
 injection and local 307→404 navigation to `/{locale}/status/not-found`. The URL
 changes; known content-call failures are translated HTTP 200 noindex states.
-Tenant-authored errors, menus, media, expanded renderer composition and
-organization overrides remain here. P02d-7's Playwright 1.64.0 library proof and
+Tenant-authored errors, menus, expanded renderer composition and organization
+overrides remain here; media and markup sinks on published pages arrive with Phase 04's
+minimum renderer. P02d-7's Playwright 1.64.0 library proof and
 Lighthouse 13.5.0 audits exercise the seeded production public pages; Lighthouse's
 transitive axe audit is part of that bounded proof. This phase owns the full
 `@playwright/test` project and direct axe suite, including authenticated Studio and
@@ -63,10 +67,12 @@ The Next.js `apps/web` app supports:
 - Tenant + **organization** resolution by host via `IHostToTenantResolver`, reading
   `platform_host_to_tenant` and never the Hub
   ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)).
-- Published page rendering composed from the two-tier block resolver: built-in primitive
-  blocks (Tier 1) plus tenant-defined blocks (Tier 2) via `TenantPageBlock`, with
-  `UnknownVersionBlock` / `UnknownBlock` placeholders and a React error boundary per
-  block ([ADR-0013](../decisions/0013-page-block-schema-versioning.md)).
+- The complete two-tier block resolver behind published pages, deepening
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)'s minimum
+  page renderer: every built-in primitive block (Tier 1) and tenant-defined block
+  (Tier 2) via `TenantPageBlock`, with `UnknownVersionBlock` / `UnknownBlock`
+  placeholders and per-block failure containment on every renderer surface
+  ([ADR-0013](../decisions/0013-page-block-schema-versioning.md)).
 - Navigation rendering — header, footer, nested items, internal page and catalog
   references.
 - Localized section names and their admission/redirect policy, extending P02d-6's
@@ -74,8 +80,9 @@ The Next.js `apps/web` app supports:
   [Localization Standards](../standards/08-localization.md#locale-model).
 - Course catalog page and course detail page, driven by tenant-defined blocks over the
   [Phase 05](phase-05-education-learning-content.md) catalog data.
-- SEO metadata: per-page title and description, canonical URLs, Open Graph, sitemap and
-  `robots.txt` per host.
+- SEO metadata: rendering the per-page SEO title and description
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06) stores,
+  canonical URLs, Open Graph, sitemap and `robots.txt` per host.
 - 404 and redirect handling, including the redirect model
   [Phase 04](phase-04-cms-media-pages.md) ships. An unknown **host** returns 404 with no
   platform disclosure; an unknown **path on a known host** returns the tenant's own 404
@@ -101,8 +108,9 @@ resolver example in
 a composite renderer key in the [glossary](../glossary.md) and in phase documents, and
 it appears in **no** registry at all.
 
-This phase is where the registry becomes real code, so this is where the drift is
-settled. Two registries, two owners, no overlap:
+Phase 04's minimum renderer registers its own Tier-1 block keys under the rules below.
+This phase completes the registry, so this is where the drift is settled. Two
+registries, two owners, no overlap:
 
 | Key kind | Canonical location | Example |
 |---|---|---|
@@ -160,7 +168,12 @@ Operator-facing screens — plan editing, tenant provisioning, custom-domain reg
 licence issuance — are **not** Admin Studio. They belong to the operator portal, a
 separate application in the `learnstack-hub` repository
 ([ADR-0019](../decisions/0019-learnstack-hub.md)). Studio's custom-domain surface is
-read-only status ([27-custom-domain-tls.md](../architecture/27-custom-domain-tls.md)).
+read-only status. [ADR-0022](../decisions/0022-custom-domain-tls.md),
+[ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) and
+[27-custom-domain-tls.md](../architecture/27-custom-domain-tls.md) instead place a
+tenant submission screen, proxied through `IHubTenantSync`, in Phase 04; that conflict
+is [Phase 04's G22](phase-04-cms-media-pages.md#the-decision-register), and this
+paragraph and the table above change with its answer.
 
 **Phase 06's own Studio work**, in detail:
 
@@ -194,7 +207,9 @@ read-only status ([27-custom-domain-tls.md](../architecture/27-custom-domain-tls
   owning phases; Phase 06 assembles them into one coherent surface with a shared JSON
   Schema editor component and a shared sandboxed-DSL editor component, so a tenant admin
   meets one editing idiom rather than four.
-- Preview of published and draft content, using the production renderer in preview mode.
+- Preview of draft courses and lessons, and of published content, through the
+  production renderer in preview mode, extending the page preview of
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06).
 - The Studio information-architecture pass: navigation, permission-aware menu
   construction, and empty / loading / error states applied consistently across screens
   delivered by Phases 03 through 05.
