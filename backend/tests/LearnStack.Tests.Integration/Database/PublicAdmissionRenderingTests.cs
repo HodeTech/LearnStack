@@ -225,7 +225,9 @@ public sealed class PublicAdmissionRenderingTests(PublicReadFixture fixture)
                 await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { kind = "continue", apiOrigin = nextOrigin }, JsonOptions));
             }
             await process.WaitForExitAsync(deadline.Token);
-            process.ExitCode.Should().Be(0, await errors);
+            var failure = await errors;
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException(failure);
             verified.Should().BeTrue();
             phases.Should().Equal("phase-wire", "phase-lifetime", "phase-browser");
         }
@@ -516,13 +518,24 @@ public sealed class PublicAdmissionRenderingTests(PublicReadFixture fixture)
     }
     private static async Task<string> BoundedErrorsAsync(StreamReader stream, CancellationToken token)
     {
+        const string unknown = "Public admission fixture exited unexpectedly.";
+        const string cleanup = "Public admission fixture cleanup failed.";
         var output = new System.Text.StringBuilder();
         var buffer = new char[1024];
+        var overflow = false;
         int read;
         while ((read = await stream.ReadAsync(buffer, token)) > 0)
-            if (output.Length + read <= 4096) output.Append(buffer, 0, read);
-        var text = output.ToString();
-        return text.Split('\n', StringSplitOptions.RemoveEmptyEntries).All(line => line.StartsWith("Public admission fixture ", StringComparison.Ordinal))
-            ? text : "Public admission fixture exited unexpectedly.";
+        {
+            overflow |= output.Length + read > 4096;
+            if (!overflow) output.Append(buffer, 0, read);
+        }
+        if (overflow) return unknown;
+        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var stages = lines.Where(line => Regex.IsMatch(line,
+            @"\APublic admission fixture failed during [A-Za-z0-9 -]{1,160}\.\z")).Take(2).ToArray();
+        var cleanupFailed = lines.Contains(cleanup, StringComparer.Ordinal);
+        if (stages.Length == 1)
+            return cleanupFailed ? stages[0] + "\n" + cleanup : stages[0];
+        return stages.Length == 0 && cleanupFailed ? cleanup : unknown;
     }
 }

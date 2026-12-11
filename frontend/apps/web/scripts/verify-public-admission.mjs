@@ -793,6 +793,7 @@ try {
     'hmr-refresh-site',
     'hmr-refresh-release',
     'hmr-after',
+    'hmr-cleanup',
   ]);
   const detail = hmrStages.has(error?.admissionStage)
     ? ' ' + error.admissionStage

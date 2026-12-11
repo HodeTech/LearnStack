@@ -150,7 +150,7 @@ PUBLIC_FAILURE_DETAILS = {'browser-' + name for name in (
     'launch devtools discovery protocol navigation hydration arm click fallback wire completion private-carrier shutdown'
 ).split()} | {'hmr-' + name for name in (
     'setup initial-request initial-status initial-source initial-site initial-release watch-connect change '
-    'source-barrier refresh-request refresh-status refresh-type refresh-source refresh-site refresh-release after'
+    'source-barrier refresh-request refresh-status refresh-type refresh-source refresh-site refresh-release after cleanup'
 ).split()}
 PUBLIC_DEVTOOLS_KINDS = {
     'owner-inactive', 'port-unreadable', 'deadline-missing', 'deadline-empty', 'deadline-malformed',
@@ -1255,19 +1255,27 @@ def closed_failure_details(case, raw):
         return None
     message = message[:65536]
     prefix = 'LearnStack.Tests.Integration.Database.'
-    if case['name'] == prefix + 'PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback':
+    if (case['assembly'] == 'learnstack.tests.integration'
+            and case['name'] == prefix + 'PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback'):
+        cleanup = message.rstrip().endswith('Public admission fixture cleanup failed.')
+        extra = {'cleanupFailed': True} if cleanup else {}
         match = re.search(r'Public admission fixture failed during ([A-Za-z0-9 -]{1,160})\.', message)
         if match:
             stage = match[1]
             if stage in PUBLIC_FAILURE_STAGES:
-                return {'stage': stage}
+                return {'stage': stage, **extra}
             parts = stage.rsplit(' ', 2)
             if (len(parts) == 3 and parts[0] in {'browser 429', 'browser 503'}
                     and parts[1] == 'browser-devtools' and parts[2] in PUBLIC_DEVTOOLS_KINDS):
-                return {'stage': parts[0], 'detail': parts[1], 'kind': parts[2]}
+                return {'stage': parts[0], 'detail': parts[1], 'kind': parts[2], **extra}
             stage, _, detail = stage.rpartition(' ')
-            if stage in PUBLIC_FAILURE_STAGES and detail in PUBLIC_FAILURE_DETAILS:
-                return {'stage': stage, 'detail': detail}
+            if (detail in PUBLIC_FAILURE_DETAILS
+                    and (stage == 'development HMR' and detail.startswith('hmr-')
+                         or stage in {'browser 429', 'browser 503'} and detail.startswith('browser-'))):
+                return {'stage': stage, 'detail': detail, **extra}
+        if cleanup and message in {'Public admission fixture cleanup failed.',
+                                   'System.InvalidOperationException : Public admission fixture cleanup failed.'}:
+            return {'stage': 'cleanup'}
     if case['name'] != prefix + 'BackgroundJobRuntimeFacadeTests.Actual_common_database_outage_drains_all_pools_and_recovery_keeps_the_old_held_pool_closed_despite_its_spare_slot':
         return None
     timing = re.search(r'Native post-pause heartbeat premise failed;elapsed=([0-9:.]{8,18});'

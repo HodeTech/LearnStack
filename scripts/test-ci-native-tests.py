@@ -913,8 +913,14 @@ except launcher.Refusal as failure:
             text = 'PRIVATE-CANARY Public admission fixture failed during ' + stage + '.'
             self.assertEqual({'stage': stage}, parse(case, {'ErrorMessage': text}))
         for detail in self.owner.PUBLIC_FAILURE_DETAILS:
-            text = 'Public admission fixture failed during browser 429 ' + detail + '.'
-            self.assertEqual({'stage': 'browser 429', 'detail': detail}, parse(case, {'ErrorMessage': text}))
+            stage = 'development HMR' if detail.startswith('hmr-') else 'browser 429'
+            text = 'Public admission fixture failed during ' + stage + ' ' + detail + '.'
+            self.assertEqual({'stage': stage, 'detail': detail}, parse(case, {'ErrorMessage': text}))
+        cleanup = 'Public admission fixture cleanup failed.'
+        self.assertEqual({'stage': 'cleanup'}, parse(case, {'ErrorMessage': cleanup}))
+        self.assertEqual({'stage': 'development HMR', 'detail': 'hmr-refresh-source', 'cleanupFailed': True},
+                         parse(case, {'ErrorMessage': 'System.InvalidOperationException : '
+                             'Public admission fixture failed during development HMR hmr-refresh-source.\n' + cleanup}))
         for stage in ('browser 429', 'browser 503'):
             for kind in self.owner.PUBLIC_DEVTOOLS_KINDS:
                 text = 'Public admission fixture failed during ' + stage + ' browser-devtools ' + kind + '.'
@@ -922,6 +928,7 @@ except launcher.Refusal as failure:
                                  parse(case, {'ErrorMessage': text}))
         for suffix in ('browser 429 browser-devtools PRIVATE-CANARY',
                        'browser 429 browser-launch deadline-missing',
+                       'browser 429 hmr-cleanup',
                        'production build browser-devtools deadline-missing',
                        'browser 429 browser-devtools deadline-missing PRIVATE-CANARY'):
             self.assertIsNone(parse(case, {'ErrorMessage': 'Public admission fixture failed during ' + suffix + '.'}))

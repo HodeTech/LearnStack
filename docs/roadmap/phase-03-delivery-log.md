@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,136 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,152 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -555,6 +555,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Browser retirement and fixture pulls (2026-12-11)](#p03-10-browser-retirement-and-fixture-pulls-2026-12-11) — 14 lines
   - [P03-10 Docker fixture availability (2026-12-11)](#p03-10-docker-fixture-availability-2026-12-11) — 8 lines
   - [P03-10 Hosted migration and audit proof corrections (2026-12-11)](#p03-10-hosted-migration-and-audit-proof-corrections-2026-12-11) — 15 lines
+  - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26780,3 +26781,19 @@ counts and the preserved actor fields on both entity and payload matches.
 The run also recorded one failure in the capacity retry acknowledgment case.
 That case passed locally on the same production sources. The partial hosted
 evidence leaves the final two-layout qualification open.
+
+### P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)
+
+[Run 48873258951](https://github.com/HodeTech/LearnStack/actions/runs/48873258951)
+passed 24 jobs. The frontend trace counter stopped at the general RSC proof
+before exercising its planted trace regression. The two development variants
+now share the same focused sign-in, protected document, logout and callback
+trace witness. The production modes still exercise Flight, prefetch, HEAD,
+cross-host admission and session lifetime.
+
+The public admission renderer in ordinary-10 exited unsuccessfully and the
+integration aggregate refused that producer. The archived failure location
+identifies the child exit assertion. The test forwards the closed renderer
+failure even when other stderr lines are present. The collector keeps a failed
+HMR proof visible when cleanup also fails. Both test owners retain their
+existing deadlines.
