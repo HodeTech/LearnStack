@@ -83,8 +83,8 @@ cd learnstack
 make .env                 # creates a missing local-only file with private permissions
 # Before make dev, prepare KEYCLOAK_WEB_CLIENT_SECRET and KEYCLOAK_FEDERATION_ADMIN_SECRET
 # (with the identical Federation__ClientSecret) in that private file.
-# Set KEYCLOAK_ACCOUNT_REMOVAL_SECRET there as well. The account-removal runbook
-# describes the matching AccountRemoval__ClientSecret used by the API.
+# A new file gets a generated KEYCLOAK_ACCOUNT_REMOVAL_SECRET and matching
+# AccountRemoval__ClientSecret. The account-removal runbook covers existing realms.
 
 (cd backend && dotnet restore LearnStack.slnx --locked-mode)
 node frontend/scripts/install-frontend.mjs

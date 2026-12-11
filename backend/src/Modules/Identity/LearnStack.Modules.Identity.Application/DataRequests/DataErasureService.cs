@@ -71,7 +71,7 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
         using var source = new FulfillingErasure(request);
         var witness = source.Mint();
         var actor = tenant.UserId ?? UserId.SystemActor;
-        await WithdrawExportsAsync(request, actor, cancellationToken).ConfigureAwait(false);
+        await WithdrawExportsAsync(request.SubjectUserId, request.Group, actor, cancellationToken).ConfigureAwait(false);
         await EraseMembershipsAsync(witness, request.SnapshotMembershipIds, actor, cancellationToken).ConfigureAwait(false);
         await RevokeIssuedInvitationsAsync(witness, cancellationToken).ConfigureAwait(false);
 
@@ -88,11 +88,16 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
     /// The partial unique index on available artifacts holds at most one per subject and group, so the artifact row of
     /// the erasure's audit names its one instance without a designation.
     /// </remarks>
-    private async Task WithdrawExportsAsync(DataSubjectRequest erasure, UserId actor, CancellationToken cancellationToken)
+    internal async Task<bool> WithdrawExportsAsync(UserId subject, DataRequestScopeGroup group, UserId actor,
+        CancellationToken cancellationToken)
     {
-        foreach (var artifact in await requests.FindAvailableArtifactsAsync(erasure.SubjectUserId, cancellationToken).ConfigureAwait(false))
+        if (group.TenantId != tenant.TenantId || group.OrganizationId != tenant.OrganizationId)
+            throw new InvalidOperationException("Export withdrawal requires its announced scope.");
+
+        var available = await requests.FindAvailableArtifactsAsync(subject, cancellationToken).ConfigureAwait(false);
+        foreach (var artifact in available)
         {
-            var outcome = await artifacts.PurgeAsync(new DataExportArtifactLocator(artifact.Value, erasure.Group),
+            var outcome = await artifacts.PurgeAsync(new DataExportArtifactLocator(artifact.Value, group),
                 DataExportArtifactStatus.Revoked, cancellationToken).ConfigureAwait(false);
             if (outcome is not (DataExportArtifactStatus.Revoked or DataExportArtifactStatus.Purged))
             {
@@ -100,12 +105,15 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
             }
         }
 
-        if (await requests.FindActiveLockedAsync(erasure.SubjectUserId, DataRequestKind.Export, cancellationToken).ConfigureAwait(false)
+        if (await requests.FindActiveLockedAsync(subject, DataRequestKind.Export, cancellationToken).ConfigureAwait(false)
             is { Status: DataRequestStatus.Requested } export)
         {
             Require(export.Cancel(DataRequestTransitionTime.Of(clock, export), actor));
             await requests.SaveAsync(export, cancellationToken).ConfigureAwait(false);
+            return true;
         }
+
+        return available.Count > 0;
     }
 
     /// <summary>

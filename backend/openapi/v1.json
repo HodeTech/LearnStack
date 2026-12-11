@@ -8138,7 +8138,7 @@
                 }
               },
               "ETag": {
-                "description": "The request\u0027s version.",
+                "description": "The artifact\u0027s version.",
                 "required": true,
                 "schema": {
                   "maxLength": 21,
@@ -30760,7 +30760,7 @@
               "null",
               "string"
             ],
-            "description": "When the request last changed; for a cancelled, blocked or failed request this is when it ended.",
+            "description": "When the stored request last changed. A failed status inferred from a dead job can still show the previous stored update.",
             "format": "date-time"
           },
           "completedAt": {
@@ -30768,7 +30768,7 @@
               "null",
               "string"
             ],
-            "description": "Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).",
+            "description": "Set only for a completed request.",
             "format": "date-time"
           },
           "lastRefusal": {
@@ -32593,7 +32593,7 @@
               "null",
               "string"
             ],
-            "description": "When the request last changed; for a cancelled, blocked or failed request this is when it ended.",
+            "description": "When the stored request last changed. A failed status inferred from a dead job can still show the previous stored update.",
             "format": "date-time"
           },
           "completedAt": {
@@ -32601,7 +32601,7 @@
               "null",
               "string"
             ],
-            "description": "Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).",
+            "description": "Set only for a completed request.",
             "format": "date-time"
           },
           "lastRefusal": {

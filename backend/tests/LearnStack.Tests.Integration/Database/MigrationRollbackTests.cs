@@ -95,8 +95,8 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
 
         // Reinstall the complete current chains, including forward-only retained-evidence heads.
         await MigrationChains.ApplyAllAsync(_fixture.Postgres.MigrationConnectionString);
-        (await CountAsync(connection, TablesQuery)).Should().Be(70L,
-            "the current chains add the four P03-10 data-request tables to the sixty-six before them");
+        (await CountAsync(connection, TablesQuery)).Should().Be(71L,
+            "the current chains add the four data-request tables and the closure finalization receipt");
         (await CountAsync(connection, "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname IN ('tenant_custom_field_defs','membership_field_consents')"))
             .Should().Be(2, "both current custom-field tables were restored");
         await SchemaTableClasses.AssertCompleteAsync(connection);
@@ -192,8 +192,8 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
     private const string TenancyReversibleHead = "20261017210806_grant_job_lifecycle_projection";
     private const string PlatformReversibleHead = "20261017231821_index_background_job_control_quarantines";
     private const string IdentityReversibleHead = "20261028155736_add_identity_self_entry";
-    private const string IdentityClosureGuardHead = "20261123130000_harden_closure_request_guard";
-    private const string IdentityReadmittedErasureHead = "20261211195413_block_readmitted_administrator_erasure";
+    private const string IdentityAdministratorStandingHead = "20261211225000_bind_erasure_to_active_administrator_standing";
+    private const string IdentityClosureReceiptHead = "20261211225100_record_account_closure_finalization_receipts";
     private const string CustomizationReversibleHead = "20260906100809_create_customization_schema";
 
     public async Task AssertCurrentHeadsRefuseReversalAsync()
@@ -248,6 +248,10 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
         closureFinalize.Should().Throw<NotSupportedException>().WithMessage("The closure finalize storage requires a reviewed forward migration.");
         Action guardHardening = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.harden_closure_request_guard().DownOperations;
         guardHardening.Should().Throw<NotSupportedException>().WithMessage("The closure request guard hardening requires a reviewed forward migration.");
+        Action readmittedErasure = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
+            .block_readmitted_administrator_erasure().DownOperations;
+        readmittedErasure.Should().Throw<NotSupportedException>()
+            .WithMessage("Blocked administrator erasure receipts require a reviewed forward migration.");
 
         foreach (var (context, immediate, historical, head, reason) in new (DbContext, string, string, string, string)[]
         {
@@ -255,8 +259,8 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
                 "20261109230237_membership_field_consent_evidence", "Retained consent evidence requires a reviewed forward migration."),
             (platform, "20261120120000_grant_platform_delivery_inspection", PlatformReversibleHead,
                 "20261122160000_add_data_request_protected_receipts", "Retained data request receipts require a reviewed forward migration."),
-            (identity, IdentityClosureGuardHead, IdentityReversibleHead,
-                IdentityReadmittedErasureHead, "Blocked administrator erasure receipts require a reviewed forward migration."),
+            (identity, IdentityAdministratorStandingHead, IdentityReversibleHead,
+                IdentityClosureReceiptHead, "Account closure finalization receipts require a reviewed forward migration."),
             (customization, CustomizationReversibleHead, CustomizationReversibleHead,
                 "20261109230218_membership_custom_field_definitions", "Retained custom field definitions require a reviewed forward migration."),
         })

@@ -30,7 +30,7 @@ import {
 import { instrumentCopiedAdmissionRuntime } from './framework-proof-admission-source.mjs';
 import { createCopiedRuntimeHostBroker } from './framework-proof-host-broker.mjs';
 import { frameworkProofBuildArguments, prepareFrameworkProof } from './framework-proof-support.mjs';
-import { stopTestChild } from './stop-test-child.mjs';
+import { assertUnforcedTestChildStop, stopTestChild } from './stop-test-child.mjs';
 
 const sourceApp = fileURLToPath(new URL('../', import.meta.url));
 const owner = createFixtureOwner();
@@ -272,8 +272,9 @@ async function stopNative(child, signal = 'SIGTERM') {
   assert.equal(child.exitCode, null, 'Native server remains live before shutdown');
   child.kill(signal);
   assert.equal(await completion(child, 10_000), 0, 'Native shutdown without escalation');
-  await stopTestChild(child);
+  assertUnforcedTestChildStop(child, await stopTestChild(child));
   empty(child.shutdownCounts);
+  await owner.retireChild(child);
   pendingMessages.delete(child);
 }
 

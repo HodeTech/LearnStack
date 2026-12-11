@@ -160,7 +160,7 @@ describe('Studio data requests: the list (ADR-0106 §§ 6, 13)', () => {
       }
       if (locale === 'en') {
         expect(headings.map((link) => link.textContent)).toEqual([
-          'Erasure: Revoked member',
+          'Erasure: Revoked membership records',
           'Data export: <Subject>',
           'Erasure: Member name unavailable',
         ]);
@@ -235,7 +235,7 @@ describe('Studio data requests: one request', () => {
     // A Revoked subject has no member page: a truthful label, and no link to a page that answers 404.
     expect(document.querySelector('.auth-resource-name a, dd a')).toBeNull();
     expect(document.querySelector('.auth-resource-name')?.textContent).toBe(
-      'Erasure: Revoked member',
+      'Erasure: Revoked membership records',
     );
     expect(document.body.textContent).toContain('Starts after');
     expect(document.body.textContent).toContain(
@@ -427,17 +427,24 @@ describe('Studio data requests: one request', () => {
     expect(
       documentFor(detail(completed)).document.querySelectorAll('li a[href^="/studio/members/"]'),
     ).toHaveLength(0);
-    const exportRecords = documentFor(
+    const exportDocument = documentFor(
       detail(exported({ membershipIds: completed.membershipIds, membershipCount: 2 })),
-    ).document.querySelectorAll<HTMLAnchorElement>('li > a[href^="/studio/members/"]');
-    expect([...exportRecords].map((link) => link.getAttribute('href'))).toEqual(
-      completed.membershipIds.map((id) => '/studio/members/' + id),
+    ).document;
+    const exportRecords = exportDocument.querySelectorAll<HTMLAnchorElement>(
+      'li > a[href^="/studio/members/"]',
     );
+    expect([...exportRecords].map((link) => link.getAttribute('href'))).toEqual([
+      '/studio/members/' + completed.membershipIds[0],
+    ]);
     for (const link of exportRecords) {
       expect(link.childNodes).toHaveLength(1);
       expect(link.firstElementChild?.tagName).toBe('SPAN');
     }
-    expect(exportRecords[1]!.textContent).toBe('Membership record 2');
+    const secondRecord = [...exportDocument.querySelectorAll('li')].find(
+      (record) => record.textContent === 'Membership record 2',
+    );
+    expect(secondRecord).toBeDefined();
+    expect(secondRecord?.querySelector('a')).toBeNull();
     expect(text).not.toMatch(/\byou gave\b|\byour\b/i);
     const blocked = documentFor(
       detail(
@@ -606,8 +613,8 @@ describe('Studio data requests: the erasure page of a Revoked Membership (ADR-01
       );
       expect(disclosure.textContent).toContain(
         locale === 'en'
-          ? 'If the person is admitted to this scope again within those 24 hours, the erasure still runs.'
-          : 'Kişi bu 24 saat içinde bu kapsama yeniden üye olsa bile silme işlemi yine yapılır.',
+          ? 'the request is blocked before any data is erased.'
+          : 'talep hiçbir veri silinmeden engellenir.',
       );
       const fieldset = form!.querySelector('fieldset')!;
       expect(fieldset.querySelector('legend')?.textContent).toBe(

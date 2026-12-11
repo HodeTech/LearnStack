@@ -530,6 +530,7 @@ export function createNativeDataRequestHandler(
         throw new BffInputError();
       if (
         (step !== null && step !== 'erasure' && step !== 'closure') ||
+        (step !== null && cursor !== null) ||
         (cursor !== null && !sealed(cursor)) ||
         (scopeCursor !== null && !sealed(scopeCursor)) ||
         (currentMode === 'session' && (group !== null || scopeCursor !== null)) ||
@@ -575,6 +576,7 @@ export function createNativeDataRequestHandler(
         group: currentMode === 'entry' ? group : null,
         scopes,
         requests,
+        olderPage: cursor !== null,
         step: step as 'erasure' | 'closure' | null,
         result: posted ? null : (resultParameter as DataRequestResult | null),
         preparedAt: new Date(now()).toISOString(),

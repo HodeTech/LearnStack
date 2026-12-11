@@ -1857,12 +1857,12 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description When the request last changed; for a cancelled, blocked or failed request this is when it ended.
+             * @description When the stored request last changed. A failed status inferred from a dead job can still show the previous stored update.
              */
             updatedAt: null | string;
             /**
              * Format: date-time
-             * @description Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).
+             * @description Set only for a completed request.
              */
             completedAt: null | string;
             /**
@@ -2255,12 +2255,12 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description When the request last changed; for a cancelled, blocked or failed request this is when it ended.
+             * @description When the stored request last changed. A failed status inferred from a dead job can still show the previous stored update.
              */
             updatedAt: null | string;
             /**
              * Format: date-time
-             * @description Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).
+             * @description Set only for a completed request.
              */
             completedAt: null | string;
             /**
@@ -6058,7 +6058,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control": "no-store";
-                    /** @description The request's version. */
+                    /** @description The artifact's version. */
                     ETag: string;
                     /** @description Present only after fresh original-request disclosure on a replay. */
                     "Idempotency-Replayed"?: "true";

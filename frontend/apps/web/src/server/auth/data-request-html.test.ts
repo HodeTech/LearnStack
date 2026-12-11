@@ -65,6 +65,7 @@ const page = (value: Partial<DataRequestPage> = {}): DataRequestPage => ({
     items: [],
     pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
   },
+  olderPage: false,
   step: null,
   result: null,
   preparedAt: '2026-11-23T12:00:00.000Z',
@@ -358,9 +359,10 @@ describe('accessible native data-request documents', () => {
   it('offers no new request on an older page, which cannot see what is already waiting', () => {
     const waiting = base({ status: 'requested' });
     const older = render({
+      olderPage: true,
       requests: {
         items: [waiting],
-        pageInfo: { nextCursor: null, previousCursor: 'prev', hasNext: false, hasPrevious: true },
+        pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
       },
       formKeys: Array.from({ length: 8 }, (_, index) => String(index).repeat(43)),
     });
@@ -377,6 +379,16 @@ describe('accessible native data-request documents', () => {
     for (const id of ['export-title', 'erasure-title', 'closure-title'])
       expect(newest.getElementById(id), id).not.toBeNull();
     expect(newest.body.textContent).not.toContain(en.list.older);
+  });
+
+  it('closes the closure section before the request list in both entry modes', () => {
+    for (const owned of [page(), page({ mode: 'entry', group: 'tenant', scope: null })]) {
+      const html = render(owned);
+      const closure = html.querySelector('section[aria-labelledby="closure-title"]');
+      const list = html.querySelector('section[aria-labelledby="list-title"]');
+      expect(closure?.nextElementSibling).toBe(list);
+      expect(html.body.textContent).not.toContain('NaN');
+    }
   });
 
   it('derives due and cancellable from the closed status and executeAt only', () => {

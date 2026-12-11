@@ -51,6 +51,49 @@ public sealed partial class ClosureFanOutTests : IAsyncLifetime
             .Be(new AuditRow(own.ToString("D"), "success", "closure_fan_out", true, false, null), "the row names the request the group adopted");
     }
 
+    [Fact]
+    public async Task Adoption_withdraws_exports_created_after_the_erasure_reached_its_privileged_step()
+    {
+        await ArrangeAsync();
+        await AwaitingErasureAsync(TenantWideA, LearnerMembershipA, "self");
+        var seeded = DataRequestSchemaSeed.TenantWideA;
+        var fresh = seeded with
+        {
+            Request = await FileAsync(TenantWideA, PersonA, [LearnerMembershipA], "export"),
+            Artifact = Guid.CreateVersion7(),
+            Ticket = Guid.CreateVersion7(),
+        };
+        await using (var writer = await DataExportTestKit.OpenAppAsync(_database!.AppConnectionString))
+        await using (var write = await writer.BeginTransactionAsync())
+        {
+            await FenceAsync(writer, write, seeded.Tenant, seeded.Organization, PersonA);
+            await ExecuteAsync(writer, write, """
+                UPDATE public.data_export_artifacts SET status='revoked', purged_at=now(), updated_at=now(),
+                    updated_by=@system, row_version=row_version+1 WHERE id=@id;
+                DELETE FROM public.data_export_chunks WHERE artifact_id=@id;
+                """, ("id", seeded.Artifact!.Value), ("system", SystemActor));
+            await CompleteExportAsync(writer, write, fresh, fresh.Artifact!.Value, fresh.Ticket!.Value);
+            await write.CommitAsync();
+        }
+        var pending = await FileAsync(TenantWideA, PersonA, [LearnerMembershipA], "export");
+        await CloseAsync(PersonA);
+        await using var host = Host(new Grants(true));
+
+        (await FanOutAsync(host, [TenantWideA])).Should().Equal(
+            [new ClosureGroupReport(TenantWideA, ClosureGroupOutcome.Adopted)]);
+
+        await using var app = await DataExportTestKit.OpenAppAsync(_database.AppConnectionString);
+        await using var transaction = await app.BeginTransactionAsync();
+        await ScopeAsync(app, transaction, SchemaFixture.TenantA);
+        (await ScalarAsync<string>(app, transaction, "SELECT status FROM data_subject_requests WHERE id=@id",
+            ("id", pending))).Should().Be("cancelled");
+        var artifact = fresh.Artifact!.Value;
+        (await ScalarAsync<string>(app, transaction, "SELECT status FROM data_export_artifacts WHERE id=@id",
+            ("id", artifact))).Should().Be("revoked");
+        (await ScalarAsync<long>(app, transaction, "SELECT count(*) FROM data_export_chunks WHERE artifact_id=@id",
+            ("id", artifact))).Should().Be(0);
+    }
+
     /// <summary>
     /// An erasure the group already completed (a person admitted again since) does not stand in for the closure's: the
     /// group starts a new fan-out erasure beside it.

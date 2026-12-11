@@ -167,7 +167,7 @@
     "back": "Veri taleplerine dön",
     "concerns": "Üye",
     "name_unavailable": "Üyenin adı gösterilemiyor",
-    "subject_revoked": "Üyeliği sonlandırılmış üye",
+    "subject_revoked": "Sonlandırılmış üyelik kayıtları",
     "filed_by": "Talep eden",
     "memberships_note": "Bu talep, bu kişinin bu kapsamdaki birden fazla üyelik kaydını kapsıyor:",
     "membership_record": "Üyelik kaydı",
@@ -258,7 +258,7 @@
       "kept_audit": "işlem kayıtları: silme işleminden sonra bir operatör, kişiyle ilgili bu kapsamdaki işlem kayıtlarından ağ adreslerini, tarayıcı bilgilerini ve e-posta adreslerini çıkarır; yöneticilerin burada kişiyle ilgili yaptığı işlemlerin kayıtları da buna dahildir. Kişinin başka şubelerde ya da kurum düzeyinde yaptığı işlemlerin kayıtları bu talepten etkilenmez;",
       "kept_attribution": "burada bir şeyi kimin oluşturduğuna ya da en son kimin değiştirdiğine dair notlar;",
       "kept_receipt": "bu talep ve makbuzu.",
-      "timing": "Silme işlemi talebinizden 24 saat sonra başlar. O zamana kadar kişi talebi kendi veri sayfasından, siz de talebin sayfasından iptal edebilirsiniz. Kişi bu 24 saat içinde bu kapsama yeniden üye olsa bile silme işlemi yine yapılır.",
+      "timing": "Silme işlemi talebinizden 24 saat sonra başlar. O zamana kadar kişi talebi kendi veri sayfasından, siz de talebin sayfasından iptal edebilirsiniz. İş başladığında kişinin bu kapsamda aktif veya askıda üyeliği varsa talep hiçbir veri silinmeden engellenir.",
       "legend": "Silme talebini onaylayın",
       "confirm": "Nelerin silineceğini ve nelerin saklanacağını, silme işlemi başladıktan sonra geri alınamayacağını anlıyorum.",
       "action": "Silme talep et"

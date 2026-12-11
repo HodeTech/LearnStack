@@ -149,6 +149,9 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         var again = await kit.Owner(removal: removal).FinalizeAsync(repeat, world.Closure);
         again.Outcome.Should().Be(ClosureFinalizeOutcome.AlreadyFinalized);
         again.Retained.Should().BeEquivalentTo(result.Retained);
+        again.UnservedGroups.Should().Equal(BranchA2);
+        var second = await kit.Owner(removal: removal).FinalizeAsync(Admission("INC-803"), world.SecondClosure);
+        second.UnservedGroups.Should().Equal([BranchA2], "the later request uses the first closure's recorded result");
         AssertRetainedCounts(again.Retained!, result.Redaction.Total, "a repeat answers the closure's recorded counts, by value");
         removal.Subjects.Should().HaveCount(1);
         (await kit.AuditAsync(repeat.Operator.CorrelationId!)).Select(row => row.Operation).Should().Equal(PlatformAdminScope.EnterOperation);

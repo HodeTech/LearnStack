@@ -358,6 +358,8 @@ export type NativeDataRequestSnapshot =
       group: string | null;
       scopes: RetainedDataRequestScopePage | null;
       requests: OwnDataRequestPage | null;
+      /** The API accepted a continuation cursor for this request page. */
+      olderPage: boolean;
       step: 'erasure' | 'closure' | null;
       result: DataRequestResult | null;
       /** The instant the document was prepared: an erasure past `executeAt` but still scheduled is due. */

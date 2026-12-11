@@ -67,6 +67,10 @@ check and this section change together.
 
 Development provisioning is the realm reconciler's: `make dev`, `make seed` and
 `make demo` create the client when it is absent and verify it exactly when present.
+On a new checkout, `make .env` and `make demo` generate the two matching
+account-removal assignments in the private file. Existing private files are
+preserved. Rotate the client in any existing realm provisioned with the former
+template value, then update both assignments through [Rotate it](#rotate-it).
 
 1. Add `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` to the selected private source: 16 to 1,024
    bytes, not `**********`, not beginning `${`, and distinct from the web, admin,

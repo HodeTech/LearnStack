@@ -179,7 +179,8 @@ public sealed partial class AccountClosureFinalizeTests
         var answered = await loser!;
 
         completed.Outcome.Should().Be(ClosureFinalizeOutcome.Finalized);
-        answered.Should().BeEquivalentTo(new ClosureFinalizeResult(ClosureFinalizeOutcome.AlreadyFinalized, "completed", Retained: completed.Retained));
+        answered.Should().BeEquivalentTo(new ClosureFinalizeResult(ClosureFinalizeOutcome.AlreadyFinalized, "completed",
+            UnservedGroups: completed.UnservedGroups, Retained: completed.Retained));
         second.Subjects.Should().BeEmpty("the second Finalize never reaches the provider");
         first.Subjects.Should().HaveCount(1);
         (await kit.AuditAsync(waiting.Operator.CorrelationId!)).Select(row => row.Operation).Should().Equal([PlatformAdminScope.EnterOperation]);
@@ -209,6 +210,7 @@ public sealed partial class AccountClosureFinalizeTests
         result.Outcome.Should().Be(ClosureFinalizeOutcome.AlreadyFinalized);
         result.Status.Should().Be("completed");
         result.Groups.Should().BeNull("this attempt completed nothing");
+        result.UnservedGroups.Should().Equal(inner.UnservedGroups!);
         result.Redaction.Should().NotBeNull("this attempt's own redaction committed with its intent row");
         result.Retained.Should().BeEquivalentTo(inner.Retained);
         other.Subjects.Should().HaveCount(1);

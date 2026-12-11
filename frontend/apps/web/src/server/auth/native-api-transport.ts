@@ -173,9 +173,9 @@ export function createNativeApiTransport(
       let bytes = 0;
       while (reader) {
         const chunk = await reader.read();
+        if (!chunk.done) chunks.push(chunk.value);
         interrupted();
         if (chunk.done) break;
-        chunks.push(chunk.value);
         bytes += chunk.value.byteLength;
         if (bytes > NATIVE_API_MAX_BYTES) throw new NativeApiError('response');
       }

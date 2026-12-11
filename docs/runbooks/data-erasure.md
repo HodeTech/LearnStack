@@ -37,9 +37,9 @@ revokes the pending invitations the person issued, records what the group retain
 leaves the request `awaiting_privileged_step`
 ([ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) § 5 and
 § 6). An administrator's erasure is filed only for a Membership that is already
-Revoked, and that is checked when it is filed: if the person is admitted to the group
-again during the 24 hours, the job still runs, and the person, who may cancel the
-request in the window, is the safeguard. While it runs, the job holds the tenant's
+Revoked. At execution the job checks again for an Active or Suspended Membership
+in that scope. If there is one, it records `blocked_membership_current` before
+any participant runs. While it runs, the job holds the tenant's
 identity fence exclusively, the Audit participant's counts included, so other
 Membership, invitation and data-request writes in the tenant wait up to two seconds and
 then answer `503` for a retry; the hold lasts seconds, and longer in a tenant with
@@ -301,8 +301,8 @@ page, which is recorded as its own `identity.membership.change_status` row, and 
 then opens the erasure page `/studio/data-requests/erasure?membership=<MembershipId>`.
 That page reads nothing about the Membership; it files the erasure after the
 administrator confirms a statement of what is erased, what is kept, the 24-hour window,
-that the person may cancel in it, and that a re-admission within it does not stop the
-erasure
+that the person may cancel in it, and that an Active or Suspended Membership
+blocks the erasure when the job starts
 ([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)).
 The API refuses it while the person still holds an Active or Suspended Membership of the
 group. For a Membership revoked earlier, the same address takes its identifier: give the
@@ -311,8 +311,8 @@ row. Studio does not list Revoked members. The request's page in `/studio/data-r
 then shows `Scheduled` and the end of the window, with a cancel form for the
 administrator who filed it; `Starting soon` once the window has passed and the job has
 not run; `Waiting for an operator` while it waits for you; and `Completed` with the
-retained counts after your completion. A blocked erasure says why (a hold, or the person
-is the last administrator). Studio never reads a Revoked Membership, so the list names
+retained counts after your completion. A blocked erasure says why (a hold, a current
+Membership in the group, or the person is the last administrator). Studio never reads a Revoked Membership, so the list names
 the person of an administrator's erasure, and of an erasure that has run, as a revoked
 member, without a link. A closure is never listed; a closure's fan-out erasure is, filed
 by the person's account closure and with no cancel form. If an administrator asks why an

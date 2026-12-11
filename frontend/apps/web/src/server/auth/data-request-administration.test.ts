@@ -580,7 +580,7 @@ describe('administrator data-request pages: native preparation (ADR-0106 §§ 3,
       listDataRequests: page([mine, theirs], 'more'),
     });
     const view = ready(await test.load('/studio/members/' + memberId), 'member');
-    expect(test.operations()).toContainEqual({ kind: 'listDataRequests', limit: 100 });
+    expect(test.operations()).toContainEqual({ kind: 'listDataRequests', limit: 20 });
     expect(view.dataRequests).toMatchObject({ complete: false });
     expect(view.dataRequests!.items!.map((item) => item.id)).toEqual([mine.id]);
     expect(view.dataRequests!.items![0]!.subject).toEqual({

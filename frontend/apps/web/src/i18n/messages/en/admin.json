@@ -167,7 +167,7 @@
     "back": "Back to data requests",
     "concerns": "Member",
     "name_unavailable": "Member name unavailable",
-    "subject_revoked": "Revoked member",
+    "subject_revoked": "Revoked membership records",
     "filed_by": "Requested by",
     "memberships_note": "This request covers more than one membership record of this person in this scope:",
     "membership_record": "Membership record",
@@ -258,7 +258,7 @@
       "kept_audit": "activity records: after the erasure, an operator removes network addresses, browser details and e-mail addresses from the activity records about the person in this scope, including records of what administrators did about them here. Records of what the person did in other branches or at institution level are not changed by this request;",
       "kept_attribution": "notes of who created or last changed something here;",
       "kept_receipt": "this request and its receipt.",
-      "timing": "Erasure starts 24 hours after you request it. Until then the person can cancel it on their own data page, and you can cancel it on the request's page. If the person is admitted to this scope again within those 24 hours, the erasure still runs.",
+      "timing": "Erasure starts 24 hours after you request it. Until then the person can cancel it on their own data page, and you can cancel it on the request's page. If the person has an active or suspended membership in this scope when the job starts, the request is blocked before any data is erased.",
       "legend": "Confirm the erasure",
       "confirm": "I understand what is erased and what is kept, and that erasure cannot be undone once it starts.",
       "action": "Request erasure"

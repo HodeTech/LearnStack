@@ -820,7 +820,7 @@ export function renderDataRequestDocument(
         .join('');
       // The actions look at the list for what is already active, and only the newest page shows that: an older page offers
       // none of them and points back, rather than inviting a request the API would refuse after a full confirmation.
-      const actionSections = requests.pageInfo.hasPrevious
+      const actionSections = page.olderPage
         ? '<p>' +
           text('list.older') +
           '</p><p><a class="action" href="' +
@@ -870,7 +870,7 @@ export function renderDataRequestDocument(
               '">' +
               text('closure.start') +
               '</a></p>') +
-          +'</section>';
+          '</section>';
       body =
         result +
         '<p>' +

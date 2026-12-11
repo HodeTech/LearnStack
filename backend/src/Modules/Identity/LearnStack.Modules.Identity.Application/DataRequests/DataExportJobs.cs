@@ -31,7 +31,7 @@ public sealed record PurgeOrganizationDataExportCommand(DataExportPurgeParameter
 /// <b>Read first, then fence and write.</b> The run reads the request without a lock and, for a requested export,
 /// builds the bundle and counts the retained references with no fence held: those are reads under READ COMMITTED,
 /// driven by the request's subject, group and frozen Membership snapshot, which the request guard keeps immutable.
-/// Only then does it take the Identity tenant fence shared, which the request guard requires of every request
+/// Only then does it take the subject's User fence and the shared Identity tenant fence, which the request guard requires of every request
 /// write, and re-read the request locked: it writes only while the request is still <c>requested</c> at the version
 /// it read. So an operation that takes the tenant fence exclusively (a suspension, a role-grant change, ADR-0107
 /// § 5's tenant erasure) never waits behind a bundle build, and an export cancelled or ended meanwhile is a recorded
@@ -180,14 +180,14 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
     }
 
     /// <summary>
-    /// Takes the shared tenant fence, re-reads the request locked and stores the outcome of the bundle built before:
+    /// Takes the User and shared tenant fences, re-reads the request locked and stores the outcome of the bundle built before:
     /// <c>failed</c> with <c>export_too_large</c> when <paramref name="bundle"/> is <see langword="null"/>, otherwise
     /// the artifact and <c>completed</c>; a request no longer <c>requested</c> is a recorded no-op.
     /// </summary>
     private async Task<ExportRun> WriteAsync(DataSubjectRequest observed, IDataExportBundle? bundle,
         IReadOnlyCollection<RetainedReferenceCount> retained, CancellationToken cancellationToken)
     {
-        await locks.AcquireAsync(new IdentityMutationLockPlan([], tenant.TenantId, IdentityTenantLockMode.Shared), cancellationToken)
+        await locks.AcquireAsync(new IdentityMutationLockPlan([observed.SubjectUserId], tenant.TenantId, IdentityTenantLockMode.Shared), cancellationToken)
             .ConfigureAwait(false);
         var request = await store.FindLockedAsync(observed.Id, cancellationToken).ConfigureAwait(false);
         if (request is null)

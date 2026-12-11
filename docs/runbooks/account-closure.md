@@ -398,7 +398,7 @@ completed through the erasure completion's arm, which constrains only its result
 | Answer | Meaning |
 |---|---|
 | `200`, `outcome: finalized` | This call finished the closure: see [Reading the result](#reading-the-result) |
-| `200`, `outcome: already_finalized` | An earlier call finished it. `retained` is what it recorded. Nothing was written but the entry row, unless this call found the finalization only after its own provider step, when it also wrote its intent row and a result row saying so |
+| `200`, `outcome: already_finalized` | An earlier call finished it. `retained` and `unservedGroups` come from that finalization. The retry writes only its entry row unless it reached its provider step before observing the completed result, when it also wrote its intent and result rows |
 | `404` | No request has that identifier, or the identifier is not a UUID at all |
 | `409`, `errors.kind` = `lockey_data_request_not_closure` | The request is an export or an erasure. Nothing changed |
 | `409`, `errors.status` = `lockey_data_request_closure_not_finalizable` | The closure was never begun (`scheduled`) or was cancelled; `params.cause` is its stored status. Begin it first, or, once another closure of the person is finalized, it is completed with that one |

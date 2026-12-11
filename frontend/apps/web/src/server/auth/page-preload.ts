@@ -70,7 +70,7 @@ export type NativeDocumentPlan = Readonly<{
 /** ADR-0106 § 6: the data-request list resolves one subject per item, so its page size is fixed. */
 const DATA_REQUEST_PAGE = 20;
 /** The member page checks this member's requests among the newest of the group, one page at most. */
-const MEMBER_DATA_REQUEST_PAGE = 100;
+const MEMBER_DATA_REQUEST_PAGE = DATA_REQUEST_PAGE;
 /** A page keeps at most this many of a request's frozen Membership identifiers (the API sends up to 256). */
 const KEPT_MEMBERSHIPS = 20;
 /** Subject reads run at most this many at a time, so a list neither bursts nor serializes twenty round trips. */
@@ -315,22 +315,19 @@ export async function preloadPage(
   };
   /**
    * One read per distinct first Membership of a request whose subject may still be current; a subject known to be
-   * Revoked is never read (see `revokedSubject`). Revoked is terminal, so a request on the same page that froze one of
-   * those Memberships (an export filed before the revocation) is known to be Revoked too, at no read. Any Membership
-   * of a snapshot that another request's read already named names its subject too, at no further read.
+   * Revoked is never read (see `revokedSubject`). Skip known tombstones when selecting a candidate. A snapshot can
+   * also hold a newer Membership. Reuse a successful read across requests that name the same Membership.
    */
   const named = async (items: readonly SubjectDataRequest[]) => {
     const revoked = new Set(items.filter(revokedSubject).flatMap((item) => item.membershipIds));
-    const knownRevoked = (item: SubjectDataRequest) =>
-      revokedSubject(item) || revoked.has(item.membershipIds[0]!);
-    const found = await subjects(
-      items.filter((item) => !knownRevoked(item)).map((item) => item.membershipIds[0]!),
-    );
+    const firstCandidate = (item: SubjectDataRequest) =>
+      item.membershipIds.find((id) => !revoked.has(id));
+    const found = await subjects(items.flatMap((item) => firstCandidate(item) ?? []));
     return items.map((item) =>
       projectRequest(
         item,
         item.membershipIds.map((id) => found.get(id)).find((subject) => subject) ??
-          (knownRevoked(item) ? 'revoked' : null),
+          (firstCandidate(item) === undefined ? 'revoked' : null),
       ),
     );
   };

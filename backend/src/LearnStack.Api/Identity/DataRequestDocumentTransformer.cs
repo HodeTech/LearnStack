@@ -211,7 +211,12 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
         success.Headers ??= new Dictionary<string, IOpenApiHeader>();
         if (contract.Shape is Shape.Create or Shape.Mutation)
         {
-            success.Headers["ETag"] = new OpenApiHeader { Required = true, Schema = EntityTag(), Description = "The request's version." };
+            success.Headers["ETag"] = new OpenApiHeader
+            {
+                Required = true,
+                Schema = EntityTag(),
+                Description = contract.Name == "RevokeRetainedDataExport" ? "The artifact's version." : "The request's version.",
+            };
             success.Headers[IdempotentAttribute.ReplayedHeaderName] = new OpenApiHeader
             {
                 Required = false,
@@ -499,8 +504,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
                 + "and completed once an operator finishes the audit redaction. After executeAt and before the job has run a request still reads scheduled: a client derives a 'due, running shortly' state from status and executeAt."
                 + (own ? " A closure has no job: it reads scheduled until an operator Begins it, at or after its executeAt, then fulfilling (the account no longer works, so its owner rarely reads it), and completed once an operator finalizes it; it is never blocked or failed." : ""))),
             ("createdAt", DateTime()),
-            ("updatedAt", With(DateTime(true), "When the request last changed; for a cancelled, blocked or failed request this is when it ended.")),
-            ("completedAt", With(DateTime(true), "Set only for a completed request; a cancelled, blocked or failed request has none (read updatedAt).")),
+            ("updatedAt", With(DateTime(true), "When the stored request last changed. A failed status inferred from a dead job can still show the previous stored update.")),
+            ("completedAt", With(DateTime(true), "Set only for a completed request.")),
             ("lastRefusal", With(Nullable(Enum([.. DataRequestCodes.Refusals.Codes])), "The closed refusal code of the last refused attempt, without the lockey_ prefix of the 409 keys. "
                 + "blocked_membership_current means an administrator's erasure stopped before changing data because the person holds a current membership in the group."
                 + (own ? " For a scheduled closure it is the reason an operator's Begin was refused (blocked_window, blocked_hold or blocked_last_administrator: another eligible tenant-wide administrator must be appointed first); the closure stays scheduled and cancellable." : ""))),

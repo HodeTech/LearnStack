@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Data.Common;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
@@ -89,6 +90,19 @@ public sealed partial class AccountClosureOperatorOperations
 
     private const string ReadRecorded = "SELECT result::text FROM data_subject_requests WHERE id = @id";
 
+    private const string ReadRecordedUnserved = """
+        SELECT finalized.unserved_groups::text FROM public.account_closure_finalization_receipts AS receipt
+        JOIN public.account_closure_finalization_receipts AS finalized
+          ON finalized.closure_request_id = receipt.finalized_request_id
+        WHERE receipt.closure_request_id = @id
+        """;
+
+    private const string RecordFinalizationReceipt = """
+        INSERT INTO public.account_closure_finalization_receipts (closure_request_id, finalized_request_id, unserved_groups)
+        SELECT item.id, @finalized, CASE WHEN item.id = @finalized THEN @groups::jsonb ELSE NULL END
+        FROM unnest(@closures) AS item(id)
+        """;
+
     // The users trigger exception admits it only for this session, from Closing, with every fence held.
     private const string CloseAccount = "UPDATE users SET status = 'Closed', provider_subject = NULL WHERE id = @subject AND status = 'Closing'";
 
@@ -133,6 +147,18 @@ public sealed partial class AccountClosureOperatorOperations
         WHERE r.subject_user_id = @subject AND r.kind = 'erasure'
         ORDER BY r.tenant_id, r.organization_id,
             r.status IN ('scheduled', 'fulfilling', 'awaiting_privileged_step') DESC, r.created_at DESC, r.id DESC
+        """;
+
+    private const string OutstandingExportsSql = """
+        SELECT request.tenant_id, request.organization_id
+        FROM public.data_subject_requests AS request
+        WHERE request.subject_user_id = @subject AND request.kind = 'export'
+          AND (request.status IN ('requested', 'fulfilling')
+            OR EXISTS (SELECT 1 FROM public.data_export_artifacts AS artifact
+                       WHERE artifact.request_id = request.id AND artifact.tenant_id = request.tenant_id
+                         AND artifact.status = 'available'))
+        GROUP BY request.tenant_id, request.organization_id
+        LIMIT @limit
         """;
 
     /// <summary>
@@ -298,11 +324,12 @@ public sealed partial class AccountClosureOperatorOperations
         {
             // Another operator's Finalize finished the closure while this one called the provider.
             const string Token = "already_finalized";
+            var recordedUnserved = await RecordedUnservedAsync(handle, id, cancellationToken);
             await RecordEndingAsync(handle, entity, Token,
                 State(("outcome", Token), ("status", "completed"), ("account", "closed"), ("provider", provider)));
             return new ClosureFinalizeResult(
                 ClosureFinalizeOutcome.AlreadyFinalized, StatusCode(DataRequestStatus.Completed), Redaction: redaction,
-                Retained: Counts(current.Result));
+                UnservedGroups: recordedUnserved, Retained: Counts(current.Result));
         }
 
         if (current.Status != DataRequestStatus.Fulfilling || person.Status != UserAccount.Closing || current.Version != closure.Version
@@ -357,6 +384,19 @@ public sealed partial class AccountClosureOperatorOperations
         }
 
         var groups = ready.Tally with { ErasuresCompleted = erasuresCompleted, ClosuresCompleted = others.Count + 1 };
+        var recordedGroups = new JsonArray(ready.Unserved.Select(group => (JsonNode)new JsonObject
+        {
+            ["tenantId"] = group.TenantId.Value,
+            ["organizationId"] = group.OrganizationId?.Value,
+        }).ToArray());
+        if (await handle.ExecuteAsync(RecordFinalizationReceipt,
+                [new PlatformSqlParameter("finalized", requestId),
+                    new PlatformSqlParameter("closures", others.Select(other => other.Id).Append(requestId).ToArray()),
+                    new PlatformSqlParameter("groups", recordedGroups.ToJsonString())], cancellationToken) != groups.ClosuresCompleted)
+        {
+            throw Defect("finalization_receipt_missing");
+        }
+
         await handle.WriteResultAsync(
             new PlatformResult(
                 TenantId.PlatformSentinel, EntityType, entity, Underway,
@@ -397,7 +437,27 @@ public sealed partial class AccountClosureOperatorOperations
         }
 
         var recorded = await handle.QueryAsync(ReadRecorded, [id], reader => reader.GetString(0), cancellationToken);
-        return ended with { Retained = Counts(recorded.Single()) };
+        return ended with
+        {
+            Retained = Counts(recorded.Single()),
+            UnservedGroups = await RecordedUnservedAsync(handle, id, cancellationToken),
+        };
+    }
+
+    private static async Task<IReadOnlyList<ClosureParticipantGroup>?> RecordedUnservedAsync(
+        IPlatformAdminScopeHandle handle, PlatformSqlParameter id, CancellationToken cancellationToken)
+    {
+        var rows = await handle.QueryAsync(ReadRecordedUnserved, [id], reader => reader.GetString(0), cancellationToken);
+        if (rows.Count == 0) return null;
+        using var document = JsonDocument.Parse(rows.Single());
+        if (document.RootElement.GetArrayLength() > PlatformIdentityFences.MaximumGroups)
+            throw new InvalidOperationException("Recorded closure groups exceed the closure bound.");
+        return document.RootElement.EnumerateArray().Select(group =>
+        {
+            var organization = group.GetProperty("organizationId");
+            return new ClosureParticipantGroup(TenantId.From(group.GetProperty("tenantId").GetGuid()),
+                organization.ValueKind == JsonValueKind.Null ? null : OrganizationId.From(organization.GetGuid()));
+        }).ToArray();
     }
 
     /// <summary>The closure locked and the person's account read, both under the fences this transaction holds.</summary>
@@ -455,7 +515,18 @@ public sealed partial class AccountClosureOperatorOperations
                 cancellationToken))
             .ToDictionary(erasure => erasure.Group);
         var served = participants.Served.ToHashSet();
-        bool Erased(ClosureParticipantGroup group) => newest.TryGetValue(group, out var erasure) && erasure.Covers
+        var exportGroups = await handle.QueryAsync(
+            OutstandingExportsSql,
+            [new PlatformSqlParameter("subject", subject.Value),
+                new PlatformSqlParameter("limit", PlatformIdentityFences.MaximumGroups + 1)],
+            reader => new ClosureParticipantGroup(TenantId.From(reader.GetGuid(0)),
+                reader.IsDBNull(1) ? null : OrganizationId.From(reader.GetGuid(1))),
+            cancellationToken);
+        if (exportGroups.Count > PlatformIdentityFences.MaximumGroups)
+            throw Defect("export_groups_beyond_bound");
+        var outstanding = exportGroups.ToHashSet();
+        bool Erased(ClosureParticipantGroup group) => !outstanding.Contains(group)
+            && newest.TryGetValue(group, out var erasure) && erasure.Covers
             && (erasure.Status == DataRequestStatus.AwaitingPrivilegedStep
                 || (erasure.Status == DataRequestStatus.Completed && erasure.CompletedDuringClosure));
         var required = groups.Where(served.Contains).ToList();

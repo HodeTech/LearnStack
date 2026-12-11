@@ -355,13 +355,14 @@ export function DataRequestDetails({
               );
               return (
                 <li key={membershipId}>
-                  {item.subject === 'revoked' ? (
-                    // Every Membership of this snapshot is Revoked: none has a member page.
-                    record
-                  ) : (
+                  {item.subject !== null &&
+                  item.subject !== 'revoked' &&
+                  item.subject.membershipId === membershipId ? (
                     <a href={'/studio/members/' + membershipId}>
                       <span>{record}</span>
                     </a>
+                  ) : (
+                    record
                   )}
                 </li>
               );

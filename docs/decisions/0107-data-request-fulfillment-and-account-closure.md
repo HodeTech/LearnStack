@@ -467,3 +467,21 @@ records prove both cases with an actual replay. The Active-tenant test stays.
 - [Data Protection](../architecture/23-data-protection.md),
   [Database Standards](../standards/05-database.md),
   [Phase 03](../roadmap/phase-03-identity-admin.md)
+
+## Amendments
+
+### Amendment 1 — Closure export withdrawal and replay receipts (2026-12-12)
+
+When Begin adopts an erasure already awaiting the privileged step, it
+withdraws any export artifact or queued export created since that erasure
+ran. It does so in the group's transaction under the subject's User fence.
+An export worker takes that fence before rechecking its locked request and
+writing. Finalize checks for outstanding exports when it decides whether each
+group is ready. Unserved groups it could not erase are still reported for
+offboarding.
+
+Finalize stores the bounded unserved-group list in a platform-only receipt
+in the same transaction as the Closed transition and the MUST result. The
+receipt covers every closure request completed by that transaction. A repeat
+returns the recorded group list without rechecking current tenant service
+state. See [Account closure storage](../standards/05-database.md#account-closure-storage).

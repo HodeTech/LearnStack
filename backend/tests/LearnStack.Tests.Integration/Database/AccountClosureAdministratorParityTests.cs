@@ -18,9 +18,7 @@ namespace LearnStack.Tests.Integration.Database;
 /// somebody else is eligible, and revoking the other's passes exactly when it says the subject is.
 /// </summary>
 /// <remarks>
-/// The application role's read of the same predicate (<c>DataRequestStore</c>) cannot see another person's User status;
-/// it agrees with the platform read in every fixture but the one whose other administrator's User is Closing, which is the
-/// one condition the platform read adds.
+/// The confined application projection agrees with the platform read without returning any person's User status.
 /// </remarks>
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
 [Collection(SharedSchema.Name)]
@@ -67,8 +65,7 @@ public sealed class AccountClosureAdministratorParityTests(SchemaFixture schema)
         }
 
         var application = await ApplicationStandingAsync(kit, subject);
-        application.Should().Be(fixture == Fixture.ClosingAdministrator ? (true, true) : platform,
-            "the application role's read differs only where it cannot see a User's status");
+        application.Should().Be(platform, "erasure admission and the deferred guard count the same administrators");
     }
 
     /// <summary>The subject and the one other candidate of tenant B, in the fixture's state.</summary>
@@ -155,6 +152,7 @@ public sealed class AccountClosureAdministratorParityTests(SchemaFixture schema)
         await using var app = await DataExportTestKit.OpenAppAsync(kit.Database.AppConnectionString);
         await using var transaction = await app.BeginTransactionAsync();
         await ScopeAsync(app, transaction, Tenant);
+        await LockAsync(app, transaction, Tenant, subject, exclusive: false);
         await using var command = new NpgsqlCommand(sql, app, transaction);
         command.Parameters.AddWithValue("tenant", Tenant);
         command.Parameters.AddWithValue("subject", subject);

@@ -42,9 +42,8 @@ public sealed partial class AccountClosureOperatorOperations
     /// <summary>
     /// For each tenant of <c>@tenants</c>, whether the person and whether anybody else is an eligible tenant-wide
     /// administrator: the administrator predicate of the deferred complete-graph guard (<c>fn_identity_complete_graph_guard</c>
-    /// with <c>fn_identity_admin_admission_state</c>), which the application role's <c>DataRequestStore</c> reads less the
-    /// User status. On the platform connection the User status is readable, so an administrator whose User is Closing or
-    /// Closed is not eligible here either; the Membership's deleter column is not read, because
+    /// with <c>fn_identity_admin_admission_state</c>), which the application role also uses through its fenced projection.
+    /// An administrator whose User is Closing or Closed is not eligible; the Membership's deleter column is not read, because
     /// <c>ck_memberships_lifecycle</c> makes it NULL beside an Active status, and the User's deletion columns are not read,
     /// because <c>ck_users_no_soft_delete</c> makes them NULL always. A tenant with no eligible administrator has no row.
     /// It is exposed so that a test can run it over the same fixtures as the guard.

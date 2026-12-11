@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,152 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,172 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -556,6 +556,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Docker fixture availability (2026-12-11)](#p03-10-docker-fixture-availability-2026-12-11) — 8 lines
   - [P03-10 Hosted migration and audit proof corrections (2026-12-11)](#p03-10-hosted-migration-and-audit-proof-corrections-2026-12-11) — 15 lines
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
+  - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26797,3 +26798,23 @@ identifies the child exit assertion. The test forwards the closed renderer
 failure even when other stderr lines are present. The collector keeps a failed
 HMR proof visible when cleanup also fails. Both test owners retain their
 existing deadlines.
+
+### P03-10 PR 48 review corrections (2026-12-12)
+
+[Hosted ordinary-10](https://github.com/HodeTech/LearnStack/actions/runs/48886866174/job/150343243108)
+retained the public admission cleanup refusal. The browser proof now requests
+Chromium shutdown over CDP and joins its process before retiring it. The
+native owners still require successful, unforced shutdown and complete cleanup.
+
+Fresh local and CI configurations generate one private account-removal
+credential for Keycloak and the API. Existing installations that used the
+old sample use the regular rotation procedure in the
+[account-removal runbook](../runbooks/account-removal-client.md#rotate-it).
+
+Closure adoption withdraws late exports and uses the same fenced ordering
+as export writes. Finalize keeps the unserved-group list in a platform-only
+receipt for authorized repeats. Erasure admission and the graph guard now
+agree on which users are eligible administrators. The retained document has
+distinct request and closure sections and suppresses new actions on a
+continuation page. Studio links only to the member record it could read and
+explains the execution-time readmission refusal.

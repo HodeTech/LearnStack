@@ -228,10 +228,8 @@ internal static partial class PlatformOperatorEndpoints
                         ? new ClosureFinalizeGroupsResponse(
                             groups.Served, groups.Ready, groups.Pending, groups.Unserved, groups.ErasuresCompleted, groups.ClosuresCompleted)
                         : null,
-                    result.Outcome == ClosureFinalizeOutcome.Finalized
-                        ? [.. (result.UnservedGroups ?? []).Select(group =>
-                            new ClosureUnservedGroupResponse(group.TenantId.Value, group.OrganizationId?.Value))]
-                        : [],
+                    [.. (result.UnservedGroups ?? []).Select(group =>
+                        new ClosureUnservedGroupResponse(group.TenantId.Value, group.OrganizationId?.Value))],
                     result.Outcome == ClosureFinalizeOutcome.Finalized && result.Redaction is { } redaction
                         ? new ClosureRedactionResponse(
                             redaction.Tenants.Count, redaction.Total.RowsSelected,
