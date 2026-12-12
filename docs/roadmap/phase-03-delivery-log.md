@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 857 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 888 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -583,6 +583,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)](#p03-11-pr-49--native-postgresql-setup-2026-12-12) — 24 lines
   - [P03-11 PR 49 — Storage and migration controls (2026-12-12)](#p03-11-pr-49--storage-and-migration-controls-2026-12-12) — 26 lines
   - [P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)](#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12) — 38 lines
+  - [P03-11 PR 49 — Integrated qualification (2026-12-12)](#p03-11-pr-49--integrated-qualification-2026-12-12) — 31 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27755,3 +27756,34 @@ integration aggregate remain failed. The 24 available original ZIPs
 
 These attempts do not form a qualified pair. The executable test changes
 require two new complete attempts.
+
+### P03-11 PR 49 — Integrated qualification (2026-12-12)
+
+The seeder and finite diagnostics change `bd84e340` built in Release
+with zero warnings and errors. Both translation and recovery index
+variants passed without the local delay. The maintainer's
+[Brave acceptance](phase-03-exit-evidence.md#human-accessibility-record)
+remains on the same product surfaces. No PR correction changed product
+code, time limits, protection or the assignment algorithm.
+
+[PR #49](https://github.com/HodeTech/LearnStack/pull/49) passed all 27 jobs
+on both [A](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/1)
+and [B](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/2)
+of the same open-PR run. The base was `be82bf19`. Head `bd84e340` and tested
+merge `f0c44fec` shared tree `1458a76d`. The 50 original archives total
+115,608,245 bytes. Both complete 11,340-case populations passed with zero
+skips. The [qualification record](phase-03-exit-evidence.md#hosted-qualification)
+includes identities, assignment differences, toolchains, resource and
+cleanup observations, schema comparison, frontend and demo receipts.
+
+Under G17 this pair qualifies the traced production subjects and controls
+for phase exit. Historical gaps keep their original attribution. P03-11
+implementation and qualification are complete. Maintainer and database-owner
+review and merge remain open. Phase 04 implementation has not started.
+
+The evidence-only commit after `bd84e340` updates exactly
+`docs/roadmap/phase-03-exit-evidence.md` (receipts),
+`docs/roadmap/phase-03-identity-admin.md` (current status) and
+`docs/roadmap/phase-03-delivery-log.md` (this record and generated index).
+The source pair stays on `bd84e340`. The PR records the independent
+workflow for this documentation commit.

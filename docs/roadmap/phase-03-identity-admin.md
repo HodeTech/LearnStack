@@ -1,44 +1,39 @@
 # Phase 03: Identity Domain, Authorization, and Admin Foundation
 
-> **Status (2026-12-12).** P03-0 through P03-10 implementation delivery is complete.
-> Phase 03 remains in progress. P03-11 owns the [exit evidence](phase-03-exit-evidence.md).
-> P03-3/P03-4 final-head B/original-archive follow-ups and P03-6/P03-7 opposite-layout
-> A/pair qualification remain open before phase exit; merge waives none (P03-7 merged in
-> [PR #44](https://github.com/HodeTech/LearnStack/pull/44) with final-head layout B only). P03-4 has final-source
-> A only; earlier-source pairs do not close these gaps. P03-5 has verified
-> final-head `b96c2f65` A/B (27/27 each) and fifty originals.
-> On the earlier packet revisions, P03-3 [deferred manual review](phase-03-delivery-log.md#p03-3-maintainer-approved-manual-deferral-and-step-10-continuation-2026-10-30).
-> P03-4 [manual acceptance](phase-03-delivery-log.md#p03-4-maintainer-manual-accessibility-acceptance-2026-11-05)
-> covered `0fcc486a`. P03-4 and P03-5 lacked a separate recheck of later fixes on those revisions.
-> The maintainer confirmed the [integrated P03-11 check in Brave](phase-03-exit-evidence.md#human-accessibility-record).
-> P03-6/P03-7 add no new manual UI gate. Earlier intermittent CI causes remain
-> unlocalized except where the dated records establish a specific correction.
-> P03-8 is merged in [PR #45](https://github.com/HodeTech/LearnStack/pull/45) under Accepted
-> [ADR-0099](../decisions/0099-confined-tenant-federation.md) and [ADR-0100](../decisions/0100-p038-federation-contract-transition.md)
-> with A only. B remains open. That revision lacked manual review. G12 is Accepted.
-> P03-9 is merged in [PR #46](https://github.com/HodeTech/LearnStack/pull/46) under Accepted
-> [ADR-0101](../decisions/0101-platform-operator-authority.md) to
-> [ADR-0104](../decisions/0104-controlled-issuer-rebind.md), ADR-0099 Amendments 10–13 and
-> ADR-0044 Amendment 18, with final-head layout A only. The layout-B filter ceiling it met is
-> [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), merged in
-> [PR #47](https://github.com/HodeTech/LearnStack/pull/47) and [qualified in both layouts](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)
-> on its own source; the P03-9 B/pair gap stays open before P03-11 exit. No manual UI evidence is owed. G13 and G14 are closed as Accepted.
-> G20 stays Open.
+> **Status (2026-12-12).** P03-0 through P03-10 are complete. P03-11 implementation,
+> both review rounds per step and [integrated qualification](phase-03-exit-evidence.md#hosted-qualification)
+> are complete on the tested source in [PR #49](https://github.com/HodeTech/LearnStack/pull/49).
+> Phase 03 remains in progress until review, including database-owner review,
+> and merge. Phase 04 has not started implementation.
+>
+> The [evidence index](phase-03-exit-evidence.md) traces D01–D16, C01–C21 and
+> the 76 P03-10 items. The maintainer confirmed the [integrated human check in Brave](phase-03-exit-evidence.md#human-accessibility-record).
+> G17 credits current production subjects and controls on one verified A/B pair.
+> The [earlier records](phase-03-exit-evidence.md#source-and-execution-record)
+> retain missing B at P03-3/4/8/9/10 and missing A at P03-6/7, together with
+> earlier manual and archive gaps. P03-5 has its own verified pair and fifty originals.
+> [PR #47](https://github.com/HodeTech/LearnStack/pull/47) qualified the
+> [selector limit change](../decisions/0105-ci-selector-filter-and-argument-bounds.md)
+> on its own source. None of these historical runs supplies a current attempt.
+>
+> G12–G18 are Accepted. G20 remains open before the first assignable permission
+> or grant-union change. The [earlier handoffs](phase-03-exit-evidence.md#earlier-federation-and-operator-dispositions)
+> distinguish that transition from the production realm and operations work in Phase 11.
 >
 > | Packet | Title | State |
 > |---|---|---|
 > | P03-0 | Entry preparation | Complete — [reconciliation](phase-03-delivery-log.md#entry-preparation-2026-10-25) |
 > | P03-1 | Identity authority and membership foundation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-1-merge-and-closeout-2026-10-27) |
 > | P03-2 | Live membership and authorization | Complete and merged — [closeout](phase-03-delivery-log.md#p03-2-merge-and-closeout-2026-10-28) |
-> | P03-3 | Protected Studio and membership administration | Complete and merged — [closeout](phase-03-delivery-log.md#p03-3-merge-and-delivery-closeout-2026-11-04); evidence follow-ups remain open |
-> | P03-4 | Invitations and bounded delivery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-4-merge-and-delivery-closeout-2026-11-06); evidence follow-ups remain open |
-> | P03-5 | Custom fields and privacy classification | Complete and merged — [closeout](phase-03-delivery-log.md#p03-5-merge-and-delivery-closeout-2026-11-11); final-head A/B and all original archives verified; manual-evidence boundary retained |
-> | P03-6 | Provider event ingress and audit mirror | Complete and merged — [closeout](phase-03-delivery-log.md#p03-6-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
-> | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
-> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification remains open. [Integrated human review](phase-03-exit-evidence.md#human-accessibility-record) covers federation. The contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
-> | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21); final-head opposite-layout/pair qualification remains open (the layout-B filter ceiling was raised by [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), [qualified](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)); the maintainer items, the P03-10 and Phase 11 constraint and the tooling note are owned in the closeout |
-> | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). G15 and the G16 workflow are Accepted. Final-head layout A passed. Layout B, pair qualification and product follow-ups remain open |
-> | P03-11 | Exit enforcement | In progress — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). Local implementation and two reviews per step complete. [Human check reported successful in Brave](phase-03-exit-evidence.md#human-accessibility-record). Integrated hosted qualification remains open |
+> | P03-3 | Protected Studio and membership administration | Complete and merged — [closeout](phase-03-delivery-log.md#p03-3-merge-and-delivery-closeout-2026-11-04). G17 covers the integrated Studio journey. |
+> | P03-4 | Invitations and bounded delivery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-4-merge-and-delivery-closeout-2026-11-06). G17 covers invitation delivery and acceptance. |
+> | P03-5 | Custom fields and privacy classification | Complete and merged — [closeout](phase-03-delivery-log.md#p03-5-merge-and-delivery-closeout-2026-11-11). Both layouts and original archives verified on that source. |
+> | P03-6 | Provider event ingress and audit mirror | Complete and merged — [closeout](phase-03-delivery-log.md#p03-6-merge-and-delivery-closeout-2026-11-12). Historical B only. |
+> | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12). Historical B only. |
+> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19). Historical A only. The integrated review includes federation. |
+> | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21). Historical A only. No new UI. |
+> | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). Historical A only. See the [decision register](phase-03-exit-evidence.md#p03-10-decision-register). |
+> | P03-11 | Exit enforcement | Implementation qualified — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). [PR #49](https://github.com/HodeTech/LearnStack/pull/49) awaits review and merge |
 
 ## Goal
 

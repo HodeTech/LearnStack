@@ -1,12 +1,13 @@
 # Phase 03 exit evidence
 
-**Qualification in progress, 12 December 2026.** This index applies the
+**Integrated source qualified, 12 December 2026.** This index applies the
 [accepted G17 and G18 decisions](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12).
 The [phase status and packet closeouts](phase-03-identity-admin.md)
 own delivery state. Phase 04 waits for the [exit conditions](phase-03-identity-admin.md#phase-exit-decision).
 The tables distinguish production subjects and test ownership from
-observed execution. Every row needs current execution on the integrated
-source. Automated observations never count as human acceptance.
+observed execution. The [hosted results](#hosted-qualification) cover the
+integrated source. The [human review](#human-accessibility-record) has its
+own scope. PR review and merge remain open.
 
 ## Source and execution record
 
@@ -72,7 +73,7 @@ The database fixture uses `postgres:18.4-alpine`. The [provider fixture](../../b
 pins Keycloak 26.7.5 by digest. The [inactive gateway](../architecture/30-api-gateway.md)
 uses APISIX 3.16.0. The Step 4 schema check used oasdiff 1.33.0 and
 the previous SDK from `be82bf19`. Local results apply to the tested
-steps. A fresh complete open-PR pair still has to cover all rows.
+steps. The open-PR pair below covers the integrated test population.
 
 ## Deliverables and completion criteria
 
@@ -111,7 +112,7 @@ human observations require separate receipts.
 | D14 · C18 | [ADR-0108](../decisions/0108-privileged-audit-redaction.md), [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md) and [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). Ticket custody, erasure and closure. | `DataRequestHttpTests.Batches` and `TenantBffSessionTests.Download` exercise old chunks, final consumption, quota, an interrupted stream and a digest-verified restart. `TenantBffSessionTests.TwoTenants` executes English erasure and confirms both continued and fresh Yoga login. `DataErasureExecutionTests`, `DataErasureReplayFloorTests` and `AccountClosureFinalizeTests` distinguish retained evidence, replay and a committed privileged result. `InvitationSmtpRuntimeTests.Closure`, `DataExportExecutionTests.Closure` and `ProviderEventStorageTests.Closure` cover inactive subjects, concurrent work and rollback. |
 | D15 · C19 | [ADR-0033](../decisions/0033-audit-durability-model.md), [ADR-0044](../decisions/0044-audit-write-path.md), ADR-0097, 0101, 0108–0109. Audit participation and attribution. | `AuditPipelineTests` observes a committed MUST row and rolls back on a failed write. `IdentityAuthorizationHttpTests` and `BoundedAdministrationHttpTests.Refusals` exercise real denied access and withhold otherwise successful reads on immediate and deferred audit faults. `PlatformAdminScopeTests` checks attribution, commit failure and reuse after disposal. `UserReferenceLocatorCensusTests` removes an actual registration. For the closure-blocker read, [PlatformOperatorHttpTests](../../backend/tests/LearnStack.Tests.Integration/PlatformOperatorHttpTests.Closure.cs) checks the exact target, read grant, 200/404/409 and duplicate-ticket refusal. [AccountClosureFinalizeTests](../../backend/tests/LearnStack.Tests.Integration/Database/AccountClosureFinalizeTests.cs) checks the returned group, the audit entry and MUST sensitive-read row and refusal of a different target. |
 | C20 | G17, [Standard 16](../standards/16-accessibility.md#process), ADR-0078–0079, 0093, 0095, 0099 and 0110. | `admin-data-requests.test.tsx` covers localized Studio confirmation and rejected revoked targets. [html.test.ts](../../frontend/apps/web/src/server/auth/html.test.ts) rejects arbitrary theme CSS. [Browser cases](../../frontend/apps/web/scripts/bff-data-requests-browser.mjs) cover keyboard access at 320 pixels and no-script recovery to sign-in after refusal. The [native Keycloak journey](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Continuation.cs) proves fresh interactive sign-in and previous entry retirement. `TenantBffSessionTests.Download` exercises the real retained download. `data-export-download.test.ts` checks deadlines, 429 and 503. The [human record](#human-accessibility-record) reports maintainer acceptance in Brave. |
-| D16 · C21 | G17/G18, [ADR-0032](../decisions/0032-exception-handling-logging-and-observability.md), [ADR-0063](../decisions/0063-complete-bounded-ci-test-shards.md) and ADR-0105. | `AnalyzerWiringTests` checks both project sets and planted severity changes. [Step 1](phase-03-delivery-log.md#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) exercised health, OPTIONS and v1 GET against an instrumented upstream, denying unexpected versions, Hub, dashboard and unsupported methods. Hosted qualification remains open. |
+| D16 · C21 | G17/G18, [ADR-0032](../decisions/0032-exception-handling-logging-and-observability.md), [ADR-0063](../decisions/0063-complete-bounded-ci-test-shards.md) and ADR-0105. | `AnalyzerWiringTests` checks both project sets and planted severity changes. [Step 1](phase-03-delivery-log.md#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) exercised health, OPTIONS and v1 GET against an instrumented upstream, denying unexpected versions, Hub, dashboard and unsupported methods. See the [integrated pair](#hosted-qualification). |
 
 Two added [catalogue rules](../standards/21-architecture-tests-catalogue.md) complement C17 and C20.
 
@@ -221,7 +222,7 @@ owns the retention and offboarding work marked below.
 | Authorization and audit | C03–C06, C14 and C19. The modified production endpoint, direct application call and real operation audit prove distinct boundaries. |
 | Analyzer escalation | C21. Both descriptors and release metadata are Error. No warning exemption remains. The solution builds in CI-style Release. |
 | Inactive gateway | C21. Explicit v1, no Hub key, no active OIDC. Public allowlisting, lint and activation stay with [Phase 11](phase-11-production-hardening.md). |
-| Catalogue in CI | Source owners above. Complete hosted case and shard receipts remain required. |
+| Catalogue in CI | The [hosted pair](#hosted-qualification) verifies the complete discovered population and the actual assignments for both layouts. |
 
 ## Human accessibility record
 
@@ -266,10 +267,72 @@ required checks on `main` are backend, frontend, secret scan, meta, backend
 integration, OpenAPI diff and public demo with Lighthouse. No protection,
 assignment algorithm or timeout was changed.
 
-The open-PR record must identify base, head and tested merge trees, both
-complete attempts of one run, distinct A/B assignments, exact populations,
-toolchains, required checks and verified original archives. Include
-native resources, cleanup, demo and OpenAPI evidence. A partial retry
-cannot fill either attempt. Only an explicitly verified evidence-only
-delta can carry results to a later documentation commit. No hosted
-qualification is claimed in this revision.
+[PR #49](https://github.com/HodeTech/LearnStack/pull/49) ran the complete workflow
+twice while open. The source includes the [bootstrap](phase-03-delivery-log.md#p03-11-pr-49--native-postgresql-setup-2026-12-12),
+[migration](phase-03-delivery-log.md#p03-11-pr-49--storage-and-migration-controls-2026-12-12)
+and [seeder controls](phase-03-delivery-log.md#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12).
+The first two runs retain their original failures.
+
+| Git object | Commit | Tree |
+|---|---|---|
+| Base, `main` | `be82bf19df52d9a8c4f1c1e0dbbd3bd4e3c81ace` | `c2320b7641c1d0dd81f874b0e1201591f2b7e9fa` |
+| Head, `development` | `bd84e3403e4a3685356182160400b7974ca7dfce` | `1458a76d89dd266c36a55cb7468141e772f7573f` |
+| Tested merge, parents in the order above | `f0c44fece91dd95db82de11b3ca40f4b07480401` | `1458a76d89dd266c36a55cb7468141e772f7573f` |
+
+| Full attempt | Results | Original ZIPs | Native execution / cleanup | Native peak bytes, cgroup / VM | Slowest producer execution |
+|---|---|---|---|---|---|
+| [A, attempt 1](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/1) | 27/27 jobs, 7/7 required | 25, 57,801,484 bytes | 251.200 s / 10.547 s | 595,419,136 / 1,739,595,776 | 1,948.8 s |
+| [B, attempt 2](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/2) | 27/27 jobs, 7/7 required | 25, 57,806,761 bytes | 269.006 s / 10.665 s | 626,163,712 / 1,793,839,104 | 1,862.8 s |
+
+The seven strict checks matched GitHub Actions app 15368 and the jobs of
+each attempt. The original producer archives, both aggregates, OpenAPI,
+Leakwatch and demo archives were retained with API IDs, SHA-256 digests
+and byte counts. Verification included ZIP entry CRCs, inner result hashes,
+job and attempt identity, the complete discovery set and each assigned
+case ID, name and assembly against the actual passed receipts. All 20
+producers completed their own work and cleanup without forced cleanup.
+Native receipts show positive preflight and final image inventories,
+zero core limits and no remaining owned Docker resources.
+
+Each attempt passed 11,340 backend cases with zero skips. The 6,653
+non-Docker cases include 5,168 Unit, 734 Architecture, 16 Contract and
+735 Integration. The other 4,687 are 4,656 ordinary Docker cases and
+31 native cases. The manifest and plan match across both attempts.
+
+| Digest | SHA-256 |
+|---|---|
+| Manifest | `6401f296a673369cc0469f9f6ca3946474cb251251e32f0b73caf1b53e1de5dd` |
+| Plan | `959d02292835df9ca60188d5f5d7114cc1fa6e4f146bc8fd646f15f6c1a34c7f` |
+| A assignment | `101683cea974b55f41ef8fa3d4a1da7ae835951f03220a13f5acab243f054d93` |
+| B assignment | `78c675cbaabf23c7125623033b70e9638f735a60073ea5262c4719285e6bb4fd` |
+
+Grouping changed across 427 Architecture and 2,344 ordinary methods.
+The 2,312 methods from the shared fixture inventory also changed groups.
+In `OutboxDispatchMigrationTests`, the invalid legacy identity and state
+constraint methods shared ordinary shard 9 in A and ran in 8 and 10 in B.
+Both expired-lease variants passed in both attempts. The earlier
+`invalid_state` cause remains unconfirmed. The two seeder contenders
+passed on ordinary shard 0 in A and 4 in B.
+
+Toolchain receipts match, including .NET SDK 10.0.405, VSTest
+18.7.1-hotfix-26570-119 and xUnit adapter 2.8.2.0. Both attempts used
+four-CPU Ubuntu 24 image 20261129.29.1. Individual jobs varied between
+AWS kernel 7.0.0-1018-aws and Azure kernel 7.0.0-1020-azure.
+
+Both [frontend A](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/job/150713884081)
+and [frontend B](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/job/150729281921)
+passed 5,091 web tests in 145 files and 295 SDK tests in 15 files.
+The OpenAPI comparisons used the base and head above, verified the two
+specification digests and passed the 60 fixtures and policy check.
+Both secret scans reported zero results. Each
+[demo A](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/job/150713883673)
+and [demo B](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/job/150729282029)
+receipt verified 27 JSON and HTML report pairs for nine URLs and clean
+shutdown. Lighthouse 13.5.0, Playwright 1.64.0 and Chromium revision
+1248 produced minimum performance scores of 0.94 and 0.98 respectively
+and a minimum automated accessibility score of 1.00 in both attempts.
+
+The [documentation closeout](phase-03-delivery-log.md#p03-11-pr-49--integrated-qualification-2026-12-12)
+identifies the only files changed after this pair. PR checks on the
+documentation commit are separate. Any subsequent executable change
+needs fresh qualification.
