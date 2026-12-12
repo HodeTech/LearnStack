@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 589 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 614 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -574,7 +574,8 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
   - [P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)](#p03-11-step-4--review-round-2-and-retained-access-closeout-2026-12-12) — 25 lines
   - [P03-11 — Closure job decision before implementation (2026-12-12)](#p03-11--closure-job-decision-before-implementation-2026-12-12) — 11 lines
-  - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 28 lines
+  - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 29 lines
+  - [P03-11 Step 5 — Review round 1 corrections (2026-12-12)](#p03-11-step-5--review-round-1-corrections-2026-12-12) — 24 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27480,3 +27481,27 @@ owner and the Identity dependency boundary passed. The completion
 check reads optimized IL. Its Debug run refused the emitted branch
 shape. No rule or timeout changed to obtain the Release result.
 The independent job-owner mutation suite also passed in 4m09s.
+
+### P03-11 Step 5 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers examined the invitation, publication and
+storage paths at `3a0320eb`. An obsolete Prepare returned an unmapped
+foundation refusal. The job runtime classified that as an unexpected
+fault and could spend six attempts on a final decision. The invitation
+boundary now returns the standard business refusal. Confirmed inactivity
+is terminal before a plan exists. Missing or unavailable eligibility
+still receives a bounded dependency retry. Finalize keeps its prior
+delivery semantics.
+
+The SQL census now pins the complete publication statement and rejects
+a removed current-attempt predicate. The earlier migration retains a
+direct refusal test. The cancellation test checks system actor, job ID
+and an unchanged existing purge alongside the previous file. The audit
+matrix and operating instructions distinguish cancellation from a no-op,
+earlier SMTP plans from later preparation, group receipt counts from
+operator totals and existing requests from filing after closure.
+
+The Release reruns passed 117 Unit, 18 PostgreSQL and three Architecture
+cases with zero skips. The modified projection census includes the
+removed-predicate control. The original branch and job budgets remain
+unchanged.

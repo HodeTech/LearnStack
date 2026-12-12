@@ -267,12 +267,15 @@ sealed under it to whoever also holds the ciphertext.
 
 ## A stuck or dead export request
 
-An export runs as one transactional job: it builds the bundle and counts the retained
-references with no fence held, then takes the shared tenant fence, re-reads the request
-and either commits it `completed` with its artifact or rolls back to `requested` for the
-runtime's retry (six attempts in all, the last over an hour after the first). The
-request row carries no job identity, and the job row carries the request only in its
-parameters.
+The job checks eligibility and holds before collection. It collects the
+bundle and counts with no business fence held. It takes the exclusive
+User fence, shared Tenant fence and request lock in that order, then
+rechecks before publication. Only a completed export stores a file.
+A confirmed inactive subject ends a pending request as `cancelled`. A
+hold ends it as `blocked` and the size limit can end it as `failed`.
+A retryable failure rolls the attempt back. The runtime allows six
+attempts, the last over an hour after the first. The request row has
+no job identity. The job carries the request ID in its parameters.
 
 - While the job is retrying, the receipt shows `requested`. The quarantined-jobs
   inspection of [Operator recovery](operator-recovery.md) lists only jobs in the

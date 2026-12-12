@@ -55,9 +55,9 @@ That is the step left to you.
   a `closure` request or on a closure's fan-out erasure: the completion refuses the
   latter, which only its closure's Finalize completes. A person's own erasure that a
   closure adopted can still be completed here; the closure's Finalize completes it with
-  the others if it still awaits its privileged step. The two delayed jobs that do not
-  read a closing person's status are listed in that runbook's
-  [What is not here](account-closure.md#what-is-not-here).
+  the others if it still awaits its privileged step. [Account closure](account-closure.md#what-is-not-here)
+  explains why an earlier invitation plan may still reach SMTP and how
+  Begin stops later preparation and export publication.
 - **Cancelling or failing a request.** The person, or the administrator who filed it,
   cancels within the window. A request `blocked`, `failed` or `cancelled` is terminal;
   the person files a new one.

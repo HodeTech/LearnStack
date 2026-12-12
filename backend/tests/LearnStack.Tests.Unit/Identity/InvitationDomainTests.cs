@@ -304,7 +304,7 @@ public sealed class InvitationDomainTests
 
         var result = await handler.Handle(new PrepareTenantInvitationEmailCommand(parameters), CancellationToken.None);
 
-        result.Error.Should().Be(IdentityFailures.Refused());
+        result.Error?.Code.Should().Be("business_rule_violation");
         result.Value.Should().BeNull();
         var checks = reason is "inactive" or "expires during observation" ? 1 : 0;
         await store.Received(checks).IsPrepareAllowedAsync(invitation, CancellationToken.None);

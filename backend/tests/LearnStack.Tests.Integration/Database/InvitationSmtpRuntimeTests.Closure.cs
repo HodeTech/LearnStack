@@ -45,6 +45,11 @@ public sealed partial class InvitationSmtpRuntimeTests
         await begin;
         var result = await prepare;
         result.CommitAcknowledged.Should().Be(rollback);
+        if (!rollback)
+        {
+            result.Decision.Disposition.Should().Be(BackgroundJobFailureDisposition.Terminal);
+            result.Decision.ErrorCode.Should().Be("permanent_failure");
+        }
         await AssertCurrentOfferAsync(facts.Job, facts.Invitation, branch, prepared: rollback);
         smtp.Connections.Should().Be(0);
     }

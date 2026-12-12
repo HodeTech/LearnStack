@@ -1,4 +1,7 @@
 using FluentAssertions;
+using LearnStack.Infrastructure.Jobs;
+using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
+using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Platform;
@@ -25,9 +28,11 @@ public sealed partial class DataExportExecutionTests
         _database = kit.Database;
         var (person, request, closure) = await FileBeforeClosureAsync(kit, administrator);
         var before = await ArtifactsAsync(SchemaFixture.TenantA, null, person);
+        var purges = await ExistingPurgesAsync();
         var gate = new GateParticipant();
         await using var host = Host(services => services.AddSingleton<IUserDataParticipant>(gate));
-        var run = RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
+        var job = await SubmitAsync(SchemaFixture.TenantA, null, request);
+        var run = RunAsync(host.Services, job);
         var holds = new GatedHolds(gate: true);
         var owner = kit.Owner(holds: holds, scope: rollback ? new LostCommitScope(kit.Scope()) : kit.Scope());
         Task<ClosureBeginResult> begin;
@@ -60,7 +65,7 @@ public sealed partial class DataExportExecutionTests
             (await begin).Outcome.Should().Be(ClosureBeginOutcome.Begun);
             (await kit.UserAsync(person)).Status.Should().Be("Closing");
             (await run).CommitAcknowledged.Should().BeTrue();
-            await AssertCancelledAsync(person, request, before);
+            await AssertCancelledAsync(person, request, job, before, purges);
         }
     }
 
@@ -103,6 +108,14 @@ public sealed partial class DataExportExecutionTests
         var (person, request, closure) = await FileBeforeClosureAsync(kit, administrator);
         var job = await SubmitAsync(SchemaFixture.TenantA, null, request);
         var before = await ArtifactsAsync(SchemaFixture.TenantA, null, person);
+        if (!administrator)
+        {
+            await BackgroundJobRuntimeRows.InsertAsync(kit.Database.AppConnectionString,
+                "identity.data_export_purge_tenant.v1", tenant: SchemaFixture.TenantA, parameters: BackgroundJobPayloadContract.Serialize(
+                    new DataExportPurgeParameters(TenantWideA.Artifact!.Value), typeof(DataExportPurgeParameters), BackgroundJobPayloadKind.Parameters));
+        }
+        var purges = await ExistingPurgesAsync();
+        if (!administrator) purges.Should().NotBeEmpty();
         var earlier = administrator ? null : await ChunkDigestAsync(TenantWideA.Artifact!.Value);
         var participant = new GateParticipant();
         participant.Release.TrySetResult();
@@ -125,7 +138,7 @@ public sealed partial class DataExportExecutionTests
         var retry = await RetryAfterKnownRollbackAsync(host.Services, kit.Database, job, failed);
         retry.CommitAcknowledged.Should().BeTrue();
         participant.Entered.Task.IsCompleted.Should().BeFalse();
-        await AssertCancelledAsync(person, request, before);
+        await AssertCancelledAsync(person, request, job, before, purges);
         if (earlier is not null)
             (await ChunkDigestAsync(TenantWideA.Artifact!.Value)).Should().Equal(earlier);
     }
@@ -221,18 +234,34 @@ public sealed partial class DataExportExecutionTests
         (await SuccessfulFulfilmentsAsync(request)).Should().Be(1);
     }
 
-    private async Task AssertCancelledAsync(Guid person, Guid request, List<ArtifactState> before)
+    private async Task<string[]> ExistingPurgesAsync()
+    {
+        await using var app = await OpenAppAsync();
+        await using var transaction = await app.BeginTransactionAsync();
+        await ScopeAsync(app, transaction, SchemaFixture.TenantA);
+        return await ScalarAsync<string[]>(app, transaction, """
+            SELECT ARRAY(SELECT id::text || ':' || parameters::text FROM public.background_jobs
+                WHERE definition_key='identity.data_export_purge_tenant.v1' ORDER BY id)
+            """);
+    }
+
+    private async Task AssertCancelledAsync(Guid person, Guid request, BackgroundJobId job, List<ArtifactState> before, string[] purges)
     {
         var tenant = SchemaFixture.TenantA;
         (await RequestAsync(tenant, null, request)).Status.Should().Be("cancelled");
         (await ArtifactsAsync(tenant, null, person)).Should().BeEquivalentTo(before);
         (await SuccessfulFulfilmentsAsync(request)).Should().Be(1);
+        (await ExistingPurgesAsync()).Should().Equal(purges);
         await using var app = await OpenAppAsync();
         await using var transaction = await app.BeginTransactionAsync();
         await ScopeAsync(app, transaction, tenant);
+        (await ScalarAsync<long>(app, transaction, """
+            SELECT count(*) FROM public.audit_log WHERE entity_id=@request
+                AND operation='identity.data_request.fulfill_export' AND operation_class='Must' AND outcome='success'
+                AND actor_user_id=@system AND metadata->>'job_id'=@job
+            """, ("request", request.ToString("D")), ("system", SystemActor), ("job", job.Value.ToString("D")))).Should().Be(1);
         (await ScalarAsync<bool>(app, transaction, """
             SELECT row_version=1 AND updated_by=@system AND progress='{}'::jsonb AND result='{}'::jsonb
-                AND NOT EXISTS (SELECT 1 FROM public.background_jobs WHERE definition_key='identity.data_export_purge_tenant.v1')
             FROM public.data_subject_requests WHERE id=@request
             """, ("system", SystemActor), ("request", request))).Should().BeTrue();
     }

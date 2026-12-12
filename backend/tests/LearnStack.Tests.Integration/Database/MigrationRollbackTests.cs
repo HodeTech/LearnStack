@@ -275,6 +275,8 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
         tenancyEpoch.Should().Throw<NotSupportedException>().WithMessage("Tenancy transaction witnesses require a reviewed forward migration.");
         Action closureWitness = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.require_account_closure_witness().DownOperations;
         closureWitness.Should().Throw<NotSupportedException>().WithMessage("User closure witnesses require a reviewed forward migration.");
+        Action subjectExport = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.bind_subject_export_projection().DownOperations;
+        subjectExport.Should().Throw<NotSupportedException>().WithMessage("The subject export projection requires a reviewed forward migration.");
 
         foreach (var (context, immediate, historical, head, reason) in new (DbContext, string, string, string, string)[]
         {

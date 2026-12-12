@@ -1172,15 +1172,18 @@ record names a person, it writes one closed word instead:
   tenant-wide group, `federation_actor_reference` and `provider_event_record`; the
   operator's completion replaces the three audit kinds the Audit participant counted
   while the request waited (`audit_actor_reference`, `audit_entity_reference`,
-  `audit_metadata_reference`) with the redaction's exact counts, so a receipt's numbers
-  change at completion, and adds `unscoped_audit_rows` for an administrator's request.
+  `audit_metadata_reference`) with final counts for that exact group.
+  Wider totals and `unscoped_audit_rows` stay with the operator, including
+  for administrator requests under
+  [ADR-0111](../../decisions/0111-closure-job-eligibility-and-erasure-receipts.md).
   A kind not listed is retained and not counted, which
   is not zero: `invitation_envelope` (the application role holds no `SELECT` on the
   envelope table), `transport_evidence`, `execution_evidence`, `idempotency_cache` and
   `external_copy` have no subject-keyed count. The web surface's retention explanation
   names those classes in its copy ([Phase 03](../../roadmap/phase-03-identity-admin.md)
-  P03-10 Step 4), `unserved_group` is a closure's kind (Step 3), and Phase 11 owns
-  every retention period and the counting of the stores it purges.
+  P03-10 Step 4). `unserved_group` belongs to closure (Step 3). The
+  [retention schedule](../../standards/18-audit-coverage.md#retention)
+  applies by class. Phase 11 owns purge and the counting of the stores it purges.
 
 #### Tenant erasure (P03-10 Step 2)
 

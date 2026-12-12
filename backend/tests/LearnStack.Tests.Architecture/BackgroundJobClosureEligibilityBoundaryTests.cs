@@ -58,6 +58,11 @@ public sealed partial class OutboxDispatchConventionTests
         var sql = bodies.Where(item => item.Owner.DeclaringType.FullName == ExportJobStore)
             .SelectMany(item => item.Body.Body.Instructions)
             .Single(instruction => instruction.Operand is string text && text.Contains(PublishFunction, StringComparison.Ordinal));
+        var observation = (string)sql.Operand;
+        const string Attempt = "AND current_attempt_id = @attempt ";
+        observation.Should().Contain(Attempt);
+        AssertMutation(census, "the running attempt predicate removed", () =>
+            ReplaceInstruction(sql, OpCodes.Ldstr, observation.Replace(Attempt, "", StringComparison.Ordinal)), EligibilityOffenders);
         AssertMutation(census, "a substituted projection in the approved store", () =>
             ReplaceInstruction(sql, OpCodes.Ldstr, "SELECT public." + PrepareFunction + "(@invitation, @generation, @job)"), EligibilityOffenders);
     }
@@ -135,10 +140,18 @@ public sealed partial class OutboxDispatchConventionTests
             var reads = statements.Where(statement => statement.Sql.Contains(function, StringComparison.OrdinalIgnoreCase)
                 && MethodId(statement.Owner) != install).ToArray();
             CheckSet(errors, function, reads.Select(statement => MethodId(statement.Owner)), [StoreMethod(store, name)]);
+            var suffix = store == ExportJobStore ? """
+                FROM public.background_jobs
+                WHERE id = @job AND tenant_id = @tenant AND organization_id IS NOT DISTINCT FROM @organization
+                  AND definition_key = @definition AND profile = 'transactional' AND parameters = @parameters
+                  AND current_attempt_id = @attempt AND attempt_deadline = @deadline
+                  AND phase = 'executing' AND ownership_kind = 'execution'
+                  AND ownership_until > clock_timestamp() AND attempt_deadline > clock_timestamp()
+                """ : string.Empty;
+            var expectedSql = "SELECTpublic." + function + arguments + SourceText.WithoutWhitespace(suffix);
             foreach (var (_, sql) in reads)
-                if (!sql.StartsWith("SELECTpublic." + function + arguments, StringComparison.Ordinal)
-                    || sql.IndexOf(function, StringComparison.OrdinalIgnoreCase) != sql.LastIndexOf(function, StringComparison.OrdinalIgnoreCase))
-                    errors.Add("Expected one scoped call to " + function + arguments);
+                if (sql != expectedSql)
+                    errors.Add("Expected one scoped call to " + function + arguments + " and its complete job predicate");
         }
     }
 }

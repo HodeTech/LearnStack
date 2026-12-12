@@ -6779,8 +6779,11 @@ runs as the owner, that is, to a definer body. It is state-bound, not caller-bou
 policy cannot see which function is running. No other definer reads either table in that
 state: the self-discovery and creation definers require an identity announcement, the
 Membership guards run inside a tenant's write, the provider definers run for their own
-login role, the consent definer reads only its own table, and no other definer body
-names `data_subject_requests`. The definer census pins every body, so a new definer that
+login role and the consent definer reads only its own table. The subject
+export verifier and delayed export eligibility projection both require
+a writable transaction in the announced group. Only own-scope discovery
+uses the unannounced read-only arm of `data_subject_requests`.
+The definer census pins every body, so a new definer that
 would read through these arms is a reviewed change. The arms are read-only by their own
 predicate; the artifact, ticket and chunk tables gain none.
 
@@ -6847,7 +6850,9 @@ else, and only:
 - with `result` changed only in the audit log's four retained kinds,
   `audit_actor_reference`, `audit_entity_reference`, `audit_metadata_reference` and
   `unscoped_audit_rows`, so the tenant side's record stays as its participants wrote it
-  (`Data request result refused.`).
+  (`Data request result refused.`). The operator writes the three final
+  group counts and omits unscoped evidence from the ordinary receipt.
+  The guard admits removal of a previous `unscoped_audit_rows` key.
 
 The branch stamps `updated_at` from the database clock, never earlier than the row's
 last stamp, `updated_by` as `UserId.SystemActor` and `completed_at` as that
@@ -7134,7 +7139,9 @@ Active for every export, erasure and closure of the person or an administrator
 a filing admitted while the person was Active whose transaction reaches the fence only
 after a Begin or a Finalize committed inserts nothing: no closure stays `scheduled`
 behind a closed account, and no administrator files for a person whose account is
-closing. A Closed subject has no request of any origin.
+closing. No request of any origin can be filed for a Closed subject.
+Previously filed requests can remain, including an unserved group's
+export pending its locked cancellation when service resumes.
 
 The application role cannot read another person's `users` row, so the arm asks
 `public.fn_identity_user_status(target uuid)`, which returns `text`: a `plpgsql`
