@@ -159,7 +159,7 @@ public sealed partial class TenantBffSessionTests
         cookies.Apply(acceptance);
         var session = await native.RequestAsync(host, "/api/auth/session", cookies.Header);
         session.Data.GetProperty("state").GetString().Should().Be("authenticated");
-        var detail = await InvitationAdminRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
+        var detail = await NativeTenantRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
             HttpMethod.Get, "/api/v1/identity/invitations/" + mail.InvitationId);
         using (detail)
         {
@@ -195,7 +195,7 @@ public sealed partial class TenantBffSessionTests
             cookies.Apply(acceptance);
             session = await native.RequestAsync(host, "/api/auth/session", cookies.Header);
             RequirePrivateEqual(originalSessionProof, session.Data.GetProperty("csrfToken").GetString(), "already-member acceptance preserves the live session");
-            using var secondDetail = await InvitationAdminRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
+            using var secondDetail = await NativeTenantRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
                 HttpMethod.Get, "/api/v1/identity/invitations/" + second.InvitationId);
             secondDetail.StatusCode.Should().Be(HttpStatusCode.OK);
             using var secondBody = await JsonDocument.ParseAsync(await secondDetail.Content.ReadAsStreamAsync());
@@ -223,7 +223,7 @@ public sealed partial class TenantBffSessionTests
             var retained = await native.RequestAsync(host, "/api/auth/session", cookies.Header);
             retained.Data.GetProperty("state").GetString().Should().Be("authenticated");
             RequirePrivateEqual(originalSessionProof, retained.Data.GetProperty("csrfToken").GetString(), "a mismatched recipient cannot replace the live account");
-            using var wrongDetail = await InvitationAdminRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
+            using var wrongDetail = await NativeTenantRequestAsync(api, tenant, credential.AccessToken, secret, nativeSecret,
                 HttpMethod.Get, "/api/v1/identity/invitations/" + wrongOffer.InvitationId);
             wrongDetail.StatusCode.Should().Be(HttpStatusCode.OK);
             using var wrongBody = await JsonDocument.ParseAsync(await wrongDetail.Content.ReadAsStreamAsync());
@@ -258,12 +258,12 @@ public sealed partial class TenantBffSessionTests
     private static async Task<(string InvitationId, string Code)> CreateAndDeliverInvitationAsync(IdentityPublicReadFixture database,
         ApiHost api, KeycloakFixture provider, SeedTenant tenant, string credential, string secret, string nativeSecret, string email)
     {
-        using var roles = await InvitationAdminRequestAsync(api, tenant, credential, secret, nativeSecret, HttpMethod.Get, "/api/v1/identity/invitable-roles");
+        using var roles = await NativeTenantRequestAsync(api, tenant, credential, secret, nativeSecret, HttpMethod.Get, "/api/v1/identity/invitable-roles");
         roles.StatusCode.Should().Be(HttpStatusCode.OK);
         using var roleBody = await JsonDocument.ParseAsync(await roles.Content.ReadAsStreamAsync());
         var role = roleBody.RootElement.GetProperty("items").EnumerateArray().Single(value => value.GetProperty("builtInKey").GetString() == "Learner"
             && value.GetProperty("capabilityScope").GetString() == "Tenant");
-        using var created = await InvitationAdminRequestAsync(api, tenant, credential, secret, nativeSecret, HttpMethod.Post, "/api/v1/identity/invitations",
+        using var created = await NativeTenantRequestAsync(api, tenant, credential, secret, nativeSecret, HttpMethod.Post, "/api/v1/identity/invitations",
             new { email, roleId = role.GetProperty("roleId").GetString(), roleVersion = role.GetProperty("version").GetString() });
         created.StatusCode.Should().Be(HttpStatusCode.Created);
         var path = created.Headers.Location?.OriginalString;
@@ -313,12 +313,12 @@ public sealed partial class TenantBffSessionTests
     private static async Task AssertListedDeliveryStatusMatchesDetailAsync(ApiHost api, SeedTenant tenant, string credential,
         string secret, string nativeSecret, string invitationId)
     {
-        using var detail = await InvitationAdminRequestAsync(api, tenant, credential, secret, nativeSecret,
+        using var detail = await NativeTenantRequestAsync(api, tenant, credential, secret, nativeSecret,
             HttpMethod.Get, "/api/v1/identity/invitations/" + invitationId);
         detail.StatusCode.Should().Be(HttpStatusCode.OK);
         using var detailBody = await JsonDocument.ParseAsync(await detail.Content.ReadAsStreamAsync());
         var single = detailBody.RootElement.GetProperty("deliveryStatus").GetString();
-        using var list = await InvitationAdminRequestAsync(api, tenant, credential, secret, nativeSecret,
+        using var list = await NativeTenantRequestAsync(api, tenant, credential, secret, nativeSecret,
             HttpMethod.Get, "/api/v1/identity/invitations?limit=100");
         list.StatusCode.Should().Be(HttpStatusCode.OK);
         using var listBody = await JsonDocument.ParseAsync(await list.Content.ReadAsStreamAsync());
@@ -329,7 +329,7 @@ public sealed partial class TenantBffSessionTests
         batched.Should().Be("SubmissionAccepted", "the real provider has accepted this invitation's message");
     }
 
-    private static async Task<HttpResponseMessage> InvitationAdminRequestAsync(ApiHost api, SeedTenant tenant, string credential,
+    private static async Task<HttpResponseMessage> NativeTenantRequestAsync(ApiHost api, SeedTenant tenant, string credential,
         string secret, string nativeSecret, HttpMethod method, string path, object? body = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(api.Origin + path));

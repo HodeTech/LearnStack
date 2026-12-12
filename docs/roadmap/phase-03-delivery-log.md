@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 649 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 699 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -577,6 +577,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 29 lines
   - [P03-11 Step 5 — Review round 1 corrections (2026-12-12)](#p03-11-step-5--review-round-1-corrections-2026-12-12) — 24 lines
   - [P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)](#p03-11-step-5--review-round-2-and-delayed-work-closeout-2026-12-12) — 35 lines
+  - [P03-11 Step 6 — Integrated exit evidence (2026-12-12)](#p03-11-step-6--integrated-exit-evidence-2026-12-12) — 50 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27541,3 +27542,53 @@ passed, including both prior failures and both clock controls. No tests
 were skipped. Web typecheck, lint and 39 focused catalogue and invitation
 cases passed. The full web rerun and integrated human acceptance are tracked
 separately.
+
+### P03-11 Step 6 — Integrated exit evidence (2026-12-12)
+
+The accepted plan's last step follows the separate signed Audit and
+delayed-job reviews. The [exit index](phase-03-exit-evidence.md) maps
+D01–D16, C01–C21, inherited catalogue obligations, earlier federation
+and operator dispositions and all 76 P03-10 register entries to their
+decisions, owners, observed results and remaining boundaries. The Phase 03
+status stays open for the two complete hosted attempts. The maintainer reported success on the
+integrated accessibility checklist. The [human record](phase-03-exit-evidence.md#human-accessibility-record)
+distinguishes that report from automation and lists the missing details.
+
+The new production-path cases exercise two signed subjects with the same
+verified address, a foreign global identifier, a real directory endpoint
+with only its operation declaration removed, provider facts without an
+eligible membership, and attribution in separate tenant mirrors. One
+learner holds both seed profiles, signs in through the real provider and
+renews each native scope. English erasure leaves the Yoga profile, renewal
+and a new login working. Both profile IDs are queried together in each
+scope through `learnstack_app`. The erasure fixture advances the scheduled
+work to its due boundary. A separate export test decrypts both complete
+downloads and checks the unrelated local profile and the opposite tenant.
+A real MFA operator with delivery-read authority reaches the registered
+inspection and leaves one attributed scope entry. The same operator is
+denied personal data inspection.
+
+Added `CreationTransactionWitnessTests` to the shared fixture inventory.
+The topology check and six offline CI control suites passed 278 cases.
+The plan keeps its existing assignment algorithm, weight policy and time
+limits. The local commit hook now clears inherited repository-local Git
+settings only in its temporary ignore check. The regression first showed
+that the calling repository could affect the decision and now verifies
+the original config and both included and omitted paths.
+
+The integrated local run used the Release backend tree `324367f3` and
+web workspace tree `b3fe8124`. The solution built with zero warnings
+and errors. All ten selected integration cases passed, including the
+additional Yoga renewal and operator denial. All 5,091 web tests in 145
+files passed. An earlier development-server readiness timeout under
+concurrent compilation did not recur on either full rerun. No deadline
+changed. The separate Unit coverage run passed 5,168 cases. Coverlet
+reported 28,624 of 108,277 lines and 19,621 of 55,841 branches in its
+instrumented assemblies. The Architecture, Integration and browser
+runs are outside those percentages.
+
+The [English](../assets/p03-11/activity-en.png) and [Turkish](../assets/p03-11/activity-tr.png)
+public screenshots use no credential or personal record. The provider SDK
+catalogue rule remains Awaiting backfill until a runtime SDK exists.
+No hosted pair, human observation, production latency or phase completion
+is inferred from local runs.

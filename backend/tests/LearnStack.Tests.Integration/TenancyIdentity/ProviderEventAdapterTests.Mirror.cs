@@ -49,24 +49,27 @@ public sealed partial class ProviderEventAdapterTests
         await using var providerOwner = (IAsyncDisposable)provider;
         await using var api = new MirrorApi(database, connection, realm, provider);
         _ = api.Services;
+        SeedData.All.Select(tenant => tenant.TenantId).Distinct().Should().HaveCount(2);
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            var total = 0L;
+            var complete = true;
             foreach (var tenant in SeedData.All)
             {
                 await using var app = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.AppConnectionString);
                 await SchemaQueries.AssertApplicationRoleAsync(app);
                 await using var tx = await app.BeginTransactionAsync();
                 await SchemaQueries.SetTenantAsync(app, tx, tenant.TenantId.Value);
-                total += await IdentityMembershipFixture.ScalarAsync<long>(app, tx, """
+                var matches = await IdentityMembershipFixture.ScalarAsync<long>(app, tx, """
                     SELECT count(*) FROM public.audit_log WHERE operation='audit.provider_event.observe'
                         AND actor_user_id=@system AND entity_type='User' AND entity_id=@affected AND outcome='success'
                         AND metadata->'provider_event'->>'provider_event_id'=@source
                         AND metadata->'provider_event'->>'scope'='provider_account_history'
                     """, ("system", UserId.SystemActor.Value), ("affected", affected.Value.ToString("D")), ("source", sourceEvent.ToString("D")));
+                matches.Should().BeLessThanOrEqualTo(1, "each tenant has one mirror for this provider event");
+                complete &= matches == 1;
             }
-            if (total == SeedData.All.Count) break;
+            if (complete) break;
             if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(40))
                 throw new TimeoutException("Actual provider history did not reach both tenant Audit owners.");
             await Task.Delay(20);

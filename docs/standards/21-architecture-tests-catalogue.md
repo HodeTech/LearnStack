@@ -3331,7 +3331,13 @@ owns delivery state, and later HTTP/native/browser consumers retain their own pr
 - **Source:** [Phase 03 § Attribute ownership](../roadmap/phase-03-identity-admin.md);
   ADR-0003 Amendment 3 § Test requirement.
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Registered.**
+- **Test owner:** [DataRequestHttpTests.TwoTenants.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.TwoTenants.cs).
+  The same person files in each seed tenant. Each complete, decrypted download
+  contains that tenant's profile and excludes the other tenant's profile and
+  an unrelated member of the selected tenant. The fixture confirms all three
+  profiles exist. Same-tenant organization and administrator scope have
+  separate [C17 controls](../roadmap/phase-03-exit-evidence.md#data-rights-audit-and-phase-exit).
+- **Status:** **Implemented** (P03-11).
 - **Phase:** 03.
 
 ### Audit

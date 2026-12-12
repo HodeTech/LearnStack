@@ -75,6 +75,7 @@
     "LearnStack.Tests.Integration.Database.ConsentSubjectCapturedOwnerTests",
     "LearnStack.Tests.Integration.Database.ConsentSubjectPipelineAuditTests",
     "LearnStack.Tests.Integration.Database.CourseContentAccessMigrationTests",
+    "LearnStack.Tests.Integration.Database.CreationTransactionWitnessTests",
     "LearnStack.Tests.Integration.Database.CustomFieldCommitDiagnosticTests",
     "LearnStack.Tests.Integration.Database.CustomFieldDefinitionCapacityCommandTests",
     "LearnStack.Tests.Integration.Database.CustomFieldDefinitionCommandTests",

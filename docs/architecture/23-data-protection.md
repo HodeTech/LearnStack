@@ -33,9 +33,11 @@ fulfillment remains with its named owners.** Jointly Accepted
 [ADR-0072](../decisions/0072-application-owned-identity-bootstrap.md) and
 [ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md)
 require these controls before the first identity writer. Step 3 adds 17 reviewed
-global scalars; Step 4 adds 36 contextual scalars. The complete census covers six
-contexts, 26 entities and 254 scalar properties. Neither classification nor
-storage fulfills an erasure request.
+global scalars. Step 4 added 36 contextual scalars. At P03-1 the census
+covered six contexts, 26 entities and 254 scalar properties. Later packets
+expanded the model. The [phase evidence](../roadmap/phase-03-exit-evidence.md#source-and-execution-record)
+records the integrated counts, including the empty Platform context.
+The classification census and the erasure workflow have separate tests.
 
 P03-1 Step 2 implements reviewed declarations in each module's EF mappings and
 `PersonalDataModelCensus` in common Infrastructure. Each module owns declarations

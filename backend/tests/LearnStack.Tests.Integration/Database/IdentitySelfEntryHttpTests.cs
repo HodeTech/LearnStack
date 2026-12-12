@@ -45,7 +45,11 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         await using var issuer = await TenantAuthenticationIssuer.StartAsync();
         await using var database = await IdentityPublicReadFixture.CreateAsync(parent, issuer.Issuer);
         using var client = Client(database);
-        var token = issuer.Token(issuer.Without("user_id", "tenant_id", "organization_id"));
+        var claims = JsonSerializer.Deserialize<Dictionary<string, object>>(
+            issuer.Without("user_id", "tenant_id", "organization_id"))!;
+        claims["email"] = "same-address@example.test";
+        claims["email_verified"] = true;
+        var token = issuer.Token(JsonSerializer.Serialize(claims));
         using (var missing = await SendAsync(client, token))
         {
             missing.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -67,6 +71,19 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         {
             existing.StatusCode.Should().Be(HttpStatusCode.OK);
             (await JsonAsync(existing)).GetProperty("actorId").GetString().Should().Be(actor);
+        }
+        claims["sub"] = "another-verified-subject";
+        var other = issuer.Token(JsonSerializer.Serialize(claims));
+        using (var unknown = await SendAsync(client, other))
+        {
+            unknown.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await JsonAsync(unknown)).GetProperty("state").GetString().Should().Be("missing");
+        }
+        using (var distinct = await SendAsync(client, other, Self + "/bootstrap", "POST", "{}"))
+        {
+            distinct.StatusCode.Should().Be(HttpStatusCode.Created);
+            (await JsonAsync(distinct)).GetProperty("actorId").GetString().Should().NotBeNullOrEmpty().And.NotBe(actor,
+                "an identical verified email does not establish an issuer/subject binding");
         }
         using (var contexts = await SendAsync(client, token, Self + "/contexts"))
         {

@@ -1,7 +1,7 @@
 # Phase 03: Identity Domain, Authorization, and Admin Foundation
 
 > **Status (2026-12-12).** P03-0 through P03-10 implementation delivery is complete.
-> Phase 03 remains in progress. P03-11 owns phase exit.
+> Phase 03 remains in progress. P03-11 owns the [exit evidence](phase-03-exit-evidence.md).
 > P03-3/P03-4 final-head B/original-archive follow-ups and P03-6/P03-7 opposite-layout
 > A/pair qualification remain open before phase exit; merge waives none (P03-7 merged in
 > [PR #44](https://github.com/HodeTech/LearnStack/pull/44) with final-head layout B only). P03-4 has final-source
@@ -39,7 +39,7 @@
 > | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification and manual accessibility evidence remain open; the contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
 > | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21); final-head opposite-layout/pair qualification remains open (the layout-B filter ceiling was raised by [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), [qualified](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)); the maintainer items, the P03-10 and Phase 11 constraint and the tooling note are owned in the closeout |
 > | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). G15 and the G16 workflow are Accepted. Final-head layout A passed. Layout B, pair qualification and product follow-ups remain open |
-> | P03-11 | Exit enforcement | In progress — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12) |
+> | P03-11 | Exit enforcement | In progress — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). [Human check reported successful](phase-03-exit-evidence.md#human-accessibility-record). Integrated hosted qualification remains open |
 
 ## Goal
 

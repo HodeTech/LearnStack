@@ -610,10 +610,12 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
 
     private static async Task<JsonElement> LoginAsync(BffNativeDriver native, KeycloakBrowserFlow browser,
         SeedIdentity identity, string password, BffWireCookies cookies, TenantRealmApiObservation observation,
-        string returnPath = "/studio", string? atHost = null, bool verifyConsentEntry = false)
+        string returnPath = "/studio", string? atHost = null, bool verifyConsentEntry = false,
+        (SeedTenant Tenant, Guid? Organization)? selectedScope = null)
     {
         var before = observation.Reads.Count(row => row.Actor is not null);
-        var host = atHost ?? Host(identity.Tenant);
+        var tenant = selectedScope?.Tenant ?? identity.Tenant;
+        var host = atHost ?? Host(tenant);
         var csrf = await native.RequestAsync(host, "/api/auth/csrf", cookies.Header);
         csrf.Status.Should().Be(200);
         cookies.Apply(csrf);
@@ -675,9 +677,10 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
                 "no CurrentSession is admitted before the later explicit selection");
         }
         var selectionBody = Form("csrfToken", entry.Data.GetProperty("csrfToken").GetString()!)
-            + "&" + Form("tenantId", identity.Tenant.TenantId.Value.ToString("D"));
-        if (membership.OrganizationId is { } organization)
-            selectionBody += "&" + Form("organizationId", organization.Value.ToString("D"));
+            + "&" + Form("tenantId", tenant.TenantId.Value.ToString("D"));
+        var organization = selectedScope is { } scope ? scope.Organization : membership.OrganizationId?.Value;
+        if (organization is { } branch)
+            selectionBody += "&" + Form("organizationId", branch.ToString("D"));
         var selected = await native.RequestAsync(host, "/api/auth/entry/select", cookies.Header, "POST", selectionBody);
         selected.Status.Should().Be(303);
         selected.Location.Should().Be("https://" + host + returnPath);

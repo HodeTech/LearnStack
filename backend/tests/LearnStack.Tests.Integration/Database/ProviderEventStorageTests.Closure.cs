@@ -22,6 +22,11 @@ public sealed partial class ProviderEventStorageTests
         var person = Guid.CreateVersion7();
         var membership = Guid.CreateVersion7();
         await IdentityMembershipFixture.InsertUserAsync(fixture.Postgres.AppConnectionString, person);
+        var earlier = Guid.CreateVersion7();
+        var withoutMembership = await AcceptAsync(earlier, "LOGIN", SubjectKey(person));
+        (withoutMembership.Accepted, withoutMembership.Disposition, withoutMembership.Count)
+            .Should().Be((true, "no_recipient", 0), "the Active User has no Membership yet");
+
         await using (var app = await OpenAsync(fixture.Postgres.AppConnectionString))
         await using (var transaction = await app.BeginTransactionAsync())
         {
@@ -33,6 +38,8 @@ public sealed partial class ProviderEventStorageTests
             await transaction.CommitAsync();
         }
 
+        (await AcceptAsync(earlier, "LOGIN", SubjectKey(person), withoutMembership.At)).Should().Be(withoutMembership,
+            "a duplicate cannot acquire the newly added recipient");
         var active = await AcceptAsync(Guid.CreateVersion7(), "LOGIN", SubjectKey(person));
         (active.Accepted, active.Disposition, active.Count).Should().Be((true, "routed", 1), "the Active person's fact reaches the tenant");
 

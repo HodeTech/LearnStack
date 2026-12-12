@@ -92,6 +92,45 @@ describe('shared CI and staged web lint subjects', () => {
     expect(result[0]!.messages).toEqual([]);
   });
 
+  it('keeps the temporary ignore repository independent of the committing Git directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'learnstack-hook-ignore-'));
+    try {
+      const env = { ...process.env };
+      for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env });
+      git('init', '-q');
+      const bin = join(root, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'leakwatch'), '#!/bin/sh\nprintf "%s\\n" "$3" >> "$SCAN_LOG"\n');
+      chmodSync(join(bin, 'leakwatch'), 0o700);
+      writeFileSync(join(root, '.leakwatchignore'), 'omitted.txt\n');
+      writeFileSync(join(root, '.gitignore'), 'checked.txt\n!omitted.txt\n');
+      for (const name of ['checked.txt', 'omitted.txt']) writeFileSync(join(root, name), 'fixture');
+      git('add', '--force', '.');
+      const gitDir = join(root, '.git');
+      const config = join(gitDir, 'config');
+      const before = readFileSync(config);
+      const log = join(root, 'calls');
+      execFileSync('bash', [join(repository, '.githooks/pre-commit')], {
+        cwd: root,
+        env: {
+          ...env,
+          GIT_DIR: gitDir,
+          GIT_INDEX_FILE: join(gitDir, 'index'),
+          PATH: bin + ':' + env.PATH,
+          SCAN_LOG: log,
+        },
+        stdio: 'pipe',
+      });
+      expect(readFileSync(config).equals(before)).toBe(true);
+      const scans = readFileSync(log, 'utf8').split('\n');
+      expect(scans).toContain('checked.txt');
+      expect(scans).not.toContain('omitted.txt');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ['frontend/apps/web/probe.mts', 'lint:staged -- probe.mts'],
     ['frontend/apps/web/probe.cts', 'lint:staged -- probe.cts'],
