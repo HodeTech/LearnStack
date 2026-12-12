@@ -182,11 +182,11 @@ describe('the person’s page in a live session reads and files through the real
   });
 
   it.each([
-    ['cancel', '/cancellations', '3', 'cancelled'],
-    ['revoke', '/artifact/revocations', '9007199254740993', 'revoked'],
+    ['cancel', '/cancellations', '3', 'result=cancelled'],
+    ['revoke', '/artifact/revocations', '9007199254740993', 'result=revoked&resultRequest=' + id],
   ] as const)(
     '%s posts once at the exact version with its key, never at another request’s route',
-    async (action, suffix, version, result) => {
+    async (action, suffix, version, resultQuery) => {
       const fake = api();
       fake.on('POST', own + '/' + id + suffix, () => receipt());
       const f = await fixture('session', [], { transport: fake.transport });
@@ -197,7 +197,7 @@ describe('the person’s page in a live session reads and files through the real
         version,
       });
       expect(wire.statusCode).toBe(303);
-      expect(wire.headers.get('location')).toBe('/account/data?result=' + result);
+      expect(wire.headers.get('location')).toBe('/account/data?' + resultQuery);
       expect(paths(fake.transport)).toEqual(['POST ' + own + '/' + id + suffix]);
       const call = sent(fake.transport);
       expect(call.body).toEqual({});
@@ -403,11 +403,11 @@ describe('the retained entry reads and files through the real SDK, selector-free
   });
 
   it.each([
-    ['cancel', '/cancellations', '3', 'cancelled'],
-    ['revoke', '/revocations', '9007199254740993', 'revoked'],
+    ['cancel', '/cancellations', '3', 'result=cancelled'],
+    ['revoke', '/revocations', '9007199254740993', 'result=revoked&resultRequest=' + id],
   ] as const)(
     'retained %s names its request in the body, its group in the query and its version in If-Match',
-    async (action, suffix, version, result) => {
+    async (action, suffix, version, resultQuery) => {
       const fake = api();
       fake.on('POST', entry + suffix, () => receipt());
       const f = await fixture('entry', [], { transport: fake.transport });
@@ -420,7 +420,7 @@ describe('the retained entry reads and files through the real SDK, selector-free
       });
       expect(wire.statusCode).toBe(303);
       expect(wire.headers.get('location')).toBe(
-        '/account/data?group=' + organization + '&result=' + result,
+        '/account/data?group=' + organization + '&' + resultQuery,
       );
       expect(paths(fake.transport)).toEqual(['POST ' + entry + suffix + '?group=' + organization]);
       const call = sent(fake.transport);

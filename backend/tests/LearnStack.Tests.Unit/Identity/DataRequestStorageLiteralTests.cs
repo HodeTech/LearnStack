@@ -34,7 +34,7 @@ public sealed class DataRequestStorageLiteralTests
             DataRequestLimits.MaximumBundleBytes, DataRequestLimits.MaximumChunkCount, DataRequestLimits.ChunkPlaintextBytes - 1,
             DataRequestLimits.ChunkPlaintextBytes));
         Check(model, typeof(DataExportArtifact), "ck_data_export_artifacts_times").Should().Contain(string.Format(invariant,
-            "expires_at = created_at + interval '{0} days'", DataRequestLimits.ArtifactLifetime.TotalDays));
+            "expires_at = created_at + interval '{0} hours'", DataRequestLimits.ArtifactLifetime.TotalHours));
         Check(model, typeof(DataExportArtifact), "ck_data_export_artifacts_key_version").Should().Contain(string.Format(invariant,
             "{{1,{0}}}", DataRequestLimits.MaximumKeyVersionLength));
         var truncation = Check(model, typeof(DataExportArtifact), "ck_data_export_artifacts_truncation");

@@ -445,11 +445,9 @@ export function MemberDataRequests({
             <p>{admin('data_requests.member.unavailable')}</p>
           ) : items.length === 0 ? (
             <p>
-              {admin(
-                requests.complete
-                  ? 'data_requests.member.none'
-                  : 'data_requests.member.none_in_page',
-              )}
+              {requests.complete
+                ? admin('data_requests.member.none')
+                : admin('data_requests.member.none_in_page')}
             </p>
           ) : (
             <ul className="auth-resource-list">
