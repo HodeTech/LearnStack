@@ -74,6 +74,42 @@ internal static class DataRequestSchemaSeed
             """, ("id", id), ("tenant", tenant), ("organization", organization), ("kind", kind), ("subject", subject),
             ("snapshot", Snapshot(memberships)));
 
+    /// <summary>Files a real closure, then advances its waiting window in the disposable fixture.</summary>
+    internal static async Task<Guid> InsertDueClosureAsync(string appConnection, string migrationConnection, Guid tenant,
+        Guid? organization, Guid subject, params Guid[] memberships)
+    {
+        var id = Guid.CreateVersion7();
+        await using (var application = await DataExportTestKit.OpenAppAsync(appConnection))
+        await using (var transaction = await application.BeginTransactionAsync())
+        {
+            await FenceAsync(application, transaction, tenant, organization, subject);
+            await InsertRequestAsync(application, transaction, id, tenant, organization, subject, memberships, "closure");
+            await transaction.CommitAsync();
+        }
+
+        await BackdateClosureAsync(migrationConnection, id, tenant, organization);
+        return id;
+    }
+
+    internal static async Task BackdateClosureAsync(string connectionString, Guid id, Guid tenant, Guid? organization)
+    {
+        await using var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(connectionString);
+        await using var transaction = await owner.BeginTransactionAsync();
+        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests DISABLE TRIGGER tg_data_subject_requests_mutation_guard");
+        await ScopeAsync(owner, transaction, tenant, organization);
+        await ExecuteAsync(owner, transaction, """
+            UPDATE public.data_subject_requests SET created_at=created_at - interval '25 hours',
+                execute_at=execute_at - interval '25 hours' WHERE id=@id
+            """, ("id", id));
+        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests ENABLE TRIGGER tg_data_subject_requests_mutation_guard");
+        await transaction.CommitAsync();
+    }
+
+    internal static Task FulfillClosureAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id) =>
+        ExecuteAsync(connection, transaction, """
+            UPDATE public.data_subject_requests SET status='fulfilling', row_version=row_version+1 WHERE id=@id
+            """, ("id", id));
+
     /// <summary>One status step by the system actor, stamped with the transaction clock.</summary>
     internal static Task StepAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, string set) =>
         ExecuteAsync(connection, transaction,

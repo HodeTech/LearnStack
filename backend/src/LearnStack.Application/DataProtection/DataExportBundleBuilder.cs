@@ -13,7 +13,7 @@ namespace LearnStack.Application.DataProtection;
 /// <remarks>
 /// <para>The document is, in this order:</para>
 /// <code>
-/// { "schema_version": 1,
+/// { "schema_version": 2,
 ///   "request": { "id", "kind", "origin", "scope" },
 ///   "generated_at": "…Z",
 ///   "sections": { "&lt;participant&gt;": { "&lt;collection&gt;": [ record, … ], … }, … },
@@ -44,7 +44,7 @@ namespace LearnStack.Application.DataProtection;
 public sealed class DataExportBundleBuilder(IUserDataParticipantRegistry registry, DataExportOptions options) : IDataExportBundleBuilder
 {
     /// <summary>The bundle schema version; a change to the document's shape is a new version.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     private const string InstantFormat = "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffff'Z'";
 

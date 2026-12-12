@@ -58,6 +58,7 @@ public sealed class IdentityUserDataParticipant(IdentityDbContext db, ITenantCon
     internal const string Self = "self";
     internal const string IssuedCollection = "invitations_issued";
     internal const string AcceptedCollection = "invitations_accepted";
+    private const string InvitationScopeCollection = "invitation_scope";
     private const int Page = 200;
 
     /// <summary>
@@ -95,6 +96,18 @@ public sealed class IdentityUserDataParticipant(IdentityDbContext db, ITenantCon
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(writer);
         RequireGroup(subject);
+        var invitationScope = await UserDataExportRecord.AppendAsync(writer, InvitationScopeCollection, json =>
+        {
+            json.WriteStartObject();
+            json.WriteString("recipients", "confirmed_acceptor");
+            json.WriteString("excluded_category", "unaccepted_email_only_offers");
+            json.WriteEndObject();
+        }, cancellationToken).ConfigureAwait(false);
+        if (invitationScope != UserDataExportAppend.Appended)
+        {
+            return;
+        }
+
         if (!await ExportMembershipsAsync(subject, writer, cancellationToken).ConfigureAwait(false))
         {
             return;

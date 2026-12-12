@@ -19,6 +19,25 @@ public sealed partial class PlatformOperatorHttpTests
 {
     private const string ClosureRequest = "019a1929-5450-7bbb-8df1-516e8e002505";
     private const string BeginPath = DataRequests + "/" + ClosureRequest + "/begin-closure";
+    private const string BlockersPath = DataRequests + "/" + ClosureRequest + "/closure-blockers";
+
+    [Theory]
+    [InlineData(ClosureBlockerOutcome.Found, HttpStatusCode.OK)]
+    [InlineData(ClosureBlockerOutcome.NotFound, HttpStatusCode.NotFound)]
+    [InlineData(ClosureBlockerOutcome.NotBegun, HttpStatusCode.Conflict)]
+    public async Task Closure_Blockers_Uses_The_Read_Grant_And_Answers_Only_The_Exact_Closure(
+        ClosureBlockerOutcome outcome, HttpStatusCode expected)
+    {
+        _closures.BlockerResult = new ClosureBlockerInspection(outcome, []);
+        (await Call(HttpMethod.Get, BlockersPath + "?ticket=CHG-21", Valid())).StatusCode.Should().Be(expected);
+        var (admission, requestId) = _closures.BlockerCalls.Should().ContainSingle().Which;
+        requestId.Should().Be(Guid.Parse(ClosureRequest));
+        admission.Operation.Should().BeSameAs(PlatformOperations.DataRequestInspect);
+        admission.Operation.Permission.Should().Be(PlatformPermissions.DataRequestRead);
+        admission.Ticket.Should().Be("CHG-21");
+        (await Call(HttpMethod.Get, BlockersPath + "?ticket=A&ticket=B", Valid())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _closures.BlockerCalls.Should().ContainSingle();
+    }
 
     [Fact]
     public async Task A_Begin_Runs_Under_An_Admission_For_Exactly_That_Operation_And_Answers_The_Closed_Tallies()
@@ -321,10 +340,19 @@ public sealed partial class PlatformOperatorHttpTests
     {
         public List<(PlatformAdmission Admission, Guid RequestId)> Calls { get; } = [];
         public List<(PlatformAdmission Admission, Guid RequestId)> FinalizeCalls { get; } = [];
+        public List<(PlatformAdmission Admission, Guid RequestId)> BlockerCalls { get; } = [];
         public Exception? Failure { get; set; }
         public ClosureBeginResult Result { get; set; } = new(
             ClosureBeginOutcome.Begun, "fulfilling", Groups: new ClosureBeginTally(2, 1, 1, 0, 0, 1));
         public ClosureFinalizeResult FinalizeResult { get; set; } = FinalizedResult();
+        public ClosureBlockerInspection BlockerResult { get; set; } = new(ClosureBlockerOutcome.Found, []);
+
+        public Task<ClosureBlockerInspection> ReadBlockersAsync(
+            PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default)
+        {
+            BlockerCalls.Add((admission, closureRequestId));
+            return Failure is not null ? Task.FromException<ClosureBlockerInspection>(Failure) : Task.FromResult(BlockerResult);
+        }
 
         public Task<ClosureBeginResult> BeginAsync(
             PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default)

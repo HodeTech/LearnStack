@@ -176,8 +176,8 @@ internal sealed class PlatformOperatorDocumentTransformer(string documentName) :
         operation.Responses ??= [];
         foreach (var (status, description) in Statuses)
         {
-            // A read has no body to refuse and no row to find: 404, 413 and 415 belong to the acts.
-            if (isRead && status is "404" or "413" or "415")
+            // Reads have no request body. Only reads targeting a named resource declare 404.
+            if (isRead && (status is "413" or "415" || (status == "404" && !operation.Responses.ContainsKey("404"))))
             {
                 continue;
             }

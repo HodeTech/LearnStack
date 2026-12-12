@@ -16,6 +16,9 @@ public enum DataExportOutcome
 
     /// <summary>The attempt threw; its transaction rolls back and the runtime retries or quarantines it.</summary>
     Failed = 4,
+
+    /// <summary>The fenced hold check blocked export before any artifact write.</summary>
+    BlockedHold = 5,
 }
 
 /// <summary>How one purge job run ended, the closed label set of the purge counter.</summary>
@@ -81,7 +84,7 @@ public static class DataExportTelemetry
     /// <summary>The meter name; covered by the host's <c>learnstack.*</c> subscription.</summary>
     public const string MeterName = "learnstack.data_export";
 
-    /// <summary>Export job runs by <c>outcome</c> (<c>completed</c>, <c>failed_too_large</c>, <c>noop</c>, <c>failed</c>).</summary>
+    /// <summary>Export job runs by their closed outcome.</summary>
     public const string ExportCounterName = "learnstack_data_export_total";
 
     /// <summary>The plaintext size of each stored bundle (no label).</summary>
@@ -127,6 +130,7 @@ public static class DataExportTelemetry
     {
         DataExportOutcome.Completed => "completed",
         DataExportOutcome.FailedTooLarge => "failed_too_large",
+        DataExportOutcome.BlockedHold => "blocked_hold",
         DataExportOutcome.NoOp => "noop",
         _ => "failed",
     };

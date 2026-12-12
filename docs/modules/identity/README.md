@@ -867,6 +867,7 @@ classification; the OpenAPI document owns the exact wire shapes.
 | `POST identity/data-requests/{id}/cancellations` | `identity.data_request.cancel` | `CancelDataRequestCommand` |
 | `POST identity/data-requests/{id}/artifact/revocations` | `identity.data_request.revoke_export` | `RevokeDataExportCommand` |
 | (keyed replay only) | `identity.data_request.read_receipt` | `ReadDataRequestReceiptQuery` |
+| `GET identity/memberships/{id}/erasure-target` | `identity.membership.read_erasure_target` | `ReadRevokedMembershipForErasureQuery` |
 
 - **The group is the context's.** Every read and write names the announced tenant and
   `organization_id IS NOT DISTINCT FROM` the announced organization: the canonical row
@@ -1086,8 +1087,8 @@ acts, and the operator documentation owns them.
 
 What each participant writes into the bundle of
 [ADR-0107](../../decisions/0107-data-request-fulfillment-and-account-closure.md) § 3, in
-the order the bundle carries them; the envelope and the bounds are
-`DataExportBundleBuilder`'s.
+the order the bundle carries them. `DataExportBundleBuilder` writes schema version
+2 for new exports. Existing encrypted bundles keep their original format.
 
 **Identifier legend.** No identifier but the request's own leaves in a bundle. Where a
 record names a person, it writes one closed word instead:
@@ -1103,6 +1104,7 @@ record names a person, it writes one closed word instead:
 | `audit` | `audit_scope` | One record, `{"reach": …, "complete": false}`, with the closed reach below |
 | `audit` | `entries` | The subject's rows in that reach, newest first, capped at 8 MiB (`DataRequestLimits.AuditSectionBytes`) |
 | `customization`, `education` | none | Empty: definitions and content are tenant data; both only report `attribution_reference` |
+| `identity` | `invitation_scope` | Category-level notice that recipient records require a confirmed acceptor. Unaccepted email-only offers are excluded. |
 | `identity` | `memberships` | The snapshot Memberships: status, scope, role names, timestamps, display name, locale and every custom-field value with its revision, labels and classification, a value withheld by a withdrawn consent included |
 | `identity` | `invitations_accepted` | Oldest first: the person's own recipient address and `issued_by` |
 | `identity` | `invitations_issued` | Newest first: the invitee's address omitted, `accepted_by` as `self`, `third_party` or null; capped at 4 MiB (`DataRequestLimits.IssuedInvitationsCollectionBytes`) |

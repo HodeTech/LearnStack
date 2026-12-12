@@ -230,7 +230,22 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         var removal = new RecordingAccountRemoval();
         var admission = Admission();
 
-        var result = await kit.Owner(removal: removal).FinalizeAsync(admission, world.Closure);
+        var owner = kit.Owner(removal: removal);
+        var inspect = TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect, ticket: "CHG-101",
+            correlationId: "blockers-" + Guid.NewGuid().ToString("N"));
+        var inspection = await owner.ReadBlockersAsync(inspect, world.Closure);
+        inspection.Outcome.Should().Be(ClosureBlockerOutcome.Found);
+        inspection.Blockers.Should().Equal(new ClosureBlocker(TenantB, null,
+            variant switch { "running" => "erasure_pending", "snapshot_short" => "erasure_scope_short", _ => "erasure_required" },
+            variant is "running" or "snapshot_short" ? world.Erasures[TenantWideB] : null));
+        (await kit.AuditAsync(inspect.Operator.CorrelationId!)).Should().ContainSingle()
+            .Which.Metadata.Should().Contain("CHG-101").And.NotContain(world.Person.ToString("D"));
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect), world.SecondClosure))
+            .Outcome.Should().Be(ClosureBlockerOutcome.NotBegun);
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect), world.Erasures[TenantWideA]))
+            .Outcome.Should().Be(ClosureBlockerOutcome.NotFound);
+
+        var result = await owner.FinalizeAsync(admission, world.Closure);
 
         result.Outcome.Should().Be(ClosureFinalizeOutcome.GroupsPending, variant);
         result.Status.Should().Be("fulfilling");

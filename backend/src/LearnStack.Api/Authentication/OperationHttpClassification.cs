@@ -176,6 +176,7 @@ internal sealed class OperationHttpClassifier(IOperationPolicyCatalog catalog)
         var pair when pair == (typeof(AccountController), nameof(AccountController.GetSite)) => (typeof(GetAccountSiteQuery), "GetAccountSite", "GET"),
         var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.List)) => (typeof(ListMembershipsQuery), "ListMemberships", "GET"),
         var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.Get)) => (typeof(GetMembershipDetailQuery), "GetMembershipDetail", "GET"),
+        var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.ReadErasureTarget)) => (typeof(ReadRevokedMembershipForErasureQuery), "ReadRevokedMembershipForErasure", "GET"),
         var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.SetProfile)) => (typeof(SetMembershipProfileCommand), "SetMembershipProfile", "PUT"),
         var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.ReplaceRoles)) => (typeof(ReplaceMembershipRoleAssignmentsCommand), "ReplaceMembershipRoleAssignments", "PUT"),
         var pair when pair == (typeof(MembershipsController), nameof(MembershipsController.ChangeStatus)) => (typeof(ChangeMembershipStatusCommand), "ChangeMembershipStatus", "PUT"),

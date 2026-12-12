@@ -557,7 +557,11 @@ public sealed partial class PlatformOperatorHttpTests : IAsyncLifetime
                 .EnumerateObject().Select(response => response.Name).ToArray();
             if (VerbOf(route) == "get")
             {
-                statuses.Should().Contain("429", route).And.NotContain(["404", "409", "413", "415"], "a read has no body, no row to find and no state to refuse: " + route);
+                statuses.Should().Contain("429", route).And.NotContain(["413", "415"], route);
+                if (route.EndsWith("/closure-blockers", StringComparison.Ordinal))
+                    statuses.Should().Contain(["404", "409"], route);
+                else
+                    statuses.Should().NotContain(["404", "409"], route);
             }
             else
             {
@@ -1215,6 +1219,7 @@ public sealed partial class PlatformOperatorHttpTests : IAsyncLifetime
         "/api/platform/v1/federation/brokers/{alias}/remove",
         "/api/platform/v1/federation/brokers/{alias}/disable",
         "/api/platform/v1/data-requests",
+        "/api/platform/v1/data-requests/{requestId}/closure-blockers",
         "/api/platform/v1/data-requests/{requestId}/complete-erasure",
         "/api/platform/v1/data-requests/{requestId}/begin-closure",
         "/api/platform/v1/data-requests/{requestId}/finalize-closure",

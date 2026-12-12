@@ -117,6 +117,8 @@ public sealed class IdentityAuditCatalogSource : IAuditCatalogSource
         builder.Off<GetOwnMembershipContextsQuery>();
         builder.Off<GetOwnCapabilitiesQuery>();
         builder.MustAudit<GetMembershipDetailQuery>(IdentityOperationPolicySource.MembershipDetailOperation, OperationType.ReadSensitive, typeof(Membership));
+        builder.MustAudit<ReadRevokedMembershipForErasureQuery>(IdentityOperationPolicySource.RevokedMembershipErasureTargetOperation,
+            OperationType.ReadSensitive, typeof(Membership));
         builder.Off<GetOwnMembershipProfileQuery>();
         builder.MustAudit<ReadMembershipReceiptQuery>("identity.membership.read_receipt", OperationType.ReadSensitive, typeof(Membership));
         builder.MustAudit<ReadMemberProfileReceiptQuery>("identity.membership_profile.read_receipt", OperationType.ReadSensitive, typeof(Membership));

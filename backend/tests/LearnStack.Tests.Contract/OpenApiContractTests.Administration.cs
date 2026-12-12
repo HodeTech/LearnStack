@@ -16,6 +16,7 @@ public sealed partial class OpenApiContractTests
     [
         new("/api/v1/identity/organization-memberships", "get", "ListOrganizationMemberships", "PageOfMembershipDirectoryItem", Paged: true),
         new("/api/v1/identity/memberships/{id}", "get", "GetMembershipDetail", "MembershipDetailResponse", ETag: true),
+        new("/api/v1/identity/memberships/{id}/erasure-target", "get", "ReadRevokedMembershipForErasure", "RevokedMembershipErasureTarget"),
         new("/api/v1/identity/memberships/{id}/profile", "put", "SetMembershipProfile", "AdministrationVersionReceipt", "MembershipProfileInput", true),
         new("/api/v1/identity/memberships/{id}/role-assignments", "put", "ReplaceMembershipRoleAssignments", "AdministrationVersionReceipt", "MembershipRolesInput", true),
         new("/api/v1/identity/memberships/{id}/status", "put", "ChangeMembershipStatus", "AdministrationVersionReceipt", "MembershipStatusInput", true),
@@ -65,6 +66,8 @@ public sealed partial class OpenApiContractTests
             ("organizationId", AdminUuid(true)), ("status", AdminEnum("Active", "Suspended", "Revoked")),
             ("displayName", AdminText(true, 128)), ("preferredLocale", AdminText(true, 35)),
             ("roleIds", AdminArray(AdminUuid(), 8, true)), ("version", AdminVersion())),
+        ["RevokedMembershipErasureTarget"] = AdminObject(("membershipId", AdminUuid()), ("status", AdminEnum("Revoked")),
+            ("revokedAt", JsonNode.Parse("""{"type":"string","format":"date-time"}""")!)),
         ["OwnMembershipProfileResponse"] = AdminObject(("displayName", AdminText(true, 128)),
             ("preferredLocale", AdminText(true, 35)), ("version", AdminVersion())),
         ["RoleSummaryResponse"] = AdminObject(("roleId", AdminUuid()), ("builtInKey", AdminRole()),
@@ -118,13 +121,13 @@ public sealed partial class OpenApiContractTests
     };
 
     [Fact]
-    public async Task Administration_contract_pins_twenty_eight_actions_twenty_three_paths_and_exact_lossless_closed_shapes()
+    public async Task Administration_contract_pins_twenty_nine_actions_twenty_four_paths_and_exact_lossless_closed_shapes()
     {
         var served = await Served();
-        AdministrationOperations.Should().HaveCount(28);
-        AdministrationOperations.Select(operation => operation.Path).Distinct(StringComparer.Ordinal).Should().HaveCount(23);
+        AdministrationOperations.Should().HaveCount(29);
+        AdministrationOperations.Select(operation => operation.Path).Distinct(StringComparer.Ordinal).Should().HaveCount(24);
         AdministrationOperations.Count(operation => operation.Input is not null).Should().Be(14);
-        AdministrationSchemas.Should().HaveCount(29);
+        AdministrationSchemas.Should().HaveCount(30);
         ContractErrors(served).Should().BeEmpty();
         SchemaErrors(served).Should().BeEmpty();
     }

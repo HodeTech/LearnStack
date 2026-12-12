@@ -103,12 +103,14 @@ public sealed class AccountClosureAdministratorParityTests(SchemaFixture schema)
                 break;
             case Fixture.ClosingAdministrator:
                 // The closure's own writer: the platform session under the person's and the tenant's fences.
+                var closure = await kit.ClosureAsync(Tenant, null, other);
                 await using (var platform = await AccountClosureBeginKit.OpenAsync(kit.Database.PlatformConnectionString))
                 await using (var transaction = await platform.BeginTransactionAsync())
                 {
                     await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)", ("key", AccountClosureBeginKit.UserKey(other)));
                     await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)", ("key", AccountClosureBeginKit.TenantKey(Tenant)));
                     await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", other));
+                    await DataRequestSchemaSeed.FulfillClosureAsync(platform, transaction, closure);
                     await transaction.CommitAsync();
                 }
 

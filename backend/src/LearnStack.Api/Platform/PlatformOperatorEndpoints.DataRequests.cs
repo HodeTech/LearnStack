@@ -60,6 +60,7 @@ internal static partial class PlatformOperatorEndpoints
 
     private static void MapDataRequests(RouteGroupBuilder group)
     {
+        MapClosureBlockers(group);
         DescribeInspection(
             group.MapGet(DataRequestPrefix, InspectDataRequestsAsync)
                 .WithName("PlatformDataRequestInspect")

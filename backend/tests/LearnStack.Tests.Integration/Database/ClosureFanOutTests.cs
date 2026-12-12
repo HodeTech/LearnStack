@@ -311,7 +311,10 @@ public sealed partial class ClosureFanOutTests(SchemaFixture fixture)
     /// </summary>
     private async Task CloseAsync(Guid user)
     {
-        await using var platform = (NpgsqlConnection)await PostgresFixture.OpenAsync(_database!.PlatformConnectionString);
+        var database = _database!;
+        var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
+            SchemaFixture.TenantA, SchemaFixture.OrgA1, user, BranchMembershipA1);
+        await using var platform = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.PlatformConnectionString);
         await using var transaction = await platform.BeginTransactionAsync();
         await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
             ("key", IdentityAdvisoryLockKey.ForUser(UserId.From(user))));
@@ -319,6 +322,7 @@ public sealed partial class ClosureFanOutTests(SchemaFixture fixture)
                      .Select(tenant => IdentityAdvisoryLockKey.ForTenant(TenantId.From(tenant))).Order())
             await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)", ("key", key));
         await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", user));
+        await FulfillClosureAsync(platform, transaction, closure);
         await transaction.CommitAsync();
     }
 

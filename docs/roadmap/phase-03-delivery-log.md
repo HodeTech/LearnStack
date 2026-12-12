@@ -558,12 +558,13 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 255 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 284 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
   - [P03-11 Step 1 — Review round 1 corrections (2026-12-12)](#p03-11-step-1--review-round-1-corrections-2026-12-12) — 20 lines
   - [P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-1--review-round-2-and-local-closeout-2026-12-12) — 20 lines
+  - [P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)](#p03-11-step-2--hold-ordering-and-bounded-recovery-2026-12-12) — 29 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27134,3 +27135,32 @@ was stopped after its source changed during review. Complete
 source-bound populations remain part of the integrated exit proof.
 The inactive scaffold's pinned-image route proof from Step 1 remains
 applicable because those files did not change during the two rounds.
+
+### P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)
+
+Split the ADR-0109 delivery at the privileged Audit boundary. This step
+owns the hold and closure transitions, recovery reads and invitation
+provenance. The following step owns the signed Audit projection, its
+database role and the whole-tenant Audit reach contract. The Phase 03
+acceptance ledger stays open while these changes are qualified together.
+
+Exports check for holds before collection and again under the publication
+fences. An execution refusal commits the existing MUST result and
+`blocked_hold` without replacing an earlier artifact. The PostgreSQL
+proof exercises an independent writer waiting behind the final read.
+Identity and Tenancy compare full transaction IDs through the native
+`xid8` cast, with a regression probe from the next epoch.
+
+User closure transitions require a due or fulfilling request of the same
+person. The real Begin and Finalize paths keep their transaction order.
+An exact blocker read shares Finalize's readiness predicate and returns
+metadata only. The exact-group revoked Membership read uses current
+authorization and an audited response with the ID, status and revocation
+time. The v2 bundle describes recipient provenance by category. Existing
+stored chunks keep their original bytes.
+
+The CI-style Release build, 38 focused Architecture and 458 focused
+PostgreSQL and API integration cases passed. All 15 Contract and 304
+focused Unit cases passed, together with the final four recovery API
+rechecks and documentation lint. The integrated exit proof still
+requires the current open pull request's complete layout pair.

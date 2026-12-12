@@ -68,7 +68,8 @@ public sealed class IdentityAdministrationReadAuthorization(IOperationPolicyCata
     private bool Matches(object request, OperationInvocation invocation)
     {
         var own = request is GetOwnCapabilitiesQuery or GetOwnMembershipContextsQuery;
-        return (own || request is ListOrganizationMembershipsQuery or ListRolesQuery or GetRoleDetailQuery or GetPermissionRegistryQuery)
+        return (own || request is ListOrganizationMembershipsQuery or ReadRevokedMembershipForErasureQuery
+                or ListRolesQuery or GetRoleDetailQuery or GetPermissionRegistryQuery)
             && ReferenceEquals(invocations.CurrentInvocation, invocation)
             && invocation is { IsActive: true, EntryKind: OperationEntryKind.Application, TrustedSource: null }
             && ReferenceEquals(invocation.Operation, request) && ReferenceEquals(invocation.Context, context)

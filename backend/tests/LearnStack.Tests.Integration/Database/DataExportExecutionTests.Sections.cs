@@ -118,6 +118,10 @@ public sealed partial class DataExportExecutionTests
         using var bundle = await DecryptAsync(host.Services, SchemaFixture.TenantA, null, stored.Id);
         var text = bundle.RootElement.GetRawText();
         var identity = bundle.RootElement.GetProperty("sections").GetProperty("identity");
+        bundle.RootElement.GetProperty("schema_version").GetInt32().Should().Be(2);
+        var invitationScope = identity.GetProperty("invitation_scope").EnumerateArray().Single();
+        invitationScope.GetProperty("recipients").GetString().Should().Be("confirmed_acceptor");
+        invitationScope.GetProperty("excluded_category").GetString().Should().Be("unaccepted_email_only_offers");
 
         // Issued: the invitee's address is another person's data and never leaves; the acceptor is a party.
         var issued = identity.GetProperty("invitations_issued").EnumerateArray().ToList();

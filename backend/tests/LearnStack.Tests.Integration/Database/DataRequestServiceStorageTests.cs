@@ -101,6 +101,7 @@ public sealed class DataRequestServiceStorageTests(SchemaFixture fixture)
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(fixture.Postgres);
         var person = Guid.CreateVersion7();
         var membership = Guid.CreateVersion7();
+        var closureMembership = Guid.CreateVersion7();
         await InsertUserAsync(database.AppConnectionString, person);
         await using (var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString))
         {
@@ -123,7 +124,19 @@ public sealed class DataRequestServiceStorageTests(SchemaFixture fixture)
             await transaction.CommitAsync();
         }
 
+        await using (var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString))
+        await using (var transaction = await app.BeginTransactionAsync())
+        {
+            await FenceAsync(app, transaction, SchemaFixture.TenantA, SchemaFixture.OrgA1, person);
+            await InsertMemberAsync(app, transaction, SchemaFixture.TenantA, SchemaFixture.OrgA1, closureMembership, person,
+                RoleId(SchemaFixture.TenantA, LearnStack.SharedKernel.Permissions.BuiltInRoleKey.Learner,
+                    LearnStack.SharedKernel.Permissions.PermissionScope.Organization));
+            await transaction.CommitAsync();
+        }
+
         // The closure's Begin, as its acquirer holds the fences: the User key, then the person's one participant tenant.
+        var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
+            SchemaFixture.TenantA, SchemaFixture.OrgA1, person, closureMembership);
         await using (var platform = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.PlatformConnectionString))
         {
             await using var transaction = await platform.BeginTransactionAsync();
@@ -132,6 +145,7 @@ public sealed class DataRequestServiceStorageTests(SchemaFixture fixture)
             await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
                 ("key", LearnStack.SharedKernel.Identity.IdentityAdvisoryLockKey.ForTenant(TenantId.From(SchemaFixture.TenantA))));
             await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", person));
+            await FulfillClosureAsync(platform, transaction, closure);
             await transaction.CommitAsync();
         }
 
@@ -162,8 +176,9 @@ public sealed class DataRequestServiceStorageTests(SchemaFixture fixture)
         await using var reader = await DataExportTestKit.OpenAppAsync(database.AppConnectionString);
         await using var read = await reader.BeginTransactionAsync();
         await ScopeAsync(reader, read, SchemaFixture.TenantA);
-        (await ScalarAsync<long>(reader, read, "SELECT count(*) FROM public.data_subject_requests WHERE subject_user_id=@person", ("person", person)))
-            .Should().Be(0, "nothing is stored");
+        (await ScalarAsync<long>(reader, read, """
+            SELECT count(*) FROM public.data_subject_requests WHERE subject_user_id=@person AND id<>@closure
+            """, ("person", person), ("closure", closure))).Should().Be(0, "only the closure witnessing Begin is stored");
     }
 
     /// <summary>

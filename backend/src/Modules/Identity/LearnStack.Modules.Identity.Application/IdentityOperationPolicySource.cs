@@ -27,6 +27,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
     public const string OwnMembershipContextsOperation = LearnStack.Modules.Tenancy.Application.Contracts.IdentityLifecycle.OwnTenantNavigationContract.Operation;
     public const string NativeSessionAdmissionOperation = "identity.membership.admit_session_scope";
     public const string MembershipDetailOperation = "identity.membership.read";
+    public const string RevokedMembershipErasureTargetOperation = "identity.membership.read_erasure_target";
     public const string OwnMembershipProfileReadOperation = "identity.membership_profile.read_own";
     public const string MembershipProfileWriteOperation = "identity.membership_profile.write";
     public const string OwnMembershipProfileWriteOperation = "identity.membership_profile.write_own";
@@ -145,6 +146,8 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
         OperationPolicy.ForOwnMembershipRead<GetOwnCapabilitiesQuery>(OwnCapabilitiesOperation),
         OperationPolicy.ForProtected<GetMembershipDetailQuery>(MembershipDetailOperation,
             [new([MembershipAdministration], OperationReadScope.Tenant), new([OrganizationMembershipAdministration])]),
+        OperationPolicy.ForProtected<ReadRevokedMembershipForErasureQuery>(RevokedMembershipErasureTargetOperation,
+            [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForOwnMembershipRead<GetOwnMembershipProfileQuery>(OwnMembershipProfileReadOperation),
         OperationPolicy.ForProtected<ReadMembershipReceiptQuery>("identity.membership.read_receipt",
             [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),

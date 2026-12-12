@@ -2,6 +2,25 @@ using LearnStack.SharedKernel.Audit;
 
 namespace LearnStack.SharedKernel.Platform;
 
+/// <summary>A served group requiring work before a begun account closure can be finalized (ADR-0109).</summary>
+public sealed record ClosureBlocker(Guid TenantId, Guid? OrganizationId, string Reason, Guid? ErasureRequestId);
+
+/// <summary>The result of the metadata-only blocker inspection.</summary>
+public enum ClosureBlockerOutcome
+{
+    /// <summary>The path names a begun closure. An empty list means its served groups are ready.</summary>
+    Found = 1,
+
+    /// <summary>The request is absent or outside the inspection's operation.</summary>
+    NotFound,
+
+    /// <summary>The closure is still scheduled.</summary>
+    NotBegun,
+}
+
+/// <summary>The outcome and current bounded blocker list for the exact closure.</summary>
+public sealed record ClosureBlockerInspection(ClosureBlockerOutcome Outcome, IReadOnlyList<ClosureBlocker> Blockers);
+
 /// <summary>How a closure's Begin ended (ADR-0107 § 7).</summary>
 public enum ClosureBeginOutcome
 {
@@ -193,6 +212,10 @@ public sealed record ClosureFinalizeResult(
 /// </remarks>
 public interface IAccountClosureOperatorOperations
 {
+    /// <summary>Reads the current blockers of one begun closure using Finalize's fenced readiness checks.</summary>
+    Task<ClosureBlockerInspection> ReadBlockersAsync(
+        PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Begins one person's closure: in one platform transaction under the person's User fence and every participant
     /// tenant's fence, refuses <c>blocked_window</c>, <c>blocked_hold</c> or <c>blocked_last_administrator</c> by recording

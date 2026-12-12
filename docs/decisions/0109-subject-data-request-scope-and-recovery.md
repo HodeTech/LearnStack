@@ -141,7 +141,10 @@ and the MUST sensitive-read `platform.data_request.inspect` entry audit
 with an exact path descriptor. The read shares the fenced Finalize
 readiness predicate. A 200 lists up to 256 covered blockers with tenant,
 organization, closed reason and current erasure ID, or a null ID when the
-group lacks an erasure. A ready closure gives an empty list. Mask absent,
+group lacks an open erasure. The reasons are `erasure_pending`,
+`erasure_scope_short`, `erasure_required` and `export_outstanding`. A
+scope-short open request is actionable when its old snapshot must be
+settled before Begin can replace it. A ready closure gives an empty list. Mask absent,
 completed, wrong-kind and unrelated requests as 404. An admitted scheduled
 closure gives 409 before Begin. No person data appears.
 

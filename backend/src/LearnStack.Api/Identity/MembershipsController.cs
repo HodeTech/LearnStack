@@ -50,6 +50,18 @@ public sealed class MembershipsController(ISender sender, ITenantContext tenant)
             value.RoleIds.Select(role => role.ToString("D")).ToArray(), AdministrationHttpInput.Version(value.Version)));
     }
 
+    [HttpGet("{id}/erasure-target", Name = "ReadRevokedMembershipForErasure")]
+    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme,
+        Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.RevokedMembershipErasureTargetOperation)]
+    [OperationPolicy(typeof(ReadRevokedMembershipForErasureQuery))]
+    [ProducesResponseType<RevokedMembershipErasureTarget>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReadErasureTarget(string id, CancellationToken cancellationToken)
+    {
+        if (!AdministrationHttpInput.TryId(id, out var target) || Request.Query.Count != 0
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        return (await sender.Send(new ReadRevokedMembershipForErasureQuery(target), cancellationToken)).ToActionResult();
+    }
+
     [HttpPut("{id}/profile", Name = "SetMembershipProfile")]
     [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme,
         Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.MembershipProfileWriteOperation)]

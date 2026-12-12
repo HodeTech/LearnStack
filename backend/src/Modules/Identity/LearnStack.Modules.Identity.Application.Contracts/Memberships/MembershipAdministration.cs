@@ -28,6 +28,11 @@ public sealed record MembershipMutationResult(Guid MembershipId, long Version);
 
 public sealed record GetMembershipDetailQuery(Guid MembershipId) : IRequest<Result<MembershipDetailDto>>;
 
+/// <summary>The historical Membership fields an administrator needs to recover the erasure action.</summary>
+public sealed record RevokedMembershipErasureTarget(Guid MembershipId, string Status, DateTimeOffset RevokedAt);
+
+public sealed record ReadRevokedMembershipForErasureQuery(Guid MembershipId) : IRequest<Result<RevokedMembershipErasureTarget>>;
+
 public sealed record GetOwnMembershipProfileQuery() : IRequest<Result<OwnMembershipProfileDto>>;
 
 public sealed record SetMembershipProfileCommand(Guid MembershipId, long ExpectedVersion,

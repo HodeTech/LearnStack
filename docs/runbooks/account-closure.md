@@ -12,6 +12,7 @@ Decided in
 | Route | Does | Permission |
 |---|---|---|
 | `GET /api/platform/v1/data-requests` | Lists the requests that need an operator, closures included (the [inspection](data-erasure.md#inspect)) | `platform.data_request.read` |
+| `GET /api/platform/v1/data-requests/{requestId}/closure-blockers` | Returns the served groups that block one begun closure and their current open erasure IDs | `platform.data_request.read` |
 | `POST /api/platform/v1/data-requests/{requestId}/begin-closure` | Fences the person, judges the closure, makes the account Closing and fans the closure out (a **Begin**) | `platform.data_request.write` |
 | `POST /api/platform/v1/data-requests/{requestId}/finalize-closure` | Redacts the person's audit rows, deletes their identity-provider account, makes the account Closed and completes every request of the closure (a **Finalize**) | `platform.data_request.write` |
 
@@ -337,14 +338,22 @@ A required group is not ready while its newest erasure is still `scheduled` or
 `fulfilling`, failed or was cancelled, completed before the person's first closure began
 (the person was admitted to the group again since), or does not hold every Membership
 the person has in the group. Repeating Begin can start a new erasure or re-queue a
-dead job. If an open erasure's snapshot predates a re-admission, Begin reports its
-group as `waiting` until the existing erasure is completed. The Finalize `409` names
-no group, and the
-inspection cannot be filtered by person, so complete every due erasure of `origin`
-`self` or `administrator` listed under `awaiting_privileged_step` through the [erasure
-completion](data-erasure.md#complete-an-erasure), which is your routine duty anyway,
-then repeat Begin: its fan-out replaces a completed short erasure with a fan-out of the
-whole group.
+dead job. Use the closure's `closure-blockers` read after a Finalize `409` on
+`errors.groups`. It takes only the closure request ID and an optional `ticket`
+query field. The response carries each blocking tenant and organization, a
+reason, and the current open erasure ID when one exists. An empty list means
+the required groups are ready. A scheduled closure returns `409`. An absent
+request, a completed closure or a request of another kind returns `404`.
+
+| Reason | Operator action |
+|---|---|
+| `erasure_scope_short` | If the open self or administrator erasure has reached `awaiting_privileged_step`, complete that exact request through the [erasure completion](data-erasure.md#complete-an-erasure). Repeat Begin to cover the full group. |
+| `erasure_pending` | Check the current erasure's job. Repeat Begin if its fan-out needs to recover. |
+| `erasure_required` | Repeat Begin to start an erasure for this group. |
+| `export_outstanding` | Repeat Begin to resume the group's erasure and export withdrawal. Check the group's recorded request outcome before retrying Finalize. |
+
+The read records the ticket on its required platform entry audit. The
+response contains request and group identifiers and closed reason codes.
 
 ## Finalize
 

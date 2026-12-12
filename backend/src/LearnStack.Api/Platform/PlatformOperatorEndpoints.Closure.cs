@@ -4,6 +4,7 @@ using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Localization;
 using LearnStack.SharedKernel.Platform;
 using LearnStack.SharedKernel.Results;
+using Microsoft.AspNetCore.Mvc;
 
 namespace LearnStack.Api.Platform;
 
@@ -89,6 +90,61 @@ internal sealed record ClosureFinalizeResponse(
 /// </remarks>
 internal static partial class PlatformOperatorEndpoints
 {
+    private static void MapClosureBlockers(RouteGroupBuilder group)
+    {
+        DescribeInspection(group.MapGet(DataRequestPrefix + "/{requestId:guid}/closure-blockers", ReadClosureBlockersAsync)
+            .WithName("PlatformClosureBlockers")
+            .WithSummary("Read the groups blocking one begun account closure.")
+            .WithDescription("The response names the served groups, their current open erasure if present, and the reason "
+                + "export_outstanding, erasure_pending, erasure_scope_short or erasure_required. A ready closure gives an "
+                + "empty list. The optional ticket is recorded on the platform scope's entry row.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict), typeof(ClosureBlockerResponse));
+    }
+
+    private sealed record ClosureBlockerResponse(IReadOnlyList<ClosureBlocker> Blockers);
+
+    private static async Task<IResult> ReadClosureBlockersAsync(
+        Guid requestId, [FromQuery] string? ticket, HttpContext http, IPlatformOperatorGate gate,
+        IAccountClosureOperatorOperations operations, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        var operation = PlatformOperations.DataRequestInspect;
+        var (refusal, admission) = await AdmitAsync(http, gate, operation, ticket, cancellationToken);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (http.Request.Query.Any(parameter => parameter.Key != "ticket" || parameter.Value.Count != 1))
+        {
+            return InvalidParameter(http, "query");
+        }
+
+        if (!IsOperatorId(requestId))
+        {
+            return Problem(http, StatusCodes.Status404NotFound, "lockey_not_found");
+        }
+
+        try
+        {
+            var inspection = await operations.ReadBlockersAsync(admission!, requestId, cancellationToken);
+            return inspection.Outcome switch
+            {
+                ClosureBlockerOutcome.Found => Results.Ok(new ClosureBlockerResponse(inspection.Blockers)),
+                ClosureBlockerOutcome.NotFound => Problem(http, StatusCodes.Status404NotFound, "lockey_not_found"),
+                ClosureBlockerOutcome.NotBegun => ResultProblem(http, Rule("status", "lockey_data_request_closure_not_finalizable", "scheduled")),
+                _ => throw new InvalidOperationException("Unrecognized closure readiness outcome."),
+            };
+        }
+        catch (AuditWriteFailedException failure)
+        {
+            return AuditUnavailableProblem(http, loggers, operation, failure);
+        }
+        catch (OperatorRecoveryUnavailableException failure)
+        {
+            return UnavailableProblem(http, loggers, operation, failure);
+        }
+    }
     private static void MapClosure(RouteGroupBuilder group)
     {
         Describe(

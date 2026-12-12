@@ -398,7 +398,7 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
         return await executor.ExecuteBusinessAsync(start.Receipt!, start.Receipt!.Run.OpenBoundary(BackgroundJobCheckpointKind.Transactional));
     }
 
-    private sealed record RequestState(string Status, string Progress, string Result, string? Failure);
+    private sealed record RequestState(string Status, string Progress, string Result, string? Failure, string? Refusal);
 
     private sealed record ArtifactState(Guid Id, Guid Request, string Status, int ChunkCount, long Chunks, string Truncation,
         DateTimeOffset ExpiresAt);
@@ -409,11 +409,13 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
         await using var transaction = await app.BeginTransactionAsync();
         await ScopeAsync(app, transaction, tenant, organization);
         await using var command = new NpgsqlCommand(
-            "SELECT status, progress::text, result::text, failure_reason FROM public.data_subject_requests WHERE id=@id", app, transaction);
+            "SELECT status, progress::text, result::text, failure_reason, last_refusal FROM public.data_subject_requests WHERE id=@id",
+            app, transaction);
         command.Parameters.AddWithValue("id", request);
         await using var row = await command.ExecuteReaderAsync();
         (await row.ReadAsync()).Should().BeTrue();
-        return new RequestState(row.GetString(0), row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3));
+        return new RequestState(row.GetString(0), row.GetString(1), row.GetString(2),
+            row.IsDBNull(3) ? null : row.GetString(3), row.IsDBNull(4) ? null : row.GetString(4));
     }
 
     private async Task<List<ArtifactState>> ArtifactsAsync(Guid tenant, Guid? organization, Guid subject)

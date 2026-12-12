@@ -122,19 +122,8 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
         return id;
     }
 
-    internal async Task BackdateAsync(Guid request, Guid tenant, Guid? organization)
-    {
-        await using var owner = await OpenAsync(Database.MigrationConnectionString);
-        await using var transaction = await owner.BeginTransactionAsync();
-        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests DISABLE TRIGGER tg_data_subject_requests_mutation_guard");
-        await ScopeAsync(owner, transaction, tenant, organization);
-        await ExecuteAsync(owner, transaction, """
-            UPDATE public.data_subject_requests SET created_at=created_at - interval '25 hours',
-                execute_at=execute_at - interval '25 hours' WHERE id=@id
-            """, ("id", request));
-        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests ENABLE TRIGGER tg_data_subject_requests_mutation_guard");
-        await transaction.CommitAsync();
-    }
+    internal Task BackdateAsync(Guid request, Guid tenant, Guid? organization) =>
+        BackdateClosureAsync(Database.MigrationConnectionString, request, tenant, organization);
 
     /// <summary>A request of another kind or status for the person, written with the guards paused.</summary>
     internal async Task<Guid> RequestRowAsync(Guid tenant, Guid person, string kind, string status)
