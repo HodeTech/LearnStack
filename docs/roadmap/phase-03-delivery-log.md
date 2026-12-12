@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 561 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 589 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -574,6 +574,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
   - [P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)](#p03-11-step-4--review-round-2-and-retained-access-closeout-2026-12-12) — 25 lines
   - [P03-11 — Closure job decision before implementation (2026-12-12)](#p03-11--closure-job-decision-before-implementation-2026-12-12) — 11 lines
+  - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 28 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27450,3 +27451,32 @@ The decision also reconciles the transaction, replacement, ticket, grant
 and report contracts of ADR-0106 through ADR-0108. It leaves SMTP plans
 committed before Begin deliverable. Step 5 covers the two delayed jobs
 and their database contract. The final integrated proof follows separately.
+
+### P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)
+
+After acceptance in `3bf3202d`, Identity gained the two record-bound
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+projections. The new forward migration adds no column grant or policy.
+An earlier invitation plan can finish delivery and record the result.
+A later Prepare refuses. An earlier export publication stands until
+ordinary withdrawal. A later publication cancels the current request of
+either origin. Unknown evidence rolls back the attempt. The current
+job, generation, exact group, transaction and signed export projection
+remain distinct checks.
+
+The local CI-style Release build in a separate output directory passed
+with zero warnings and errors. The 121 focused Unit cases include the
+200/201 threshold, and all 16 Contract cases passed. The 133 PostgreSQL
+cases passed with zero skips. They include the two commit orders, Begin
+rollback, the late SMTP result, a failed cancellation audit and retry,
+the signed read interrupted by Begin, and the prior file. They also
+cover installation and refusal to downgrade from the new head. An
+earlier rollback test expected the previous function count. The new
+count and the exact signatures, owners, grants and planted deviations
+are checked separately.
+
+The Release architecture checks for both readers, the job completion
+owner and the Identity dependency boundary passed. The completion
+check reads optimized IL. Its Debug run refused the emitted branch
+shape. No rule or timeout changed to obtain the Release result.
+The independent job-owner mutation suite also passed in 4m09s.

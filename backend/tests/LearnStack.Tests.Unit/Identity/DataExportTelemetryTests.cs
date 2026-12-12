@@ -23,14 +23,22 @@ public sealed class DataExportTelemetryTests
                 }
             },
         };
-        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
-            measurements.Enqueue((instrument.Name, value, [.. Tags(tags)])));
-        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
-            measurements.Enqueue((instrument.Name, value, [.. Tags(tags)])));
+        // Meter callbacks are synchronous. Ignore concurrent job tests on other threads.
+        var thread = Environment.CurrentManagedThreadId;
+        void Record(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+                measurements.Enqueue((instrument.Name, value, [.. Tags(tags)]));
+        }
+
+        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => Record(instrument, value, tags));
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Record(instrument, value, tags));
         listener.Start();
 
         DataExportTelemetry.Export(DataExportOutcome.Completed, TimeSpan.FromSeconds(2), 4_321, 2);
         DataExportTelemetry.Export(DataExportOutcome.FailedTooLarge, TimeSpan.FromSeconds(1), 9_999, 1);
+        DataExportTelemetry.Export(DataExportOutcome.BlockedHold, TimeSpan.Zero);
+        DataExportTelemetry.Export(DataExportOutcome.Cancelled, TimeSpan.Zero, 9_999, 1);
         DataExportTelemetry.Export(DataExportOutcome.NoOp, TimeSpan.Zero);
         DataExportTelemetry.Export(DataExportOutcome.Failed, TimeSpan.Zero);
         DataExportTelemetry.Purge(DataExportPurgeOutcome.Purged);
@@ -40,9 +48,10 @@ public sealed class DataExportTelemetryTests
 
         var recorded = measurements.ToList();
         recorded.Where(entry => entry.Instrument == DataExportTelemetry.ExportCounterName).Select(entry => entry.Tags.Single())
-            .Should().Equal("outcome=completed", "outcome=failed_too_large", "outcome=noop", "outcome=failed");
+            .Should().Equal("outcome=completed", "outcome=failed_too_large", "outcome=blocked_hold",
+                "outcome=cancelled", "outcome=noop", "outcome=failed");
         recorded.Where(entry => entry.Instrument == DataExportTelemetry.DurationHistogramName).Select(entry => entry.Value)
-            .Should().Equal(2d, 1d, 0d, 0d);
+            .Should().Equal(2d, 1d, 0d, 0d, 0d, 0d);
         recorded.Where(entry => entry.Instrument == DataExportTelemetry.BundleBytesHistogramName)
             .Should().ContainSingle("a refused bundle stores nothing and records no size").Which.Value.Should().Be(4_321);
         recorded.Where(entry => entry.Instrument == DataExportTelemetry.TruncationCounterName)

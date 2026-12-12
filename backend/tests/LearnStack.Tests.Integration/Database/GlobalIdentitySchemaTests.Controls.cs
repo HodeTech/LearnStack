@@ -168,6 +168,8 @@ public sealed partial class GlobalIdentitySchemaTests
     [InlineData("privilege", "fn_identity_audit_evidence:public-execute")]
     [InlineData("caller", "fn_identity_user_creation_audit_guard:trigger-callers")]
     [InlineData("extra-definer", "public:definer-census")]
+    [InlineData("prepare-owner", "fn_identity_invitation_prepare_allowed:execution-owner")]
+    [InlineData("publish-grant", "fn_identity_export_publish_allowed:execution-grantees")]
     [InlineData("export-verifier-grant", "fn_identity_verify_subject_export_request:execution-grantees")]
     [InlineData("export-policy-grant", "membership_allowed:execution-grantees")]
     public async Task Applied_function_inspector_rejects_committed_widening_and_a_clean_twin_passes(
@@ -186,6 +188,8 @@ public sealed partial class GlobalIdentitySchemaTests
                 "privilege" => "GRANT EXECUTE ON FUNCTION public.fn_identity_audit_evidence(uuid,timestamptz,uuid,bytea,uuid,text,text) TO PUBLIC",
                 "caller" => "DROP TRIGGER tg_users_creation_audit ON public.users",
                 "export-verifier-grant" => "GRANT EXECUTE ON FUNCTION public.fn_identity_verify_subject_export_request(uuid,uuid,uuid) TO learnstack_app",
+                "prepare-owner" => "ALTER FUNCTION public.fn_identity_invitation_prepare_allowed(uuid,uuid,uuid) OWNER TO learnstack_app",
+                "publish-grant" => "GRANT EXECUTE ON FUNCTION public.fn_identity_export_publish_allowed(uuid) TO learnstack_platform",
                 "export-policy-grant" => "GRANT EXECUTE ON FUNCTION audit_export_private.membership_allowed(uuid,uuid) TO learnstack_audit_export",
                 "extra-definer" => """
                     CREATE FUNCTION public.fn_unrelated_definer_probe() RETURNS boolean
@@ -195,7 +199,10 @@ public sealed partial class GlobalIdentitySchemaTests
                 _ => throw new InvalidOperationException("Unknown planted function fault."),
             };
             // No surrounding transaction: the fault commits before independent connections inspect it.
-            await ExecuteAsync(owner, null, mutation);
+            if (fault == "prepare-owner")
+                await fixture.Postgres.ExecuteAsSuperuserAsync(mutation, new NpgsqlConnectionStringBuilder(dirty.MigrationConnectionString).Database!);
+            else
+                await ExecuteAsync(owner, null, mutation);
         }
 
         await using (var observer = (NpgsqlConnection)await PostgresFixture.OpenAsync(dirty.MigrationConnectionString))
@@ -433,8 +440,18 @@ public sealed partial class GlobalIdentitySchemaTests
                     : attributes.Contains("STABLE", StringComparison.Ordinal) ? "s" : "v",
                 attributes.Contains("STRICT", StringComparison.Ordinal));
         }).OrderBy(function => function.Name, StringComparer.Ordinal).ToArray();
-        functions.Should().HaveCount(53, "ADR-0109 adds two verifiers, three private invokers and one entry point");
-        functions.Count(function => function.Definer).Should().Be(27);
+        functions.Should().HaveCount(55, "ADR-0111 adds two exact job eligibility projections");
+        functions.Count(function => function.Definer).Should().Be(29);
+        foreach (var signature in new[]
+        {
+            "public.fn_identity_invitation_prepare_allowed(uuid,uuid,uuid)", "public.fn_identity_export_publish_allowed(uuid)",
+        })
+        {
+            var check = functions.Single(function => function.Signature == signature);
+            (check.ReturnType, check.Definer, check.AppCallable, check.Language, check.Volatility)
+                .Should().Be(("boolean", true, true, "plpgsql", "v"));
+            check.Triggers.Should().BeEmpty();
+        }
         AssertSubjectExportFunctions(functions);
         functions.Single(function => function.Name == "fn_data_request_administrator_standing").Signature
             .Should().Be("public.fn_data_request_administrator_standing(uuid,uuid)");

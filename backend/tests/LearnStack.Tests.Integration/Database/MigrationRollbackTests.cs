@@ -104,11 +104,11 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
         (await CountAsync(connection, AuditFunctionQuery)).Should().Be(2L);
         (await CountAsync(connection, EducationFunctionQuery)).Should().Be(3L);
         (await CountAsync(connection, InboxFunctionQuery)).Should().Be(1L);
-        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(37L,
+        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(39L,
             "current Identity also installs three provider definers, one target transition guard, the federation connection guard, the operator subject resolver, the authority key guard, "
             + "the four data-request guards with their chunk and completed-export completeness checks, the retained own data-request scope definer, "
             + "the request guard's User status witness, the delayed provider mirror's subject status, the Role creation capture and verification functions "
-            + "and the confined Identity request verifier for Audit self exports");
+            + "the confined Identity request verifier for Audit self exports and both delayed job eligibility projections");
         (await CountAsync(connection, "SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='fn_jobs_verify_subject_export_attempt'"))
             .Should().Be(1L);
         (await CountAsync(connection, "SELECT count(*) FROM pg_proc WHERE pronamespace='audit_export_private'::regnamespace"))
@@ -282,8 +282,8 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
                 "20261212080110_bind_tenant_creation_transaction", "Tenancy transaction witnesses require a reviewed forward migration."),
             (platform, "20261122160000_add_data_request_protected_receipts", PlatformReversibleHead,
                 "20261212110100_verify_subject_export_attempt", "The subject export attempt verifier requires a reviewed forward migration."),
-            (identity, "20261212080200_require_account_closure_witness", IdentityReversibleHead,
-                "20261212110200_bind_subject_export_projection", "The subject export projection requires a reviewed forward migration."),
+            (identity, "20261212110200_bind_subject_export_projection", IdentityReversibleHead,
+                "20261212160000_order_delayed_jobs_with_closure", "Closure job eligibility requires a reviewed forward migration."),
             (customization, CustomizationReversibleHead, CustomizationReversibleHead,
                 "20261109230218_membership_custom_field_definitions", "Retained custom field definitions require a reviewed forward migration."),
         })

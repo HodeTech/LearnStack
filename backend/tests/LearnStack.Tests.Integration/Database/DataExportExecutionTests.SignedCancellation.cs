@@ -4,6 +4,7 @@ using LearnStack.Api.Jobs;
 using LearnStack.Infrastructure.Jobs;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
+using LearnStack.SharedKernel.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static LearnStack.Tests.Integration.Database.DataRequestSchemaSeed;
@@ -16,9 +17,18 @@ public sealed partial class DataExportExecutionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Cancellation_after_signing_a_continuation_rolls_back_and_the_same_job_retries_as_one_no_op(bool finish)
+    public Task Cancellation_after_signing_a_continuation_rolls_back_and_the_same_job_retries_as_one_no_op(bool finish) =>
+        LoseEligibilityAfterSigningAsync(finish, beginClosure: false);
+
+    [Fact]
+    public Task Begin_after_signing_a_continuation_rolls_back_and_the_same_job_retries_as_one_cancellation() =>
+        LoseEligibilityAfterSigningAsync(finish: false, beginClosure: true);
+
+    private async Task LoseEligibilityAfterSigningAsync(bool finish, bool beginClosure)
     {
-        await using var database = await OpenDatabaseAsync();
+        await using var kit = await AccountClosureBeginKit.CreateAsync(fixture.Postgres);
+        _database = kit.Database;
+        var closure = beginClosure ? await kit.ClosureAsync(SchemaFixture.TenantA, null, PersonA) : Guid.Empty;
         await SeedSubjectRowsAsync(null, new DateTime(2026, 11, 22, 9, 0, 0, DateTimeKind.Utc));
         var gate = new SignedGate(finish);
         await using var host = Host(services =>
@@ -40,12 +50,19 @@ public sealed partial class DataExportExecutionTests
             var first = await Task.WhenAny(gate.Signed.Task, run).WaitAsync(TimeSpan.FromSeconds(30));
             first.Should().BeSameAs(gate.Signed.Task, "the first Audit page must have succeeded");
             (await gate.Signed.Task).Should().Be(finish ? 2 : 1);
-            await using var app = await OpenAppAsync();
-            await using var transaction = await app.BeginTransactionAsync();
-            await ExecuteAsync(app, transaction, "SET LOCAL lock_timeout = '2s'");
-            await FenceAsync(app, transaction, SchemaFixture.TenantA, null, null);
-            await StepAsync(app, transaction, request, "status='cancelled'");
-            await transaction.CommitAsync();
+            if (beginClosure)
+            {
+                (await kit.Owner().BeginAsync(AccountClosureBeginKit.Admission(), closure)).Outcome.Should().Be(ClosureBeginOutcome.Begun);
+            }
+            else
+            {
+                await using var app = await OpenAppAsync();
+                await using var transaction = await app.BeginTransactionAsync();
+                await ExecuteAsync(app, transaction, "SET LOCAL lock_timeout = '2s'");
+                await FenceAsync(app, transaction, SchemaFixture.TenantA, null, null);
+                await StepAsync(app, transaction, request, "status='cancelled'");
+                await transaction.CommitAsync();
+            }
         }
         finally
         {
@@ -53,23 +70,23 @@ public sealed partial class DataExportExecutionTests
         }
 
         var failed = await run;
-        failed.KnownRollback.Should().BeTrue("the signed page no longer has a requested export");
+        failed.KnownRollback.Should().BeTrue("the signed page requires a requested export and an Active subject");
         failed.CommitAcknowledged.Should().BeFalse();
         failed.Decision.Disposition.Should().Be(BackgroundJobFailureDisposition.Retry);
-        (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("cancelled");
+        (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be(beginClosure ? "requested" : "cancelled");
         (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(before);
         (await SuccessfulFulfilmentsAsync(request)).Should().Be(0);
         var calls = gate.Issued;
 
-        var retry = await RetryAfterKnownRollbackAsync(host.Services, database, job, failed);
+        var retry = await RetryAfterKnownRollbackAsync(host.Services, kit.Database, job, failed);
 
         retry.CommitAcknowledged.Should().BeTrue();
         retry.Receipt.Envelope.JobId.Should().Be(job);
         retry.Receipt.NormalAttemptOrdinal.Should().Be(2);
         retry.Receipt.AttemptId.Should().NotBe(failed.Receipt.AttemptId);
-        gate.Issued.Should().Be(calls, "the retry must observe cancellation before collecting any data");
+        gate.Issued.Should().Be(calls, "the retry must observe the refusal before collecting any data");
         (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("cancelled");
-        (await SuccessfulFulfilmentsAsync(request)).Should().Be(1, "only the retry commits the no-op MUST entry");
+        (await SuccessfulFulfilmentsAsync(request)).Should().Be(1, "only the retry commits the MUST entry");
         (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(before);
         (await ChunkDigestAsync(earlier)).Should().Equal(oldBytes);
     }

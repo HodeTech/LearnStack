@@ -528,7 +528,7 @@ backend treat business rejections as system failures.
 | `learnstack_identity_lock_refusals_total` | counter | `lock_kind`, `reason` |
 | `learnstack_entitlement_source_total` | counter | `source` |
 | `learnstack_entitlement_unresolved_total` | counter | — |
-| `learnstack_data_export_total` | counter | outcome (`completed`, `failed_too_large`, `noop`, `failed`) |
+| `learnstack_data_export_total` | counter | outcome (`completed`, `blocked_hold`, `cancelled`, `failed_too_large`, `noop`, `failed`) |
 | `learnstack_data_export_duration_seconds` | histogram | outcome |
 | `learnstack_data_export_bundle_bytes` | histogram | — |
 | `learnstack_data_export_truncations_total` | counter | — |
@@ -543,9 +543,12 @@ the `learnstack.data_export` meter, and the ticket mint and chunk read record th
 sixth, the download counter. Each outcome is the one the handler reached inside its
 transaction (a commit that then fails is the job runtime's own signal, or the request's
 `503`); a failed attempt is counted `failed`, and a run its host cancelled is not
-counted. Each job run also writes one line (events 7501–7507): the request or artifact
-identifier, the kind, the closed outcome, the byte and chunk counts and the duration,
-and for a failed export or purge attempt only the exception's type name. No subject,
+counted. Event 7508 records a hold and 7509 records cancellation before
+publication under [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md).
+A host cancellation produces neither outcome. The download label `chunk`
+covers individual and batched reads. Events 7501–7509 contain the request
+or artifact identifier and the outcome, with duration, kind and size where
+applicable. Failed attempts carry only the exception's type name. No subject,
 group, section content, address or other person's identifier is a label or a log
 value.
 

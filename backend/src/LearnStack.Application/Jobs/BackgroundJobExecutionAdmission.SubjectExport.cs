@@ -7,8 +7,8 @@ namespace LearnStack.Application.Jobs;
 public sealed partial class BackgroundJobExecutionAdmission
 {
     /// <summary>
-    /// The API job owner supplies the two registered Identity root types and keys. Return only the immutable
-    /// facts it needs to check the stored request and sign a page, never the receipt or a gate.
+    /// The Identity publication check and the API's signed Audit witness supply the registered export root
+    /// type and key for the group. Return only immutable attempt facts, never the receipt or a gate.
     /// </summary>
     public static SubjectExportAttempt RequireSubjectExport(IUnitOfWork unit, Type rootType, string definitionKey,
         DataRequestScopeGroup group)

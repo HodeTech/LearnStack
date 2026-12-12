@@ -1,18 +1,21 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using FluentAssertions;
+using LearnStack.Application.DataProtection;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
 using LearnStack.SharedKernel.Time;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.Identity;
@@ -932,6 +935,35 @@ public sealed class DataRequestServiceTests
             .IsEligible.Should().BeTrue("an export removes nobody");
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData(false, null)]
+    [InlineData(false, true)]
+    [InlineData(true, null)]
+    public async Task Ambiguous_or_inconsistent_eligibility_never_settles_a_current_export(bool? probe, bool? locked)
+    {
+        var harness = new Harness();
+        var request = DataSubjectRequest.FileForSelf(DataSubjectRequestId.From(Guid.CreateVersion7()), DataRequestKind.Export,
+            Subject, new DataRequestScopeGroup(Tenant, null), [SubjectMembership], At).Value!;
+        harness.Store.Requests.Add(request);
+        harness.Store.ExportJob = BackgroundJobId.From(Guid.CreateVersion7());
+        harness.Store.Eligibility.Enqueue(probe);
+        harness.Store.Eligibility.Enqueue(locked);
+        var registry = new UserDataParticipantRegistry([]);
+        var handler = new DataExportJobHandlers(harness.Store, harness.Store, harness.Locks, new NoHoldSource(),
+            new Context(null), harness.Audit, harness.Clock, new Ids(), new DataExportBundleBuilder(registry, DataExportOptions.Default),
+            registry, harness.Artifacts, harness.Scheduler, NullLogger<DataExportJobHandlers>.Instance);
+
+        var run = () => handler.Handle(new RunTenantDataExportCommand(new(request.Id.Value)), CancellationToken.None);
+
+        await run.Should().ThrowAsync<InfrastructureException>();
+        harness.Locks.Acquired.Should().ContainSingle().Which.UserIds.Should().Equal(Subject);
+        harness.Store.Eligibility.Should().BeEmpty();
+        request.Status.Should().Be(DataRequestStatus.Requested);
+        harness.Artifacts.Purged.Should().BeEmpty();
+    }
+
     private static string Binding(char fill) => new(fill, 64);
 
     private static string? Code<T>(Result<T> result) => result.IsFailure ? result.Error!.Code : null;
@@ -1010,7 +1042,13 @@ public sealed class DataRequestServiceTests
         public bool FailConsumption { get; set; }
         public int TicketSaves { get; private set; }
 
-        public BackgroundJobId RequireCurrentJob() => throw new InvalidOperationException("No job in a request.");
+        public BackgroundJobId? ExportJob { get; set; }
+        public Queue<bool?> Eligibility { get; } = new();
+
+        public BackgroundJobId RequireCurrentJob() => ExportJob ?? throw new InvalidOperationException("No job in a request.");
+
+        public Task<bool?> ExportPublishAllowedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Eligibility.Dequeue());
 
         public Task<DataSubjectRequest?> FindLockedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Requests.SingleOrDefault(request => request.Id == requestId));

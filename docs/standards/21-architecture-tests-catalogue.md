@@ -2756,7 +2756,12 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   missing call and a substitution. Verify physical ownership, function
   configuration, runtime grants, scoped stale facts and both commit orders.
 - **Type:** Architecture with PostgreSQL integration companions.
-- **Status:** **Registered.**
+- **Status:** **Implemented** in
+  [BackgroundJobClosureEligibilityBoundaryTests](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobClosureEligibilityBoundaryTests.cs).
+  `GlobalIdentitySchemaTests` inspects the installed owners, grants and bodies.
+  `AccountClosureStorageTests.Eligibility` checks the exact group and job facts.
+  `InvitationSmtpRuntimeTests.Closure` and `DataExportExecutionTests.Closure`
+  exercise both orders against the real Begin transaction.
 - **Phase:** 03.
 
 #### `The_Closure_Fences_Are_Taken_By_One_Platform_Acquirer_User_First_Then_Each_Tenant_Ascending_For_The_Transaction`

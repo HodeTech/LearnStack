@@ -19,6 +19,9 @@ public enum DataExportOutcome
 
     /// <summary>The fenced hold check blocked export before any artifact write.</summary>
     BlockedHold = 5,
+
+    /// <summary>A committed closure prevented publication and the job cancelled the request.</summary>
+    Cancelled = 6,
 }
 
 /// <summary>How one purge job run ended, the closed label set of the purge counter.</summary>
@@ -131,6 +134,7 @@ public static class DataExportTelemetry
         DataExportOutcome.Completed => "completed",
         DataExportOutcome.FailedTooLarge => "failed_too_large",
         DataExportOutcome.BlockedHold => "blocked_hold",
+        DataExportOutcome.Cancelled => "cancelled",
         DataExportOutcome.NoOp => "noop",
         _ => "failed",
     };

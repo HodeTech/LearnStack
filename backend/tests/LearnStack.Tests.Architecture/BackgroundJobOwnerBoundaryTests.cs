@@ -440,7 +440,7 @@ public sealed partial class OutboxDispatchConventionTests
              (DeliveryApplication, JobAdmission, "TryBeginOwnerCommit"), (DeliveryApplication, JobAdmission, "RequireSubjectExport")]);
         Cap(DeliveryApplication, JobAdmission, "RequireSubjectExport", ExportAttempt,
             [LifecycleUnit, "System.Type", "System.String", "LearnStack.SharedKernel.DataProtection.DataRequestScopeGroup"],
-            [(BoundaryApi, ExportWitness, "RequireAttempt")]);
+            [(BoundaryApi, ExportWitness, "RequireAttempt"), (LifecycleIdentityAssembly, ExportJobStore, "RequireExportAttempt")]);
         Cap(BoundaryApi, ExportWitness, "RequireAttempt", ExportAttempt,
             ["LearnStack.SharedKernel.DataProtection.DataRequestScopeGroup"],
             [(BoundaryApi, ExportWitness, "SignAsync"), (BoundaryApi, ExportWitness, "SignAsync"),
