@@ -2,14 +2,11 @@
 
 ## Goal
 
-Make the learning experience interactive — quizzes, placement tests, and the messages
-that surround them — without taking on live classroom complexity in the same milestone.
-
-This phase adds three things a learning product needs once learners exist
-([Phase 07](phase-07-enrollment-learner-portal.md)): a way to ask them questions and
-score the answers, a way to tell them something happened, and the scheduled work that
-carries both. All three run on infrastructure that already exists; this phase builds
-domain capability on top of it, not new plumbing.
+Deliver the transactional email engine used by bookings, and the assessment capabilities
+used by structured learning. The booking notification proof is the early handoff to
+[Phase 08b](phase-08b-scheduling.md). Assessment consumes the course and rule contracts
+from [Phase 05](phase-05-education-learning-content.md) and the applicable learner-access
+contracts from [Phase 07](phase-07-enrollment-learner-portal.md).
 
 ### What this phase does not own
 
@@ -75,8 +72,8 @@ Core provides:
 **The evaluator is not built here.** The DSL engine behind `TenantScoringRule` is chosen
 in **ADR-0025** (open; see
 [decisions/README.md § Open ADR Drafts](../decisions/README.md)) and its sandboxed
-runtime ships in [Phase 05](phase-05-education-learning-content.md), one phase before
-this one, because `TenantCompletionRule` needs the same engine. Rule bodies are stored as
+runtime ships in [Phase 05](phase-05-education-learning-content.md) before the first
+assessment caller, because `TenantCompletionRule` needs the same engine. Rule bodies are stored as
 opaque `text` with a `dialect` discriminator — the shape fixed in
 [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) and materialised as tables in
 [Phase 05](phase-05-education-learning-content.md), precisely so the engine choice did
@@ -155,7 +152,6 @@ retry policy; P03-4 does not assume the full engine is already running.
 ### Notification Use Cases
 
 - Invitation sent.
-- Password reset.
 - Course enrollment.
 - Lesson reminder.
 - Assessment completed.
@@ -164,9 +160,42 @@ retry policy; P03-4 does not assume the full engine is already running.
 
 Each use case is driven by an integration event consumed from the outbox, not by a direct
 call from the originating module. The producing module enqueues; Notifications consumes.
+Keycloak retains password reset and verification delivery under
+[ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md#current-provider-email-and-verification).
 The transport claims the shared inbox before constructing consumers, under
 [Phase 02b](phase-02b-events-auth.md). That deduplicates event handling; provider
 idempotency/reconciliation must separately prevent duplicate external delivery.
+
+### Booking notification readiness
+
+Qualify one booking-shaped transactional email end to end on the Phase 02b
+infrastructure: a scoped event reaches the durable consumer, the accepted locale and
+template resolve, and the job calls the provider with a stable operation identity.
+Demonstrate restored authority and observable retry or terminal failure. Redelivery
+of a known successful submission reproduces the receipt. Prove separately that a
+missing SMTP final reply is quarantined and triggers no second send without positive
+evidence, under [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md#confined-external-provider-source).
+Show submission acceptance separately from inbox delivery. Use a scoped integration
+fixture until
+[Phase 08b](phase-08b-scheduling.md#notifications-wiring) owns the real producer.
+
+This handoff supplies the email, template resolution, and delivery-status path.
+Phase 08b adds confirmation, reminder, change and cancellation producers and verifies
+replacement and stale-occurrence behavior. Assessment, additional channels and the full
+template authoring UI are separate Phase 08a deliverables. Any centrally branded or
+platform-originated marketplace notice needs [Phase 09a's accepted purpose, recipient
+and sender scope](phase-09a-course-marketplace-pilot.md#decision-register) before its
+producer. A platform-host request alone confers no access to a seller's templates or
+learner data.
+
+Before the first person-referencing notification writer, register its participant
+and locator and classify delivery receipts, recipient references and retained copies
+under [ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+The first notification decision also owns the applicable restriction and objection
+handling under [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context)
+and [Data Protection](../architecture/23-data-protection.md#right-to-restriction-of-processing).
+Distinguish transactional notices from marketing and record which restrictions and
+preferences each consumer enforces before enqueue and send.
 
 ### Background Jobs
 
@@ -226,8 +255,9 @@ this phase consumes that foundation and adds no runner.
   including the per-organization override and the locale fallback.
 - A tenant admin creates and edits a notification template in the Admin Studio, including
   a per-organization override, with no code change.
-- A notification consumer that receives the same integration event twice sends one
-  message.
+- Redelivery after a known accepted provider submission produces one submission
+  receipt and no second send. An unknown submission outcome remains visible and
+  does not trigger an automatic resend.
 - Background jobs preserve tenant context; retry and failure behaviour is observable in
   metrics and logs.
 - MUST-class audit entries exist for attempt graded, score published, and template
@@ -259,13 +289,6 @@ this phase consumes that foundation and adds no runner.
 
 ## Phase Exit Decision
 
-[Phase 08b](phase-08b-scheduling.md) begins when a learner can complete an assessment and
-receive its result, when a placement test scores through a tenant-authored
-`TenantScoringRule` and returns a level from that tenant's taxonomy, when at least one
-email flow renders from `TenantTemplateLibrary` and delivers through `IEmailProvider`,
-when a redelivered integration event produces exactly one message, and when this phase's
-jobs run on the Phase 02b Hangfire host with tenant context intact and failures visible.
-
-Phase 08b depends on the notification engine directly — it contributes booking and
-reminder trigger points and no dispatch machinery of its own — so a notification path that
-is not yet end-to-end blocks it.
+Phase 08a closes when its assessment, template and delivery completion criteria are
+proven. The [booking notification handoff](#booking-notification-readiness) gates Phase
+08b's booking notification integration and can close before the assessment track.

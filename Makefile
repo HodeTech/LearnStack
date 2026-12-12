@@ -241,15 +241,11 @@ hooks: ## Activate the repo's pre-commit hook (.githooks/pre-commit).
 	@printf "$(CYAN)git hooks → .githooks/ (pre-commit: dotnet format *.cs | prettier frontend/ | web staged lint + SDK/UI lint | leakwatch if present)$(RESET)\n"
 
 # ─── Env scaffolding ──────────────────────────────────────────────────────
-# `.env` is gitignored; this rule copies `.env.example` on first run so the
-# developer does not have to remember the step. `cp -n` (no-clobber) is
-# portable across macOS + Linux and avoids overwriting an edited `.env`;
+# `.env` is gitignored. On first run the bootstrap creates it from the
+# template with an installation-specific account-removal credential.
 # `touch .env` afterward keeps the timestamp ahead of `.env.example` so the
 # rule does not re-fire on every invocation after a rebase shifts mtimes.
-.env: .env.example
-	@# `cp -n` returns NON-ZERO on BSD/macOS when the target exists, so a bare
-	@# `cp -n` aborts this rule for every developer whose `.env` predates the
-	@# last `.env.example` edit — i.e. everyone, the first time they pull one.
-	@umask 077; [ -f .env ] || cp .env.example .env
+.env: .env.example scripts/development-env.mjs
+	@node scripts/development-env.mjs
 	@touch .env
-	@printf "$(CYAN).env ready (copied from .env.example if missing).$(RESET)\n"
+	@printf "$(CYAN).env ready.$(RESET)\n"

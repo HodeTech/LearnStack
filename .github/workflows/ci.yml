@@ -843,7 +843,7 @@ jobs:
           # The default projection is therefore the one that must be checked; the
           # gated one is checked too, since a broken edge there is invisible to it.
           trap 'rm -f .env' EXIT
-          cp .env.example .env
+          make .env
           for profile in "" "gated"; do
               label="${profile:-<default>}"
               echo "==> validating profile: ${label}"

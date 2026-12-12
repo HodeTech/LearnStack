@@ -89,7 +89,6 @@ flowchart LR
   end
 
   subgraph content["Content"]
-    ContentType
     ContentEntry
     Page
     PageVersion
@@ -253,8 +252,7 @@ per ADR-0018, not on `Membership` extension tables.
 
 | Entity | Aggregate root? | Notes |
 |--------|-----------------|-------|
-| `ContentType` | Yes | Schema for structured content; tenant-scoped. |
-| `ContentEntry` | Yes | Instance of a content type. Has draft/published state. |
+| `ContentEntry` | Yes | Instance of a [`TenantContentType`](#tenant-customization) revision; there is no separate `ContentType` aggregate. Has draft/published state. |
 | `Page` | Yes | Owns versions and blocks. |
 | `PageVersion` | Inside Page | Draft or published snapshot. |
 | `PageBlock` | Inside PageVersion | Typed unit; schema-versioned. |

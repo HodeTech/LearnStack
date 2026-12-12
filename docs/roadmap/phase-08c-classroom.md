@@ -2,10 +2,11 @@
 
 ## Goal
 
-Deliver the in-app WebRTC classroom on top of the [Phase 08b](phase-08b-scheduling.md)
-scheduling primitives: a provider-agnostic room runtime behind `ILiveClassProvider`,
-scoped join tokens, attendance computed from classroom events, and a recording flow
-that cannot start without consent.
+Deliver the in-app WebRTC classroom on top of [Phase 08b](phase-08b-scheduling.md):
+a provider-agnostic room runtime behind `ILiveClassProvider`, scoped join tokens,
+attendance computed from classroom events, and consent-gated recording. Prove
+standalone session delivery for [Phase 09a](phase-09a-course-marketplace-pilot.md)
+first and use the same classroom for course-linked delivery.
 
 Phase 08c is the highest-density architectural milestone in the roadmap. It is split
 out from the original combined "08B: Scheduling and In-App Classroom" so that
@@ -34,6 +35,12 @@ Decisions consumed here:
 - [18-webrtc-build-vs-adopt.md](../architecture/18-webrtc-build-vs-adopt.md)
 
 ## Scope
+
+Before the first person-referencing participant or attendance writer, classify the
+records and register the participant and locator under
+[ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+Qualify scoped export, erasure and retained evidence for delivery adjudication.
+Recording activation brings its own data and consent obligations.
 
 ### Deployment posture: which LiveKit, and when
 
@@ -144,23 +151,56 @@ external Zoom or Google Meet link.
 
 ### Authorization surface
 
-Joining a live session requires, in order:
+Approve the standalone admission contract before its first booking-to-access writer
+or room-token consumer. It must identify the trusted tenant and organization source,
+the authorized membership creation or admission path, the active authority required at
+join time, and which domain supplies current booking and participant facts. Coordinate
+this decision with [Phase 03](phase-03-identity-admin.md) and
+[Phase 09a](phase-09a-course-marketplace-pilot.md#decision-register).
+
+For either offer type, joining a live session requires, in order:
 
 1. Authenticated user ([Phase 02b](phase-02b-events-auth.md) +
    [Phase 03](phase-03-identity-admin.md)).
-2. Membership in the resolved tenant and organization
-   ([Phase 03](phase-03-identity-admin.md)).
-3. Permission to join the session ([Phase 03](phase-03-identity-admin.md) +
-   [Phase 07](phase-07-enrollment-learner-portal.md) entitlement check).
-4. Resource-scope match — the user is a booked participant or an instructor on **this**
-   session.
+2. Tenant and organization authority through the accepted admission path for this offer
+   type. Existing tenant-scoped admission checks verified context and live Membership.
+   Qualify any new operation under its own accepted admission contract. Resolve that
+   authority independently of platform login, offer identifiers and payment status.
+3. Permission to join the session. On a standalone offer, use the accepted booking-backed
+   path. On a course-linked offer, also check the applicable
+   [Phase 07](phase-07-enrollment-learner-portal.md) course access. Each path uses
+   the authorization facts of the actual purchased offer.
+4. Resource-scope match on **this** session. The learner's reservation is still
+   confirmed, or the instructor is currently assigned. Recheck current facts on token
+   reissue, including a cancellation or reassignment.
 5. Recording consent, if recording is enabled for this session.
 
 Failures at any layer produce a Problem Details response with a specific `code`
 (`unauthorized`, `forbidden`, `recording_consent_required`); the classroom UI maps
-these to actionable copy. The token is minted only after all five pass — a token that
-exists is a token that was authorised, so an expired-token retry re-runs the whole
-chain rather than refreshing a previously granted claim.
+these to actionable copy. Every issuance re-runs all five checks. Before enabling a
+provider target, qualify how cancellation, reassignment or loss of authority ends an
+active connection and affects room access with an already issued or provider-refreshed
+token. Record the maximum time until access is withdrawn under the chosen provider and
+configuration, the control that enforces it and the action if removal fails.
+[LiveKit's token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/#token-revocation)
+distinguishes removal and reconnect behavior by deployment. Test both the active
+connection and reconnect from a token issued before revocation on the target in use.
+
+### Standalone session delivery readiness
+
+For the [approved standalone booking](phase-08b-scheduling.md#standalone-session-booking-readiness),
+prove an actual one-to-one lesson in the portal from two networks, including connection
+recovery, a trusted attendance result, and signature-verified, idempotent provider
+events. Before paid checkout is wired, use the authorized non-commerce reservation
+path named under M7 in the pilot test environment. It creates a real Phase 08b
+booking and exercises the same admission checks that the paid booking will use.
+P09a-3 repeats the proof with an attributable purchase. Unconfirmed, expired and
+cancelled bookings, unrelated users and foreign tenant or organization contexts
+are refused token issuance. Include the active-connection and reconnect controls
+above, session cost counters and the provider recovery evidence needed by
+[Phase 11's pilot gate](phase-11-production-hardening.md#marketplace-pilot-production-readiness).
+Keep recording disabled in the first marketplace pilot. Recording activation and
+course-linked deliveries retain their own evidence below.
 
 ### Attendance
 
@@ -172,6 +212,11 @@ chain rather than refreshing a previously granted claim.
 - Attendance status drives no-show notifications via the
   [Phase 08a](phase-08a-assessment-notifications.md) notification engine, closing the
   loop [Phase 08b](phase-08b-scheduling.md) left open.
+- Missing or conflicting provider evidence leaves attendance or delivery unresolved.
+  Before the first marketplace delivery consumer, approve reconciliation or audited
+  review, the evidence needed to resolve the outcome and the owner of that decision.
+  A missing join or terminal event alone establishes neither a no-show nor a completed
+  lesson. Phase 09a uses the resolved outcome under the accepted settlement policy.
 
 ### Recording and consent
 
@@ -198,11 +243,17 @@ join path, not a separate setup step. See
 
 ### Provider webhooks
 
-- `https://api.<domain>/webhooks/livekit` with HMAC signature verification.
-- Idempotent: `(provider, event_id)` deduplicated.
-- Tenant id derived from the stored provider account, never trusted from the payload.
-- Webhook receipt is the only path that opens and closes a `LiveRoom`. The classroom UI
-  reports what it observes; the server records what the provider confirms.
+- Verify [LiveKit's signed callback and body integrity](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
+  for the configured endpoint and provider deployment. Deduplicate within that verified
+  provider scope using the accepted event identity.
+- Before the first callback writer, bind the verified provider deployment and stored
+  room identity to the exact LearnStack session and tenant/organization. Check the
+  participant against the stored assignment when applicable. A provider account can
+  serve multiple delivery scopes. Refuse unknown, ambiguous or mismatched mappings
+  without a room, attendance or settlement change. Prove refusal with a correctly
+  signed wrong-room or wrong-participant event as well as an invalid signature.
+- Provider-confirmed facts drive room transitions. The admitted reconciliation path
+  resolves missing or conflicting callbacks. Browser observations are diagnostic.
 
 ### Cost instrumentation
 
@@ -265,7 +316,9 @@ which means the answer defaults to "no" forever.
 - Recording cannot start without consent; consent state is recorded in `LiveRecording`
   and audited durably.
 - Recording, when enabled, writes to S3 / SeaweedFS with the correct key prefix.
-- The provider webhook handler is signature-verified, idempotent, and tenant-scoped.
+- Signed provider callbacks affect only their bound room and participants, including on
+  a shared provider account. Duplicate and wrong-scope callbacks and missing attendance
+  evidence follow the [provider and attendance contracts](#provider-webhooks).
 - Switching the LiveKit target from Cloud to self-hosted is a configuration change with
   no recompile, demonstrated at least once in a non-production environment. Untested,
   this claim is a hope.
@@ -296,18 +349,19 @@ which means the answer defaults to "no" forever.
 - **Underestimating TURN / STUN and bandwidth operations** — see
   [08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md). TURN failures
   look like "the app is broken" to the user and like nothing at all in the logs.
-- **Treating this phase as demo-quality.** The classroom is the capability that makes
-  LearnStack a platform for education businesses that teach live rather than a course
-  catalog with videos.
+- **Treating this phase as demo-quality.** Institution sites and the proposed
+  marketplace both depend on reliable classroom entry, delivery and attendance.
+  Exercise the actual provider path in the
+  [standalone delivery handoff](#standalone-session-delivery-readiness).
 
 ## Phase Exit Decision
 
-[Phase 09](phase-09-billing-integrations-analytics.md) begins when two people in
-different networks can join a scheduled session from the portal and hold a working
-class — audio, video, screen share, chat, reconnection — with attendance computed from
-the event stream, recording blocked without consent and audited durably when granted,
-the webhook handler signature-verified and idempotent, cross-tenant join attempts
-rejected under test, and the classroom cost counters producing real numbers.
+The [standalone delivery handoff](#standalone-session-delivery-readiness) gates
+[Phase 09a's live offer delivery](phase-09a-course-marketplace-pilot.md). Phase 08c
+closes when the classroom completion criteria are proven, including audio, video,
+screen share, chat and reconnection, and the course-linked and recording paths in
+scope. [Phase 09's classroom reporting](phase-09-billing-integrations-analytics.md#live-classroom-usage-analytics)
+consumes actual classroom usage events. Its payment capability has its own entry.
 
 The provider question does not gate the exit. Running on LiveKit Cloud is the expected
 state at exit; what gates the exit is that the switch to self-hosted has been performed

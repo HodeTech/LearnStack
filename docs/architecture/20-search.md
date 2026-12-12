@@ -11,7 +11,13 @@
 > the part that applies to **both** implementations: the predicate is composed inside
 > the port, never by a caller.
 
-LearnStack uses **Meilisearch** for tenant-scoped full-text search across courses, content entries, media metadata, and lesson item titles. This document defines index layout, tenant + locale isolation, indexing pipeline, query path, and operational rules.
+The tenant search design covers courses, content entries, media metadata and
+lesson item titles. This document defines the target Meilisearch layout, tenant
+and locale isolation, indexing pipeline, query path and operational rules.
+
+Marketplace discovery queries a separate, approved-public listing projection.
+Phase 09a owns the proposed visibility, withdrawal and indexing decisions for
+that projection. [Marketplace discovery contracts](34-course-marketplace-scoping.md)
 
 The strategic decision lives in [ADR 0012: Search Strategy](../decisions/0012-search-strategy.md). This document is the implementation reference.
 
@@ -32,7 +38,8 @@ Out of scope for the search infrastructure itself:
 
 ## Index Layout
 
-LearnStack ships one Meilisearch instance per environment. Indexes are named by **kind + locale**:
+The target uses one Meilisearch instance per environment. Indexes are named by
+**kind + locale**.
 
 ```
 <environment>-<kind>-<locale>
@@ -147,7 +154,7 @@ Renaming a field is a breaking change → bump schema version, dual-write, drop 
 |-------|--------|
 | `id` | `ContentEntry.Id` |
 | `tenant_id` | `ContentEntry.TenantId` (mandatory filter) |
-| `content_type_key` | `ContentType.Key` |
+| `content_type_key` | `TenantContentType.Key` |
 | `slug` | per locale |
 | `title` | per locale |
 | `body` | per locale, stripped of markup |

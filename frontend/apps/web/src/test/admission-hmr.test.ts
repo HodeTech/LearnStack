@@ -15,6 +15,7 @@ describe('development admission proof controls', () => {
     'active-context',
     'retained-snapshot',
     'bad-status',
+    'cleanup-failure',
     'replaced-runtime',
   ] as const)(
     '%s observes the intended freshness/lifetime boundary and restores owned source',
@@ -60,6 +61,8 @@ describe('development admission proof controls', () => {
           stopNative: async (value) => {
             expect(value).toBe(child);
             stopped = true;
+            if (mode === 'old-site' || mode === 'cleanup-failure')
+              throw new Error('Private failure');
           },
           observe: async () => ({
             active: mode === 'active-context' ? 1 : 0,
@@ -103,16 +106,26 @@ describe('development admission proof controls', () => {
             'active-context': 'hmr-initial-release',
             'retained-snapshot': 'hmr-initial-release',
             'bad-status': 'hmr-initial-status',
+            'cleanup-failure': 'hmr-cleanup',
             'replaced-runtime': 'hmr-refresh-site',
           }[mode as Exclude<typeof mode, 'clean'>];
           await expect(run).rejects.toMatchObject({
             message: 'Development admission proof failed',
             admissionStage: stage,
           });
-          const changed = ['old-site', 'old-source', 'replaced-runtime'].includes(mode);
+          const changed = [
+            'old-site',
+            'old-source',
+            'replaced-runtime',
+            'cleanup-failure',
+          ].includes(mode);
           expect(calls).toBe(changed ? 2 : 1);
           expect(checkpoints).toEqual(
-            changed ? ['hmr-before', 'hmr-change', 'hmr-restore'] : ['hmr-before'],
+            mode === 'cleanup-failure'
+              ? ['hmr-before', 'hmr-change', 'hmr-after', 'hmr-restore']
+              : changed
+                ? ['hmr-before', 'hmr-change', 'hmr-restore']
+                : ['hmr-before'],
           );
           expect(watcherClosed).toBe(changed);
         }

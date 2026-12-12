@@ -14,10 +14,10 @@
 | Distributed runtime | **Dapr 1.17.7** in the gated local stack; sidecar target for pub/sub, state, and secrets |
 | Object storage | SeaweedFS (local), S3-compatible (production) |
 | Background jobs | Hangfire (Postgres storage) |
-| Search | Meilisearch (initial), OpenSearch (later, if needed). See [ADR 0012](../decisions/0012-search-strategy.md) |
+| Search | PostgreSQL full-text search for the first tenant search in Phase 04. Meilisearch follows its demand trigger. The marketplace has a proposed public listing projection. [Tenant search](20-search.md) · [Marketplace scoping](34-course-marketplace-scoping.md) |
 | Auth | Keycloak (self-hosted OIDC) — two realms: `learnstack` (tenant users) + `learnstack-hub` (operators); ADR-0004 Amendment 1 |
-| Live classroom | LiveKit OSS (self-hosted) + coturn — see [07-in-app-live-classroom.md](07-in-app-live-classroom.md) |
-| Frontend | Next.js (App Router), React, TypeScript — one app for tenant users (`apps/web`); separate Next.js app for Hub operators (`operator-portal`, in `learnstack-hub` repo) |
+| Live classroom | LiveKit behind a provider adapter. LiveKit Cloud is the initial deployment target, with a self-hosted OSS path using coturn. [Phase 08c deployment plan](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when) |
+| Frontend | Next.js (App Router), React and TypeScript. `apps/web` serves institution sites, Studio and portals and is the planned home of the marketplace. The Hub operator portal is a separate app in `learnstack-hub`. [Frontend architecture](14-frontend-architecture.md) |
 | API gateway | **Apache APISIX** (standalone mode) — JWT validation, rate limit, CORS, correlation ID; [30-api-gateway.md](30-api-gateway.md), [ADR-0015](../decisions/0015-api-gateway-apisix.md) |
 | API contract | REST + OpenAPI + RFC 7807 Problem Details; GraphQL only if a clear frontend requirement appears |
 | Observability | OpenTelemetry (traces + metrics + logs), Sentry, Grafana + Tempo + Loki + Prometheus |
@@ -27,10 +27,16 @@
 
 ## High-Level Architecture
 
+This is the target topology. Phase 09a owns marketplace host admission, account
+authority, listing projection and commerce boundaries. See the
+[pilot decision register](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register)
+before extending current tenant ingress. [ADR-0035](../decisions/0035-demand-gated-infrastructure.md)
+governs activation of the demand-gated infrastructure.
+
 ```mermaid
 flowchart LR
   subgraph clients["Clients"]
-    web[Public Site / Studio / Portal<br/>Next.js apps/web]
+    web[Institution Sites / Studio / Portals<br/>Proposed Marketplace<br/>Next.js apps/web]
     hubweb[Hub Operator Portal<br/>Next.js operator-portal]
   end
 
@@ -54,13 +60,13 @@ flowchart LR
     pg[(PostgreSQL)]
     redis[(Valkey)]
     seaweedfs[(SeaweedFS / S3)]
-    meili[(Meilisearch)]
+    meili[(Meilisearch after trigger)]
     kafka[(Kafka)]
     vault[(HashiCorp Vault)]
   end
 
   subgraph realtime["Realtime / Live"]
-    lk[LiveKit OSS]
+    lk[LiveKit Cloud or OSS]
     egress[LiveKit Egress<br/>recording]
     turn[coturn<br/>TURN / STUN]
   end
@@ -74,7 +80,7 @@ flowchart LR
   hubweb --> apisix
   apisix -- "host: hub.learnstack.dev" --> hubapi
   web -. WebRTC .-> lk
-  lk -. media .-> turn
+  lk -. self-hosted path .-> turn
 
   api <-.-> daprd1
   daprd1 --> kafka
@@ -88,7 +94,7 @@ flowchart LR
 
   api --> pg
   api --> seaweedfs
-  api --> meili
+  api -. demand-gated .-> meili
   api --> kc_main
   api --> lk
   workers --> pg
@@ -101,6 +107,11 @@ flowchart LR
   hubapi --> kc_hub
   hubapi --> pg
 ```
+
+The product web app and Hub operator app front separate APIs. LearnStack's API
+and workers use PostgreSQL and reach additional services as their deployment
+profiles and activation gates allow. The web app connects to the live classroom
+through the selected LiveKit target.
 
 ## Architecture Style
 
@@ -207,10 +218,12 @@ Full details: [Events & Outbox](15-event-and-outbox.md).
 
 ## Frontend Strategy
 
-- Next.js (App Router) for public site, admin studio, learner portal, instructor portal.
+- Next.js (App Router) for institution sites, Studio, learner and instructor
+  portals, and the proposed marketplace.
 - Server Components by default; Client Components only where interactivity needs it.
-- The API resolves tenant/organization scope from the verified host. Web middleware
-  admits public paths using live bootstrap; it carries no tenant/organization ids.
+- On institution sites the API resolves tenant and organization scope from the
+  verified host. Web middleware admits public paths using live bootstrap and
+  carries no tenant or organization IDs.
 - Generated OpenAPI types back four injected SDK GET wrappers. The web app's private
   configured caller owns the trusted API hop.
 

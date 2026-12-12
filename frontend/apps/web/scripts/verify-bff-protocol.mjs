@@ -30,7 +30,93 @@ const uiMode = devMode || process.argv[2] === '--ui' || heldNativeStop;
 let stage = 'setup';
 let releaseHeldRender;
 const pendingOwnedRequests = [];
-try {
+
+function signOut(get, active, csrfToken) {
+  stage = 'logout';
+  const response = get('/api/auth/signout', active, {
+    method: 'POST',
+    headers: {
+      origin: 'https://institution.example.test:3000',
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: 'csrfToken=' + csrfToken,
+  });
+  pendingOwnedRequests.push(response);
+  void response.catch(() => {});
+  return response;
+}
+
+async function verifyDevelopmentDiagnostics({
+  app,
+  server,
+  advance,
+  get,
+  scanners,
+  cookieCanaries,
+  active,
+  state,
+}) {
+  stage = 'dev-protected-document-request';
+  const document = await get('/studio', active);
+  stage = 'dev-protected-document-status';
+  assert.equal(document.status, 200);
+  stage = 'dev-protected-document-heading';
+  assert.ok(document.body.includes('<h1>' + bffProofCopy('en', 'shell.studio') + '</h1>'));
+  stage = 'dev-protected-document-private-value';
+  assert.equal(document.body.includes(marker), false);
+  stage = 'dev-session';
+  const session = await get('/api/auth/session', active);
+  assert.equal(session.status, 200);
+  const projection = JSON.parse(session.body);
+  assert.equal(projection.state, 'authenticated');
+  assert.match(projection.csrfToken, /^[A-Za-z0-9_-]{43}$/);
+  const logout = await signOut(get, active, projection.csrfToken);
+  assert.equal(logout.status, 303);
+  assert.equal(logout.body.includes(marker), false);
+  stage = 'dev-logout-return';
+  const logoutState = logout.headers['set-cookie']
+    .find((value) => value.startsWith('__Host-ls-logout-'))
+    .slice('__Host-ls-logout-'.length)
+    .split('=')[0];
+  privateValues.push(logoutState);
+  const returned = await get('/?state=' + logoutState, active + '; ' + jar(logout));
+  assert.equal(returned.status, 303);
+  const failedCallback = await get(
+    '/api/auth/callback/keycloak?state=' +
+      randomBytes(32).toString('base64url') +
+      '&error=access_denied&error_description=' +
+      errorCanary,
+    active,
+  );
+  assert.equal(failedCallback.status, 400);
+  assert.equal(failedCallback.body.includes(errorCanary), false);
+  await advance(0); // Flush the pinned real reporter; no raw artifact leaves this owned root.
+  stage = 'dev-native-stop';
+  const settlement = await stopTestChild(server.process);
+  const stopped = await server.completed;
+  assert.equal(settlement.forced, false);
+  assert.equal(stopped.code, 0, 'development owner exits naturally before artifact inspection');
+  assert.equal(stopped.signal, null);
+  stage = 'dev-diagnostics';
+  let trace = '';
+  try {
+    trace = readFileSync(join(app, '.next/trace'), 'utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  for (const canary of [callbackCode, errorCanary, state, logoutState, ...cookieCanaries]) {
+    stage = 'dev-trace';
+    assert.equal(trace.includes(canary), false, 'no auth URL value in persisted trace');
+    stage = 'dev-console';
+    assert.equal(
+      scanners.some((scanner) => scanner.tail.includes(canary)),
+      false,
+      'no auth URL value in console output',
+    );
+  }
+}
+
+async function exerciseProtocol() {
   assert.ok(
     process.argv.length === 2 ||
       (process.argv.length === 3 &&
@@ -230,6 +316,19 @@ try {
     'callback never invokes AccountSite',
   );
   const active = await selectEntry(callback, 'institution.example.test:3000', '/studio');
+  if (devMode) {
+    await verifyDevelopmentDiagnostics({
+      app,
+      server,
+      advance,
+      get,
+      scanners,
+      cookieCanaries,
+      active,
+      state,
+    });
+    return scanners;
+  }
   if (heldNativeStop) {
     stage = 'native-watchdog-render';
     await renderControl('arm');
@@ -381,11 +480,7 @@ try {
       stage = phase + '-status';
       assert.equal(page.status, 200);
       stage = phase + '-cache';
-      // Pinned Next's development renderer adds must-revalidate; both forms prohibit storage.
-      assert.equal(
-        page.headers['cache-control'],
-        devMode ? 'no-store, must-revalidate' : 'no-store',
-      );
+      assert.equal(page.headers['cache-control'], 'no-store');
       stage = phase + '-content';
       assert.ok(page.body.includes(visible));
       stage = phase + '-privacy';
@@ -534,17 +629,7 @@ try {
     assert.equal(retained.snapshots.active, 1);
     assert.ok(retained.snapshots.bytes > 0);
   }
-  stage = 'logout';
-  const loggingOut = get('/api/auth/signout', active, {
-    method: 'POST',
-    headers: {
-      origin: 'https://institution.example.test:3000',
-      'content-type': 'application/x-www-form-urlencoded',
-    },
-    body: 'csrfToken=' + projection.csrfToken,
-  });
-  pendingOwnedRequests.push(loggingOut);
-  void loggingOut.catch(() => {});
+  const loggingOut = signOut(get, active, projection.csrfToken);
   if (heldRender) {
     stage = 'registered-render-invalidation';
     const until = Date.now() + 5000;
@@ -584,54 +669,17 @@ try {
     assert.equal(refused.status, 303);
     assert.ok(refused.headers.location.includes('/api/auth/signin'));
   } else assert.match(refused.body, /<h1>anonymous<\/h1>/);
-  if (devMode) {
-    stage = 'dev-logout-return';
-    const logoutState = logout.headers['set-cookie']
-      .find((value) => value.startsWith('__Host-ls-logout-'))
-      .slice('__Host-ls-logout-'.length)
-      .split('=')[0];
-    privateValues.push(logoutState);
-    const returned = await get('/?state=' + logoutState, active + '; ' + jar(logout));
-    assert.equal(returned.status, 303);
-    const failedCallback = await get(
-      '/api/auth/callback/keycloak?state=' +
-        randomBytes(32).toString('base64url') +
-        '&error=access_denied&error_description=' +
-        errorCanary,
-      active,
-    );
-    assert.equal(failedCallback.status, 400);
-    assert.equal(failedCallback.body.includes(errorCanary), false);
-    await advance(0); // Flush the pinned real reporter; no raw artifact leaves this owned root.
-    const settlement = await stopTestChild(server.process);
-    const stopped = await server.completed;
-    assert.equal(settlement.forced, false);
-    assert.equal(stopped.code, 0, 'development owner exits naturally before artifact inspection');
-    assert.equal(stopped.signal, null);
-    stage = 'dev-diagnostics';
-    let trace = '';
-    try {
-      trace = readFileSync(join(app, '.next/trace'), 'utf8');
-    } catch (error) {
-      if (error?.code !== 'ENOENT') throw error;
-    }
-    for (const canary of [callbackCode, errorCanary, state, logoutState, ...cookieCanaries]) {
-      stage = 'dev-trace';
-      assert.equal(trace.includes(canary), false, 'no auth URL value in persisted trace');
-      stage = 'dev-console';
-      assert.equal(
-        scanners.some((scanner) => scanner.tail.includes(canary)),
-        false,
-        'no auth URL value in console output',
-      );
-    }
-  }
   stage = 'native-stop';
   const settlement = await stopTestChild(server.process);
   const stopped = await server.completed;
   assert.equal(settlement.forced, false);
   assert.equal(stopped.code, 0);
   assert.equal(stopped.signal, null);
+  return scanners;
+}
+
+try {
+  const scanners = await exerciseProtocol();
   stage = 'cleanup';
   await owner.dispose();
   stage = 'privacy';

@@ -179,6 +179,7 @@ describe('observational CI demo source checkpoints', () => {
         'development-realm-owner',
         'development-realm-errors',
         'development-backchannel',
+        'development-env',
       ])
         writeFileSync(
           join(f.root, `scripts/${name}.mjs`),

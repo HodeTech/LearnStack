@@ -202,6 +202,7 @@ export function admitIncomingRequest(
     path?.startsWith('/api/auth/') ||
     (path !== undefined && BFF_POST_PATHS.includes(path)) ||
     path === '/account/consents' ||
+    path === '/account/data' ||
     path === '/invitations' ||
     path === '/invitations/confirm' ||
     path === '/studio' ||
@@ -435,6 +436,43 @@ export function loadLocalEnvironment(
       )
         throw new Error('Invalid API invitation email configuration');
       result[key] = value;
+    }
+  }
+  // The export key ring (ADR-0107 § 4) and bundle ceiling belong only to the
+  // selected API, which validates both at startup.
+  const dataExportKeys = ['DataExport__KeyRing', 'DataExport__MaxBytes'];
+  for (const key of dataExportKeys) delete result[key];
+  if (options.apiAuthentication) {
+    for (const key of dataExportKeys) {
+      const values = [source[key], projection[key], environment[key]].filter(
+        (value): value is string => value !== undefined,
+      );
+      if (new Set(values).size > 1) throw new Error('Conflicting API data export configuration');
+      const value = values[0];
+      if (value === undefined) continue;
+      if (
+        typeof value !== 'string' ||
+        !value.trim() ||
+        containsControl(value) ||
+        Buffer.byteLength(value) > 8192
+      )
+        throw new Error('Invalid API data export configuration');
+      result[key] = value;
+    }
+  }
+  const removalKey = 'AccountRemoval__ClientSecret';
+  delete result[removalKey];
+  delete result.KEYCLOAK_ACCOUNT_REMOVAL_SECRET;
+  if (options.apiAuthentication) {
+    const values = [source[removalKey], projection[removalKey], environment[removalKey]].filter(
+      (value): value is string => value !== undefined && value !== '',
+    );
+    if (new Set(values).size > 1) throw new Error('Conflicting API account removal configuration');
+    const secret = values[0];
+    if (secret !== undefined) {
+      if (!secret.trim() || containsControl(secret) || Buffer.byteLength(secret) > 256)
+        throw new Error('Invalid API account removal configuration');
+      result[removalKey] = secret;
     }
   }
   // Only the API launcher selects this closed secret namespace. Invalid or

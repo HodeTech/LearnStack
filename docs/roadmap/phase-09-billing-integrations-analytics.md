@@ -2,17 +2,12 @@
 
 ## Goal
 
-Move LearnStack toward a real commercial and operational platform: package and
-subscription foundations, external integrations, measurable analytics, and the search
-engine that the earlier phases have been running without.
-
-Billing exists as a core capability, while provider-specific and tenant-specific pricing
-rules stay behind adapters and configuration.
-
-This is also the phase where the platform starts being able to answer questions about
-itself. Every phase up to here produced capability; this one produces the instruments
-that say whether the capability is being used, what it costs, and whether anyone paid
-for it.
+Deliver payment capabilities, institution storefront billing, external integrations
+and operational analytics. [Phase 09a](phase-09a-course-marketplace-pilot.md) consumes
+only the [marketplace payment capability](#marketplace-payment-capability) required
+for its approved seller and payment arrangement. Institution billing and analytics
+keep their own delivery and proof conditions. The search adapter follows its demand
+trigger.
 
 ## Scope
 
@@ -27,10 +22,13 @@ for it.
 - Payment provider account.
 - **Billing-source entitlement bridge.** Phase 09 does not own the `CourseAccess`
   aggregate ([Phase 07](phase-07-enrollment-learner-portal.md) does). It owns the
-  producer side: a paid `Order` emits an `OrderPaidV1` integration event through the
-  outbox, carrying the buyer's user id, the granted product (course / program /
-  package), and the tenant context. The Enrollment module consumes it and creates an
-  `CourseAccess` with `source = billing`. See
+  producer side: an `Order` becoming paid emits a purchase fact through the
+  outbox, currently planned as `OrderPaidV1`. Before the first applicable billing consumer
+  contract, the producer and consumer agree on durable order and fulfillment
+  attribution and explicit product eligibility. The Enrollment module grants
+  `CourseAccess` with `source = billing` only when the paid offer includes course
+  access and supplies the required attribution. Other purchases remain paid facts
+  without a course grant. See
   [Phase 07 § Course access](phase-07-enrollment-learner-portal.md) for the consumer
   contract, and [ADR-0010](../decisions/0010-cross-module-communication.md) for why this
   crossing is an integration event rather than a direct call.
@@ -51,8 +49,9 @@ its own ADR and its own release, not a field bolted onto an access grant.
 
 What Phase 09 does own is the **purchase**: a credit-pack `Product` carries a quantity
 and sells through the same `Order` path as anything else, producing the same
-`OrderPaidV1`. The pack's size, price, expiry window and refund rule are tenant
-configuration.
+`OrderPaidV1`. That event records the purchase and grants access only to any
+explicitly included course identified by the accepted consumer contract. The pack's
+size, price, expiry window and refund rule are tenant configuration.
 
 When the ledger is built, three things move together and none of them belongs here: the
 balance aggregate, its decrement point at `LiveBooking` confirmation
@@ -65,10 +64,10 @@ consumption outside the platform.
 
 - Provider abstraction behind `IPaymentProvider`, per the adapter pattern in
   [06-extension-model.md](../architecture/06-extension-model.md).
-- Webhook endpoint convention: signature-verified, idempotent on
-  `(provider, event_id)`, tenant derived from the stored provider account and never
-  from the payload — the same rules the classroom webhook follows in
-  [Phase 08c](phase-08c-classroom.md).
+- Storefront webhook processing verifies the configured endpoint and signature,
+  deduplicates within the verified provider scope and matches the provider object
+  to a stored order. Resolve the tenant through the stored account and order under
+  the storefront contract. Incoming tenant identifiers grant no authority.
 - Payment status mapping from provider vocabulary into LearnStack's.
 - Tenant-specific provider configuration; provider credentials read through
   `ISecretProvider`, never from tenant rows.
@@ -78,6 +77,43 @@ provider ships first and is not a placeholder — it is the one every deployment
 it exercises the whole order lifecycle without a network dependency, and it is what
 integration tests run against.
 
+### Marketplace payment capability
+
+Before the first marketplace money writer, [Phase 09a's commercial and recovery
+decisions](phase-09a-course-marketplace-pilot.md#decision-register) name the accepted
+provider, seller eligibility, payment account and credential scope, and the owner for
+each operation. Phase 09 supplies any provider capability shared with storefront
+billing through an accepted application contract. Qualify the required charge or
+authorization, status and refund capabilities, event verification, stable operation
+identity and reconciliation after unknown or duplicate outcomes. An accepted handoff
+may use a distinct adapter for marketplace-specific operations such as seller transfers.
+The manual storefront adapter proves the local lifecycle. Live marketplace payments
+need evidence against their selected provider and contract.
+
+For marketplace callbacks, an authenticated merchant account can serve more than
+one seller. Under M8, match the verified endpoint, account and environment plus
+the stored provider operation to the authoritative order, seller and channel.
+Reconcile the amount, currency and payee with the agreed purchase or settlement
+terms before applying an effect. Browser return is an observation. Unknown or
+mismatched provider facts produce no scoped business change and follow the
+approved reconciliation path. Exercise this with both duplicate events and valid
+events for a different order, seller or provider environment.
+
+Phase 09a owns central marketplace order, refund, dispute, payable and payout state.
+Institution storefronts retain their Phase 09 orders. The same purchase has one
+authoritative order and a standalone session is fulfilled by the accepted scheduling
+handoff rather than by a course grant. Exercise the enduring references for reconciliation
+through the payment boundary. Complete only the provider capabilities that the pilot
+uses before checkout. Broader storefront, integration, analytics and search deliverables
+have independent exits.
+
+Under [ADR-0106 § Decision, item 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision),
+Phase 09 owns the first `IDataRequestHoldSource` implementation. If the earliest
+aggregate that can carry a hold enters through Phase 09a, coordinate its hold reporting
+with this phase before that writer. The accepted decision package specifies the
+hold-reporting composition and data-access scope. A later storefront milestone cannot
+defer the accepted first-hold trigger.
+
 ### Commerce use cases
 
 - Free course enrollment.
@@ -86,15 +122,19 @@ integration tests run against.
 - Subscription placeholder.
 - Coupon / discount placeholder.
 - Manual payment approval.
+- The first `IDataRequestHoldSource` implementation
+  ([ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) § 7): the
+  first aggregate here that can carry a hold (a payment dispute or a legal hold) reports
+  it, so an erasure or a global closure of that person stops with `blocked_hold` until
+  it clears. Phase 03 ships the port with the default `NoHoldSource`.
 
 ### Integrations
 
-By the time this phase starts, most adapters already exist — email and SMS from
-[Phase 08a](phase-08a-assessment-notifications.md), storage from
-[Phase 04](phase-04-cms-media-pages.md), live classroom from
-[Phase 08c](phase-08c-classroom.md). What this phase adds is the **registry**: one
-place where a tenant's configured providers, their credentials' secret references,
-their health, and their per-tenant enablement are visible and manageable.
+Register each available provider when its owning phase delivers it. The registry
+consumes email from [Phase 08a](phase-08a-assessment-notifications.md), storage from
+[Phase 04](phase-04-cms-media-pages.md) and the live classroom from
+[Phase 08c](phase-08c-classroom.md). It shows tenant provider choices, credential
+secret references, health and tenant enablement.
 
 - Integration registry with per-tenant provider selection and health reporting.
 - CRM provider placeholder.
@@ -102,11 +142,11 @@ their health, and their per-tenant enablement are visible and manageable.
 
 ### Search: engine, isolation, and index topology
 
-Search has been running on the `ITenantSearch` port since
-[Phase 04](phase-04-cms-media-pages.md), backed by **PostgreSQL full-text search**.
+Tenant search consumes the `ITenantSearch` port and **PostgreSQL full-text search**
+default owned by [Phase 04](phase-04-cms-media-pages.md).
 [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) demand-gates Meilisearch
 behind that port, with the trigger "search quality or scale exceeds PostgreSQL FTS".
-This phase is where the trigger is expected to fire. PostgreSQL FTS is adequate for
+Phase 09 delivers the adapter when this trigger fires. PostgreSQL FTS is adequate for
 "find the row"; a public course-catalog search box is a different job. It has no typo
 tolerance, no prefix or as-you-type matching, and no native faceting, and its Turkish
 support is a Snowball stemmer rather than ICU-quality tokenisation of an agglutinative
@@ -114,6 +154,10 @@ language. Those are precisely the weaknesses
 [ADR-0012](../decisions/0012-search-strategy.md) cites when it selects Meilisearch, and
 a Turkish-serving tenant meets all four the first time a visitor mistypes a course
 name.
+
+The public marketplace discovery projection is a separate
+[Phase 09a contract](phase-09a-course-marketplace-pilot.md). Its initial reads need
+neither the tenant Meilisearch adapter nor privileged platform search.
 
 Two things must be settled before the adapter lands. Both are corrections to the
 existing design, and both are landed as a dated Amendment to
@@ -207,13 +251,13 @@ The resolution — the index topology is closed and tenant-independent:
 
 #### Search work in this phase
 
-- Meilisearch adapter behind `ITenantSearch` / `IPlatformSearch`, with tenant-token
+- When the trigger fires, Meilisearch adapter behind `ITenantSearch` / `IPlatformSearch`, with tenant-token
   minting and the master key behind `ISecretProvider`.
 - Reindex from the existing projection tables into the Meilisearch topology, with the
   alias-swap cutover from [20-search.md](../architecture/20-search.md) § Reindex.
 - Search query telemetry feeding the analytics module.
-- Platform-admin cross-tenant search via `IPlatformSearch`, audited.
-- Drift dashboards and the nightly reconciliation surface.
+- Platform-admin cross-tenant search via `IPlatformSearch`, audited on activation.
+- Drift dashboards and the nightly reconciliation surface for the activated index.
 - The dated ADR-0012 Amendment and the 20-search.md correction described above.
 
 The outbox-driven indexing pipeline is engine-independent and does not change: the same
@@ -240,6 +284,12 @@ decision rule. That rule reads its inputs from the reports built here — withou
 has no way to fire.
 
 ### Analytics
+
+Before the first analytics ingestion writer, decide how it enforces the applicable
+[restriction and objection rules](../architecture/23-data-protection.md#right-to-restriction-of-processing)
+under [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context).
+Phase 09a can qualify [pilot measurement](../architecture/34-course-marketplace-scoping.md#pilot-evidence)
+from the minimum admitted source facts. Full reporting remains a Phase 09 deliverable.
 
 Event groups:
 
@@ -273,14 +323,15 @@ schema that can never change.
   `{Domain, Application, Application.Contracts, Infrastructure}`, its `IModule`
   registration, its `docs/modules/<module>/audit.md`, and its permission-catalogue rows.
 - Billing domain primitives and the `OrderPaidV1` producer path.
-- Payment adapter infrastructure with the manual provider working end to end.
+- Payment adapter infrastructure with the manual storefront provider working end to end,
+  and the [marketplace payment handoff](#marketplace-payment-capability) for the pilot.
 - Credit-pack purchase path, with the absence of an in-platform consumption ledger
   explicit and the separate ADR/release boundary recorded.
 - Integration registry with per-tenant provider configuration and health.
-- Meilisearch adapter behind `ITenantSearch`, with engine-enforced tenant tokens and
-  the closed index topology.
-- `IPlatformSearch` cross-tenant search, audited.
-- Reindex and nightly reconciliation, with drift dashboards.
+- Once the Meilisearch trigger fires, the adapter behind `ITenantSearch` with
+  engine-enforced tenant tokens and the closed index topology, the audited Meilisearch
+  implementation of `IPlatformSearch`, and reindex and nightly reconciliation with
+  drift dashboards.
 - Dated ADR-0012 Amendment and 20-search.md correction covering isolation layers and
   index topology.
 - Analytics event ingestion, the read models listed above, and the classroom usage and
@@ -289,23 +340,24 @@ schema that can never change.
 ## Completion Criteria
 
 - Product, plan, and price can be created for a tenant.
-- The manual payment provider drives an order to paid through the adapter, and a paid
-  order produces a `CourseAccess` in the Enrollment module via `OrderPaidV1`.
+- The manual payment provider drives an order to paid through the adapter. An order
+  with valid course attribution produces a `CourseAccess` via the paid event. An
+  order without an included course produces no course grant.
 - A credit-pack `Product` can be bought through the `Order` path. This phase does not
   expose, decrement or refund a remaining-session balance; consumption stays outside
   the platform until the separate ledger ADR and release described in Scope.
 - Webhook idempotency is tested: the same provider event delivered twice produces one
   order state change.
-- Search runs on Meilisearch through `ITenantSearch` with per-request tenant tokens.
-- **A query issued with the application-layer tenant filter deliberately removed still
-  returns zero cross-tenant documents**, because the engine rejects them. This is the
-  criterion that proves the isolation layer is real.
-- Total Meilisearch index count equals `|kinds| × |locales|` and does not change when a
-  tenant is added — verified by adding a tenant with three searchable content types and
-  observing no new index.
-- Platform-admin cross-tenant search runs through `IPlatformSearch` and writes a
-  `platform-admin` audit entry per call.
-- Reindex completes with an alias swap and no search downtime.
+- When the Meilisearch trigger fires:
+  - `ITenantSearch` uses per-request tenant tokens. An integration test removes the
+    application-layer tenant filter and verifies the engine still returns zero foreign
+    documents.
+  - Index count equals `|kinds| × |locales|` and stays fixed when adding a tenant
+    with three searchable content types.
+  - `IPlatformSearch` writes a `platform-admin` audit entry per call.
+  - Reindex completes with an alias swap and no search downtime.
+- While the trigger is pending, the PostgreSQL search isolation proof remains green and
+  the ADR-0012 decision and trigger disposition are recorded.
 - Learning, commerce, and classroom events can be reported, and the classroom cost
   report produces the inputs [Phase 08c](phase-08c-classroom.md)'s provider decision
   rule needs.
@@ -342,16 +394,12 @@ schema that can never change.
 
 ## Phase Exit Decision
 
-[Phase 10](phase-10-english-learning-mvp.md) begins when a tenant can sell something and
-find something.
-
-Concretely: an order goes from created to paid through the payment adapter and grants an
-`CourseAccess` the learner can act on; a credit-pack `Product` sells and produces its
-order without the platform pretending to track a balance; search runs on Meilisearch
-with cross-tenant leakage blocked by the engine and demonstrated under a test that
-removes the application-layer filter on purpose; the index count is independent of
-tenant count; and the analytics read models — including the classroom cost report —
-return real numbers for a tenant that has actually been used.
+Phase 09 closes when storefront sales and applicable course grants work end to end,
+the purchase path preserves its credit-pack boundary, and integrations and analytics
+meet their completion criteria. Search closes under the trigger-dependent conditions
+above. [Phase 09a](phase-09a-course-marketplace-pilot.md) consumes the payment handoff.
+[Phase 10](phase-10-english-learning-mvp.md) consumes storefront commerce when the
+showcase selects that flow.
 
 If the Meilisearch trigger has **not** fired by the end of this phase — search quality on
 PostgreSQL FTS is adequate for every live tenant — then the correct exit is to ship the

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 import { createPrivateScanner, fixtureEnvironment } from './fixture-support.mjs';
-import { stopTestChild } from './stop-test-child.mjs';
+import { assertUnforcedTestChildStop, stopTestChild } from './stop-test-child.mjs';
 
 const browserPhases = new Set([
   'browser-launch',
@@ -349,13 +349,13 @@ async function runBrowserFallback(
   };
   socket.on('error', rejectPending);
   socket.on('close', rejectPending);
-  const command = (method, params = {}) =>
+  const command = (method, params = {}, timeout = 10_000) =>
     new Promise((resolve, reject) => {
       const id = ++sequence;
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('Browser protocol deadline'));
-      }, 10_000);
+      }, timeout);
       pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify({ id, method, params }));
     });
@@ -461,9 +461,37 @@ async function runBrowserFallback(
       return scanner;
     },
     async () => {
+      let closeRequested = false;
+      if (
+        socket.readyState === WebSocket.OPEN &&
+        child.exitCode === null &&
+        child.signalCode === null
+      ) {
+        let timer;
+        let onExit;
+        try {
+          // Chromium can close the CDP socket before acknowledging Browser.close.
+          // The actual exit, followed by the group join, is the shutdown witness.
+          const exited = new Promise((resolve) => {
+            onExit = resolve;
+            child.once('exit', onExit);
+            timer = setTimeout(resolve, 2000);
+          });
+          closeRequested = true;
+          void command('Browser.close', {}, 2000).catch(() => {});
+          await exited;
+        } finally {
+          clearTimeout(timer);
+          if (onExit) child.removeListener('exit', onExit);
+        }
+      }
       rejectPending();
       socket.terminate();
-      await stopTestChild(child);
+      assertUnforcedTestChildStop(child, await stopTestChild(child));
+      assert.equal(closeRequested, true, 'The owned browser received a graceful close request');
+      assert.equal(child.exitCode, 0, 'Browser exits cleanly after the close request');
+      assert.equal(child.signalCode, null);
+      await owner.retireChild(child);
       scanner.finish();
       await atBrowserPhase('browser-private-carrier', () => {
         assert.equal(

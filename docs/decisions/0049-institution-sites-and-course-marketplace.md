@@ -1,4 +1,4 @@
-# ADR-0049: Institution Sites and an Optional Course Marketplace
+# ADR-0049: Marketplace-First Live Education and Institution Sites
 
 ## Status
 
@@ -6,27 +6,33 @@ Proposed — 2026-09-15. Product direction for maintainer review; updated 2026-1
 after two external reviews and verification against the Accepted corpus and code.
 This draft accepts no gate, authorizes no implementation and supersedes no ADR.
 
-**Direction endorsement — 2026-10-02.** The maintainer endorsed the recommendations
-and authorized P02d-2 preparation: institution sites plus optional full marketplace,
-a dated-cohort pilot, one SaaS installation/region, single-seller checkout, a proposed
-Marketplace module / Phase 09a, participation in all eligible SaaS plans and the
-platform/institution support split. This releases the planning hold for preparation,
-not approval of unseen access or commerce contracts. This ADR remains Proposed.
+**Direction endorsement — 2026-10-02.** The maintainer endorsed the earlier
+institution-first proposal and authorized P02d-2 preparation. That proposal added
+an optional marketplace with a dated-cohort pilot, one SaaS installation and region,
+single-seller checkout and eligible institutional plans. The endorsement released
+the P02d-2 planning hold. The resulting access decisions have their own Accepted records.
+
+**Product direction revision — 2026-12-12.** The maintainer prioritizes the
+LearnStack marketplace for independent instructors and institutions alongside
+independent branded institution sites. The revised pilot proposal starts with one
+scheduled one-to-one live lesson. Its design and commercial gates remain open.
 
 **Date:** 2026-09-15
 **Deciders:** Cemil (repository maintainer; approval pending)
 
 ## Decision Drivers
 
-- The maintainer's target is a full course marketplace: shared discovery, platform
-  checkout, commission and institution payouts alongside institution-owned sites.
-- Turkey and international sales are both targets. Initial seller countries,
-  platform country, payment corridors and provider eligibility remain undecided.
-  International buyers do not imply support for international seller payouts.
+- The learner's primary journey is to find an available instructor, buy a lesson,
+  attend and book again through LearnStack. Both independent instructors and
+  institutions can supply the same lesson format, subject to seller admission.
+- Institutions can keep their own sites, customers and direct sales. Both channels
+  need consistent capacity and delivery when they offer the same instructor time.
+- Turkey and international sales are product targets. The first market, platform
+  country, currency, payment corridor and eligibility of each seller type are open.
 - There is no committed Self-Hosted customer. A hypothetical deployment must not
   create a launch dependency.
-- LearnStack serves institutions that teach live. Buying content access, a cohort
-  place, a session reservation or a consumable pack creates different obligations.
+- A standalone session reservation, a dated cohort place, content access and a
+  consumable lesson balance create different delivery and refund obligations.
 - [P02d-1](../roadmap/phase-02d-delivery-log.md#merge-and-closeout-2026-09-14)
   shipped tenant-owned courses and lessons with isolation. Their first application
   writers and seed are delivered in P02d-2;
@@ -37,15 +43,16 @@ not approval of unseen access or commerce contracts. This ADR remains Proposed.
 
 ## Considered Options
 
-1. **Institution sites plus an optional full Course Marketplace** (recommended).
-   Reuses tenant-owned education; adds a distinct discovery and commercial channel.
-2. **Discovery and referral only** (pilot alternative, not selected). Institutions
-   handle checkout. Reduces central payment and payout scope but still needs consent,
-   moderation, privacy and attribution rules; does not meet the full target alone.
-3. **Replace institution sites with the marketplace** (not recommended). Removes
-   independent branding and customer relationships without evidence of that demand.
-4. **Retain only institution sites** (valid Accepted baseline). Avoids a new business
-   model, but does not satisfy the marketplace request.
+1. **Marketplace first with independent branded sites** (recommended). A shared
+   learner-facing marketplace sells live teaching from admitted individuals and
+   institutions. Sites serve institutions' own audiences and teaching operations.
+2. **Institution sites first with a dated-cohort marketplace.** This fits contracted
+   partners already selling group programs. It postpones validation of independent
+   sellers and the one-to-one repeat booking loop.
+3. **Discovery and referral only.** A limited research option for demand and
+   availability. Platform checkout, refunds and seller payouts still need a separate pilot.
+4. **Marketplace only.** This removes the institution's branded sales channel and its
+   independent customer relationship.
 5. **Independently editable platform-owned course copies** (rejected). Creates
    competing authoring, access and progress authorities. An immutable licensed delivery
    replica is a different, unselected distribution topology.
@@ -56,46 +63,46 @@ not approval of unseen access or commerce contracts. This ADR remains Proposed.
 
 ## Decision
 
-The proposed decision is: LearnStack provides institution-owned sites and an optional
-[Course Marketplace](../glossary.md#billing) over one education foundation. It adds a
-LearnStack-branded distribution product to the institution-site platform.
+LearnStack prioritizes the learner-facing [Course Marketplace](../glossary.md#billing)
+over a shared education foundation. Independent instructors and institutions offer
+live teaching through LearnStack. Institutions can also use the platform under
+their own brand and domain and can operate their site independently.
 
 On acceptance, the binding product boundaries are exactly these:
 
 1. An institution remains a tenant owning its courses, lessons and operating data;
    its branches remain organizations under [ADR-0017](0017-tenant-organization-hierarchy.md).
-2. Institution sites operate independently. Institution admission and individual
-   marketplace listings require explicit opt-in.
-3. A sales channel transfers neither content ownership nor lesson-body access.
-   Publication, discovery and caller access have separate contracts.
-4. The proposed initial source scope is institutions in **one LearnStack-operated
-   SaaS installation and one selected region**. Other SaaS installations, Dedicated
-   and Self-Hosted sources require a later cross-installation contract.
+2. Account identity, institutional membership, listing publisher, contractual seller
+   and teaching instructor have distinct roles. P09a decides individual seller source
+   and data ownership before its first affected writer. Seller admission and listing
+   publication require explicit decisions and consent.
+3. Publication, discovery and access use separate contracts. The marketplace reads
+   approved public fields, while the source retains its content and delivery ownership.
+4. The first paid unit is a scheduled **standalone one-to-one online lesson** with
+   one instructor and one seller per order. The pilot targets one approved market,
+   currency and LearnStack-operated regional SaaS installation. Other installations,
+   cohort sales, content-only purchases and session balances need separate scope decisions.
 5. Course Marketplace content and learner commerce remain on the LearnStack product
    side, outside Hub's software-subscription and permitted tenant-metadata boundary.
 
-The direction is endorsed; the architecture remains Proposed, not shipped. The
-[acceptance checklist](#implementation-notes) must close before this ADR is Accepted.
-Its [scoping companion](../architecture/34-course-marketplace-scoping.md) describes
-candidate delivery contracts; it does not accept them by reference.
+The [acceptance checklist](#implementation-notes) governs approval. The
+[scoping companion](../architecture/34-course-marketplace-scoping.md) supplies
+the candidate delivery contracts and [Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md)
+owns their first-consumer gates.
 
 ## Context
 
 ### Product and investment change
 
-Before this proposal, the [vision](../architecture/01-platform-vision.md) and
-`CLAUDE.md` described LearnStack as infrastructure, not its own education product. The
-[vision Non-goals](../architecture/01-platform-vision.md#non-goals) and
-[MVP Deferred scope](../architecture/05-mvp-scope.md#deferred) excluded marketplace
-features from the roadmap. The 2026-10-02 endorsement records a hybrid
-target in those mutable documents without claiming an Accepted marketplace design.
-Institution-only sellers do not avoid this positioning change.
+The earlier [vision](../architecture/01-platform-vision.md) led with institution
+infrastructure. The revised [MVP scope](../architecture/05-mvp-scope.md) prioritizes
+a marketplace transaction and preserves branded sites as an independent channel.
+Both seller types use one initial lesson format so the pilot can compare acquisition,
+delivery and repeat booking without comparing different products.
 
-Hybrid delivery preserves the branded-site use case. Marketplace-only delivery has
-no validated demand advantage. Independent course copies split authorship, withdrawal,
-version identity and learner progress; no requirement justifies that split. A licensed
-replica retains an authoritative source but needs export and continuity contracts.
-Referral is a possible pilot, not an assumed substitute for the requested checkout.
+Source ownership continues across channels. An editable marketplace copy would split
+authorship, withdrawal, version identity and learner progress. A licensed replica
+requires its own export and continuity contracts if external sources later need it.
 
 Commerce, shared inventory and external payments are platform capabilities under
 [ADR-0018](0018-tenant-driven-customization-model.md), not `TenantContentType` rows.
@@ -132,7 +139,7 @@ adds a third:
 |---|---|
 | Learner pays an institution through its storefront | Accepted Phase 09 scope; LearnStack core |
 | Institution pays LearnStack for software | Accepted Phase 09b scope; Hub |
-| Learner buys through the Course Marketplace; commission and seller payouts follow | Proposed new product-side scope; ownership and milestone require approval |
+| Learner buys a live lesson from an individual or institution through Course Marketplace | Proposed product-side scope including checkout, commission, refunds and seller payouts |
 
 Hub owns software subscriptions, plans, licences and permitted tenant metadata under
 ADR-0019; ADR-0034 constrains crossings and content. It receives no learner orders,
@@ -143,14 +150,16 @@ is a relevant precedent, not authorization for this commerce scope.
 The proposed [module and milestone allocation](../architecture/34-course-marketplace-scoping.md#proposed-delivery-ownership)
 and [Phase 09a draft](../roadmap/phase-09a-course-marketplace-pilot.md) keep commerce
 outside Hub and Education. They do not select a provider, merchant of
-record, legal role or new runtime. Content access alone does not fulfill a live seat.
+record, legal role or new runtime. Scheduling confirms the reservation and Classroom
+controls admission through its booked-participant contract.
 
 ### Evidence and decision timing
 
-Institutions refusing offers or commission, buyers receiving no incremental discovery
-benefit, or unsustainable support/payment/refund costs favor the existing site product.
-Provider or legal constraints can invalidate a country/seller combination. A committed
-external-deployment need can reopen distribution choices; a hypothetical one cannot.
+Seller willingness to supply available hours, buyer conversion and repeat bookings,
+and costs after payment, refunds, support and acquisition determine whether the
+marketplace earns expansion. Provider or legal constraints can constrain an intended
+seller/market combination. Record a stop or narrower pilot decision if the proposed
+scope fails feasibility; treat external installations as a separate scope decision.
 
 The [pilot contract](../architecture/34-course-marketplace-scoping.md#pilot-evidence)
 requires recorded entry conditions and measurable stop/go thresholds before a live
@@ -163,6 +172,7 @@ prices, marketplace IDs, stock or payout fields into P02d-2.
 
 ### Positive
 
+- Instructors and institutions share a learner acquisition and booking channel.
 - Institutions retain their brand and audience while opting into distribution.
 - Within one installation, content and enrollment progress keep one owner across
   authorized channels. Isolation and customization remain useful foundations.
@@ -173,25 +183,20 @@ prices, marketplace IDs, stock or payout fields into P02d-2.
   disputes and reconciliation to operating two product experiences.
 - Live delivery, shared capacity, customer attribution and data-protection roles need
   explicit contracts. Neither a hostname nor a payment-success event supplies them.
-- This direction proves neither demand, positive unit economics nor Amazon-scale
-  capacity; those require pilot evidence and measured workloads.
+- Demand and contribution require evidence from completed purchases and repeat use.
 
 ## Implementation Notes
 
-**Acceptance disposition — 2026-10-02.** Product recommendations are endorsed; the
-remaining architecture and commercial acceptance items are open. Before acceptance,
-record approved
-high-level boundaries below and their named delivery owners. Detailed security, privacy
-and commerce decisions remain mandatory before their first consumers; this direction
-cannot approve an unspecified schema, role or payment arrangement.
+P09a-0 records the reviewed product boundaries and named delivery owners. Detailed
+security, privacy and commerce decisions remain mandatory before their first consumers.
 
 | Open item | Required acceptance record |
 |---|---|
 | Positioning | Exact revisions to `CLAUDE.md` § What this is, vision introduction/Non-goals, MVP scope and README; preserve ADR-0018's genericity boundary |
 | Delivery ownership | Named marketplace module and phase, packet sequencing and exit criteria; evaluate the companion's proposed Marketplace module / P09a. Phase 12 is not a substitute |
-| Pilot product and topology | Content access, cohort place or session reservation; full checkout versus referral pilot; institution seller type, one regional installation and single/multi-seller checkout. Name live capacity, cancellation and delivery-failure owners; no session-pack consumption without its separate ledger ADR/release |
-| Commercial feasibility | Platform/seller/buyer countries and currencies; contractual education seller, invoice issuer, collector and provider/card-network merchant of record; provider eligibility, KYC, tax and applicable regulated-funds responsibilities, with legal/provider validation before commerce implementation |
-| Participation and public discovery | Plan availability versus seller admission, listing opt-in, moderation and suspension; public-projection owner and a search contract distinct from tenant and privileged platform search |
+| Pilot product and topology | Confirm standalone one-to-one lesson, first learner segment, one seller per order and one regional installation. Name the reservation, admission, cancellation and delivery-failure owners. If feasibility requires another sales unit, revise P09a and its prerequisites explicitly |
+| Commercial feasibility | Platform/seller/buyer countries and currency; contractual seller, invoice issuer, collector and provider/card-network merchant of record; validate onboarding, KYC, refunds, payouts, tax and applicable funds responsibilities separately for individuals and institutions before commerce implementation |
+| Participation and public discovery | Individual source and ownership model, relationship between seller and actual instructor, seller admission versus plan availability, listing opt-in, moderation and suspension; public projection and its dedicated search contract |
 | Operations and support | Backoffice owner and staff population; approval, suspension, refund/dispute and delivery support responsibilities. Assign realm/audience, permission/resource scope, exceptional private review and reasoned audit contracts before the first staff reader or crossing |
 | Privacy and distribution | Purpose-based controller/processor assessment, platform versus institution permissions/consent, DSAR/export/erasure and retention ownership; data residency/transfers and media rights. Include Architecture 23 and Phase 03 in the approval impact set |
 | Public-read and commerce security | Owner of the request/host matrix, table classes, reader/writer roles, audit classification and ordered/recoverable fulfillment/payable/payout contract before their first migrations, readers or producers |
@@ -199,9 +204,8 @@ cannot approve an unspecified schema, role or payment arrangement.
 | Pilot evidence | Approve the entry conditions, metric owners and a dated stop/go threshold record before a live pilot; positive evidence is a broad-rollout gate |
 
 Approval of this draft requires the positioning and named roadmap changes together.
-It does not move marketplace orders, payouts or pretend live fulfillment into P02d-2
-seed data. That packet still closes its own command, seed and isolation gates. Any
-approved access/route expansion updates P02d-4–6 before their contracts freeze.
+P02d remains the delivered institution-site foundation. The first marketplace
+consumer owns any new public route, scope admission or data writer decision.
 
 ## Architecture Tests
 

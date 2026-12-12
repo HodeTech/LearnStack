@@ -15,6 +15,7 @@ import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { composeProcessEnvironment, composeSelection, repositoryRoot } from './compose.mjs';
+import { createDevelopmentEnvironment, developmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -363,7 +364,9 @@ export async function startDemo(mode) {
     if (mode === 'ci') {
       if (existsSync(rootEnv) || existsSync(join(appRoot, '.env.local')))
         throw new Error('CI requires an isolated checkout without private root/web configuration');
-      const exampleSource = readFileSync(join(repositoryRoot, '.env.example'), 'utf8');
+      const exampleSource = developmentEnvironment(
+        readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
+      );
       eventReaderEnvironment(exampleSource);
       const values = parseLocalEnvironment(exampleSource);
       for (const [name, suffix] of [
@@ -392,6 +395,11 @@ export async function startDemo(mode) {
       values.InvitationEmail__Smtp__Tls = 'ImplicitTls';
       values.InvitationEmail__Smtp__Username = 'synthetic-ci';
       values.InvitationEmail__Smtp__Password = randomBytes(24).toString('base64url');
+      // The export key ring is checked at API startup like the invitation one.
+      values.DataExport__KeyRing = JSON.stringify({
+        active: 'ci',
+        keys: { ci: randomBytes(32).toString('base64') },
+      });
       values.LEARNSTACK_PUBLIC_HOP_SECRET = randomBytes(32).toString('base64url');
       values.LEARNSTACK_PUBLIC_TLS_CERT = join(privateRoot, 'leaf.pem');
       values.LEARNSTACK_PUBLIC_TLS_KEY = join(privateRoot, 'leaf-key.pem');
@@ -425,11 +433,7 @@ export async function startDemo(mode) {
         { timeout: 15000 },
       );
     } else {
-      if (!existsSync(rootEnv))
-        writeFileSync(rootEnv, readFileSync(join(repositoryRoot, '.env.example')), {
-          flag: 'wx',
-          mode: 0o600,
-        });
+      createDevelopmentEnvironment(rootEnv, join(repositoryRoot, '.env.example'));
       const source = await readRealmEnvironmentFile(rootEnv);
       realmEnvironment(source);
       eventReaderEnvironment(source);

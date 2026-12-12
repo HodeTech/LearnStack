@@ -32,16 +32,21 @@ internal static class SchemaTableClasses
     ];
 
     public static readonly string[] GlobalIdentity = ["users"];
-    public static readonly string[] IdentityPlatform = ["identity_authority", "identity_creation_capacity"];
+    public static readonly string[] IdentityPlatform = ["identity_authority", "identity_creation_capacity",
+        "account_closure_finalization_receipts"];
     public static readonly string[] IdentityContextual = ["memberships", "membership_profiles",
         "membership_role_assignments", "roles", "role_permission_grants", "invitations", "identity_provider_event_targets",
         "federation_connections"];
     public static readonly string[] InvitationProvider = ["invitation_email_envelopes", "invitation_email_attempt_receipts"];
     public static readonly string[] ProviderIngress = ["identity_provider_event_receipts", "identity_provider_event_scan", "identity_provider_event_problems"];
+    // ADR-0106/0107: the organization-scoped request, artifact and ticket receipts and the SQL-only ciphertext chunks.
+    public static readonly string[] IdentityDataRequest = ["data_subject_requests", "data_export_artifacts", "data_export_tickets",
+        "data_export_chunks"];
     public static readonly string[] Data = [.. Existing, .. JobTenant, .. Control, .. Vendor,
-        .. GlobalIdentity, .. IdentityPlatform, .. IdentityContextual, .. InvitationProvider, .. ProviderIngress];
+        .. GlobalIdentity, .. IdentityPlatform, .. IdentityContextual, .. InvitationProvider, .. ProviderIngress, .. IdentityDataRequest];
     public static bool AppSelectDenied(string table) => Control.Contains(table) || Vendor.Contains(table)
-        || table == "identity_creation_capacity" || InvitationProvider.Contains(table) || ProviderIngress.Contains(table);
+        || table is "identity_creation_capacity" or "account_closure_finalization_receipts"
+        || InvitationProvider.Contains(table) || ProviderIngress.Contains(table);
 
     internal static Task<List<string>> ReadAsync(DbConnection connection, DbTransaction? transaction = null) =>
         SchemaQueries.ReadStringsAsync(connection, """

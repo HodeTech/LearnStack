@@ -1,25 +1,38 @@
 # MVP Scope
 
-The MVP proves that LearnStack can power one real education product **without LearnStack
-writing any domain-specific code**. The first tenant happens to be an English-learning
-brand; the same code paths must serve a yoga, coding, music, or driving-school tenant
-provisioned later.
+The first product milestone is a **paid live lesson through the Course Marketplace**.
+The institution-site MVP remains a separate validation of the same education
+foundation. The [roadmap](../roadmap/README.md#execution-order-after-phase-03)
+defines when to work on each path.
 
-The platform substrate below — kernel, tenancy + organization, identity, customization,
-audit, content, media, education, enrollment, progress, assessment, scheduling,
-classroom, notifications, analytics, integrations — ships in **every** deployment. The
-domain-specific shape (CEFR levels, vocabulary cards, placement-test rules, …) is loaded
-as **tenant customization data** ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md))
-at tenant provisioning, not compiled into the binary.
+The shared education foundation supports both channels. Deployment modes use the
+same codebase and qualify their runtime capabilities according to the
+[deployment model](25-deployment-models.md#supported-today-versus-prepared-seam).
+Institutions load their domain-specific shape as tenant customization data at
+provisioning, including vocabulary content types and placement-test rules.
+[Customization decision](../decisions/0018-tenant-driven-customization-model.md)
 
 ## MVP Goal
 
-Run an end-to-end online English-learning tenant on LearnStack, where:
+### Marketplace pilot
+
+An eligible independent instructor or institution publishes an approved offer. A
+learner discovers it, selects an available time, pays for a standalone online
+one-to-one lesson, attends it inside LearnStack and can book again. The seller
+receives the payment owed for a completed purchase. The pilot targets both seller
+types subject to documented feasibility. [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md)
+and [Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md) remain Proposed
+and own the commercial and implementation boundaries.
+
+### Institution-site validation
+
+Run an end-to-end online English-learning tenant on LearnStack, driven by
+customization data and supported by the same code paths as unrelated tenants:
 - The public site is content-managed.
 - The course catalog is real.
 - Learners enroll and progress through lessons.
-- Speaking practice happens **inside** an in-app live classroom with attendance and
-  recording.
+- Speaking practice happens **inside** an in-app live classroom. Attendance is
+  recorded. Recording consent and metadata are supported under the tenant's policy.
 - The tenant's domain shape (CEFR taxonomy, vocabulary content type, placement-test
   scoring rule, speaking-practice lesson item, lesson-package custom fields) is loaded
   from `TenantContentType`, `TenantLevelTaxonomy`, `TenantScoringRule`, etc. **No
@@ -36,8 +49,9 @@ Run an end-to-end online English-learning tenant on LearnStack, where:
 
 ## Vertical Slice First
 
-Rather than building every module to feature parity before moving on, the MVP cuts a
-**vertical slice** from tenant resolution to learner outcome:
+The [MVP Vertical Slice](19-mvp-vertical-slice.md) specifies the marketplace
+journey and its end-to-end evidence. The institution-site journey continues as a
+separate regression and customization proof:
 
 ```mermaid
 flowchart LR
@@ -46,16 +60,19 @@ flowchart LR
   enroll[Gets enrolled in recommended course]
   consume[Consumes lessons + progress]
   speak[Joins speaking session in classroom]
-  recorded[Session recording stored]
+  recorded[Attendance recorded]
 
   visitor --> signup --> enroll --> consume --> speak --> recorded
 ```
 
-Every phase delivers a thin layer across this slice rather than a deep layer in one
-module. The same slice runs against the second (non-English) tenant in the cross-tenant
-test pass.
+Each owning phase verifies the journey at its handoff. Cross-tenant tests exercise
+the second (non-English) tenant using the same core paths.
 
 ## In Scope
+
+The sections below describe the wider institution and platform capabilities.
+[Phase 09a's proposed packets](../roadmap/phase-09a-course-marketplace-pilot.md#proposed-packets)
+own the narrower marketplace pilot and the shared handoffs it consumes.
 
 ### Platform Kernel
 - Cross-cutting ports wired to `InProcessEventBus`, `InMemoryCacheService`, and
@@ -66,8 +83,9 @@ test pass.
 - APISIX gateway in standalone mode (YAML hot-reload) — JWT verification, CORS,
   rate-limit, custom-host routing. See [30-api-gateway.md](30-api-gateway.md) and
   [ADR-0015](../decisions/0015-api-gateway-apisix.md).
-- `IEntitlementProvider` interface with `NullEntitlementProvider` default for
-  development; Hub-backed and signed-license-key implementations land in Phase 02c.
+- `IEntitlementProvider` interface with `NullEntitlementProvider` as the current
+  default across deployment modes. [ADR-0035](../decisions/0035-demand-gated-infrastructure.md)
+  owns the trigger and delivery owner for the Hub-backed and signed-license paths.
 - `IHostToTenantResolver` + `platform_host_to_tenant` projection (host → tenant_id),
   populated by Hub for SaaS / by config for Self-Hosted.
 - `platform_entitlement_cache` projection (15-min TTL, eager-invalidated on the
@@ -253,14 +271,14 @@ retains field telemetry, load testing and production performance hardening.
 
 | Capability | Reason for deferral | Owning phase |
 |------------|---------------------|--------------|
-| Full subscription lifecycle | MVP uses manual enrollment + manual payment + optional Stripe/iyzico via adapter. | Phase 09 (storefront billing adapter delivers the basics; full subscription lifecycle extends post-MVP) |
+| Full storefront subscription lifecycle | Institution-site validation uses manual enrollment. Its optional paid storefront variant consumes Phase 09. The marketplace pilot sells a single booked lesson. | Phase 09 delivers storefront payment basics. Full subscriptions extend post-MVP. |
 | Hub-side platform billing & invoicing | Hub Foundation ships entitlements; full plan/billing/invoice is Hub-roadmap. | Phase 09b (parallel Hub track) |
 | Hub Marketplace (template / customization-data sharing) | Out of scope for MVP exit. | Phase 12 (optional) |
 | Advanced assessment (essay grading, adaptive) | Out of scope; placeholder question types only. | Post-MVP backlog (no phase yet) |
 | Native mobile apps | Web-first; mobile considered after Phase 11. | Post-MVP backlog (no phase yet) |
 | Complex reporting dashboards | Read models exist; dashboards beyond the basics are post-MVP. | Phase 11 ships baseline dashboards; advanced reporting is post-MVP backlog |
 | LTI / xAPI implementation | Integrations module is ready; protocol implementations are post-MVP. | Post-MVP backlog (Integrations module structure lands in Phase 09) |
-| Course Marketplace | Endorsed hybrid target; still outside the Accepted MVP exit. | [Proposed Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md), under ADR-0049; no delivery authorization yet |
+| Marketplace group/course orders, prepaid lesson packs and sellers outside the pilot installation | The first paid journey exercises a standalone lesson and the smallest recoverable sales flow. | Phase 09a owns subsequent offer scope decisions. The [marketplace delivery contracts](34-course-marketplace-scoping.md#first-sale-and-delivery) identify the separate capacity, course access, ledger and external-source decisions. |
 | AI features (pronunciation feedback, transcription) | Post-MVP. Hooks in the classroom event stream make later addition straightforward. | Post-MVP backlog (no phase yet) |
 | Whiteboard, breakout rooms | Post-MVP. | Post-MVP backlog (no phase yet) |
 | Self-service tenant signup | Tenants are provisioned by Hub admin (SaaS) or CLI (Self-Hosted) in MVP. | Post-MVP backlog (no phase yet) |
@@ -284,6 +302,19 @@ If a candidate feature cannot be expressed via the customization aggregates
 extend a customization aggregate?" — not "should we add a core module?".
 
 ## Exit Criteria for MVP
+
+### Marketplace pilot exit
+
+Apply the [Phase 09a exit decision](../roadmap/phase-09a-course-marketplace-pilot.md#phase-exit-decision).
+It requires accepted first-writer contracts, applicable production readiness, a
+verified purchase and delivered lesson, recoverable refund and settlement, and
+measured evidence for a decision to expand, stop or revise the pilot. This is the
+proposed first product exit.
+
+### Institution-site exit
+
+These existing institution validation criteria apply when the institution track
+claims its full MVP journey.
 
 - A visitor opens an English-tenant public site rendered by LearnStack.
 - They can start a placement test.

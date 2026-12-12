@@ -5,10 +5,17 @@
 [ADR-0019](../decisions/0019-learnstack-hub.md),
 [ADR-0020](../decisions/0020-triple-deployment-hybrid-license.md).
 
-LearnStack is a **platform for building education platforms**. This document defines the
-three layers of the platform: who builds what, who owns what, who pays for what.
+LearnStack's education foundation gives institutions an isolated place to run
+their own sites, content and teams. This document describes that institution
+model. Institutions can also apply to publish offers in the proposed marketplace.
+Phase 09a owns how independent sellers and marketplace records are scoped.
+[Product vision](01-platform-vision.md) · [Marketplace scope](34-course-marketplace-scoping.md)
 
 ## 1. The three layers
+
+The diagram shows institution tenants and their organizations. The Hub manages
+tenant lifecycle. Each tenant stores and operates its own content and teams on
+the shared LearnStack core.
 
 ```mermaid
 flowchart TB
@@ -190,8 +197,9 @@ owns current qualification state.
 
 ## 4. What customers can do — what LearnStack core does for them
 
-LearnStack core provides the **same set of generic capabilities** to every tenant. The
-domain-specific shape comes from the tenant's customization data (ADR-0018).
+The table describes the target capabilities shared by institution tenants.
+Each tenant defines its subject-specific behavior through customization data
+under ADR-0018. The [roadmap](../roadmap/README.md) owns delivery.
 
 | Capability | LearnStack core provides | Tenant customizes |
 |------------|--------------------------|-------------------|
@@ -205,9 +213,9 @@ domain-specific shape comes from the tenant's customization data (ADR-0018).
 | **Media** | Upload, transcoding (image variants, HLS), CDN delivery, signed URLs | Allowed formats, storage caps (entitlement-gated) |
 | **Reporting** | Per-aggregate metrics, dashboards, exports | Custom report definitions |
 | **Audit** | Audit trail of every command + sensitive read | Retention policy (within plan limits) |
-| **Search** | Meilisearch tenant-scoped indexes per locale | Search-indexed content types (registered as data) |
+| **Search** | Tenant-scoped PostgreSQL full-text search first, with Meilisearch available after a demand trigger. [Tenant search](20-search.md) | Search-indexed content types (registered as data) |
 | **Domain** | Tenant subdomain (`{slug}.learnstack.app`) always | Custom domain (paid feature) via Hub admin |
-| **Branding** | Tenant brand tokens applied as CSS variables | Logo, colours, typography, custom CSS overrides (plan-gated). Open in Phase 02d: the branding keys Phase 02d admits are G16 (b), and whether `tenancy.white_label_branding` governs applying theme tokens or only removing LearnStack attribution is G16 (g), in [Phase 02d's decision register](../roadmap/phase-02d-walking-skeleton.md#the-decision-register); the decision pass that closes G16 edits this row with its answer. |
+| **Branding** | Four validated public color tokens apply across plans. Effective `tenancy.white_label_branding` removes LearnStack attribution. [Theme contract](../modules/tenancy/README.md#whole-theme-setting-and-public-boundary) | Institution theme values now and advanced branding editors planned in [Phase 06](../roadmap/phase-06-renderer-admin-studio.md). |
 | **Localization** | Multi-locale per tenant; en + tr baseline | Adding/removing enabled locales |
 | **Integrations** | Webhook engine, OAuth client manager | Webhook subscriptions, OAuth client definitions |
 

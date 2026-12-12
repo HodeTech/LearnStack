@@ -1,24 +1,27 @@
 # `@learnstack/web`
 
-The single tenant-facing Next.js application per
-[ADR-0009](../../../docs/decisions/0009-frontend-single-app-first.md).
-
-The operator portal (`learnstack-hub-web`) lives in the separate `learnstack-hub`
-repository — not under this `frontend/` directory.
+The LearnStack Next.js product app houses localized institution sites, Studio and
+learner account surfaces. The proposed marketplace uses the single-app approach
+in [ADR-0009](../../../docs/decisions/0009-frontend-single-app-first.md). The Hub
+operator portal lives in the separate `learnstack-hub` repository.
 
 ## Route Groups
 
-Route groups (`(public)`, `(studio)`, `(portal)`) organize files without
-affecting URLs — each surface owns a distinct URL prefix so the three roots
-don't collide at `/`:
+Route groups organize files without changing URLs. These are the existing
+route families and their planned extensions.
 
-| Route group                           | URL prefix                   | Purpose                                      | Phase that fills it in   |
-| ------------------------------------- | ---------------------------- | -------------------------------------------- | ------------------------ |
-| `(public)/[locale]/courses/`          | `/{locale}/courses`          | Implemented catalog, course and lesson pages | 02d; expanded by 04 / 06 |
-| `(public)/[locale]/status/not-found/` | `/{locale}/status/not-found` | Localized fixed 404 recovery document        | 02d                      |
-| `(studio)/studio/`                    | `/studio`                    | Admin + content studio                       | 04 / 06                  |
-| `(portal)/portal/`                    | `/portal`                    | Learner + instructor portal                  | 07                       |
-| `api/`                                | `/api/healthz`               | Exact infrastructure health route            | 02a                      |
+| Route group                           | URL prefix                   | Scope                                                                                                                                       |
+| ------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `(public)/[locale]/courses/`          | `/{locale}/courses`          | Localized institution catalog, course and lesson pages.                                                                                     |
+| `(public)/[locale]/status/not-found/` | `/{locale}/status/not-found` | Localized fixed 404 recovery page.                                                                                                          |
+| `(studio)/studio/`                    | `/studio`                    | Protected tenant administration. Phase 06 adds full content and media authoring.                                                            |
+| `(portal)/portal/`                    | `/portal`                    | Protected account surfaces. Phase 06 owns the shared learner and instructor foundation. Phase 07 builds the enrolled curriculum experience. |
+| `api/`                                | `/api/healthz`               | Exact infrastructure health route.                                                                                                          |
+
+Phase 09a owns the decisions on marketplace host and route admission, listing
+projection and session authority. Institution routes use the tenant-scoped
+contracts described in this document.
+[Pilot decisions](../../../docs/roadmap/phase-09a-course-marketplace-pilot.md#decision-register)
 
 The closed `/api/auth/*` protocol runs in native middleware under ADR-0070;
 there is no general `/api/*` proxy or browser-to-backend bearer forwarding.

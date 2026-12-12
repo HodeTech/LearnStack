@@ -2,9 +2,10 @@
 
 ## Goal
 
-Build the scheduling backbone — instructor availability, live session lifecycle,
-bookings, attendance modelling, session materials — without taking on the WebRTC
-classroom in the same milestone.
+Build instructor availability, reservations, live session lifecycle and session
+materials. Deliver the standalone one-to-one booking path first for
+[Phase 09a](phase-09a-course-marketplace-pilot.md) and keep the same scheduling
+boundary for independently branded sites and course-linked sessions.
 
 This phase was originally part of a combined "08B: Scheduling and In-App Classroom". It
 was split to reduce the load of a single phase (10 domain types, two largely independent
@@ -13,11 +14,11 @@ subsystems) and to keep classroom integration risk isolated.
 [Phase 08c](phase-08c-classroom.md) follows and delivers the in-app classroom that
 consumes the scheduling primitives built here.
 
-Scheduling is deliberately a pure domain phase: it introduces no new infrastructure.
-Every mechanism it relies on already exists — the notification engine from
-[Phase 08a](phase-08a-assessment-notifications.md), the Hangfire background-job host and
-tenant-aware job activator from [Phase 02b](phase-02b-events-auth.md), and the outbox
-from [Phase 02a](phase-02a-kernel-tenancy.md).
+Scheduling uses the Hangfire job host, tenant-aware job activator and outbox
+from [Phase 02b](phase-02b-events-auth.md). Its booking notifications depend on
+[Phase 08a's booking notification handoff](phase-08a-assessment-notifications.md#booking-notification-readiness).
+Course and cohort links consume the applicable [Phase 07](phase-07-enrollment-learner-portal.md)
+contracts when that offer type is enabled.
 
 ## Scope
 
@@ -33,6 +34,44 @@ from [Phase 02a](phase-02a-kernel-tenancy.md).
 - Session capacity enforcement.
 - Session material attachment — files, links, or content entries surfaced inside the
   classroom (rendered in [Phase 08c](phase-08c-classroom.md)).
+
+### Standalone session booking readiness
+
+- An approved offer can sell one scheduled session for the specified instructor, time,
+  duration and seller. Validate time zone and daylight-saving transitions when publishing
+  availability. Preserve the booked instant and the time zone needed to display and explain
+  it. The booking binds the learner, instructor and session from authoritative records.
+- Under [Phase 09a's live product and commerce decisions](phase-09a-course-marketplace-pilot.md#decision-register),
+  prove a bounded hold, expiry and confirmation against one reservation authority.
+  Marketplace and branded-site writers use that authority when offering the same slot.
+  Prove that overlapping holds or confirmations for the same instructor cannot commit
+  where the instructor offers time in more than one selling context. Before activation,
+  either qualify that cross-context conflict contract or bind each pilot instructor's
+  availability to one authoritative scheduling context. Conflict decisions disclose
+  availability and booking outcomes within scope. Private schedules and rosters remain
+  within their original tenant and organization policies.
+- M2 sets the bounded occupancy rule for concurrent holds per admitted buyer and
+  the point where expired holds cease to count. Enforce it at the authoritative
+  reservation boundary across concurrent requests and distinct operation keys.
+- Approve the reservation and payment handoff before its first writer. Use durable
+  references and idempotent transitions. Payment calls run outside the reservation
+  transaction. Before checkout exists, use controlled confirmation and timeout
+  inputs through the accepted booking boundary to prove last-slot races,
+  stale/duplicate confirmations, expiry, cancellation and rescheduling. P09a-3
+  repeats the applicable cases through the provider integration, including expiry
+  during payment. Phase 09a owns the customer remedy when a successful payment
+  cannot be fulfilled, including the resulting release or refund.
+- Confirmations, changes, cancellations and reminders pass through the
+  [booking notification handoff](phase-08a-assessment-notifications.md#booking-notification-readiness).
+  A standalone booking can be proved with no course or cohort attached. Before an exposed
+  booking writer, the owning decision also names the exact seller delivery scope, eligible
+  learner and instructor, authorization and audit contracts.
+
+Before the first person-referencing booking or availability writer, classify the
+stored references and register the participant and locator under
+[ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+Decide export, erasure and retained reconciliation evidence at that writer. Use
+the accepted lifecycle for cancelling or reconciling a reservation or paid booking.
 
 ### Notifications Wiring
 
@@ -64,9 +103,11 @@ The classroom-runtime concepts (`LiveRoom`, `LiveRoomProvider`, `LiveRoomToken`,
 `LiveAttendance`, `LiveRecording`, `LiveSessionEvent`) land in
 [Phase 08c](phase-08c-classroom.md).
 
-Every table behind these concepts is `[TenantOwned]`, and the scheduling ones are
-additionally `[OrganizationScoped]` — a branch schedules its own instructors and its own
-rooms. Each carries an EF global query filter and a Row Level Security policy built from
+The delivery records behind these concepts are `[TenantOwned]` and
+`[OrganizationScoped]` — a seller schedules in the approved delivery scope. Any
+cross-context reservation or conflict mechanism needs an explicit owner, authority and
+data-minimization decision before its first reader or writer. Delivery records carry an
+EF global query filter and a Row Level Security policy built from
 the canonical template in [Database Standards](../standards/05-database.md), per
 [ADR-0003 Amendment 3](../decisions/0003-tenant-isolation-defense-in-depth.md).
 
@@ -97,10 +138,9 @@ the canonical template in [Database Standards](../standards/05-database.md), per
 
 ## Risks
 
-**Job contract prerequisite — 2026-10-15.** ADR-0047 and the P02b-4 package are
-Accepted; runtime/proofs remain pending. Its immediate/delayed submission and
-execution cancellation do not implement
-domain schedule cancellation or replacement. Before reminder/lifecycle writers,
+**Job contract prerequisite.** The runtime under ADR-0047 and the P02b-4 package
+provides immediate/delayed submission and execution cancellation. Before
+reminder/lifecycle writers,
 this phase must define a tenant/org-scoped logical occurrence key and revision,
 transactional deduplication/replacement and a stale/cancelled-intent no-op guard.
 Pin cancel-versus-send behavior explicitly; a notice already sent cannot be
@@ -112,20 +152,19 @@ still owes its domain cancellation/replacement contract.
 
 - Building scheduling as a general-purpose calendar product instead of a focused
   live-session scheduler.
-- Hard-coupling scheduling to the live-classroom runtime; the seam between scheduling
-  and classroom is the `LiveSession` aggregate id only.
+- Coupling scheduling to the live-classroom runtime. Classroom uses the stable
+  session id and the admitted participant/booking read contract described below.
 - Timezone handling sloppiness — instructor availability windows have a timezone;
   sessions store UTC + the host's timezone at booking time.
 
 ## Phase Exit Decision
 
-[Phase 08c](phase-08c-classroom.md) can begin when an instructor's availability produces
-bookable sessions, a booking survives the full lifecycle (create, confirm, reschedule,
-cancel) with conflicts and capacity enforced, the booking notifications arrive through
-the [Phase 08a](phase-08a-assessment-notifications.md) engine, and cross-tenant and
-cross-organization isolation tests over the new scheduling tables are green under
-`learnstack_app`.
+The [standalone booking handoff](#standalone-session-booking-readiness) supplies the
+reservation and lifecycle evidence consumed by [Phase 08c](phase-08c-classroom.md)
+and [Phase 09a](phase-09a-course-marketplace-pilot.md). Full Phase 08b exit also requires
+the scheduling API and administrative view, the course/cohort and materials paths in
+scope, and cross-tenant and cross-organization isolation tests under `learnstack_app`.
 
-The classroom phase consumes exactly one thing from here — the `LiveSession` aggregate
-id. If Phase 08c needs any other scheduling internal, the seam is wrong and belongs back
-in this phase.
+The classroom resolves the `LiveSession` by id through the accepted application
+boundary. Admission consumes authoritative participant and booking facts through that
+boundary. Scheduling retains ownership of its state and storage.

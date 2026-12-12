@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -467,7 +468,7 @@ class AggregateControls(unittest.TestCase):
         self.assertEqual(('quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85', 'postgres:18.4-alpine',
                           'edoburu/pgbouncer:v1.26.0-p0', 'axllent/mailpit:v1.29.7'), RESULTS.FIXTURE_IMAGES)
         pulls = [call for call in command.call_args_list if call.args[0][0] == RESULTS.OWNER.DOCKER]
-        self.assertEqual([mock.call(['/usr/bin/docker', 'pull', image], 610,
+        self.assertEqual([mock.call(['/usr/bin/docker', 'pull', image], 555,
                                     'fixture_image_pull_failed_' + component, cap=55, diagnose=True)
                           for component, image in zip(('keycloak', 'postgres', 'pgbouncer', 'mailpit'), RESULTS.FIXTURE_IMAGES)], pulls)
         self.assertEqual(RESULTS.OWNER.GIT, command.call_args_list[0].args[0][0])
@@ -496,7 +497,7 @@ class AggregateControls(unittest.TestCase):
                 self.assertEqual(0, RESULTS.prepare_fixture_images('ordinary-0'))
                 pulls = [call for call in command.call_args_list if call.args[0][0] == RESULTS.OWNER.DOCKER]
                 self.assertEqual(4, len(pulls))
-                self.assertTrue(all(call.args[1] == 500 + min(110,
+                self.assertTrue(all(call.args[1] == 500 + min(55,
                     RESULTS.OWNER.ORDINARY_JOB_SECONDS - RESULTS.OWNER.RESERVE_SECONDS - elapsed) for call in pulls))
                 self.assertTrue(all(call.kwargs == {'cap': 55, 'diagnose': True} for call in pulls))
         for images in ((), RESULTS.FIXTURE_IMAGES[:2], RESULTS.FIXTURE_IMAGES[:3], RESULTS.FIXTURE_IMAGES[1:], RESULTS.FIXTURE_IMAGES[::2],
@@ -523,7 +524,7 @@ class AggregateControls(unittest.TestCase):
         self.assertEqual({'protocol': 1, 'fixtureImagePreparationSeconds': sum(durations),
             'images': [{'image': image, 'pullSeconds': seconds}
                        for image, seconds in zip(RESULTS.FIXTURE_IMAGES, durations)]}, json.loads(output.getvalue()))
-        self.assertEqual([610, 610, 610, 610], [call[1] for call in state['pulls']])
+        self.assertEqual([555, 567.125, 567.375, 607.375], [call[1] for call in state['pulls']])
         self.assertTrue(all(call[3] == {'cap': 55, 'diagnose': True} for call in state['pulls']))
         self.assertNotIn('PRIVATE-CANARY', output.getvalue())
         def exhaust(*args, **kwargs):
@@ -532,6 +533,34 @@ class AggregateControls(unittest.TestCase):
         with self.fixture_preparation(pull=exhaust, monotonic=lambda: state['now']) as (_, output):
             self.refuses('fixture_setup_deadline_exhausted', RESULTS.prepare_fixture_images, 'ordinary-0')
         self.assertEqual('', output.getvalue(), 'an incomplete four-image preparation publishes no success metadata')
+
+    def test_fixture_image_transient_failure_retries_within_the_original_image_budget(self):
+        cases = (('timeout', 23, False, 5), ('unavailable', 12, False, 5),
+                 ('timeout', 55, False, 1), ('unavailable', 12, True, 2))
+        for kind, first_wall, second_fails, expected_calls in cases:
+            with self.subTest(kind=kind, first_wall=first_wall, second_fails=second_fails):
+                now, pulls = 500, []
+                def pull(argv, deadline, reason, **kwargs):
+                    nonlocal now
+                    pulls.append((argv, deadline))
+                    if len(pulls) == 1:
+                        now += first_wall
+                        raise RESULTS.OWNER.Refusal(reason + '_' + kind)
+                    if len(pulls) == 2 and second_fails:
+                        raise RESULTS.OWNER.Refusal(reason + '_' + kind)
+                    return b''
+                with self.fixture_preparation(pull=pull, monotonic=lambda: now) as (_, output):
+                    if expected_calls == 5:
+                        self.assertEqual(0, RESULTS.prepare_fixture_images('ordinary-0'))
+                        self.assertEqual(first_wall, json.loads(output.getvalue())['images'][0]['pullSeconds'])
+                    else:
+                        self.refuses('fixture_image_pull_failed_keycloak_' + kind,
+                                     RESULTS.prepare_fixture_images, 'ordinary-0')
+                        self.assertEqual('', output.getvalue())
+                self.assertEqual(expected_calls, len(pulls))
+                if expected_calls > 1:
+                    self.assertEqual(pulls[0], pulls[1])
+                self.assertEqual(555, pulls[0][1])
 
     def test_fixture_preparation_verifies_closed_mode_source_and_runner_before_any_pull(self):
         for mode in ('base', 'native-shard', 'ordinary', 'ordinary-00', 'ordinary--1',
@@ -580,13 +609,16 @@ class AggregateControls(unittest.TestCase):
                     if step.get('name') == 'Compose stack validates, with and without the gated profile')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / '.env.example').write_text('DEVELOPMENT_PLACEHOLDER=value\n')
+            (root / 'scripts').mkdir()
+            for name in ('Makefile', '.env.example', 'scripts/development-env.mjs'):
+                shutil.copyfile(ROOT / name, root / name)
             docker = root / 'docker'
-            docker.write_text('#!/bin/sh\nexit 17\n')
+            docker.write_text('#!/bin/sh\ntest -s .env || exit 16\nexit 17\n')
             docker.chmod(0o700)
             failed = subprocess.run(['/bin/bash', '-e', '-c', step['run']], cwd=root,
-                env={'PATH': str(root) + ':/usr/bin:/bin'}, capture_output=True, text=True, timeout=5)
-            self.assertEqual(17, failed.returncode)
+                env={'PATH': os.pathsep.join((str(root), os.environ['PATH']))},
+                capture_output=True, text=True, timeout=5)
+            self.assertEqual(17, failed.returncode, failed.stderr)
             self.assertFalse((root / '.env').exists())
 
     def test_yaml_parser_refuses_duplicates_aliases_tags_multiple_documents_and_complex_keys(self):

@@ -299,7 +299,7 @@ public sealed class GetAccountSiteQueryTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
             binder: null, args: [tenant, organization], culture: null)!;
 
-    private static TestContext Copy(ITenantContext context) => new(
+    private static TestContext Copy(TenantContext context) => new(
         context.TenantId, context.OrganizationId, context.UserId, context.Origin, context.HostScope);
 
     private sealed record TestContext(

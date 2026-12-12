@@ -1,15 +1,17 @@
 # LearnStack Roadmap
 
-This roadmap describes how LearnStack evolves from an architecture concept into a
-white-label platform for multi-branch education businesses that teach live.
+LearnStack brings together people who want to learn and people who want to teach.
+The first marketplace milestone is a lesson that a learner can find, book, pay
+for and attend, and that an instructor or institution can offer and deliver.
+Institutions can also run sites under their own brands and domains.
+[Platform vision](../architecture/01-platform-vision.md) ·
+[Proposed pilot](phase-09a-course-marketplace-pilot.md)
 
-LearnStack is not a single LMS implementation. It is an education-aware CMS, learning
-engine, and platform foundation that powers multiple brands, landing pages, catalogs,
-portals, and education products across domains — language schools, yoga studios, music
-schools, coding bootcamps — on the same code paths, differing only in **tenant
-customization data** ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md)).
-That claim has a stated edge: see
-[Platform Vision § Genericity boundary](../architecture/01-platform-vision.md).
+Both product channels use the shared education foundation. Language schools,
+yoga studios, music schools and coding bootcamps can shape their own sites,
+catalogs and learning workflows through tenant customization data.
+[Customization decision](../decisions/0018-tenant-driven-customization-model.md) ·
+[Genericity boundary](../architecture/01-platform-vision.md#genericity-boundary)
 
 The roadmap also references the **`learnstack-hub`** companion (separate repository, see
 [ADR-0019](../decisions/0019-learnstack-hub.md)). Hub's own plan lives in **its own
@@ -39,6 +41,47 @@ that puts a working education site in a browser immediately after the kernel is 
 rather than five phases later. Genericity is proven continuously from Phase 02d onward,
 not deferred to the showcase phase.
 
+## Execution Order After Phase 03
+
+**Start with the [Phase 09a decision pass](phase-09a-course-marketplace-pilot.md#proposed-packets)
+once [Phase 03 exits](phase-03-identity-admin.md#phase-exit-decision).** Phase 03
+closure is the planning baseline. Its own Status block and exit evidence determine
+actual closure. Feasibility preparation can use the Phase 03 closeout window.
+Phase 09a and [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md)
+remain Proposed. Contract acceptance and the applicable first-writer gates
+control which implementation can start, including the Phase 03 G20 disposition
+before any affected administration-grant change.
+
+The first product milestone is one paid, scheduled, standalone online one-to-one
+lesson delivered in LearnStack. The initial planning scope is one seller per
+checkout, one market and currency, and one LearnStack-operated SaaS installation.
+The pilot targets a curated group of independent instructors and institutions
+subject to seller and payment feasibility. [Phase 09a](phase-09a-course-marketplace-pilot.md)
+owns the pilot scope, release criteria and stop/go decision.
+
+| Order | Work to advance | Evidence for the next handoff |
+|---|---|---|
+| **1. Scope and feasibility** | P09a-0 records the sale unit, both seller paths, provider and market feasibility, data rights and scope, and pilot metrics. Identify the first writer and proof owner for each shared handoff. | An explicit proceed, re-scope or stop decision in the Phase 09a delivery log. Proceeding requires ADR-0049 and M1 acceptance for the chosen scope. |
+| **2. Seller and learner entry** | P09a-1/2 build seller, listing and moderation operations and the public catalog. Advance the [06 shared portal](phase-06-renderer-admin-studio.md#shared-portal-foundation), [08a booking notifications](phase-08a-assessment-notifications.md#booking-notification-readiness) and [09 payment capability](phase-09-billing-integrations-analytics.md#marketplace-payment-capability) in parallel as contracts permit. | Exercise seller and catalog workflows together. Qualify public listing admission and withdrawal. The [data-rights handoff](phase-11-production-hardening.md#marketplace-data-rights-readiness) precedes any applicable real data writer. Booking-backed offers need M2 and the scheduling handoff. |
+| **3. Booking and delivery** | [08b standalone booking](phase-08b-scheduling.md#standalone-session-booking-readiness) and [08c standalone classroom admission](phase-08c-classroom.md#standalone-session-delivery-readiness). | Deliver a real booking from the approved non-commerce test path. Verify hold limits, conflicts, scoped join, revocation, callback ownership and recovery from missing attendance before using it to settle an order. |
+| **4. Paid journey** | P09a-3 joins the approved seller, offer, booking and delivery paths to the required Phase 09 provider capability. | Qualify [the pre-live journey](phase-09a-course-marketplace-pilot.md#pre-live-journey-proof). Cover truthful checkout and recovery, independently attributed repeat booking, refunds and settlement for each admitted seller path, and stopping sales while a payment is in flight. |
+| **5. Live pilot and decision** | P09a-4 admits real sales after the [Phase 11 production proofs](phase-11-production-hardening.md#marketplace-pilot-production-readiness) and M10/M11. Begin applicable Phase 11 work at its first consumer. | Verify the first bounded purchases and their delivery and settlement. Record the outcome against the agreed thresholds before broadening eligibility, geography or sale types. |
+
+Use this table to pick the next eligible handoff. P09a-0 links each shared handoff
+to the owning phase and names where its decision and proof will be recorded.
+When a phase opens a packet, record its state in its Status block, gate state in
+its register and dated acceptance, proof and closeout in its delivery log. Until
+that entry exists, the handoff is planned. A blocked handoff leaves independent
+work eligible under its own entry conditions.
+
+### Continuing tracks
+
+| Outcome | Work order |
+|---|---|
+| **A full institution site and learning journey** | [04 CMS and media](phase-04-cms-media-pages.md#marketplace-and-institution-site-dependencies) supplies shared authoring contracts to [05 versioned courses and rules](phase-05-education-learning-content.md#course-delivery-dependencies) and published pages to [06 institution-site rendering](phase-06-renderer-admin-studio.md). The course and portal contracts feed [07 access and progress](phase-07-enrollment-learner-portal.md#course-enrollment-and-standalone-session-boundary). The rules feed [08a assessment](phase-08a-assessment-notifications.md), while 07 feeds the course-linked extensions in 08b/08c. Verify them together in [10](phase-10-english-learning-mvp.md). Sample content may be prepared against each earlier handoff. |
+| **Institution sales or a broader marketplace offer** | Extend [09](phase-09-billing-integrations-analytics.md) where the institution storefront needs it. A marketplace group or course offer starts from a new [Phase 09a scope decision](phase-09a-course-marketplace-pilot.md#phase-exit-decision), then consumes the applicable 05/07 course and capacity contracts. Choose the next offer from pilot evidence and its delivery obligations. |
+| **A broader supported release** | Extend [Phase 11](phase-11-production-hardening.md#phase-exit-decision) to the products, topology and deployment modes claimed for the release. The Hub tracks and individual adapters follow the triggers below. |
+
 ## Phases
 
 - [Phase 00: Product Strategy and Architecture Definition](phase-00-product-architecture.md) — **complete**
@@ -55,6 +98,8 @@ not deferred to the showcase phase.
   — its Status block owns current packet state; its packet plan and decision
   register define dependencies and first-writer boundaries.
 - [Phase 04: Headless CMS, Page Builder, and Media Library](phase-04-cms-media-pages.md)
+  — its Status block owns packet state; its decision register holds the gates each
+  packet opens with.
 - [Phase 05: Education Catalog and Learning Content](phase-05-education-learning-content.md)
 - [Phase 06: Public Site Renderer and Admin Studio](phase-06-renderer-admin-studio.md)
 - [Phase 07: Enrollment, Learner Portal, and Progress Tracking](phase-07-enrollment-learner-portal.md)
@@ -62,6 +107,8 @@ not deferred to the showcase phase.
 - [Phase 08b: Scheduling and Booking](phase-08b-scheduling.md)
 - [Phase 08c: In-App Live Classroom](phase-08c-classroom.md)
 - [Phase 09: Billing, Integrations, and Analytics](phase-09-billing-integrations-analytics.md)
+- [Phase 09a: Course Marketplace Pilot](phase-09a-course-marketplace-pilot.md)
+  — Proposed. Its Status block and M1–M11 register own packet and gate state.
 - [Phase 10: Tenant Customization Showcase (online English education)](phase-10-english-learning-mvp.md)
 - [Phase 11: Production Hardening, Operations, and Scale](phase-11-production-hardening.md)
 
@@ -75,57 +122,79 @@ the Hub repository for the rest:
 > **Identifier note.** Phase identifiers are stable and load-bearing: they appear in
 > commit messages, branch names, pull requests, architecture-test registrations, and
 > across both repositories. `02d` was added after `02b` and `02c` already existed, so it
-> sorts last alphabetically while running **before** them in dependency order. The
-> dependency map below is authoritative for order; filename order is not.
+> sorts last alphabetically while running **before** them in dependency order.
+> Phase 09a planning opens before the rest of the post-03 pilot chain. Use the
+> [execution order](#execution-order-after-phase-03) and the dependency map below.
 
-## Proposed additional track
+## Marketplace and Institution-Site Boundaries
 
-[Phase 09a: Course Marketplace Pilot](phase-09a-course-marketplace-pilot.md) records
-the endorsed hybrid target from 2026-10-02. It remains Proposed under ADR-0049;
-it is not an Accepted extension of the dependency map or MVP exit. It separates
-institution-storefront billing (Phase 09), learner marketplace commerce (proposed
-09a), Hub software billing (09b) and Hub customization bundles (12).
-Its M1–M11 register assigns commercial, capacity, privacy, staff-access and recovery
-decisions to their first consumers. Those contracts do not hold P02d-2 preparation.
+- Phase 09 owns institution-storefront commerce. Phase 09a owns marketplace learner
+  commerce subject to ADR-0049 acceptance. Phase 09b covers Hub software billing.
+  Phase 12 covers Hub customization bundles.
+- Institution-site scope continues in Phases 04–07, the education/assessment work in
+  08a, and the Phase 10 customization showcase. Phase exits and their evidence still
+  apply when that track consumes the full phase. The standalone pilot consumes the
+  named handoffs in the execution table.
+- Course Marketplace listings and public search use the approved public
+  projection. Tenant CMS/search and privileged operator search keep their original
+  scopes. Published courses, paid course access and booked sessions have distinct
+  authorities. [Marketplace architecture](../architecture/34-course-marketplace-scoping.md)
 
 ## Phase Dependency Map
 
 ```mermaid
 flowchart TB
-    p00[Phase 00<br/>Strategy]
-    p01[Phase 01<br/>Repo + Tooling]
-    p02a[Phase 02a<br/>Kernel + Tenancy + Org + Sockets]
-    p02d[Phase 02d<br/>Two-Tenant Walking Skeleton]
-    p02b[Phase 02b<br/>Identity Integration + Events]
-    p02c[Phase 02c<br/>Hub Integration]
-    p03[Phase 03<br/>Identity Domain + RBAC]
-    p04[Phase 04<br/>CMS + Media]
-    p05[Phase 05<br/>Catalog + Learning]
-    p06[Phase 06<br/>Renderer + Studio]
-    p07[Phase 07<br/>Enrollment + Portal]
-    p08a[Phase 08a<br/>Assessment + Notifications]
-    p08b[Phase 08b<br/>Scheduling]
-    p08c[Phase 08c<br/>Classroom]
-    p09[Phase 09<br/>Billing + Integrations]
-    p10[Phase 10<br/>Tenant Showcase]
-    p11[Phase 11<br/>Production + Demand-Gated Adapters]
+    p00[Phase 00] --> p01[Phase 01] --> p02a[Phase 02a] --> p02d[Phase 02d] --> p02b[Phase 02b] --> p03[Phase 03 exit]
+    p02b -.-> hub[02c Hub integration]
 
-    p00 --> p01 --> p02a --> p02d --> p02b --> p03 --> p04 --> p05 --> p06
-    p06 --> p07 --> p08a --> p08b --> p08c --> p09 --> p10 --> p11
-    p02b -. unblocks .-> p02c
-    p02c -. parallel, non-blocking .-> p11
+    p03 --> plan[P09a-0 scope and first decisions]
+    plan --> supply[P09a-1/2 seller and catalog]
+    p03 --> portal[06 shared portal]
+    portal -->|authenticated screens| supply
+    plan --> notifications[08a booking notifications]
+    plan --> pay[09 required payment capability]
+    portal --> booking[08b standalone booking]
+    notifications --> booking
+    plan --> booking
+    booking --> classroom[08c standalone delivery]
+    supply --> sale[P09a-3 paid journey]
+    classroom --> sale
+    pay --> sale
+    plan --> readinessPrep[11 pilot environment and readiness preparation]
+    readinessPrep -. conditional data rights before first write .-> supply
+    readinessPrep --> readiness[11 applicable pilot production proofs]
+    sale --> readiness
+    readiness --> pilot[P09a-4 live pilot]
+
+    p03 --> cms[04 CMS and media]
+    cms -->|shared contracts| courses[05 versioned courses]
+    cms -->|published page and applicable media| site[06 institution-site expansion]
+    courses --> site
+    courses --> enrollment[07 enrollment and progress]
+    portal --> enrollment
+    courses --> assessment[08a assessment]
+    enrollment --> assessment
+    enrollment --> courseLive[08b/08c course-linked reservations and admission]
+    classroom --> courseLive
+    site --> showcase[10 full institution showcase]
+    enrollment --> showcase
+    assessment --> showcase
+    courseLive --> showcase
 ```
 
-**Reading the map.** The spine is the critical path. Phase 02c hangs off it rather than
-sitting in it: LearnStack runs on `NullEntitlementProvider` until a tenant must be
-billed or plan-gated, which is the trigger condition
-[ADR-0035](../decisions/0035-demand-gated-infrastructure.md) records for it.
+The diagram shows handoffs. The execution table above is its text equivalent for
+the post-03 pilot. The institution track builds its CMS, catalog, Studio,
+enrollment and assessment capabilities toward the Phase 10 showcase. Its
+course-linked live journey also consumes the 08b/08c course contracts. The
+owning phases specify narrower dependencies and any required assets and
+controls. Phase 02c follows its documented demand trigger.
 
 ## Parallel and Demand-Gated Tracks
 
-| Track | Relationship to the spine | Trigger |
+| Track | Relationship to the pilot | Trigger |
 |---|---|---|
-| Phase 02c — Hub Integration | Parallel from Phase 02b onward; never blocks | A tenant must be billed or plan-gated |
+| Phase 02c — Hub Integration | Parallel. Pilot scope may consume its applicable capabilities. | A tenant must be billed or plan-gated |
+| Institution sites and course delivery | Phases 04–07 and the course/assessment parts of 08a–08c. Phase 10 exercises the full institution journey. | Begin independent packets against their own entry gates. A capability joins the pilot when its selected offer consumes it. |
 | Hub repository work (`P02c-*`) | Independent repository, own cadence | See `../LearnStack-Hub/docs/roadmap/` |
 | Phase 09b — Hub Billing | Pointer; the plan lives in the Hub repository | Commercial billing needed |
 | Phase 12 — Hub Marketplace | Pointer; post-MVP, optional | Product-market evidence |
@@ -186,7 +255,7 @@ noted below the table:
 | `## Deliverables` | What exists at the end that did not exist at the start |
 | `## Completion Criteria` | Observable statements a reviewer can check |
 | `## Risks` | What tends to go wrong here, and the mitigation |
-| `## Phase Exit Decision` | The gate: what must be true before the next phase begins |
+| `## Phase Exit Decision` | What must be proved to close the full phase. The dependency map and phase handoffs identify when individual consumers can begin. |
 
 Three exceptions, all deliberate:
 
@@ -282,6 +351,10 @@ Each open question is a **gate**, answered at its last responsible moment:
 
 At the end of this roadmap, LearnStack can:
 
+- Admit eligible independent instructors and institutions, let them publish
+  approved live offers, and let a learner discover, purchase and attend one with
+  recoverable refunds and seller settlement. Phase 09a owns the evidence and
+  stop/go criteria for the first market.
 - Provision a tenant with at least one default organization — through the Hub for
   SaaS / Dedicated, through the CLI for Self-Hosted.
 - Load tenant customization data (content types, page blocks, lesson item types, level

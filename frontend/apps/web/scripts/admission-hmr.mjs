@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+function hmrFailure(stage) {
+  const failure = new Error('Development admission proof failed');
+  Object.defineProperty(failure, 'admissionStage', { value: stage });
+  return failure;
+}
+
 export async function verifyHmrAdmission({
   app,
   configuration,
@@ -34,6 +40,7 @@ export default async function HmrAdmissionProbe() {
   let child;
   let watcher;
   let changed = false;
+  let failure;
   let stage = 'hmr-setup';
   try {
     writeFileSync(path, page('admission-hmr-before'));
@@ -90,19 +97,25 @@ export default async function HmrAdmissionProbe() {
     await checkpoint('hmr-after');
   } catch {
     // Closed diagnostic token only; never forward request, response or provider text.
-    const failure = new Error('Development admission proof failed');
-    Object.defineProperty(failure, 'admissionStage', { value: stage });
-    throw failure;
+    failure = hmrFailure(stage);
   } finally {
-    watcher?.close();
     try {
-      writeFileSync(path, original);
-    } finally {
       try {
-        if (child) await stopNative(child);
+        watcher?.close();
       } finally {
-        if (changed) await checkpoint('hmr-restore');
+        try {
+          writeFileSync(path, original);
+        } finally {
+          try {
+            if (child) await stopNative(child);
+          } finally {
+            if (changed) await checkpoint('hmr-restore');
+          }
+        }
       }
+    } catch {
+      failure ??= hmrFailure('hmr-cleanup');
     }
   }
+  if (failure) throw failure;
 }

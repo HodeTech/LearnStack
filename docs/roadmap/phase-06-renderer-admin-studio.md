@@ -2,21 +2,51 @@
 
 ## Goal
 
-Turn CMS and education catalog data into real product experiences: a complete public
-tenant site renderer, a usable Admin Studio, and the portal shell that every
-learner-facing and instructor-facing screen after this phase is built into.
+Deliver the shared authenticated portal foundation early. Complete the public
+renderer and Admin Studio for institutions that operate independent branded sites.
+Marketplace surfaces use the shared foundation under their own
+[Phase 09a](phase-09a-course-marketplace-pilot.md) admission and presentation contracts.
 
 [Phase 02d](phase-02d-walking-skeleton.md) delivers the public read API and trusted
 server transport through P02d-5. P02d-6 owns catalog, course-detail/outline and
 lesson pages, now implemented with product proofs and passing manual accessibility
 smoke. P02d-7 implements the demo, narrow Playwright library browser proof and
-Lighthouse audits. This phase deepens that bounded path with authored navigation,
-tenant error pages, complete block composition and editing surfaces.
+Lighthouse audits.
+[Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06) adds a minimum
+published-page renderer, its first media and markup sinks and page preview. This phase
+deepens that bounded path with authored navigation, tenant error pages, complete block
+composition and editing surfaces.
 
 After this phase, LearnStack publishes a simple but real education website for a tenant,
 and a non-developer tenant admin can maintain it.
 
 ## Scope
+
+### Shared portal foundation
+
+After the [Phase 03](phase-03-identity-admin.md) exit, deliver the authenticated
+`(portal)` shell in `apps/web`, with verified session entry, role-aware navigation,
+localized status and error states, and the SDK and accessibility controls needed
+by its first screens. Establish the protected browser test foundation with the
+shell. Evidence covers a real-provider sign-in and a protected route, refusal of
+a caller without the required authority, and session and scope isolation across
+the two seeded tenant hosts. Existing response, cookie and history protections
+apply as new operations are admitted.
+
+Phase 09a, [Phase 08b](phase-08b-scheduling.md), and
+[Phase 08c](phase-08c-classroom.md) consume this handoff for their authenticated
+screens. Public marketplace discovery has its own
+[Phase 09a projection and host decisions](phase-09a-course-marketplace-pilot.md#decision-register).
+Authenticated marketplace buyer and seller routes also need their own admitted
+host, session, permissions and API/BFF operations under those decisions. A tenant
+role in the shared shell grants only the authority of that tenant context.
+
+The shared shell uses Phase 03's session and authorization foundation. Its handoff
+is evidenced independently of the tenant renderer, course-specific portal screens,
+and the complete Studio and browser suite below. The institution-site renderer takes
+the published CMS contract from [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)
+and the course catalog contract from
+[Phase 05](phase-05-education-learning-content.md#course-delivery-dependencies).
 
 <a id="what-phase-02d-already-shipped"></a>
 
@@ -48,8 +78,9 @@ The [P02d-6 package](phase-02d-delivery-log.md#p02d-6-decision-package-2026-10-0
 uses plain same-host anchors, opaque signed-target pagination, safe four-color
 injection and local 307→404 navigation to `/{locale}/status/not-found`. The URL
 changes; known content-call failures are translated HTTP 200 noindex states.
-Tenant-authored errors, menus, media, expanded renderer composition and
-organization overrides remain here. P02d-7's Playwright 1.64.0 library proof and
+Tenant-authored errors, menus, expanded renderer composition and organization
+overrides remain here; media and markup sinks on published pages arrive with Phase 04's
+minimum renderer. P02d-7's Playwright 1.64.0 library proof and
 Lighthouse 13.5.0 audits exercise the seeded production public pages; Lighthouse's
 transitive axe audit is part of that bounded proof. This phase owns the full
 `@playwright/test` project and direct axe suite, including authenticated Studio and
@@ -63,10 +94,12 @@ The Next.js `apps/web` app supports:
 - Tenant + **organization** resolution by host via `IHostToTenantResolver`, reading
   `platform_host_to_tenant` and never the Hub
   ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)).
-- Published page rendering composed from the two-tier block resolver: built-in primitive
-  blocks (Tier 1) plus tenant-defined blocks (Tier 2) via `TenantPageBlock`, with
-  `UnknownVersionBlock` / `UnknownBlock` placeholders and a React error boundary per
-  block ([ADR-0013](../decisions/0013-page-block-schema-versioning.md)).
+- The complete two-tier block resolver behind published pages, deepening
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)'s minimum
+  page renderer: every built-in primitive block (Tier 1) and tenant-defined block
+  (Tier 2) via `TenantPageBlock`, with `UnknownVersionBlock` / `UnknownBlock`
+  placeholders and per-block failure containment on every renderer surface
+  ([ADR-0013](../decisions/0013-page-block-schema-versioning.md)).
 - Navigation rendering — header, footer, nested items, internal page and catalog
   references.
 - Localized section names and their admission/redirect policy, extending P02d-6's
@@ -74,8 +107,9 @@ The Next.js `apps/web` app supports:
   [Localization Standards](../standards/08-localization.md#locale-model).
 - Course catalog page and course detail page, driven by tenant-defined blocks over the
   [Phase 05](phase-05-education-learning-content.md) catalog data.
-- SEO metadata: per-page title and description, canonical URLs, Open Graph, sitemap and
-  `robots.txt` per host.
+- SEO metadata: rendering the per-page SEO title and description
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06) stores,
+  canonical URLs, Open Graph, sitemap and `robots.txt` per host.
 - 404 and redirect handling, including the redirect model
   [Phase 04](phase-04-cms-media-pages.md) ships. An unknown **host** returns 404 with no
   platform disclosure; an unknown **path on a known host** returns the tenant's own 404
@@ -101,8 +135,9 @@ resolver example in
 a composite renderer key in the [glossary](../glossary.md) and in phase documents, and
 it appears in **no** registry at all.
 
-This phase is where the registry becomes real code, so this is where the drift is
-settled. Two registries, two owners, no overlap:
+Phase 04's minimum renderer registers its own Tier-1 block keys under the rules below.
+This phase completes the registry, so this is where the drift is settled. Two
+registries, two owners, no overlap:
 
 | Key kind | Canonical location | Example |
 |---|---|---|
@@ -154,13 +189,19 @@ that tree is descriptive, not a delivery plan.
 | Notification template library (`TenantTemplateLibrary`), assessment and question-bank screens, `TenantScoringRule` editor | [Phase 08a](phase-08a-assessment-notifications.md) |
 | Instructor availability, session and booking management | [Phase 08b](phase-08b-scheduling.md) |
 | Classroom session monitoring and recording metadata | [Phase 08c](phase-08c-classroom.md) |
-| Orders, invoices, analytics dashboards | [Phase 09](phase-09-billing-integrations-analytics.md) |
+| Institution storefront orders, invoices, analytics dashboards | [Phase 09](phase-09-billing-integrations-analytics.md) |
+| Marketplace seller application and listings, buyer orders, and platform review tools | [Phase 09a](phase-09a-course-marketplace-pilot.md) |
 
 Operator-facing screens — plan editing, tenant provisioning, custom-domain registration,
 licence issuance — are **not** Admin Studio. They belong to the operator portal, a
 separate application in the `learnstack-hub` repository
 ([ADR-0019](../decisions/0019-learnstack-hub.md)). Studio's custom-domain surface is
-read-only status ([27-custom-domain-tls.md](../architecture/27-custom-domain-tls.md)).
+read-only status. [ADR-0022](../decisions/0022-custom-domain-tls.md),
+[ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) and
+[27-custom-domain-tls.md](../architecture/27-custom-domain-tls.md) instead place a
+tenant submission screen, proxied through `IHubTenantSync`, in Phase 04; that conflict
+is [Phase 04's G22](phase-04-cms-media-pages.md#the-decision-register), and this
+paragraph and the table above change with its answer.
 
 **Phase 06's own Studio work**, in detail:
 
@@ -194,32 +235,28 @@ read-only status ([27-custom-domain-tls.md](../architecture/27-custom-domain-tls
   owning phases; Phase 06 assembles them into one coherent surface with a shared JSON
   Schema editor component and a shared sandboxed-DSL editor component, so a tenant admin
   meets one editing idiom rather than four.
-- Preview of published and draft content, using the production renderer in preview mode.
+- Preview of draft courses and lessons, and of published content, through the
+  production renderer in preview mode, extending the page preview of
+  [Phase 04](phase-04-cms-media-pages.md#rendering-boundary-with-phase-06).
 - The Studio information-architecture pass: navigation, permission-aware menu
   construction, and empty / loading / error states applied consistently across screens
   delivered by Phases 03 through 05.
 
 ### Portals — the `(portal)` route group and the instructor portal
 
-Three later phases require an instructor-facing surface and none has owned it:
-[Phase 08b](phase-08b-scheduling.md) needs availability editing and a booking digest,
-[Phase 08c](phase-08c-classroom.md) has the instructor joining a session "from the
-portal", and [Phase 10](phase-10-english-learning-mvp.md) walks an instructor through a
-live class. **Phase 06 owns it.**
+The [shared portal foundation](#shared-portal-foundation) comes first. Course
+and session operations join it when their owning phases deliver them.
 
-- Phase 06 delivers the `(portal)` route group in `apps/web`
-  ([ADR-0009](../decisions/0009-frontend-single-app-first.md)): the authenticated shell,
-  layout, role-aware navigation, permission-aware elements, and the tenant + organization
-  + locale resolution the portal shares with the public site.
-- Phase 06 delivers the **instructor portal's first screens** — the instructor's own
-  courses drawn from the catalog, their profile with tenant-defined custom fields, and
-  preview-as-learner for content they author.
-- [Phase 07](phase-07-enrollment-learner-portal.md) delivers the **learner portal**
-  screens inside this shell — my courses, course overview, lesson player, progress.
-- Every later phase that needs an instructor screen adds it to the portal that exists
-  from this phase: availability and booking digest in
-  [Phase 08b](phase-08b-scheduling.md), session join in
-  [Phase 08c](phase-08c-classroom.md). None of them invents a surface.
+- Phase 06 delivers the instructor's course list over the Phase 05 catalog, their
+  tenant-context profile with tenant-defined custom fields, and preview-as-learner
+  for content they author.
+- [Phase 07](phase-07-enrollment-learner-portal.md) adds the course learner screens:
+  my courses, course overview, lesson player, and progress.
+- [Phase 08b](phase-08b-scheduling.md) adds availability, booking management and the
+  instructor digest. [Phase 08c](phase-08c-classroom.md) adds session entry.
+  Phase 09a adds marketplace account and seller/buyer screens in the existing
+  `apps/web` surface under
+  [ADR-0009](../decisions/0009-frontend-single-app-first.md).
 
 ### UI foundation
 
@@ -280,7 +317,8 @@ browser suite against a mis-provisioned stack is worse evidence than no suite.
 - Admin Studio's Phase 06 surface: branding, tenant settings, entitlement viewer, audit
   log viewer, customization editor consolidation, preview, and the cross-phase
   information-architecture pass.
-- The `(portal)` route-group shell and the instructor portal's first screens.
+- The [shared portal foundation](#shared-portal-foundation) and the institution
+  instructor's course and profile screens.
 - Shared UI package and the typed SDK over the full API surface.
 - The full Playwright Test/axe end-to-end suite running against the fixed ephemeral
   stack, extending the narrow P02d-7 public browser/audit proof.
@@ -290,6 +328,8 @@ browser suite against a mis-provisioned stack is worse evidence than no suite.
 
 ## Completion Criteria
 
+- The [shared portal foundation](#shared-portal-foundation) has its own protected
+  browser and access evidence before a consuming phase extends the shell.
 - A homepage can be published for a tenant and is visible on both the tenant-default
   host and a custom domain resolved via `IHostToTenantResolver`.
 - Course catalog and course detail pages render with tenant-defined block shapes; an
@@ -346,13 +386,16 @@ browser suite against a mis-provisioned stack is worse evidence than no suite.
   regresses, the end-to-end suite still goes green while running without the isolation
   roles. Mitigated by asserting the init script and S3 identity are present as part of
   the suite's own preconditions.
-- **The instructor portal being deferred again.** It is now owned here; a later phase
-  that finds no portal to add a screen to should treat that as a Phase 06 exit failure,
-  not build its own surface.
+- **A consumer opening a second portal.** Deliver the shared shell and its access
+  proof before its first authenticated consumer, then add each screen through
+  that consumer's approved route and permission contract.
 
 ## Phase Exit Decision
 
-[Phase 07](phase-07-enrollment-learner-portal.md) begins when:
+[Phase 07](phase-07-enrollment-learner-portal.md) can consume the
+[shared portal foundation](#shared-portal-foundation) and the named Phase 05
+course dependencies as soon as their evidence is available. Phase 06 closes its
+complete renderer, Studio and portal scope once the following proof is complete.
 
 - A tenant admin publishes a complete site — pages, navigation, catalog, SEO, error
   pages — for both seed tenants, without a code change, and the two sites differ in
@@ -362,8 +405,8 @@ browser suite against a mis-provisioned stack is worse evidence than no suite.
 - The Admin Studio screen ownership table above matches what actually shipped in
   Phases 03 through 06; a screen owned by no phase is an exit blocker, not a backlog
   item.
-- The `(portal)` shell exists with the instructor portal's first screens in it, so
-  Phase 07 adds learner screens to a surface rather than creating one.
+- The shared shell and instructor course/profile workflows meet their applicable
+  browser, authorization and accessibility criteria.
 - The browser end-to-end suite is green against the repaired ephemeral stack, with the
   PostgreSQL init script and the SeaweedFS S3 identity file present and Valkey state
   reset between runs.

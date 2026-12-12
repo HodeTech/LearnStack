@@ -46,6 +46,7 @@ function fixture() {
     'development-realm-owner',
     'development-realm-errors',
     'development-backchannel',
+    'development-env',
   ])
     writeFileSync(
       join(root, `scripts/${name}.mjs`),
@@ -141,6 +142,8 @@ export function publicServerConfiguration(values) {
     KEYCLOAK_ADMIN: 'fixture-admin',
     KEYCLOAK_ADMIN_PASSWORD: canaries[0]!,
     KEYCLOAK_WEB_CLIENT_SECRET: canaries[1]!,
+    KEYCLOAK_ACCOUNT_REMOVAL_SECRET: '',
+    AccountRemoval__ClientSecret: '',
     IdentityEvents__ClientSecret: randomBytes(24).toString('hex'),
     Identity__AuthorityId: '01930000-0000-7000-8000-000000009001',
     Authentication__Tenant__Issuer: 'http://localhost:8080/realms/learnstack',

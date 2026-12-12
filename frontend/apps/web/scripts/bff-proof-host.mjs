@@ -453,6 +453,7 @@ export async function prepareBffProof({
   }
   templateApp(); // Refuse forged/cross-owner/started templates before creating any resource.
   const app = join(root, 'frontend/apps/web');
+  const developmentDiagnostics = devMode && isolatedProtocol && ownershipCase === undefined;
   let listenerPort = 3000;
   const scanners = [];
   // CSRF cookies may appear in their intended HTML/JSON response. They remain
@@ -530,7 +531,9 @@ export async function prepareBffProof({
       );
       // A real callback can traverse three separate ten-second owners: bootstrap,
       // provider and AccountSite. This test-client ceiling changes none of them.
-      call.setTimeout(external ? 35_000 : 10_000, () =>
+      const firstProtectedDocument =
+        developmentDiagnostics && path === '/studio' && extra.method === undefined;
+      call.setTimeout(external ? 35_000 : firstProtectedDocument ? 25_000 : 10_000, () =>
         call.destroy(new Error('owned request deadline')),
       );
       call.once('error', (error) => {
@@ -591,6 +594,10 @@ export async function prepareBffProof({
     'native-invitation-client',
     'native-invitation-http',
     'native-consent-http',
+    'native-data-request-http',
+    'data-request-copy',
+    'data-request-html',
+    'data-export-download',
     'native-federation-client',
     'consent-response-contract',
     'custom-field-forms',
@@ -622,6 +629,7 @@ export async function prepareBffProof({
       join(directory, 'invitation.json'),
     );
     cpSync(join(source, 'src/i18n/messages', locale, 'auth.json'), join(directory, 'auth.json'));
+    cpSync(join(source, 'src/i18n/messages', locale, 'data.json'), join(directory, 'data.json'));
   }
   if (mutation === 'activity') {
     const path = join(app, 'src/server/auth/request-runtime.ts');
@@ -1128,7 +1136,10 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
       const ready = (async () => {
         if (isolatedProtocol || randomListener) {
           try {
-            listenerPort = await waitForBffProofListener(server.proofChannel);
+            listenerPort = await waitForBffProofListener(
+              server.proofChannel,
+              developmentDiagnostics,
+            );
           } catch (error) {
             const detail = bffListenerFailureDetail(error);
             if (detail && !['prepare-sigterm', 'matrix'].includes(ownershipCase))

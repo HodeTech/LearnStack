@@ -2,18 +2,15 @@
 
 ## Goal
 
-Give a named learner state. Everything before this phase is either anonymous — the
-public site from [Phase 02d](phase-02d-walking-skeleton.md) and
-[Phase 06](phase-06-renderer-admin-studio.md) — or administrative — the Studio surfaces
-from [Phase 03](phase-03-identity-admin.md) and Phase 06. Phase 07 is where a person
-signs in, is granted access to a course, consumes lessons, and leaves a progress trail
-behind.
+Give a learner durable state for structured courses. Learners receive access to a
+course version, consume its lessons, and see their progress. Institutions can enroll
+learners manually or by invitation, or organize them into cohorts.
 
-This phase moves the platform from CMS and catalog capabilities into the first learning
-product capabilities. It consumes the versioned course structure and lesson items from
-[Phase 05](phase-05-education-learning-content.md), the identity and membership model
-from Phase 03, and the outbox and background-job infrastructure from
-[Phase 02b](phase-02b-events-auth.md).
+This phase consumes the versioned course structure, lesson items and completion
+runtime from [Phase 05](phase-05-education-learning-content.md#course-delivery-dependencies),
+the identity and membership model from [Phase 03](phase-03-identity-admin.md), the
+[shared portal foundation](phase-06-renderer-admin-studio.md#shared-portal-foundation),
+and the outbox and background-job infrastructure from [Phase 02b](phase-02b-events-auth.md).
 
 ### What Phase 02d did not build
 
@@ -59,6 +56,21 @@ progress; public page acceptance supplies none of those implementations.
 
 ## Scope
 
+### Course enrollment and standalone session boundary
+
+This phase owns version-bound access to course materials and enrollment in a
+course or cohort. [Phase 09a](phase-09a-course-marketplace-pilot.md#inputs-and-timing)'s
+first standalone session takes the reservation from
+[Phase 08b](phase-08b-scheduling.md) and the participant admission contract from
+[Phase 08c](phase-08c-classroom.md). Its pilot does not create a placeholder course,
+course version, enrollment, or `CourseAccess` for the booking. Session admission
+still verifies the user and their authority under Phase 08c's agreed contract.
+
+If a later offer includes a course or cohort, the offer declares what is fulfilled
+by enrollment and what is fulfilled by reservation. Enrollment consumes the stable
+course version and applies the course-grant attribution below. The offer's owner
+and Scheduling agree the live capacity and fulfillment contract before any sale.
+
 ### Enrollment
 
 - Enrollment model, bound to a `CourseVersion` so a republished course does not move a
@@ -78,8 +90,9 @@ progress; public page acceptance supplies none of those implementations.
   - `invitation` — tenant invitation accepted with a course attached (here).
   - `billing` — a paid order emits an integration event that Enrollment consumes
     ([Phase 09](phase-09-billing-integrations-analytics.md); see § Course access).
-  - `integration` — external LMS / SSO push. Lands with the integration registry and
-    LTI / xAPI readiness in [Phase 09](phase-09-billing-integrations-analytics.md).
+  - `integration` — reserved for an accepted external enrollment producer.
+    [Phase 09](phase-09-billing-integrations-analytics.md#integrations) prepares
+    integration seams. An LTI / xAPI producer needs a separate delivery decision.
   - `bulk_import` — **no phase in this roadmap builds it.** The enum value is reserved
     so that adding a CSV import tool later is a feature, not a migration.
 
@@ -121,6 +134,9 @@ Named out of scope here, with owners, so nothing about cohorts is homeless eithe
 | Cohort classroom rooms and attendance | [Phase 08c](phase-08c-classroom.md) |
 | Cohort-level reporting and analytics | [Phase 09](phase-09-billing-integrations-analytics.md) |
 
+Enrollment delivers cohort membership for that branch. The standalone learner
+reservation in Phase 08b does not wait for cohort binding.
+
 ### Course access
 
 Phase 07 owns the **`CourseAccess` aggregate** and the **enrollment-source grant**
@@ -135,18 +151,20 @@ path:
 - Access checks at the lesson-content boundary use `CourseAccess`, not raw enrollment
   state — so paid access (Phase 09) and free access (Phase 07) share one read path.
 
-**Billing-source course access** is produced in
-[Phase 09](phase-09-billing-integrations-analytics.md): a paid `Order` emits `OrderPaidV1`
-which the Enrollment module consumes and converts into a `CourseAccess` with
-`source = billing`. Phase 07 ships the consumer contract; Phase 09 ships the producer.
-The hand-off seam is the integration event, not a shared table.
-
-**Endorsed marketplace target, contract still open:** proposed
-[Phase 09a M7](phase-09a-course-marketplace-pilot.md#decision-register) requires
-durable order/fulfillment justification before this phase's first paid-grant consumer,
-with matching Phase 09/09a producers. `source = billing` alone cannot distinguish
-two purchases. Refund/revocation removes only its own justification; independent
-access survives. Course access does not reserve or fulfill a live cohort seat.
+**Billing-source course access** uses the versioned integration event from
+[Phase 09](phase-09-billing-integrations-analytics.md)'s storefront orders. Phase 07
+owns the consumer. Before the first paid course-grant consumer is written, agree
+durable order and fulfillment attribution with the producer under a Phase 07/09
+decision. Coordinate the relevant part of
+[Phase 09a M7](phase-09a-course-marketplace-pilot.md#decision-register) if a
+marketplace course-grant path is in scope. A storefront-first decision can close
+independently, and a later marketplace consumer must reconcile with it. Re-verify
+the planned `OrderPaidV1` shape against the accepted answer. Any later marketplace producer
+granting course access uses a matching contract or an explicitly versioned
+consumer and migration. `source = billing` classifies a grant. The order and
+fulfillment attribution distinguishes independent purchases so refund or revocation
+removes only the matching justification. Reserve and confirm live capacity under
+the selected offer's capacity contract.
 
 **What `CourseAccess` is not.** It is a boolean grant, not a balance. A consumable
 allowance — a ten-session credit pack, "three make-up classes per term" — is *stateful
@@ -162,8 +180,8 @@ row.
 
 ### Learner Portal
 
-Built on the Studio shell, permission system, and typed SDK from
-[Phase 06](phase-06-renderer-admin-studio.md), under the `(portal)` route group:
+Course screens use the [shared Phase 06 foundation](phase-06-renderer-admin-studio.md#shared-portal-foundation)
+under the `(portal)` route group:
 
 - My courses.
 - Course overview.
@@ -261,8 +279,9 @@ consumes the stream for reporting.
   **and** progress; there is no separate `Progress` assembly.
 - Enrollment API with manual and invitation sources, bound to `CourseVersion`.
 - `Cohort` aggregate, roster, lifecycle, and derived cohort progress projection.
-- `CourseAccess` aggregate with the `OrderPaidV1` consumer contract in place for
-  [Phase 09](phase-09-billing-integrations-analytics.md).
+- `CourseAccess` aggregate with an attributable paid course-grant consumer
+  contract, agreed with [Phase 09](phase-09-billing-integrations-analytics.md)
+  before its first use.
 - Learner portal MVP under the `(portal)` route group.
 - Lesson player MVP dispatching built-in and tenant-defined item types.
 - Progress tracking evaluated through the Phase 05 completion-rule runtime.
@@ -274,6 +293,8 @@ consumes the stream for reporting.
 
 - An admin can enroll a user in a course manually, and an invited user lands enrolled
   after accepting.
+- Publishing a new course version preserves an existing enrollment's reference and
+  effective access to its original version under the agreed access policy.
 - A learner sees their courses, opens a lesson, and completes it.
 - Course progress is calculated by evaluating the tenant's active
   `TenantCompletionRule`, not by code in the Progress module.
@@ -292,8 +313,9 @@ consumes the stream for reporting.
 
 ## Risks
 
-- **Confusing enrollment with billing.** Enrollment grants access; billing produces a
-  reason to grant it. The seam is `OrderPaidV1`, not a shared table.
+- **Confusing access with fulfillment.** Enrollment applies the course-grant
+  contract. Scheduling confirms the session reservation. The attributed commerce
+  event records the reason for each action while the delivery owner records its outcome.
 - **Storing progress only as frontend state.** Progress that lives in the browser is lost
   on a device change and cannot drive a completion rule or a report.
 - **Leaving lesson content access control to the public renderer.** The renderer mirrors
@@ -305,21 +327,25 @@ consumes the stream for reporting.
 - **Reimplementing completion logic locally.** The tempting shortcut is a small
   `if (allLessonsComplete)` in Progress while waiting for the Phase 05 evaluator. It
   works, it ships, and it becomes the second engine nobody remembers to delete.
-- **Cohort growing into a scheduling feature.** Cohorts are groups of people. The moment
-  a cohort holds session times, capacity, or attendance, it has absorbed
-  [Phase 08b](phase-08b-scheduling.md)'s `LiveSession` and the two will disagree.
+- **Cohort growing into a scheduling feature.** Cohorts hold membership.
+  [Phase 08b](phase-08b-scheduling.md) owns individual session times and capacity,
+  and Phase 08c owns attendance. A later cohort offer needs its own accepted
+  relationship between cohort places and session capacity.
 
 ## Phase Exit Decision
 
-[Phase 08a](phase-08a-assessment-notifications.md) begins when a learner on either seed
-tenant can be enrolled — manually and by invitation — open the portal, complete a lesson,
-and see progress computed by that tenant's own `TenantCompletionRule` through the
-Phase 05 evaluator; when an unentitled request for private lesson content returns 404;
-when a cohort with real members exposes a correct derived progress read; and when the
-isolation suite covering `Enrollment`, `CourseAccess`, `Cohort`, and `Progress` is green
-under `learnstack_app` with MUST-class audit rows committed alongside their business
-transactions.
+Phase 07 closes its course learner scope after all the following proofs pass.
 
-If ADR-0025 is not yet Accepted and the Phase 05 completion-rule evaluator has not
-shipped, this gate cannot be met: progress *recording* is buildable, tenant-defined
-completion is not. That dependency is resolved in Phase 05, not worked around here.
+- A learner on either seed tenant can be enrolled manually and by invitation, open
+  the portal, complete a lesson, and see progress computed by that tenant's own
+  `TenantCompletionRule` through the Phase 05 evaluator.
+- An unentitled request for private lesson content returns 404. A cohort with real
+  members exposes the correct derived progress read.
+- The isolation suite covering `Enrollment`, `CourseAccess`, `Cohort`, and
+  `Progress` is green under `learnstack_app`. MUST-class audit rows commit with their
+  business transactions.
+
+ADR-0025 and the Phase 05 evaluator remain mandatory for course completion.
+[Phase 08a](phase-08a-assessment-notifications.md)'s shared notification work and
+the [standalone session path](#course-enrollment-and-standalone-session-boundary)
+can proceed on their own dependencies.

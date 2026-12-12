@@ -1,7 +1,12 @@
 # Contributing to LearnStack
 
-The full engineering corpus lives in [`docs/`](../docs/) — this file is the
-short, branch-protection-and-PR-hygiene companion.
+LearnStack is building a platform for people who want to learn or teach, starting
+with a live lesson marketplace alongside independent institution sites. Start
+with the [platform vision](../docs/architecture/01-platform-vision.md),
+[local demo](../README.md#quickstart) and
+[roadmap execution order](../docs/roadmap/README.md#execution-order-after-phase-03)
+to see how your change fits. The [working agreement](../CLAUDE.md) and
+[engineering standards](../docs/standards/README.md) cover repository conventions.
 
 ## Branch protection (settings on `main`)
 

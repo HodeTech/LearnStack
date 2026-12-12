@@ -1,31 +1,31 @@
 # Platform Vision
 
-LearnStack is a **white-label platform for multi-branch education businesses that teach
-live**. Its customer is an education business — a language school with three branches, a
-yoga studio with four, a coding bootcamp, a music school — that sells courses, teaches
-them partly or wholly in scheduled live sessions, and wants its own brand on its own
-domain or platform subdomain. Independent institution sites remain the foundation.
+LearnStack is for **people who want to learn and people who want to teach**.
+The initial focus is a marketplace for live education. Learners can find an
+independent instructor or an institution, choose a lesson that fits and attend
+through LearnStack. Instructors and institutions can reach learners, publish
+offers and teach. The same foundation powers independent institution sites.
 
-**Endorsed direction — 2026-10-02.** An optional LearnStack-branded Course Marketplace
-adds shared discovery, platform checkout, commission and institution payouts to that
-foundation. [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md)
-and the [Phase 09a pilot](../roadmap/phase-09a-course-marketplace-pilot.md) remain
-Proposed: exact commercial/security contracts and pilot evidence precede delivery.
-This changes the product target, not the shipped capabilities or Accepted MVP exit.
+- **Learners** use the LearnStack-branded [Course Marketplace](../glossary.md#billing)
+  to discover and purchase an approved offer, manage bookings and join lessons.
+- **Independent instructors** can offer and teach lessons under their own name.
+  A seller profile, the instructor assigned to teach and the account entitled to
+  receive payment are distinct responsibilities.
+- **Institutions** can sell through the marketplace, operate their own branded
+  sites on a platform subdomain or custom domain, or use both channels. A campus,
+  studio or department can manage its own members, staff and schedules under the
+  institution's tenant ([ADR-0017](../decisions/0017-tenant-organization-hierarchy.md)).
+  Publishing an offer on the marketplace requires seller admission and explicit
+  listing approval.
 
-Three properties define the fit. A prospect that has none of them is not the target
-customer:
+[ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md) records
+the direction and remains Proposed for implementation. The
+[Phase 09a pilot](../roadmap/phase-09a-course-marketplace-pilot.md) owns the first
+sale unit, commercial feasibility, evidence and expansion decision. The
+[MVP scope](05-mvp-scope.md) distinguishes that pilot from the institution-site
+validation already defined in the project.
 
-- **Multi-branch.** Campuses, studios, departments, or cohorts that share one brand and
-  one catalog but keep their own members, staff, and schedules. This is the
-  `Organization` level ([ADR-0017](../decisions/0017-tenant-organization-hierarchy.md)),
-  and it is the reason a single-teacher course seller is a poor fit.
-- **Teaches live.** Scheduling, booking, attendance, and an in-app live classroom are
-  first-class subsystems, not an add-on bolted to a video library.
-- **Owns its brand.** Own domain, own design tokens, own locales, own notification
-  senders, own catalog — no LearnStack logo in the learner's browser.
-
-What is **not** fixed is the subject those businesses teach. The same code paths serve:
+The same education foundation supports many subjects and types of teaching:
 
 - An online English-learning platform with CEFR levels and placement tests.
 - A yoga studio platform with asana taxonomy, sequence-based lessons, and teacher
@@ -37,24 +37,33 @@ What is **not** fixed is the subject those businesses teach. The same code paths
 - An art workshop with portfolio uploads and peer-review assessments.
 - A certification body, an exam-prep provider, or a domain not anticipated above.
 
-LearnStack targets **one codebase, one set of container images, one Helm chart** for
-all of these customers. The differentiator across customers is their **data**
-(content, content type definitions, page block schemas, scoring rules, level taxonomies,
-custom fields) — not their code. LearnStack engineers never write per-vertical code.
-That claim holds inside a stated edge — see
-[Genericity boundary](#genericity-boundary) below.
+LearnStack targets **one codebase, one set of container images, one Helm chart**
+across these uses. Each institution describes its content, page blocks,
+scoring rules, level taxonomies and custom fields through data.
+[Genericity boundary](#genericity-boundary)
 
 ## Product thesis
 
-Education businesses need infrastructure that is:
+Learners should be able to compare lessons by fit, availability and price, book
+with confidence and get help when plans change. Instructors and institutions
+should be able to set expectations, teach the lesson and see whether they were
+paid. The pilot judges the experience by fulfilled purchases, repeat bookings and
+sustainable delivery. [Pilot evidence](../roadmap/phase-09a-course-marketplace-pilot.md#live-pilot-evidence)
 
-- **Multi-tenant from the start.** Every customer is a tenant; tenants are isolated at
-  every layer (auth, query, storage, search, cache, audit, files).
+Institutions retain control over their own site and content. Shared discovery
+uses approved public fields while private education and operations stay scoped
+to their sources. [Marketplace delivery contracts](34-course-marketplace-scoping.md)
+
+The shared infrastructure is:
+
+- **Multi-tenant from the start.** Private tenant data stays isolated at every
+  layer (auth, query, storage, search, cache, audit, files). Global identity and
+  any marketplace records follow their own explicit authority and privacy rules.
 - **Domain-agnostic.** Yoga and coding and language sit on the same primitives.
 - **Customisable without coding.** Customers self-service their content types, page
   blocks, lesson item types, scoring rules, completion rules through Admin Studio —
   data-driven, not code-driven (ADR-0018).
-- **Brand-owning.** Each tenant runs on their own domain
+- **Brand-owning.** An institution can run its own site and domain
   ([27-custom-domain-tls.md](27-custom-domain-tls.md)), with their own branding, locales,
   notification senders.
 - **Operationally separable.** LearnStack operators manage tenant lifecycle, billing,
@@ -69,46 +78,48 @@ Education businesses need infrastructure that is:
 
 ## The three layers
 
+The target product has two channels on a shared education foundation.
+[Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md) owns the proposed
+marketplace path to launch.
+
 ```mermaid
 flowchart TB
-    subgraph Platform["LearnStack — the platform"]
-        LS["LearnStack core<br/>(generic education engine)"]
-        Hub["LearnStack Hub<br/>(operator control plane)"]
+    Learner["Learners"]
+    Instructor["Independent instructors"]
+    Institution["Institutions"]
+
+    subgraph Product["LearnStack product"]
+        Market["LearnStack marketplace<br/>Proposed in Phase 09a"]
+        Site["Independent institution sites<br/>Brand, domain and catalog"]
+        Core["Shared education foundation"]
+        Tenant["Institution tenant"]
+        Org["Organizations<br/>Branches, campuses, studios"]
     end
 
-    subgraph TenantA["Tenant A — English Hero"]
-        OrgA1["Organization: Istanbul"]
-        OrgA2["Organization: Ankara"]
-    end
-
-    subgraph TenantB["Tenant B — Anatolia Yoga"]
-        OrgB1["Studio Beşiktaş"]
-        OrgB2["Studio Şişli"]
-        OrgB3["Studio Kadıköy"]
-    end
-
-    subgraph TenantC["Tenant C — CodeAcademy"]
-        OrgC1["Bootcamp Cohort"]
-    end
-
-    LS --- TenantA
-    LS --- TenantB
-    LS --- TenantC
-    Hub -.manages.-> TenantA
-    Hub -.manages.-> TenantB
-    Hub -.manages.-> TenantC
+    Hub["LearnStack Hub<br/>Operator control plane"]
+    Learner --> Market
+    Learner --> Site
+    Instructor --> Market
+    Institution --> Market
+    Institution --> Site
+    Market --> Core
+    Site --> Core
+    Core --> Tenant
+    Tenant --> Org
+    Hub -. tenant lifecycle .-> Tenant
 ```
 
-- **LearnStack core** owns reusable capabilities. Identity, tenancy, organization,
-  content, catalog, enrollment, progress, classroom, scheduling, media, notification,
-  audit, reporting modules. Every tenant gets the same set of modules; they cannot install
-  or uninstall modules. Plan tiers differentiate by **features** within those modules, not
-  by module presence (ADR-0021).
-- **Tenant** is an independent education platform. Fully isolated. Owns content, users,
-  brand, domain. Subscribes to a plan; the plan's features and limits define the tenant's
-  entitlement.
-- **Organization** is a sub-unit within a tenant — branch, studio, campus, department,
-  cohort. Two-level hierarchy strict (ADR-0017). Tenant without explicit orgs has one
+- **LearnStack core** provides the shared capabilities for both channels,
+  including identity, content, scheduling, classroom, notification and audit.
+  The marketplace has its own proposed public listing projection and commerce
+  authority. The Hub manages tenant lifecycle through
+  [its control-plane boundary](24-learnstack-hub.md).
+- **Tenant** is an isolated owner of scoped education and operational data. An
+  institution tenant owns its content, memberships, brand and site settings.
+  [Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register)
+  owns the decision on the private scope and authority for an independent seller.
+- **Organization** is a sub-unit within a tenant, such as a branch, studio, campus
+  or department. The hierarchy has two levels (ADR-0017). A tenant without explicit orgs has one
   default org auto-created.
 
 See [28-platform-tenant-organization.md](28-platform-tenant-organization.md) for the full
@@ -194,9 +205,8 @@ Two things this boundary does **not** change:
 
 ## Non-goals
 
-- **An independent-instructor marketplace in the initial pilot.** The endorsed
-  Course Marketplace target starts with institution sellers; individual sellers
-  and cross-installation participation are outside proposed Phase 09a scope.
+- **Cross-installation marketplace delivery in the initial pilot.** The initial
+  topology in Phase 09a is one selected LearnStack-operated SaaS installation.
 - **Writing per-vertical code (English, Yoga, Coding modules).** ADR-0018 forbids domain-
   specific names in LearnStack modules. The whole point of the PaaS positioning is that
   LearnStack doesn't ship verticals — customers build theirs.
@@ -210,7 +220,13 @@ Two things this boundary does **not** change:
 
 ## What success looks like
 
-When the foundation is in place, LearnStack should be able to:
+The first marketplace milestone is a learner discovering and buying a live
+lesson, attending it in LearnStack and having payment settled to the seller.
+The [pilot](../roadmap/phase-09a-course-marketplace-pilot.md#phase-exit-decision)
+also proves recoverable failure paths and measures whether delivery and repeat
+booking justify expansion.
+
+On the institution and platform track, LearnStack should be able to:
 
 - **Provision a new tenant in under 1 minute** — Hub-driven, Stripe-checkout-first; or
   sales-assisted for Enterprise.
