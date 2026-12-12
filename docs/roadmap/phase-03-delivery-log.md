@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 444 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 481 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -570,6 +570,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 3 — Signed subject Audit export (2026-12-12)](#p03-11-step-3--signed-subject-audit-export-2026-12-12) — 37 lines
   - [P03-11 Step 3 — Review round 1 corrections (2026-12-12)](#p03-11-step-3--review-round-1-corrections-2026-12-12) — 33 lines
   - [P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)](#p03-11-step-3--review-round-2-and-projection-closeout-2026-12-12) — 26 lines
+  - [P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)](#p03-11-step-4--bounded-downloads-and-fresh-retained-entry-2026-12-12) — 37 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27329,3 +27330,40 @@ source. The setup checks passed 470 web and 135 Node tests. The
 receipt and native HTTP checks passed 86 tests and the catalogue checks
 passed 26. Type checking, lint and documentation checks passed. Full
 integrated verification remains part of Step 5.
+
+### P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)
+
+The live and retained batch reads each spend one permit for up to eight
+existing chunks. Single-chunk clients keep their routes and ceilings.
+The SDK and native transport admit the larger response only on those
+two batch reads. The relay validates the whole batch before writing it,
+respects browser backpressure and discards the buffers on every exit.
+An exhausted artifact and a temporary open-ticket limit have different
+recovery instructions.
+
+The retained warning offers a fresh interactive sign-in. Continuation
+carries no selection, pending command, ticket or download progress.
+The short owner still expires. The public guidance page contains no
+personal records. The scoped label read returns a display name only
+for an admitted group. Studio can verify a revoked Membership before
+confirming an erasure. Receipts use the observed server state in both
+languages. The authenticated dispatch inventories include the exact
+revoked target read introduced in Step 2.
+
+All 5,144 Release Unit and 16 Contract tests passed. The focused
+35-test Integration rerun covered the real visitor limit and retry,
+legacy reads, label scope and MUST rollback. The verified oasdiff
+1.33.0 comparison against the main snapshot reported no breaking
+changes. All 60 policy controls passed, including 39 breaking cases.
+The 135 focused web checks covered streaming, retries, limits and
+routing. Type checking and lint passed. Separate browser observations
+covered English and Turkish Studio, retained warning, expiry and
+no-script navigation. These are automated observations.
+
+The native HTTPS tests used real Keycloak and PostgreSQL. Fresh entry,
+a different visitor and stale callbacks were exercised. A real browser
+reported a failed download when the second batch was interrupted. The
+restart from byte zero under the same entry produced the expected
+64 MiB length and SHA-256 digest. This test passed in 2m38s without
+changing a quota or deadline. Integrated verification and the manual
+accessibility record are tracked separately.

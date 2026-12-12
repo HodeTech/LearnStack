@@ -81,6 +81,10 @@ export function dataRequestProofView(html, policy) {
   const destination = /history\.replaceState\(null,'','([^']*)'\)/.exec(script)?.[1];
   const group = /^\/account\/data(?:\?group=(.+))?$/.exec(destination ?? '');
   const grouped = ['entry', 'entry_erasure', 'entry_closure'].includes(view ?? '');
+  // Only retained documents may add the fixed, selection-free expiry destination.
+  const history = view?.startsWith('entry')
+    ? script.replace("location.replace('/account/activity')", '')
+    : script;
   const historyProtected =
     nonce !== undefined &&
     scriptPolicy === "'nonce-" + nonce + "'" &&
@@ -94,8 +98,8 @@ export function dataRequestProofView(html, policy) {
     script.includes('e.persisted||leaving') &&
     script.includes("document.documentElement.style.visibility='hidden'") &&
     script.includes("location.replace('" + destination + "')") &&
-    script.split('location.replace(').length ===
-      script.split("location.replace('" + destination + "')").length &&
+    history.split('location.replace(').length ===
+      history.split("location.replace('" + destination + "')").length &&
     !script.includes('location.reload');
   return Object.freeze({
     kind: 'data_request_document',

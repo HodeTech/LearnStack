@@ -803,7 +803,7 @@ with the exact operation mode below:
 | `ConsentSubjectScope` | operation-bound existing owner, physical ReadOnly for retained discovery/history or ordinary ReadWrite for withdrawal | Single-use exact operation/actor/subject/real-host/retained-scope/mode witness; no Membership, ordinary native session, custom value or `app.scope` |
 | `ProviderEventRecipient` | actual claimed-target owner, ordinary app ReadWrite | Private source-validated single-use target/EventId/tenant/token/lease witness; only its outbox production; no HTTP, Platform, profile or ordinary protected command authority |
 | `FederationHostAliasReader` | its own short read-only one | The native self read ends before tenant resolution; it announces only the classified host tenant and reads only that tenant's Active federation alias ([Database Standards § Federation host-alias read](05-database.md#federation-host-alias-read)) |
-| `OwnDataRequestScope` | operation-bound fresh owner, physical ReadOnly for list/read or ordinary ReadWrite for create/cancel/ticket/chunk | Single-use exact operation/actor/subject/real-host/retained-group/mode witness built from `fn_identity_own_data_request_scopes`; no Membership, ordinary native session or `app.scope` ([Database Standards § Retained own data-request scope](05-database.md#retained-own-data-request-scope)) |
+| `OwnDataRequestScope` | operation-bound fresh owner, physical ReadOnly for list/read or ordinary ReadWrite for create/cancel/ticket/chunk (single or batch)/revoke/ScopeLabel | Single-use exact operation/actor/subject/real-host/retained-group/mode witness built from `fn_identity_own_data_request_scopes`; no Membership, ordinary native session or `app.scope` ([Database Standards § Retained own data-request scope](05-database.md#retained-own-data-request-scope)) |
 
 > **`IOrganizationScopeValidator` performs row-7 organization narrowing after
 > affirmative live Membership admission.** `TenantAssertionMiddleware` separately
@@ -964,9 +964,10 @@ and redirect/query rules. These are the ongoing security obligations:
 P02d-5 delivers this boundary and ADR-0054's accounting, native admission and
 URL controls. The [remediation record](../roadmap/phase-02d-delivery-log.md#p02d-5-external-review-remediation-2026-10-09)
 owns execution, independent reviews and PR closeout evidence.
-Native paths, including matcher exemptions, admit GET/HEAD; ADR-0070's three
-proof-bearing POSTs, ADR-0078/0079's entry/administration forms and ADR-0093's
-invitation forms are the closed extensions named in Frontend Standards.
+Native paths, including matcher exemptions, admit GET/HEAD and only the
+proof-bearing POSTs in the
+[closed native route inventory](07-frontend-architecture.md#native-entry-and-administration),
+including ADR-0110's retained continuation.
 Other methods remain masked. Production upgrades close and development retains
 only validated GET HMR. See
 [Frontend Standards § Native Admission and URL Identity](07-frontend-architecture.md#native-admission-and-url-identity)
@@ -1904,15 +1905,31 @@ activation. Human accessibility evidence remains an independent obligation.
 
 ## Retained consent-subject admission
 
-**Accepted P03-11 successor.**
-[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
-adds the BFF-only `/api/auth/entry/continue` POST, plus the separately
-admitted retained batch and exact label API reads. Continuation uses a
-fresh interactive, host-bound same-subject challenge. The BFF publishes a
-new short-lived owner with a distinct validated access credential and
-retires the earlier owner. The API origin stays in the existing exact-scope
-family. The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns
-runtime delivery of the successor.
+**Interactive re-entry under [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).**
+The [Continue form](07-frontend-architecture.md#retained-activity-and-interactive-re-entry)
+requires exact Origin and the current entry's CSRF proof. The pending
+owner reserves the prior issuer and subject under the existing capacity
+limits. Bind one OIDC state, nonce, S256 verifier and independent proof
+cookie to the verified host, browser group and epoch. Request
+`prompt=login` and `max_age=0`. Spend the transaction before exchange.
+
+Require the same verified issuer and subject. The signed whole-second
+`auth_time` must reach the challenge's actual issuance instant, be no later
+than verification and exceed the previous authentication time when known.
+No current broker proves fresh upstream interaction. Verify the new access
+credential through the existing authenticated self read and check its
+association before publication. Its SHA-256 digest must differ from the
+previous credential. A verified failed challenge returns to fixed sign-in
+and clears only its own proof cookie.
+
+Each challenge and resulting entry share one five-minute ceiling from
+challenge start, subject to earlier credential expiry. The prior entry
+keeps its original deadline. Publication retires its handle, competing
+challenges, personal responses and download relays. Entry logout also
+cancels its challenges. No refresh grants continuation, no ticket crosses
+owners and no session idle or absolute deadline transfers. While a retained
+download holds its credential, concurrent retained reads cannot rotate it.
+Its expiry ends the relay even during a stalled write.
 
 **Derives from:** [ADR-0095](../decisions/0095-revision-pinned-membership-custom-fields.md).
 **Accepted; P03-5 implementation/qualification pending.** `OwnConsentEntry` and
@@ -1962,9 +1979,9 @@ roles and four physical context writers remain unchanged.
 
 The retained own data-request entry of
 [ADR-0106 § 9](../decisions/0106-subject-data-requests-authority-and-status.md) is the
-same model for data requests, and the closed native retained-entry set grows by exactly
-its nine operations (list, export, erasure and account-closure creation, cancel, revoke,
-ticket, chunk, and the discovery of the person's groups) under
+same model for data requests. The eleven retained operations are list,
+export, erasure and account-closure creation, cancel, revoke, ticket, chunk,
+batch, scope discovery and organization label under
 `/api/v1/identity/data-request-entry/`; the closure creation is
 [ADR-0107 § 7](../decisions/0107-data-request-fulfillment-and-account-closure.md)'s
 filing by the person alone. They are selector-free native requests: the
@@ -1983,7 +2000,11 @@ endpoint, admits only `OwnDataRequestEntry` operations under the
 `HostAndOwnDataRequestScope` origin, and supplies no Membership authority, ordinary
 native session or tenant-wide `app.scope`. A download ticket minted here binds the
 retained credential under its own domain and is never honoured on the live path, nor a
-live ticket here. The three global-self descriptors, roles and four physical context
+live ticket here. The batch shares the existing Chunk purpose. The
+ScopeLabel purpose admits a MUST read only after the same group lookup
+and witness binding. Tenancy projects just the witnessed organization's
+display name. A missing name or tenant-wide group yields null.
+The three global-self descriptors, roles and four physical context
 writers remain unchanged.
 
 The native `/account/data` document and its closed POSTs
@@ -1998,7 +2019,7 @@ under `/api/auth/entry/data-requests` and the session under
 owner for at most its remaining life, the entry's fixed deadline (at most five minutes
 from the start of sign-in, never extended) or the session's effective expiry, and holds
 one snapshot credit from the first read to the last byte, a download's ticket mint and
-every chunk included. The export ticket stays inside the BFF's download relay: it never
+every batch included. The export ticket stays inside the BFF's download relay: it never
 appears in a URL, header, page, form or log. As for the consent entry, no branding or
 public configuration read is admitted, and every POST proves the exact Origin and the
 owner's CSRF token before any API work.

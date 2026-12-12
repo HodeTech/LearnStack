@@ -128,6 +128,17 @@ public sealed class ReadOwnDataExportChunkCommandHandler(LiveDataRequestAdmissio
     }
 }
 
+public sealed class ReadOwnDataExportChunkBatchCommandHandler(LiveDataRequestAdmission admission, DataExportDownloadService service)
+    : IRequestHandler<ReadOwnDataExportChunkBatchCommand, Result<DataExportChunkBatchView>>
+{
+    public async Task<Result<DataExportChunkBatchView>> Handle(ReadOwnDataExportChunkBatchCommand request, CancellationToken cancellationToken)
+    {
+        var caller = await admission.AdmitAsync(request, cancellationToken).ConfigureAwait(false);
+        return caller.IsFailure ? Result<DataExportChunkBatchView>.Fail(caller.Error)
+            : await service.ReadChunkBatchAsync(caller.Value, request.RequestId, request.Ticket, request.StartIndex, request.Count, cancellationToken).ConfigureAwait(false);
+    }
+}
+
 public sealed class ReadOwnDataRequestReceiptQueryHandler(LiveDataRequestAdmission admission, DataRequestService service)
     : IRequestHandler<ReadOwnDataRequestReceiptQuery, Result<None>>
 {

@@ -332,6 +332,15 @@ describe('subject data-request wrappers (ADR-0106 § 9, ADR-0107 § 4)', () => {
       () => sdk.cancelOwnDataRequest(id, { ...write, version: '01' }),
       () => sdk.cancelOwnDataRequest(id, { ...write, version: '9223372036854775808' }),
       () => sdk.revokeRetainedDataExport('tenant', 'x', write),
+      () => sdk.readRetainedDataRequestScopeLabel('../account'),
+      () => sdk.readRetainedDataExportChunkBatch('tenant', 'bad', ticket, 0, 1),
+      () => sdk.readRetainedDataExportChunkBatch('bad', id, ticket, 0, 1),
+      () => sdk.readOwnDataExportChunkBatch(id, ticket, -1, 1),
+      () => sdk.readOwnDataExportChunkBatch(id, ticket, 512, 1),
+      () => sdk.readOwnDataExportChunkBatch(id, ticket, 0, 0),
+      () => sdk.readOwnDataExportChunkBatch(id, ticket, 0, 9),
+      () => sdk.readOwnDataExportChunkBatch(id, ticket, 0, 1.1),
+      () => sdk.readOwnDataExportChunkBatch(id, 'invalid', 0, 1),
       () => sdk.readOwnDataExportChunk(id, ticket, 512),
       () => sdk.readOwnDataExportChunk(id, ticket, -1),
       () => sdk.readOwnDataExportChunk(id, ticket, 1.5),
@@ -501,7 +510,7 @@ type Row = Readonly<{
   body?: unknown;
   response: () => Response;
 }>;
-/** All 24 wrappers, each with the exact request it must put on the wire. */
+/** All 27 wrappers, each with the exact request it must put on the wire. */
 const WRAPPERS: readonly Row[] = [
   {
     name: 'listOwnDataRequests',
@@ -588,6 +597,23 @@ const WRAPPERS: readonly Row[] = [
     response: chunkBody,
   },
   {
+    name: 'readOwnDataExportChunkBatch',
+    operationId: 'ReadOwnDataExportChunkBatch',
+    call: (sdk) => sdk.readOwnDataExportChunkBatch(id, ticket, 1, 8),
+    method: 'POST',
+    path: own + '/' + id + '/artifact/chunk-batches',
+    body: { ticket, startIndex: 1, count: 8 },
+    response: () => json({ startIndex: 1, count: 1, chunkCount: 2, bytes: 'AA==' }),
+  },
+  {
+    name: 'readRetainedDataRequestScopeLabel',
+    operationId: 'ReadRetainedDataRequestScopeLabel',
+    call: (sdk) => sdk.readRetainedDataRequestScopeLabel(organization),
+    method: 'GET',
+    path: entry + '/scope-label?group=' + organization,
+    response: () => json({ displayName: 'Ankara' }),
+  },
+  {
     name: 'listRetainedDataRequestScopes',
     operationId: 'ListRetainedDataRequestScopes',
     call: (sdk) => sdk.listRetainedDataRequestScopes({ cursor: 'c-1', limit: 20 }),
@@ -672,6 +698,15 @@ const WRAPPERS: readonly Row[] = [
     response: chunkBody,
   },
   {
+    name: 'readRetainedDataExportChunkBatch',
+    operationId: 'ReadRetainedDataExportChunkBatch',
+    call: (sdk) => sdk.readRetainedDataExportChunkBatch('tenant', id, ticket, 1, 1),
+    method: 'POST',
+    path: entry + '/chunk-batches?group=tenant',
+    body: { requestId: id, ticket, startIndex: 1, count: 1 },
+    response: () => json({ startIndex: 1, count: 1, chunkCount: 2, bytes: 'AA==' }),
+  },
+  {
     name: 'listDataRequests',
     operationId: 'ListDataRequests',
     call: (sdk) => sdk.listDataRequests({ cursor: 'c-1', limit: 20 }),
@@ -730,13 +765,13 @@ const WRAPPERS: readonly Row[] = [
 ];
 
 describe('every data-request wrapper puts its documented request on the wire', () => {
-  it('covers exactly the 24 documented operations, each once', () => {
-    expect(WRAPPERS).toHaveLength(24);
-    expect(documented).toHaveLength(24);
+  it('covers exactly the 27 documented operations, each once', () => {
+    expect(WRAPPERS).toHaveLength(27);
+    expect(documented).toHaveLength(27);
     expect(WRAPPERS.map((row) => row.operationId).sort()).toEqual(
       documented.map(({ operation }) => operation.operationId).sort(),
     );
-    expect(new Set(WRAPPERS.map((row) => row.name)).size).toBe(24);
+    expect(new Set(WRAPPERS.map((row) => row.name)).size).toBe(27);
     const { sdk } = sdkWith();
     for (const row of WRAPPERS)
       expect(typeof (sdk as Record<string, unknown>)[row.name]).toBe('function');
@@ -744,7 +779,7 @@ describe('every data-request wrapper puts its documented request on the wire', (
       ...DATA_REQUEST_POST_CONTRACTS,
       ...DATA_REQUEST_ADMINISTRATION_POST_CONTRACTS,
     });
-    expect(posts).toHaveLength(18);
+    expect(posts).toHaveLength(20);
     expect(
       WRAPPERS.filter((row) => row.method === 'POST')
         .map((row) => row.operationId)
@@ -1067,3 +1102,71 @@ function ticketResponseWith(headers: Record<string, string>) {
     headers,
   );
 }
+
+describe('ADR-0110 response boundaries', () => {
+  const full = { startIndex: 0, count: 8, chunkCount: 512, bytes: btoa('a'.repeat(1024 * 1024)) };
+  it('admits a full batch on both operations and a final short batch', async () => {
+    const { sdk } = sdkWith(
+      json(full),
+      json(full),
+      json({ startIndex: 511, count: 1, chunkCount: 512, bytes: 'AQ==' }),
+    );
+    expect((await sdk.readOwnDataExportChunkBatch(id, ticket, 0, 8)).kind).toBe('success');
+    expect((await sdk.readRetainedDataExportChunkBatch(organization, id, ticket, 0, 8)).kind).toBe(
+      'success',
+    );
+    expect((await sdk.readOwnDataExportChunkBatch(id, ticket, 511, 8)).kind).toBe('success');
+  });
+  it('refuses extra fields, a wrong range, an intermediate short chunk, noncanonical padding and a single extra byte', async () => {
+    for (const change of [
+      { ticket },
+      { startIndex: 1 },
+      { count: 7 },
+      { chunkCount: 0 },
+      { chunkCount: 513 },
+      { bytes: 'AQ==' },
+      { bytes: full.bytes.slice(0, -3) + 'B==' },
+      { bytes: full.bytes.slice(0, -2) + 'A=' },
+    ]) {
+      const { sdk } = sdkWith(json({ ...full, ...change }));
+      expect((await sdk.readOwnDataExportChunkBatch(id, ticket, 0, 8)).kind).toBe(
+        'invalid-response',
+      );
+    }
+  });
+  it('bounds even padded success bodies and never increases the problem ceiling', async () => {
+    const body = JSON.stringify(full);
+    const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+    const { sdk } = sdkWith(
+      new Response(body.padEnd(1536 * 1024), { headers }),
+      new Response(body.padEnd(1536 * 1024 + 1), { headers }),
+      new Response(' '.repeat(256 * 1024 + 1), { status: 503 }),
+    );
+    expect((await sdk.readOwnDataExportChunkBatch(id, ticket, 0, 8)).kind).toBe('success');
+    expect(await sdk.readOwnDataExportChunkBatch(id, ticket, 0, 8)).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-success',
+    });
+    expect(await sdk.readOwnDataExportChunkBatch(id, ticket, 0, 8)).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-problem',
+    });
+  });
+  it('accepts just the optional display name on the label read', async () => {
+    for (const displayName of [null, 'Merkez', 'x'.repeat(200)]) {
+      const { sdk } = sdkWith(json({ displayName }));
+      expect((await sdk.readRetainedDataRequestScopeLabel(organization)).kind).toBe('success');
+    }
+    for (const value of [
+      { displayName: 'Merkez', id },
+      {},
+      { displayName: ' ' },
+      { displayName: 'x'.repeat(201) },
+    ]) {
+      const { sdk } = sdkWith(json(value));
+      expect((await sdk.readRetainedDataRequestScopeLabel(organization)).kind).toBe(
+        'invalid-response',
+      );
+    }
+  });
+});

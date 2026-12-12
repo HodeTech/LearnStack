@@ -266,10 +266,13 @@
     },
     "erasure_page": {
       "title": "Sonlandırılmış bir üyenin verilerini sil",
-      "revoked": "Bu sayfa, aşağıda adı geçen üyeliğin silinmesini ister. Sonlandırılmış bir üyelik artık üyeler arasında listelenmez ve bir üye sayfası yoktur.",
+      "revoked": "Bu üyelik sonlandırıldı. Silme talebi oluşturmadan önce üyelik kimliğini ve sonlandırma zamanını kayıtlarınızla karşılaştırın.",
       "membership": "Üyelik",
       "only_revoked": "Silme talebi ancak kişinin bu kapsamda etkin ya da askıda bir üyeliği yokken yapılabilir. Aksi hâlde talep reddedilir ve hiçbir şey değişmez.",
-      "missing": "Hiçbir üyelik belirtilmedi. Bu sayfa, bir üyelik sonlandırıldıktan hemen sonra o üyelik için açılır."
+      "missing": "Bu kurum veya şubedeki üyelik sonlandırma kaydında yer alan üyelik kimliğini girin. Kısa çizgileri içeren 36 karakterlik kimlikte küçük harf kullanın. Bu kontrol silme talebi oluşturmaz.",
+      "revoked_at": "Sonlandırma zamanı",
+      "identifier": "Üyelik kimliği",
+      "lookup": "Sonlandırılmış üyeliği kontrol et"
     },
     "cancel": {
       "hint": "İptal etmek talebi sona erdirir. Üyeyle ilgili hiçbir şey değişmez.",

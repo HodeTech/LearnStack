@@ -266,10 +266,13 @@
     },
     "erasure_page": {
       "title": "Erase a revoked member's data",
-      "revoked": "This page asks for the erasure of the membership named below. A revoked membership is no longer listed among the members and has no member page.",
+      "revoked": "This membership was revoked. Match its ID and revocation time to your records before you request erasure.",
       "membership": "Membership",
       "only_revoked": "An erasure can be asked for only while the person has no active or suspended membership in this scope. Otherwise the request is refused and nothing changes.",
-      "missing": "No membership was named. This page opens for a membership right after it is revoked."
+      "missing": "Enter the membership ID from the revocation record in this institution or branch. Use the 36-character ID with lowercase letters and hyphens. This check does not request erasure.",
+      "revoked_at": "Revoked on",
+      "identifier": "Membership ID",
+      "lookup": "Check a revoked membership"
     },
     "cancel": {
       "hint": "Cancelling ends the request. Nothing about the member changes.",

@@ -227,7 +227,11 @@ it('entry recovery does not manufacture a selection when a label or membership i
   );
   expect(missing.querySelector('form[action="/api/auth/entry/create"]')).not.toBeNull();
   expect(missing.querySelector('a[href="/account/data"]')).toBeNull();
-  expect(missing.querySelector('a[href="/account/consents"]')).not.toBeNull();
+  expect(missing.querySelector('a[href="/account/consents"]')).toBeNull();
+  for (const admitted of [empty, unread]) {
+    expect(admitted.querySelector('a[href="/account/consents"]')).not.toBeNull();
+    expect(admitted.querySelector('a[href="/account/activity"]')).not.toBeNull();
+  }
 });
 it('uncertain mutation recovery keeps the original key and edits escaped in a deliberate native form', () => {
   const fields = [

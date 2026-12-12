@@ -6790,8 +6790,10 @@ predicate; the artifact, ticket and chunk tables gain none.
 ([Security § The out-of-band setters](11-security.md#the-out-of-band-setters)). It
 consumes a single-use immutable operation/actor/subject/real-host/group/mode witness
 (`OwnDataRequestScopeWitness`) on a fresh physical owner: `list` and `read` are physical
-READ ONLY, `create`, `cancel`, `ticket`, `chunk` and `revoke` ordinary READ WRITE. It
-announces exactly the witness's group through the one witness-aware core, never joins or retargets
+READ ONLY. Creation, cancellation, ticket mint, chunk or batch read, revocation and
+`ScopeLabel` use ordinary READ WRITE. The two download shapes share `Chunk`.
+The label read commits MUST evidence and Tenancy projects only the name in
+that witnessed organization. The setter announces exactly the witness's group through the one witness-aware core, never joins or retargets
 an owner, and supplies no Membership, ordinary native session or tenant-wide
 `app.scope`. Its context origin, `HostAndOwnDataRequestScope`, reaches only operations
 of the `OwnDataRequestEntry` policy kind. Its one minter is the native retained-entry

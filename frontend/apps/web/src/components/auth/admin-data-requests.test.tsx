@@ -124,7 +124,9 @@ const memberView = (
 });
 const erasurePage = (membershipId: string | null = uiMember.membershipId): PageView => ({
   kind: 'data_request_erasure',
-  membershipId,
+  target: membershipId
+    ? { membershipId, status: 'Revoked', revokedAt: '2026-11-23T12:00:00Z' }
+    : null,
 });
 
 describe('Studio data requests: the list (ADR-0106 §§ 6, 13)', () => {
@@ -211,9 +213,11 @@ describe('Studio data requests: the list (ADR-0106 §§ 6, 13)', () => {
       'Data requests',
     );
     expect(document.body.textContent).toContain('No data requests have been made in this scope.');
+    expect(document.querySelector('a[href="/studio/data-requests/erasure"]')).not.toBeNull();
     const without = documentFor(list([]), {
       capabilities: { ...snapshot.capabilities!, canManageMemberships: false },
     }).document;
+    expect(without.querySelector('a[href="/studio/data-requests/erasure"]')).toBeNull();
     expect(
       without.querySelector('nav[aria-label="Account navigation"] a[href="/studio/data-requests"]'),
     ).toBeNull();
@@ -350,7 +354,7 @@ describe('Studio data requests: one request', () => {
       const { document, snapshot } = documentFor(detail(request(), 'erasure'), inLocale(locale));
       const notice = document.querySelector('[role="status"]')!;
       expect(notice.querySelector('h2')?.textContent).toBe(
-        locale === 'en' ? 'Your action has been recorded' : 'İşleminiz kaydedildi',
+        locale === 'en' ? 'Request status' : 'Talep durumu',
       );
       expect(notice.textContent).toContain(
         locale === 'en' ? 'It starts after 24 hours' : 'İşlem 24 saat sonra başlar',
@@ -360,9 +364,7 @@ describe('Studio data requests: one request', () => {
         assertActive: () => undefined,
       } as never);
       expect((await accountPageMetadata('data_request')).title).toBe(
-        locale === 'en'
-          ? 'Your action has been recorded – Data request'
-          : 'İşleminiz kaydedildi – Veri talebi',
+        locale === 'en' ? 'Request status – Data request' : 'Talep durumu – Veri talebi',
       );
       vi.mocked(optionalPreparedPage).mockResolvedValueOnce({
         snapshot: administrationSnapshot(detail(request()), inLocale(locale)),
@@ -614,21 +616,17 @@ describe('Studio data requests: the erasure page of a Revoked Membership (ADR-01
           : 'Sonlandırılmış bir üyenin verilerini sil',
       );
       const text = document.querySelector('.auth-data-requests')!.textContent!;
-      // The page states only what it knows: it files the erasure of the membership its address names, and says what a
-      // revoked membership looks like. It never claims that this one was revoked, because it reads nothing about it.
-      expect(text).toContain(
-        locale === 'en'
-          ? 'This page asks for the erasure of the membership named below.'
-          : 'Bu sayfa, aşağıda adı geçen üyeliğin silinmesini ister.',
+      expect(document.querySelector('.auth-data-requests time')?.getAttribute('datetime')).toBe(
+        '2026-11-23T12:00:00Z',
       );
-      expect(text).not.toContain(
+      expect(text).toContain(
         locale === 'en' ? 'This membership was revoked.' : 'Bu üyelik sonlandırıldı.',
       );
       // The identifier from the address is shown, so the administrator can match it against the revocation they made.
       expect(document.querySelector('.auth-data-requests code')?.textContent).toBe(
         uiMember.membershipId,
       );
-      // Nothing else about the Membership was read: no name, and no link to a member page that answers 404.
+      // An exact revocation read supplies no name or current member page.
       expect(document.querySelector('a[href^="/studio/members/"]')).toBeNull();
       const [form, ...rest] = forms(document);
       expect(rest).toHaveLength(0);
@@ -686,8 +684,19 @@ describe('Studio data requests: the erasure page of a Revoked Membership (ADR-01
 
   it('offers no filing when the page was opened without a Membership, nor without the capability', () => {
     const missing = documentFor(erasurePage(null)).document;
-    expect(forms(missing)).toHaveLength(0);
-    expect(missing.body.textContent).toContain('No membership was named.');
+    expect(missing.querySelector('form[action="/api/studio/data-request-erasure"]')).toBeNull();
+    const lookup = missing.querySelector<HTMLFormElement>(
+      'form[action="/studio/data-requests/erasure"]',
+    )!;
+    expect(lookup.method).toBe('get');
+    const candidate = lookup.querySelector<HTMLInputElement>('input[name="membership"]')!;
+    expect(candidate.required).toBe(true);
+    candidate.value = 'invalid';
+    expect(lookup.checkValidity()).toBe(false);
+    candidate.value = uiMember.membershipId;
+    expect(lookup.checkValidity()).toBe(true);
+    expect([...fields(lookup)]).toEqual([['membership', uiMember.membershipId]]);
+    expect(missing.body.textContent).toContain('This check does not request erasure.');
     expect(missing.querySelector('.auth-data-requests a[href="/studio/members"]')).not.toBeNull();
     const { snapshot } = documentFor(erasurePage());
     const without = documentFor(erasurePage(), {

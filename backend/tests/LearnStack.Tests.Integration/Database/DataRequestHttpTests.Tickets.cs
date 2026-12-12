@@ -90,21 +90,25 @@ public sealed partial class DataRequestHttpTests
     [InlineData("identity.data_request.list", "live")]
     [InlineData("identity.data_export.mint_ticket", "retained")]
     [InlineData("identity.data_export.read_chunk", "retained")]
+    [InlineData("identity.data_export.read_chunk", "retained-batch")]
+    [InlineData("identity.data_export.read_chunk", "live-batch")]
+    [InlineData("identity.data_request.read_scope_label", "retained")]
     public async Task A_disclosure_whose_MUST_audit_row_cannot_be_written_is_refused(string operation, string entry)
     {
         await using var proof = await CreatePreparedAsync();
-        using var client = entry == "retained" ? RetainedClient(proof) : proof.Client();
+        var isRetained = entry is "retained" or "retained-batch";
+        using var client = isRetained ? RetainedClient(proof) : proof.Client();
         var token = proof.Token(EnglishLearner, English);
         var native = NativeToken(proof, EnglishLearner);
         var tenant = English.TenantId.Value;
         var (id, _) = await FileExportAsync(client, token);
         await RunExportAsync(proof, tenant, null, id);
-        if (entry == "retained")
+        if (isRetained)
             await ChangeStatusAsync(client, proof, LearnerMembershipId, "Suspended");
         string? ticket = null;
         if (operation == "identity.data_export.read_chunk")
         {
-            using var minted = entry == "retained"
+            using var minted = isRetained
                 ? await EntrySendAsync(client, native, "/tickets?group=tenant", JsonSerializer.Serialize(new { requestId = id }))
                 : await SendAsync(client, token, OwnPath + "/" + id.ToString("D") + "/artifact/tickets", "POST", "{}");
             ticket = (await JsonAsync(minted)).GetProperty("ticket").GetString();
@@ -127,6 +131,9 @@ public sealed partial class DataRequestHttpTests
                 ("identity.data_export.mint_ticket", "retained") => await EntrySendAsync(client, native, "/tickets?group=tenant",
                     JsonSerializer.Serialize(new { requestId = id })),
                 ("identity.data_export.read_chunk", "retained") => await EntryChunkAsync(client, native, id, ticket!, 0),
+                ("identity.data_export.read_chunk", "retained-batch") => await BatchAsync(client, native, id, ticket!, 0, true),
+                ("identity.data_export.read_chunk", "live-batch") => await BatchAsync(client, token, id, ticket!, 0, false),
+                ("identity.data_request.read_scope_label", _) => await EntrySendAsync(client, native, "/scope-label?group=tenant"),
                 ("identity.data_export.mint_ticket", _) => await SendAsync(client, token, OwnPath + "/" + id.ToString("D") + "/artifact/tickets", "POST", "{}"),
                 ("identity.data_export.read_chunk", _) => await ChunkAsync(client, token, id, ticket!, 0),
                 ("identity.data_request.list", _) => await SendAsync(client, proof.Token(EnglishAdmin, English), AdminPath),
@@ -136,7 +143,10 @@ public sealed partial class DataRequestHttpTests
             refused.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable, text);
             text.Should().Contain("audit_unavailable");
             text.Should().NotContain("\"ticket\"").And.NotContain("\"bytes\"").And.NotContain("\"status\":\"completed\"")
-                .And.NotContain("\"items\"");
+                .And.NotContain("\"items\"").And.NotContain("\"displayName\"");
+            if (operation == "identity.data_export.read_chunk")
+                (await CountAsync(proof, tenant, null, "SELECT count(*) FROM public.data_export_tickets WHERE consumed_at IS NOT NULL"))
+                    .Should().Be(0, "ticket consumption must roll back with its audit");
             if (operation == "identity.data_export.mint_ticket")
                 (await CountAsync(proof, tenant, null, "SELECT count(*) FROM public.data_export_tickets")).Should().Be(0, "nothing committed");
         }

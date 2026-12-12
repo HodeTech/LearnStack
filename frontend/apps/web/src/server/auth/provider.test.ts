@@ -165,6 +165,28 @@ async function fixture(issuer = 'https://identity.example.test/realms/learnstack
   };
 }
 
+it('ADR-0110 requests interactive local login with nonce, state and S256 and verifies signed auth_time', async () => {
+  const f = await fixture();
+  const at = Math.floor(Date.now() / 1000);
+  f.setClaims({ auth_time: at });
+  const { transaction, redirectUrl, result } = await f.login('retained_continuation');
+  const params = new URL(redirectUrl).searchParams;
+  expect(params.getAll('prompt')).toEqual(['login']);
+  expect(params.getAll('max_age')).toEqual(['0']);
+  expect(params.getAll('nonce')).toEqual([transaction.nonce]);
+  expect(params.getAll('state')).toEqual([transaction.state]);
+  expect(params.getAll('code_challenge_method')).toEqual(['S256']);
+  expect(params.getAll('code_challenge')).toEqual([
+    createHash('sha256').update(transaction.verifier).digest('base64url'),
+  ]);
+  expect(params.has('kc_idp_hint')).toBe(false);
+  expect(params.has('kc_action')).toBe(false);
+  expect(params.get('scope')).toBe('openid profile email');
+  expect(result.identity.authTime).toBe(at);
+  f.setWrongKey();
+  await expect(f.login('retained_continuation')).rejects.toBeInstanceOf(BffProviderError);
+});
+
 describe('ADR-0099 federation purposes, provenance and server-side end-session', () => {
   const alias = 'lsf-' + '0123456789abcdef'.repeat(2);
   it('builds the federation_test request with the server alias hint, prompt=login, max_age=0 and the test-record scope', async () => {

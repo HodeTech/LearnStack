@@ -8,9 +8,12 @@ import type { IngressContext } from '../ingress.js';
 import type { NativeConsentResponseLease } from './consent-response-contract.js';
 import { BFF_COOKIES, bffCookies } from './cookies.js';
 import { customFieldForm } from './custom-field-forms.js';
-import { bffForm, bffQuery, exactBffOrigin } from './http-input.js';
+import { prepareDataRequestCatalogues } from './data-request-copy.js';
+import type { DataRequestCatalogues } from './data-request-copy.js';
+import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-input.js';
 import type { BffHttpRequest } from './http-input.js';
 import { BffInputError } from './input-error.js';
+import { activityDocument, activityLink, retainedDeadline } from './retained-activity-html.js';
 import type { BffSessionStore, SessionBinding } from './session-contract.js';
 import { BffSessionError } from './session-contract.js';
 import { bffSecretEquals } from './session-store.js';
@@ -27,6 +30,7 @@ const uuid = (value: string) =>
 export function nativeConsentTarget(target: string): boolean {
   const path = target.split('?', 1)[0];
   return (
+    path === '/account/activity' ||
     path === '/account/consents' ||
     path === '/api/auth/entry/consents' ||
     path === '/api/auth/entry/consents/withdraw'
@@ -77,10 +81,14 @@ function prepareCopy(value: unknown): ConsentCopy {
 export function createNativeConsentHandler(
   input: Readonly<{
     store: BffSessionStore;
+    providerOrigin: string;
+    dataCatalogues: DataRequestCatalogues;
     catalogues: Readonly<{ en: unknown; tr: unknown }>;
     responseLease: (binding: IngressContext) => NativeConsentResponseLease;
   }>,
 ) {
+  const providerOrigin = checkProviderOrigin(input.providerOrigin);
+  const messages = prepareDataRequestCatalogues(input.dataCatalogues);
   const catalogues = { en: prepareCopy(input.catalogues.en), tr: prepareCopy(input.catalogues.tr) };
   return async (
     binding: IngressContext,
@@ -99,13 +107,15 @@ export function createNativeConsentHandler(
       response.writeHead(status, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
-        'referrer-policy': 'same-origin',
+        'referrer-policy': 'strict-origin',
         'x-content-type-options': 'nosniff',
         'x-frame-options': 'DENY',
         'content-security-policy':
           "default-src 'none'; script-src 'nonce-" +
           nonce +
-          "'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "'; style-src 'unsafe-inline'; form-action 'self'" +
+          (lease && status === 200 ? ' ' + providerOrigin : '') +
+          "; base-uri 'none'; frame-ancestors 'none'",
         ...(location ? { location } : {}),
       });
       response.end(binding.method === 'HEAD' ? undefined : body);
@@ -113,30 +123,36 @@ export function createNativeConsentHandler(
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers))
       if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(',') : value);
-    const tr = /^tr(?:[-,; ]|$)/i.test(headers.get('accept-language') ?? '');
-    const copy = catalogues[tr ? 'tr' : 'en'];
-    const document = (body: string) =>
+    const ui = messages(headers.get('accept-language'));
+    const tr = ui.locale === 'tr';
+    const copy = catalogues[ui.locale];
+    const document = (body: string, deadline?: ReturnType<typeof retainedDeadline>) =>
       '<!doctype html><html lang="' +
       (tr ? 'tr' : 'en') +
       '"><head><meta charset="utf-8"><script nonce="' +
       nonce +
       '">' +
       CONSENT_HISTORY_SOURCE +
-      '</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
+      (deadline?.source ?? '') +
+      '</script>' +
+      (deadline?.noscript ?? '') +
+      '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
       escape(copy.title) +
-      '</title><style>body{font:1rem system-ui;line-height:1.6;max-width:52rem;margin:auto;padding:1.5rem;overflow-wrap:anywhere;color:#152238;background:#fff}a{color:#114499}button,input{font:inherit}li,fieldset{margin-block:1rem;padding:.75rem}button{min-height:44px;max-width:100%;white-space:normal}input{min-height:24px}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}.notice{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><main><h1>' +
+      '</title><style>body{font:1rem system-ui;line-height:1.6;max-width:52rem;margin:auto;padding:1.5rem;overflow-wrap:anywhere;color:#152238;background:#fff}a{color:#114499}button,input{font:inherit}li,fieldset{margin-block:1rem;padding:.75rem}button{min-height:44px;max-width:100%;white-space:normal}input{min-height:24px}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}.notice-text{white-space:pre-wrap;overflow-wrap:anywhere}dd{margin-inline-start:0}dt{font-weight:bold}form{margin-block:1rem}</style></head><body><main><h1>' +
       escape(copy.title) +
       '</h1><p>' +
       escape(copy.intro) +
       '</p>' +
+      (deadline?.panel ?? activityLink(ui.phrase)) +
       body +
       '<p><a href="/api/auth/entry">' +
       escape(copy.back) +
       '</a></p></main></body></html>';
     const path = binding.target.split('?', 1)[0]!;
+    const preparing = path === '/account/activity';
     if (
       !(
-        (path === '/account/consents' && ['GET', 'HEAD'].includes(binding.method)) ||
+        ((preparing || path === '/account/consents') && ['GET', 'HEAD'].includes(binding.method)) ||
         (binding.method === 'POST' && path.startsWith('/api/auth/entry/consents'))
       )
     ) {
@@ -168,7 +184,12 @@ export function createNativeConsentHandler(
       const handle = cookies.get(BFF_COOKIES.entry);
       const browser = cookies.get(BFF_COOKIES.browser);
       if (!handle || !browser) {
-        write(200, document('<p><a href="/api/auth/signin">' + escape(copy.signin) + '</a></p>'));
+        write(
+          200,
+          preparing
+            ? activityDocument(ui)
+            : document('<p><a href="/api/auth/signin">' + escape(copy.signin) + '</a></p>'),
+        );
         return;
       }
       const owner: SessionBinding = {
@@ -178,8 +199,14 @@ export function createNativeConsentHandler(
         traceparent: headers.get('traceparent') ?? undefined,
       };
       const responseLease = input.responseLease(binding);
-      const csrf = input.store.retainConsent(owner, responseLease);
+      const retained = input.store.retainConsent(owner, responseLease);
       lease = responseLease;
+      const csrf = retained.csrfToken;
+      const monotonicDeadline = performance.now() + retained.remainingMs;
+      if (preparing) {
+        write(200, activityDocument(ui, csrf));
+        return;
+      }
       const http: BffHttpRequest = {
         host: binding.host,
         source: binding.peer,
@@ -232,9 +259,7 @@ export function createNativeConsentHandler(
               document(
                 '<p role="alert">' +
                   escape(copy.error) +
-                  '</p><a href="/account/consents?membershipId=' +
-                  encodeURIComponent(membershipId ?? '') +
-                  '">' +
+                  '</p><a href="/account/consents">' +
                   escape(copy.view) +
                   '</a>',
               ),
@@ -302,15 +327,23 @@ export function createNativeConsentHandler(
         '<ul>' +
         scopes.items
           .map(
-            (scope) =>
+            (scope, index) =>
               '<li><form method="post" action="/api/auth/entry/consents">' +
               hidden('csrfToken', csrf) +
               hidden('membershipId', scope.membershipId) +
-              '<span>' +
+              '<span id="membership-' +
+              index +
+              '">' +
               escape(copy.scope) +
               ' ' +
               escape(scope.membershipId) +
-              '</span> <button>' +
+              '</span> <button id="view-' +
+              index +
+              '" aria-labelledby="view-' +
+              index +
+              ' membership-' +
+              index +
+              '">' +
               escape(copy.view) +
               '</button></form></li>',
           )
@@ -342,13 +375,15 @@ export function createNativeConsentHandler(
                     : Object.keys(item.labels)[0]!;
                   const label = item.labels[labelLocale] ?? item.purposeKey;
                   return (
-                    '<li><h3 lang="' +
+                    '<li><h3 id="consent-' +
+                    index +
+                    '" lang="' +
                     escape(labelLocale) +
                     '">' +
                     escape(label) +
                     '</h3><p>' +
                     escape(item.isGranted ? copy.granted : copy.withdrawn) +
-                    '</p><p class="notice" lang="' +
+                    '</p><p class="notice-text" lang="' +
                     escape(item.noticeLocale) +
                     '">' +
                     escape(item.noticeText) +
@@ -365,7 +400,13 @@ export function createNativeConsentHandler(
                         escape(copy.note) +
                         '</p><label><input type="checkbox" name="confirmed" value="true" required> ' +
                         escape(copy.confirm) +
-                        '</label><p><button>' +
+                        '</label><p><button id="withdraw-' +
+                        index +
+                        '" aria-labelledby="withdraw-' +
+                        index +
+                        ' consent-' +
+                        index +
+                        '">' +
                         escape(copy.withdraw) +
                         '</button></p></form>'
                       : '') +
@@ -386,7 +427,19 @@ export function createNativeConsentHandler(
             '</a>';
       }
       lease.signal.throwIfAborted();
-      write(200, document(body));
+      write(
+        200,
+        document(
+          body,
+          retainedDeadline(
+            ui,
+            'consents',
+            csrf,
+            retained.expiresAt,
+            monotonicDeadline - performance.now(),
+          ),
+        ),
+      );
     } catch (error) {
       if (response.headersSent) {
         response.destroy();
@@ -400,6 +453,10 @@ export function createNativeConsentHandler(
             : error instanceof BffSessionError && ['revoked', 'expired'].includes(error.reason)
               ? 401
               : 503;
+      if (preparing && status === 401) {
+        write(200, activityDocument(ui));
+        return;
+      }
       write(
         status,
         document(

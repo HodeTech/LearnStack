@@ -284,6 +284,7 @@ describe('pinned Next / native BFF admission seam', () => {
         '/api/auth/signin/keycloak',
         '/api/auth/signout',
         '/api/auth/extend',
+        '/api/auth/entry/continue',
         '/api/auth/entry/create',
         '/api/auth/entry/select',
         '/api/auth/switch',

@@ -22,7 +22,7 @@ namespace LearnStack.Modules.Identity.Application.DataRequests;
 /// and the audit capture redacts the ticket's digests.
 /// </remarks>
 public sealed class DataExportDownloadService(IDataRequestReader reader, IDataExportTicketStore tickets, IDataExportArtifactStore artifacts,
-    IDataExportSessionBinding sessions, ITenantContext context, IAuditSubject audit, IGuidFactory ids, IClock clock)
+    IDataExportSessionBinding sessions, ITenantContext context, IAuditSubject audit, IGuidFactory ids, IClock clock) : IDisposable
 {
     private DataRequestScopeGroup Group => new(context.TenantId, context.OrganizationId);
 
@@ -35,7 +35,8 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
     /// Under the artifact's row lock, so concurrent mints count each other. An artifact that is gone, unreadable or
     /// whose key the ring no longer holds is refused with <c>data_export_unavailable</c>: only a new export helps. A
     /// ticket row and its MUST audit row are permanent receipts, so minting is bounded and a bound reached is refused
-    /// with <c>data_export_ticket_limit</c>: at most <see cref="DataRequestLimits.MaximumOpenTicketsPerBinding"/> open
+    /// with <c>data_export_ticket_limit</c> for a binding, <c>data_export_unavailable</c> for an exhausted artifact.
+    /// At most <see cref="DataRequestLimits.MaximumOpenTicketsPerBinding"/> open
     /// tickets per session binding (wait for one to be consumed or to expire), and at most
     /// <see cref="DataRequestLimits.MaximumTicketsPerArtifact"/> ever per artifact (final: file a new export).
     /// </para>
@@ -92,8 +93,13 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
         }
 
         var counts = await tickets.CountAsync(found.Artifact.Id, binding, cancellationToken).ConfigureAwait(false);
-        if (counts.OpenInBinding >= DataRequestLimits.MaximumOpenTicketsPerBinding
-            || counts.Minted >= DataRequestLimits.MaximumTicketsPerArtifact)
+        // The final limit takes precedence when both apply. Waiting for a binding cannot reopen this artifact.
+        if (counts.Minted >= DataRequestLimits.MaximumTicketsPerArtifact)
+        {
+            return (Unavailable(), DataExportDownloadOutcome.Limit);
+        }
+
+        if (counts.OpenInBinding >= DataRequestLimits.MaximumOpenTicketsPerBinding)
         {
             return (DataRequestRules.Rule<DataExportTicketGrant>("artifact", "lockey_data_export_ticket_limit"),
                 DataExportDownloadOutcome.Limit);
@@ -129,30 +135,39 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
     public async Task<Result<DataExportChunkView>> ReadChunkAsync(DataRequestCaller caller, Guid requestId, string ticket, int index,
         CancellationToken cancellationToken)
     {
-        var (result, outcome) = await ReadChunkCoreAsync(caller, requestId, ticket, index, cancellationToken).ConfigureAwait(false);
+        var batch = await ReadChunkBatchAsync(caller, requestId, ticket, index, 1, cancellationToken).ConfigureAwait(false);
+        return batch.IsFailure ? Result<DataExportChunkView>.Fail(batch.Error)
+            : Result.Ok(new DataExportChunkView(index, batch.Value.ChunkCount, batch.Value.Bytes));
+    }
+
+    /// <summary>One ticket fence, one decision and one audit intent for the entire consecutive range (ADR-0110).</summary>
+    public async Task<Result<DataExportChunkBatchView>> ReadChunkBatchAsync(DataRequestCaller caller, Guid requestId,
+        string ticket, int startIndex, int count, CancellationToken cancellationToken)
+    {
+        var (result, outcome) = await ReadCoreAsync(caller, requestId, ticket, startIndex, count, cancellationToken).ConfigureAwait(false);
         DataExportTelemetry.Download(DataExportDownloadOperation.Chunk, outcome);
         return result;
     }
 
-    private async Task<(Result<DataExportChunkView> Result, DataExportDownloadOutcome Outcome)> ReadChunkCoreAsync(DataRequestCaller caller,
-        Guid requestId, string ticket, int index, CancellationToken cancellationToken)
+    private async Task<(Result<DataExportChunkBatchView> Result, DataExportDownloadOutcome Outcome)> ReadCoreAsync(
+        DataRequestCaller caller, Guid requestId, string ticket, int index, int count, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var digest = DataExportTicketCodec.TryDigest(ticket);
-        if (digest is null || index < 0 || !DataRequestRules.ValidId(requestId))
+        if (digest is null || index < 0 || count is < 1 or > DataRequestLimits.MaximumBatchChunks || !DataRequestRules.ValidId(requestId))
         {
-            return Refused(DataRequestRules.Fail<DataExportChunkView>("lockey_validation_failed"));
+            return Refused(DataRequestRules.Fail<DataExportChunkBatchView>("lockey_validation_failed"));
         }
 
         if (caller.Role != DataRequestRole.Subject)
         {
-            return Refused(DataRequestRules.Fail<DataExportChunkView>("lockey_forbidden"));
+            return Refused(DataRequestRules.Fail<DataExportChunkBatchView>("lockey_forbidden"));
         }
 
         var held = await LockTicketAsync(caller, requestId, digest, cancellationToken).ConfigureAwait(false);
         if (held.IsFailure)
         {
-            return Refused(Result<DataExportChunkView>.Fail(held.Error));
+            return Refused(Result<DataExportChunkBatchView>.Fail(held.Error));
         }
 
         var (artifact, found) = held.Value;
@@ -160,21 +175,13 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
         var binding = sessions.Capture(caller.Actor, context.TenantId, context.OrganizationId);
         var now = clock.UtcNow;
         if (binding is null || !found.Matches(digest, binding) || found.CreatedBy != caller.Actor || !found.IsUsable(now)
-            || !artifact.Readable || index >= artifact.Artifact.ChunkCount)
+            || !artifact.Readable || artifact.Artifact.SubjectUserId != caller.Actor || index >= artifact.Artifact.ChunkCount)
         {
-            return Refused(DataRequestRules.Fail<DataExportChunkView>("lockey_not_found"));
+            return Refused(DataRequestRules.Fail<DataExportChunkBatchView>("lockey_not_found"));
         }
 
-        var chunk = await artifacts.ReadChunkAsync(new DataExportArtifactLocator(artifact.Artifact.Id.Value, Group), index, cancellationToken)
-            .ConfigureAwait(false);
-        if (chunk is null)
-        {
-            // A readable artifact's chunk inside its count that the store answers as absent could not be opened: its key
-            // left the ring or its ciphertext fails authentication (the store logs it). The subject sees not_found.
-            return (DataRequestRules.Fail<DataExportChunkView>("lockey_not_found"), DataExportDownloadOutcome.CustodyFailed);
-        }
-
-        return await ServeAsync(found, chunk, now, cancellationToken).ConfigureAwait(false);
+        return await ServeAsync(found, artifact.Artifact, index, Math.Min(count, artifact.Artifact.ChunkCount - index),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -187,7 +194,7 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
     {
         var request = await DataRequestRules.FindVisibleAsync(reader, caller, requestId, cancellationToken).ConfigureAwait(false);
         var artifact = request is { Kind: DataRequestKind.Export }
-            ? (await reader.ReadArtifactsAsync([request.Id], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(request.Id)
+            ? await reader.FindArtifactLockedAsync(request.Id, cancellationToken).ConfigureAwait(false)
             : null;
         var found = artifact is null ? null
             : await tickets.FindLockedAsync(artifact.Artifact.Id, digest, cancellationToken).ConfigureAwait(false);
@@ -202,40 +209,67 @@ public sealed class DataExportDownloadService(IDataRequestReader reader, IDataEx
             : Result.Ok((artifact!, found));
     }
 
-    /// <summary>
-    /// Hands the plaintext to the transport and, for the final chunk, consumes the ticket on the same transaction. Every
-    /// copy of the plaintext that is not returned is cleared.
-    /// </summary>
-    private async Task<(Result<DataExportChunkView> Result, DataExportDownloadOutcome Outcome)> ServeAsync(DataExportTicket found,
-        DataExportPlaintextChunk chunk, DateTimeOffset now, CancellationToken cancellationToken)
+    // The HTTP writer clears the returned buffer. Keep a scoped fallback for a failed MUST write, commit or filter
+    // that prevents the writer from ever receiving it. Each HTTP invocation owns one service and one disclosure.
+    private byte[]? _plaintext;
+
+    public void Dispose()
     {
-        var bytes = MemoryMarshal.TryGetArray(chunk.Bytes, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length
-            ? segment.Array : chunk.Bytes.ToArray();
+        if (_plaintext is not null) CryptographicOperations.ZeroMemory(_plaintext);
+        _plaintext = null;
+    }
+
+    private async Task<(Result<DataExportChunkBatchView> Result, DataExportDownloadOutcome Outcome)> ServeAsync(
+        DataExportTicket ticket, DataExportArtifact artifact, int start, int count, CancellationToken cancellationToken)
+    {
+        var locator = new DataExportArtifactLocator(artifact.Id.Value, Group);
+        const int size = DataRequestLimits.ChunkPlaintextBytes;
+        var length = checked((int)Math.Min(count * size, artifact.ByteCount - start * size));
+        var bytes = new byte[length];
+        var served = false;
         try
         {
-            if (chunk.Index == chunk.Count - 1)
+            for (var offset = 0; offset < count; offset++)
             {
-                var consumed = found.Consume(now);
-                if (consumed.IsFailure)
-                {
-                    CryptographicOperations.ZeroMemory(bytes);
-                    return Refused(DataRequestRules.Fail<DataExportChunkView>("lockey_not_found"));
-                }
-
-                await tickets.UpdateAsync(found, cancellationToken).ConfigureAwait(false);
+                var chunk = await artifacts.ReadChunkAsync(locator, start + offset, cancellationToken).ConfigureAwait(false);
+                if (!CopyAndClear(chunk, start + offset, artifact.ChunkCount,
+                    bytes.AsSpan(offset * size, Math.Min(size, length - offset * size))))
+                    return (DataRequestRules.Fail<DataExportChunkBatchView>("lockey_not_found"), DataExportDownloadOutcome.CustodyFailed);
             }
-        }
-        catch
-        {
-            CryptographicOperations.ZeroMemory(bytes);
-            throw;
-        }
 
-        if (!ReferenceEquals(bytes, segment.Array) && segment.Array is { } source)
-        {
-            CryptographicOperations.ZeroMemory(source);
-        }
+            var now = clock.UtcNow;
+            if (!ticket.IsUsable(now) || now >= artifact.ExpiresAt)
+                return Refused(DataRequestRules.Fail<DataExportChunkBatchView>("lockey_not_found"));
+            if (start + count == artifact.ChunkCount)
+            {
+                if (ticket.Consume(now).IsFailure)
+                    return Refused(DataRequestRules.Fail<DataExportChunkBatchView>("lockey_not_found"));
+                await tickets.UpdateAsync(ticket, cancellationToken).ConfigureAwait(false);
+            }
 
-        return (Result.Ok(new DataExportChunkView(chunk.Index, chunk.Count, bytes)), DataExportDownloadOutcome.Served);
+            if (_plaintext is not null) CryptographicOperations.ZeroMemory(_plaintext);
+            _plaintext = bytes;
+            served = true;
+            return (Result.Ok(new DataExportChunkBatchView(start, count, artifact.ChunkCount, bytes)), DataExportDownloadOutcome.Served);
+        }
+        finally
+        {
+            if (!served) CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static bool CopyAndClear(DataExportPlaintextChunk? chunk, int index, int total, Span<byte> destination)
+    {
+        if (chunk is null) return false;
+        try
+        {
+            if (chunk.Index != index || chunk.Count != total || chunk.Bytes.Length != destination.Length) return false;
+            chunk.Bytes.Span.CopyTo(destination);
+            return true;
+        }
+        finally
+        {
+            if (MemoryMarshal.TryGetArray(chunk.Bytes, out var segment)) CryptographicOperations.ZeroMemory(segment.AsSpan());
+        }
     }
 }

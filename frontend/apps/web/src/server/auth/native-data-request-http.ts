@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import type {
   OwnDataRequestPage,
   RetainedDataRequestScopePage,
+  RetainedDataRequestScopeLabel,
 } from '@learnstack/sdk/administration-server';
 
 import type { IngressContext } from '../ingress.js';
@@ -16,7 +17,7 @@ import { prepareDataRequestCatalogues } from './data-request-copy.js';
 import type { DataRequestCatalogues, DataRequestKey } from './data-request-copy.js';
 import { renderDataRequestDocument } from './data-request-html.js';
 import type { DataRequestDocument } from './data-request-html.js';
-import { bffForm, bffQuery, exactBffOrigin } from './http-input.js';
+import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-input.js';
 import type { BffHttpRequest } from './http-input.js';
 import { DATA_REQUEST_DOCUMENT_PATHS } from './http-paths.js';
 import { BffInputError } from './input-error.js';
@@ -171,11 +172,13 @@ export function createNativeDataRequestHandler(
   input: Readonly<{
     store: BffSessionStore;
     catalogues: DataRequestCatalogues;
+    providerOrigin: string;
     responseLease: (binding: IngressContext) => NativeDataRequestResponseLease;
     /** Wall clock for "due" and the download deadline; tests inject one, production uses Date.now. */
     now?: () => number;
   }>,
 ) {
+  const providerOrigin = checkProviderOrigin(input.providerOrigin);
   const select = prepareDataRequestCatalogues(input.catalogues);
   const now = input.now ?? Date.now;
   return async (
@@ -204,13 +207,15 @@ export function createNativeDataRequestHandler(
       response.writeHead(status, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
-        'referrer-policy': 'same-origin',
+        'referrer-policy': selected === 'entry' ? 'strict-origin' : 'same-origin',
         'x-content-type-options': 'nosniff',
         'x-frame-options': 'DENY',
         'content-security-policy':
           "default-src 'none'; script-src 'nonce-" +
           nonce +
-          "'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "'; style-src 'unsafe-inline'; form-action 'self'" +
+          (selected === 'entry' && status === 200 ? ' ' + providerOrigin : '') +
+          "; base-uri 'none'; frame-ancestors 'none'",
         ...(retryAfter !== null ? { 'retry-after': String(retryAfter) } : {}),
         ...(location ? { location } : {}),
       });
@@ -321,6 +326,7 @@ export function createNativeDataRequestHandler(
       const csrf = retention.csrfToken;
       // The pin ends this response with its owner; nothing the response does is promised past it.
       const ownerDeadline = now() + retention.remainingMs;
+      const monotonicDeadline = performance.now() + retention.remainingMs;
       const http: BffHttpRequest = {
         host: binding.host,
         source: binding.peer,
@@ -340,7 +346,7 @@ export function createNativeDataRequestHandler(
       const retained = (operation: RetainedDataRequestOperation) =>
         input.store.retainedDataRequest(currentOwner, binding.peer, operation, csrf, pinned.signal);
 
-      /** ADR-0107 § 4: mint, then relay every chunk in order as one attachment, or refuse before any byte. */
+      /** ADR-0107 § 4: mint, then relay verified batches in order as one attachment, or refuse before any byte. */
       const download = async (requestId: string) => {
         const retainedGroup = group!;
         let begun = false;
@@ -392,15 +398,22 @@ export function createNativeDataRequestHandler(
                   group: retainedGroup,
                   id: requestId,
                 }),
-          read: (ticket, index) =>
+          read: (ticket, startIndex, count) =>
             currentMode === 'session'
-              ? own({ kind: 'readOwnDataExportChunk', id: requestId, ticket, index })
+              ? own({
+                  kind: 'readOwnDataExportChunkBatch',
+                  id: requestId,
+                  ticket,
+                  startIndex,
+                  count,
+                })
               : retained({
-                  kind: 'readRetainedDataExportChunk',
+                  kind: 'readRetainedDataExportChunkBatch',
                   group: retainedGroup,
                   id: requestId,
                   ticket,
-                  index,
+                  startIndex,
+                  count,
                 }),
           sink,
           signal: pinned.signal,
@@ -548,7 +561,7 @@ export function createNativeDataRequestHandler(
       if (currentMode === 'entry' && group === null) {
         const read = await retained({
           kind: 'listRetainedDataRequestScopes',
-          limit: 20,
+          limit: 5,
           ...(scopeCursor ? { cursor: scopeCursor } : {}),
         });
         if (read.kind !== 'success') {
@@ -571,6 +584,32 @@ export function createNativeDataRequestHandler(
           return;
         }
         requests = read.data as OwnDataRequestPage;
+      }
+      // Each opt-in label is a separate sensitive read in a witnessed group. Bound
+      // fan-out per page and skip the tenant-wide group, which has no organization.
+      const scopeLabels = new Map<string, string>();
+      if (currentMode === 'entry') {
+        const groups = scopes ? scopes.items.map((item) => item.organizationId) : [group];
+        for (const selectedGroup of groups) {
+          if (!selectedGroup || selectedGroup === 'tenant') continue;
+          lease.signal.throwIfAborted();
+          const label = await retained({
+            kind: 'readRetainedDataRequestScopeLabel',
+            group: selectedGroup,
+          });
+          if (label.kind !== 'success') {
+            // A missing name must not hide the person's authorized scopes. Stop
+            // further optional reads when the shared budget or service is unavailable.
+            if (label.kind === 'api-error' && label.status === 404) continue;
+            if (label.kind === 'api-error' && [401, 403].includes(label.status)) {
+              refuse(dataRequestRefusal(label, false));
+              return;
+            }
+            break;
+          }
+          const { displayName } = label.data as RetainedDataRequestScopeLabel;
+          if (displayName) scopeLabels.set(selectedGroup, displayName);
+        }
       }
       const snapshot: NativeDataRequestSnapshot = lease.publish({
         kind: 'data_requests',
@@ -595,7 +634,15 @@ export function createNativeDataRequestHandler(
       published = true;
       if (snapshot.kind !== 'data_requests') throw new BffSessionError('response');
       lease.signal.throwIfAborted();
-      write(200, render({ kind: 'page', page: snapshot }));
+      write(
+        200,
+        render({
+          kind: 'page',
+          page: snapshot,
+          scopeLabels,
+          entryRemainingMs: monotonicDeadline - performance.now(),
+        }),
+      );
     } catch (error) {
       if (response.headersSent) {
         response.destroy();

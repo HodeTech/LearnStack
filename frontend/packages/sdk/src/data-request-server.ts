@@ -10,6 +10,8 @@ import type {
 import { identifier, object, text, version } from './administration-policy.js';
 import type {
   DataExportChunk,
+  DataExportChunkBatch,
+  RetainedDataRequestScopeLabel,
   DataExportTicket,
   DataRequestAccepted,
   DataRequestGroup,
@@ -20,6 +22,10 @@ import type {
   SubjectDataRequestPage,
 } from './data-request-contract.js';
 import {
+  DATA_EXPORT_BATCH_RESPONSE_BYTES,
+  batchRange,
+  dataExportBatchResponse,
+  retainedScopeLabel,
   dataExportChunkResponse,
   dataExportTicket,
   dataExportTicketResponse,
@@ -312,6 +318,29 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       200,
       options,
     );
+  const batch = (
+    path: string | undefined,
+    ticket: string,
+    startIndex: number,
+    count: number,
+    requestId: string | null,
+    options?: AdministrationReadOptions,
+  ) => {
+    const range = { ticket, startIndex, count };
+    const body = requestId === null ? range : target(requestId, range);
+    return request<DataExportChunkBatch>(
+      {
+        path: body && dataExportTicket(ticket) && batchRange(startIndex, count) ? path : undefined,
+        method: 'POST',
+        body,
+        etag: 'none',
+        bodyLimit: DATA_EXPORT_BATCH_RESPONSE_BYTES,
+      },
+      (value) => dataExportBatchResponse(value, startIndex, count),
+      200,
+      options,
+    );
+  };
   const index = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= 511;
   return Object.freeze({
     listOwnDataRequests: (options?: AdministrationPageOptions) =>
@@ -356,6 +385,23 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       chunk(
         resource(id, '/artifact/chunks'),
         dataExportTicket(ticket) && index(chunkIndex) ? { ticket, index: chunkIndex } : undefined,
+        options,
+      ),
+    readOwnDataExportChunkBatch: (
+      id: string,
+      ticket: string,
+      startIndex: number,
+      count: number,
+      options?: AdministrationReadOptions,
+    ) => batch(resource(id, '/artifact/chunk-batches'), ticket, startIndex, count, null, options),
+    readRetainedDataRequestScopeLabel: (
+      group: DataRequestGroup,
+      options?: AdministrationReadOptions,
+    ) =>
+      request<RetainedDataRequestScopeLabel>(
+        { path: grouped(group, 'scope-label'), method: 'GET', etag: 'none' },
+        retainedScopeLabel,
+        200,
         options,
       ),
     listRetainedDataRequestScopes: (options?: AdministrationPageOptions) =>
@@ -418,6 +464,22 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
         dataExportTicket(ticket) && index(chunkIndex)
           ? target(id, { ticket, index: chunkIndex })
           : undefined,
+        options,
+      ),
+    readRetainedDataExportChunkBatch: (
+      group: DataRequestGroup,
+      id: string,
+      ticket: string,
+      startIndex: number,
+      count: number,
+      options?: AdministrationReadOptions,
+    ) =>
+      batch(
+        identifier(id) ? grouped(group, 'chunk-batches') : undefined,
+        ticket,
+        startIndex,
+        count,
+        id,
         options,
       ),
     /** The group's export and erasure requests, newest first: status and counts only (MUST read-sensitive). */

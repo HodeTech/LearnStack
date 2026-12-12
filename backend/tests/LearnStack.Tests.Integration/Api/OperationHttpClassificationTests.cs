@@ -63,6 +63,7 @@ public sealed class OperationHttpClassificationTests
         new(typeof(MembershipsController), "List", "ListMemberships", "GET", "identity/memberships", typeof(ListMembershipsQuery), "identity.membership.list"),
         new(typeof(NativeSessionAdmissionController), "Admit", "AdmitNativeSessionScope", "POST", "identity/session-scope/admissions", typeof(AdmitNativeSessionScopeCommand), "identity.membership.admit_session_scope"),
         new(typeof(MembershipsController), "Get", "GetMembershipDetail", "GET", "identity/memberships/{id}", typeof(GetMembershipDetailQuery), "identity.membership.read"),
+        new(typeof(MembershipsController), "ReadErasureTarget", "ReadRevokedMembershipForErasure", "GET", "identity/memberships/{id}/erasure-target", typeof(ReadRevokedMembershipForErasureQuery), "identity.membership.read_erasure_target"),
         new(typeof(MembershipsController), "SetProfile", "SetMembershipProfile", "PUT", "identity/memberships/{id}/profile", typeof(SetMembershipProfileCommand), "identity.membership_profile.write", Protected: ProtectedAdministrationOperation.SetMembershipProfile),
         new(typeof(MembershipsController), "ReplaceRoles", "ReplaceMembershipRoleAssignments", "PUT", "identity/memberships/{id}/role-assignments", typeof(ReplaceMembershipRoleAssignmentsCommand), "identity.membership.replace_role_assignments", Protected: ProtectedAdministrationOperation.ReplaceMembershipRoleAssignments),
         new(typeof(MembershipsController), "ChangeStatus", "ChangeMembershipStatus", "PUT", "identity/memberships/{id}/status", typeof(ChangeMembershipStatusCommand), "identity.membership.change_status", Protected: ProtectedAdministrationOperation.ChangeMembershipStatus),
@@ -130,6 +131,7 @@ public sealed class OperationHttpClassificationTests
         new(typeof(OwnDataRequestsController), "Revoke", "RevokeOwnDataExport", "POST", "identity/me/data-requests/{id}/artifact/revocations", typeof(RevokeOwnDataExportCommand), "identity.data_request.revoke_own_export", Protected: ProtectedAdministrationOperation.RevokeOwnDataExport),
         new(typeof(OwnDataExportTicketsController), "MintTicket", "MintOwnDataExportTicket", "POST", "identity/me/data-requests/{id}/artifact/tickets", typeof(MintOwnDataExportTicketCommand), "identity.data_request.mint_export_ticket"),
         new(typeof(OwnDataExportChunksController), "ReadChunk", "ReadOwnDataExportChunk", "POST", "identity/me/data-requests/{id}/artifact/chunks", typeof(ReadOwnDataExportChunkCommand), "identity.data_request.read_export_chunk"),
+        new(typeof(OwnDataExportChunksController), "ReadChunkBatch", "ReadOwnDataExportChunkBatch", "POST", "identity/me/data-requests/{id}/artifact/chunk-batches", typeof(ReadOwnDataExportChunkBatchCommand), "identity.data_request.read_export_chunk_batch"),
         new(typeof(DataRequestsController), "Create", "CreateDataExportForSubject", "POST", "identity/data-requests/exports", typeof(CreateDataExportForSubjectCommand), "identity.data_request.create_export", Protected: ProtectedAdministrationOperation.CreateDataExportForSubject),
         new(typeof(DataRequestsController), "CreateErasure", "CreateDataErasureForSubject", "POST", "identity/data-requests/erasures", typeof(CreateDataErasureForSubjectCommand), "identity.data_request.create_erasure", Protected: ProtectedAdministrationOperation.CreateDataErasureForSubject),
         new(typeof(DataRequestsController), "List", "ListDataRequests", "GET", "identity/data-requests", typeof(ListDataRequestsQuery), "identity.data_request.list"),
@@ -138,6 +140,7 @@ public sealed class OperationHttpClassificationTests
         new(typeof(DataRequestsController), "Revoke", "RevokeDataExport", "POST", "identity/data-requests/{id}/artifact/revocations", typeof(RevokeDataExportCommand), "identity.data_request.revoke_export", Protected: ProtectedAdministrationOperation.RevokeDataExport),
         // ADR-0106 § 9: the retained own-scope native entry.
         new(typeof(DataRequestEntryController), "Scopes", "ListRetainedDataRequestScopes", "GET", "identity/data-request-entry/scopes", typeof(ListRetainedDataRequestScopesQuery), "identity.data_request.list_retained_scopes"),
+        new(typeof(DataRequestEntryController), "ScopeLabel", "ReadRetainedDataRequestScopeLabel", "GET", "identity/data-request-entry/scope-label", typeof(ReadRetainedDataRequestScopeLabelQuery), "identity.data_request.read_retained_scope_label"),
         new(typeof(DataRequestEntryController), "Requests", "ListRetainedDataRequests", "GET", "identity/data-request-entry/requests", typeof(ListRetainedDataRequestsQuery), "identity.data_request.list_retained"),
         new(typeof(DataRequestEntryController), "CreateExport", "CreateRetainedDataExport", "POST", "identity/data-request-entry/exports", typeof(CreateRetainedDataExportCommand), "identity.data_request.create_retained_export", Protected: ProtectedAdministrationOperation.CreateRetainedDataExport),
         new(typeof(DataRequestEntryController), "CreateErasure", "CreateRetainedDataErasure", "POST", "identity/data-request-entry/erasures", typeof(CreateRetainedDataErasureCommand), "identity.data_request.create_retained_erasure", Protected: ProtectedAdministrationOperation.CreateRetainedDataErasure),
@@ -146,6 +149,7 @@ public sealed class OperationHttpClassificationTests
         new(typeof(DataRequestEntryController), "RevokeExport", "RevokeRetainedDataExport", "POST", "identity/data-request-entry/revocations", typeof(RevokeRetainedDataExportCommand), "identity.data_request.revoke_retained_export", Protected: ProtectedAdministrationOperation.RevokeRetainedDataExport),
         new(typeof(DataRequestEntryController), "MintTicket", "MintRetainedDataExportTicket", "POST", "identity/data-request-entry/tickets", typeof(MintRetainedDataExportTicketCommand), "identity.data_request.mint_retained_export_ticket"),
         new(typeof(DataRequestEntryController), "ReadChunk", "ReadRetainedDataExportChunk", "POST", "identity/data-request-entry/chunks", typeof(ReadRetainedDataExportChunkCommand), "identity.data_request.read_retained_export_chunk"),
+        new(typeof(DataRequestEntryController), "ReadChunkBatch", "ReadRetainedDataExportChunkBatch", "POST", "identity/data-request-entry/chunk-batches", typeof(ReadRetainedDataExportChunkBatchCommand), "identity.data_request.read_retained_export_chunk_batch"),
     ];
 
     [Fact]
@@ -187,10 +191,10 @@ public sealed class OperationHttpClassificationTests
         var endpoints = Endpoints(app);
         var catalog = Catalog();
         var classifier = new OperationHttpClassifier(catalog);
-        Assert.Equal(96, ExpectedActions.Length);
+        Assert.Equal(100, ExpectedActions.Length);
         Assert.Equal(37, ExpectedActions.Count(expected => expected.Protected is not null));
         var actualActions = endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is not null).ToArray();
-        Assert.Equal(96, actualActions.Length);
+        Assert.Equal(100, actualActions.Length);
         Assert.Equal(ExpectedActions.Select(expected => expected.Name).Order(StringComparer.Ordinal), actualActions
             .Select(endpoint => endpoint.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName).Order(StringComparer.Ordinal));
         foreach (var endpoint in endpoints)
@@ -356,7 +360,8 @@ public sealed class OperationHttpClassificationTests
             Assert.Equal(HttpOperationClassification.Application, classifier.Classify(original, out _));
         }
         var unkeyedActions = ExpectedActions.Where(expected => expected.Protected is null).ToArray();
-        Assert.Equal(59, unkeyedActions.Length);
+        // Ticket reads change only the final ticket, never the keyed administration inventory.
+        Assert.Equal(63, unkeyedActions.Length);
         foreach (var expected in unkeyedActions)
         {
             var original = Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == expected.Name);

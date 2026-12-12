@@ -232,7 +232,7 @@ server caller in `apps/web/src/server/configured-public-client.ts`.
   contract. `/authenticated-server` supplies the injected AccountSite method;
   `/administration-server` supplies the closed ADR-0078/0079 administration
   operations and their later closed extensions, the ADR-0106/0107 data-request
-  operations and the export ticket and chunk reads among them, with no-store
+  operations and the ADR-0110 label and batch reads among them, with no-store
   requests and bounded response parsing. Aggregate
   versions remain canonical decimal strings through JSON, ETag and If-Match;
   creation preserves 201/Location and replay preserves its explicit header.
@@ -299,8 +299,9 @@ anonymous; no browser-controlled header, cookie or hidden field selects authorit
 
 The P03-3 additional native POST set is below; ADR-0093 extends it with the
 [invitation form set](#verified-invitation-experience), ADR-0099 with the
-[federation forms](#tenant-federation) and ADR-0106 with the
-[data-request forms](#subject-data-requests).
+[federation forms](#tenant-federation), ADR-0106 with the
+[data-request forms](#subject-data-requests) and ADR-0110 with
+[retained re-entry](#retained-activity-and-interactive-re-entry).
 
 | Path | Fixed operation |
 |---|---|
@@ -376,8 +377,10 @@ create an owner, reserve credit or expose an operation closure. After this passi
 await, selected view composition is synchronous.
 
 The pre-entry owner retains its original five-minute deadline and existing
-pending/global/per-subject capacity. Callback returns an entry handle before
-self-discovery; it creates no User or tenant session. Entry GET resolves current
+pending/global/per-subject capacity. Ordinary sign-in returns an entry handle
+before self-discovery. [Retained re-entry](#retained-activity-and-interactive-re-entry)
+verifies the association before replacement. Neither callback creates a User or
+tenant session. Entry GET resolves current
 self/context choices, and explicit creation or selection uses the current entry
 proof. Zero Membership gives localized recovery; a destination with a live
 session accepts replacement only for the exact verified issuer/sub. A different
@@ -1226,18 +1229,33 @@ retried. Refusals and unsettled outcomes (failed, uncertain, drift, expired,
 superseded) render a localized explanation and a link back to the page; nothing is
 resubmitted, and Resume settles an uncertain write.
 
-## Subject data requests
+## Retained activity and interactive re-entry
 
-**Accepted P03-11 successor.**
+At account entry, offer personal consent and data-request links only for
+an existing account, including when no current Membership can be selected.
+A person without an account can create one, retry or sign out. Turkish
+entry and consent screens use the same term, *rıza*, as the portal.
+
 [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
-owns the two exact batch paths and their 1.5 MiB encoded response cap at the
-API, SDK and BFF transport. Existing single-chunk limits and ticket checks
-apply to those existing routes. The batch relay holds one authorization and
-does not report an incomplete attachment as successful. The closed native
-`POST /api/auth/entry/continue` starts interactive retained re-entry. Untimed
-public preparation carries no prior private activity. The
-[Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns delivery of
-this successor. The following text describes the shipped paths.
+applies to both retained consent and data requests. The fixed native
+`GET /account/activity` offers untimed instructions and fresh sign-in without
+a query, public-site bootstrap or personal data read. A current entry adds
+two forms. Each posts only `csrfToken` and one `activity` value to the
+closed native auth route `POST /api/auth/entry/continue`. After
+[interactive verification](11-security.md#retained-consent-subject-admission),
+`data` opens `/account/data` and `consents` opens `/account/consents`.
+Neither the page nor the challenge carries a selected group, record, result,
+consent value, ticket or pending action. A download starts again explicitly.
+
+Personal retained views state the effective expiry. Announce a two-minute
+warning without moving focus, or show it immediately on late arrival.
+Offer the forms and navigation without JavaScript. At expiry replace the
+personal view with the fixed preparation page. Preparation has no timer
+or repeat counter. Each interactive sign-in starts a new bounded authorization.
+Assess the two parts separately under
+[Accessibility Standards](16-accessibility.md#time-based-content).
+
+## Subject data requests
 
 **Derives from:**
 [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) §§ 9–11 and
@@ -1282,6 +1300,13 @@ nonce-bound history guard veils a leaving or restored document and returns to
 `i18n/messages/{en,tr}/data.json`, a closed key set that native startup refuses when
 incomplete, parameterized or marked up.
 
+On the personal page, `result` is a navigation hint. Only a matching item
+in the freshly read list can supply a notice and its title prefix. Show its
+kind, creation time and current state. A file deletion also requires the
+matching request identifier and a purged, revoked artifact. Omit the notice
+when the state no longer matches. An address cannot establish that the
+visitor performed an action or that a new submission succeeded.
+
 [Security](11-security.md#retained-consent-subject-admission) owns the owner rules:
 which owner serves a document, the fallback from a stale entry, the pin to the
 owner's life and the ticket's confinement. A retained document states the instant its
@@ -1293,20 +1318,28 @@ theme read stands between a person and their data request, and a retained person
 Membership may have ended and carry no preference; the protected pages' preferred
 locale and tenant theme therefore do not apply to it.
 
-**Download.** The POST mints a ticket and proves the first chunk (index, count, exact
-size) before it answers one `attachment` with the bundle's
-`application/json; charset=utf-8`, the exact `Content-Length`, `no-store` and a sandbox
-policy. It relays one chunk at a time, each after the previous write settled, and
-zeroes each decoded buffer; the native transport zeroes the response bytes it read. A
-refused ticket or first chunk is an ordinary refusal document; any later failure
-destroys the connection, so a short body never completes. Nothing outlives the end of
-the owner the response is pinned to. A ticket lasts fifteen minutes, but a download is
-not bound to one: the relay mints the next ticket about seventy seconds before the
-current one ends, at most twice, so a download can span about three tickets. The
-retained entry's owner ends five
-minutes after its sign-in began and is never extended: the document states that
-instant once, and the download and the confirmation steps each say they must finish
-before it. The ticket stays inside the relay: never in a URL, header, page or log.
+**Scope labels.** The retained chooser pages through five scopes at a time.
+For each organization it requests only the exact group's display name.
+A group page reads a label only after the API admits its request list.
+No label comes from the browser or falls back to a lookup outside the
+retained caller. Show a localized fallback when no name is available.
+Stop further optional calls when the service or shared quota is unavailable.
+
+**Download.** [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+uses the live `POST /api/v1/identity/me/data-requests/{id}/artifact/chunk-batches`
+or retained `POST /api/v1/identity/data-request-entry/chunk-batches?group=…`.
+Only a 200 response on the two exact operations can use the
+[1.5 MiB API limit](04-api-design.md#request-and-response-limits)
+in the native transport and SDK. Problems and single-chunk responses
+keep the native 256 KiB limit. Check range, total and exact byte length
+against the ticket before writing each batch. After the first valid batch
+send one sandboxed, no-store JSON attachment with exact `Content-Length`.
+Wait for the socket to acknowledge each write before reading more and
+clear owned buffers after use. Before the attachment starts a refusal is
+a localized document. On a later failure destroy the connection. The
+browser may retain temporary bytes, and the person restarts explicitly.
+No transfer or ticket crosses an owner change. A retained relay keeps
+its credential until it ends or effective expiry, whichever comes first.
 
 - **Resume.** The API answers every chunk refusal with the same `404`: a refreshed
   credential ends the ticket, and a chunk the API cannot open answers alike. Any `404`
@@ -1324,24 +1357,19 @@ before it. The ticket stays inside the relay: never in a URL, header, page or lo
   resumes (at most two), so one download mints at most five tickets. A renewal that is
   refused while the current ticket still reads does not end the download; the ticket's
   own end then decides.
-- **Pause.** Every chunk read is one API request under the admission budget of
-  [ADR-0064](../decisions/0064-tenant-api-authentication-boundary.md): 60 a minute per
-  visitor and 600 per physical peer, which for the BFF is the BFF node. A bundle above
-  about 7.5 MiB therefore meets `429`. A `429`, or a `503` that names its `Retry-After`,
-  is a pause, not a failure: the relay waits the advertised seconds (at least one, at
-  most 60, five when a `429` names none) and repeats the same call. A chunk read keeps
-  its index and its ticket, which a refusal at admission or a rolled-back read did not
-  consume; a renewal is minted again. A pause spends no resume. A pause that would reach
-  the end of the owner is not taken, and before the headers the first chunk must start
-  within one minute, so the person gets the refusal document rather than a long wait.
+- **Pause.** Each batch is one request against the shared visitor and
+  peer budgets. A 429 or a retryable 503 with `Retry-After` pauses the
+  relay for one to sixty seconds (five for a 429 without a usable hint).
+  Repeat the unconsumed range. A pause spends no resume and cannot run
+  past the owner deadline. Before headers cap the first wait at one minute.
 - **Stall.** A write or the end that makes no progress for 60 seconds, or is still
   pending at the deadline, destroys the connection like any failure after the headers:
   a client that stops reading holds no snapshot credit or plaintext beyond it.
 
 **Administrator surface.** `/studio/data-requests` (only an opaque `cursor`, a fixed
 page of 20), `/studio/data-requests/{RequestId}` (only a closed `result`) and
-`/studio/data-requests/erasure` (only one canonical `membership`; without it the page
-offers no form) are protected Studio documents shown to holders of the advisory
+`/studio/data-requests/erasure` (an optional single canonical `membership`) are
+protected Studio documents shown to holders of the advisory
 `canManageMemberships` capability and denied before any data-request read without it;
 the API authorizes every operation. They list the context group's exports and erasures,
 never a closure or a bundle. A receipt names its subject only by Membership, so the list
@@ -1357,17 +1385,27 @@ unnamed, and the member page's own list degrades the same way.
 
 The member page adds that member's requests in the exact group and the export filing for
 that Membership. A member page exists only for an Active or Suspended Membership, so a
-successful revocation answers a 303 to the erasure page of that Membership instead. That
-page reads nothing about the Membership: it states that the membership was revoked, what
-is erased and what is kept, the 24-hour window and that the person may cancel, and holds
-the confirmed erasure form; its refusals recover to it. A Membership revoked earlier is
-reached by the same address with its identifier. A result notice and the title prefix
-show only while the request is still in the state the result describes. The erasure
-page, and the forms that join the closed POST set under the administration form rules:
+successful revocation answers a 303 to the erasure page of that Membership instead.
+For an earlier revocation, the Studio list links to a GET form for the exact
+Membership identifier. That form performs no directory search.
+
+Both paths use the audited
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+erasure-target read under live `identity.membership.admin` authority. Only a
+matching identifier, Revoked status and valid revocation time admit the
+confirmation form. Other states and groups return the same masked 404.
+Recovery returns to the identifier form. Show the identifier and revocation
+time without a personal profile, explain what remains, the 24-hour window and
+the person's right to cancel. The API checks eligibility again on filing.
+
+The Studio request detail shows a result notice and title prefix only while the
+request remains in the state the result describes. The erasure pages and the
+closed POST set follow the administration form rules.
 
 | Path | Operation |
 |---|---|
-| `/studio/data-requests/erasure?membership={MembershipId}` | GET: the erasure page of a Revoked Membership, which reads nothing about it |
+| `/studio/data-requests/erasure` | GET the exact Membership lookup form |
+| `/studio/data-requests/erasure?membership={MembershipId}` | GET the verified Revoked Membership erasure target |
 | `/api/studio/data-request-export` | Export for a Membership of the group, from the member page |
 | `/api/studio/data-request-erasure` | Erasure for a Revoked Membership, from the erasure page, with a required confirmation |
 | `/api/studio/data-request-cancel` | Cancel a request the caller filed, at the request version |

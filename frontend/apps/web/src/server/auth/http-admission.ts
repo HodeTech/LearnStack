@@ -58,9 +58,14 @@ export async function admitBffHttp(
     if (location?.startsWith('/')) {
       if (
         !isBffRedirectTarget(location) &&
-        !['/api/auth/entry', '/api/auth/signin', '/invitations', '/invitations/confirm'].includes(
-          location,
-        )
+        ![
+          '/api/auth/entry',
+          '/api/auth/signin',
+          '/invitations',
+          '/invitations/confirm',
+          '/account/data',
+          '/account/consents',
+        ].includes(location)
       )
         throw new Error('BFF response destination unavailable');
       headers.set('location', 'https://' + context.host + location);

@@ -102,6 +102,8 @@ async function observeNativeBrowser(host, config, command, privateValues) {
   const site = config.sites.find((candidate) => candidate.host === command.host);
   assert.ok(site);
   const invitation = command.action === 'invitation-browser';
+  const download = command.action === 'download-browser';
+  if (download) assert.match(command.sha256, /^[0-9a-f]{64}$/);
   if (invitation) {
     assert.match(
       command.code,
@@ -152,6 +154,8 @@ async function observeNativeBrowser(host, config, command, privateValues) {
     assert.equal(new Set(cookies.map((cookie) => cookie.name)).size, cookies.length);
     assert.ok(cookies.some((cookie) => cookie.name === '__Host-ls-entry'));
     assert.ok(cookies.some((cookie) => cookie.name === '__Host-ls-browser'));
+  }
+  if (!invitation && !download) {
     stage = 'browser-entry-confirmation';
     const html = await host.get('/api/auth/entry', command.cookie, {
       headers: { host: site.host, accept: 'text/html', 'sec-fetch-dest': 'document' },
@@ -295,13 +299,72 @@ async function observeNativeBrowser(host, config, command, privateValues) {
         return observeInvitationCapture(browser, origin, command.code, privateFree, (value) => {
           stage = value;
         });
-      const context = await browser.newContext();
+      const context = await browser.newContext({ acceptDownloads: true });
       context.setDefaultTimeout(10000);
       context.setDefaultNavigationTimeout(10000);
       // The real provider callback already issued these cookies. Import only its
       // closed entry family into a new isolated browser; never synthesize authority.
       await context.addCookies(cookies);
       const page = await context.newPage();
+      if (download) {
+        stage = 'browser-download-page';
+        // Observe the same native HTTPS page and real form for both transfers. No
+        // application response or file bytes cross the private driver protocol.
+        const address = origin + '/account/data?group=tenant';
+        const response = await page.goto(address);
+        assert.equal(response?.status(), 200);
+        assert.ok(privateFree(await page.content()));
+        const button = page.locator(
+          'form[action="/api/auth/entry/data-requests/download"] button[type="submit"]',
+        );
+        assert.equal(await button.count(), 1);
+        page.on('response', (reply) => {
+          if (
+            reply.url() === origin + '/api/auth/entry/data-requests/download' &&
+            reply.status() !== 200
+          )
+            stage = 'browser-download-rejected';
+        });
+        const transfer = async () => {
+          const [file] = await Promise.all([
+            page.waitForEvent('download', { timeout: 75_000 }),
+            button.click({ noWaitAfter: true }),
+          ]);
+          if (stage === 'browser-download-interruption') stage = 'browser-download-first-name';
+          assert.equal(file.suggestedFilename(), 'data-export.json');
+          if (stage === 'browser-download-first-name') stage = 'browser-download-first-url';
+          assert.equal(file.url(), origin + '/api/auth/entry/data-requests/download');
+          return file;
+        };
+        stage = 'browser-download-interruption';
+        const partial = await transfer();
+        stage = 'browser-download-observe';
+        assert.ok(await partial.failure());
+        // A failed browser download has no completed file to delete. Its temporary
+        // bytes belong to the isolated context and profile removed on cleanup.
+        await assert.rejects(partial.path());
+        stage = 'browser-download-restart';
+        const file = await transfer();
+        assert.equal(await file.failure(), null);
+        stage = 'browser-download-digest';
+        const stream = await file.createReadStream();
+        const digest = createHash('sha256');
+        let length = 0;
+        for await (const part of stream) {
+          try {
+            length += part.length;
+            assert.ok(length <= 64 * 1024 * 1024);
+            digest.update(part);
+          } finally {
+            part.fill(0);
+          }
+        }
+        assert.equal(length, 64 * 1024 * 1024);
+        assert.ok(digest.digest('hex') === command.sha256);
+        await file.delete();
+        await context.close();
+        return { interrupted: true, length, digestMatched: true };
+      }
       const cdp = await context.newCDPSession(page);
       let networkPrivateFree = true;
       const documents = [];
@@ -518,6 +581,7 @@ try {
   let finished = false;
   let entryBrowserUsed = false;
   let invitationBrowserUsed = false;
+  let downloadBrowserUsed = false;
   let count = 0;
   for await (const command of input) {
     stage = 'command';
@@ -534,6 +598,17 @@ try {
       invitationBrowserUsed = true;
       const receipt = await observeNativeBrowser(host, config, command, privateValues);
       await send({ protocol: 1, phase: 'invitation_browser', ...receipt });
+      continue;
+    }
+    if (command.action === 'download-browser') {
+      assert.equal(
+        Object.keys(command).sort().join(','),
+        'action,cookie,host,protocol,sha256,subjectKey',
+      );
+      assert.equal(downloadBrowserUsed, false);
+      downloadBrowserUsed = true;
+      const receipt = await observeNativeBrowser(host, config, command, privateValues);
+      await send({ protocol: 1, phase: 'download_browser', ...receipt });
       continue;
     }
     if (command.action === 'entry-browser') {
@@ -572,6 +647,9 @@ try {
         '/api/auth/signout',
         '/api/auth/extend',
         '/api/auth/entry',
+        '/api/auth/entry/continue',
+        '/account/activity',
+        '/account/data',
         '/account/consents',
         '/api/auth/entry/consents',
         '/api/auth/entry/consents/withdraw',

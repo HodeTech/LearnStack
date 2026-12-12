@@ -1,0 +1,194 @@
+// Controlled API examples in the owned native HTTPS browser. Real provider and data operations have separate proof.
+import assert from 'node:assert/strict';
+
+import { withProofWaiters } from './bff-proof-support.mjs';
+
+const revoked = '019a154b-0000-7000-8000-000000000081';
+const receipt = '019a154b-0000-7000-8000-000000000082';
+const active = '019a154b-0000-7000-8000-000000000012';
+const lookup = '/studio/data-requests/erasure';
+const submit = '/api/studio/data-request-erasure';
+const activity = '/account/activity';
+const resume = 'form[action="/api/auth/entry/continue"]';
+
+async function open(page, url) {
+  const response = await page.goto(url);
+  assert.equal(response.status(), 200);
+  assert.equal(await response.headerValue('cache-control'), 'no-store');
+  assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+}
+async function checkView(page, kind) {
+  assert.equal(await page.locator('[data-bff-page-view]').getAttribute('data-bff-page-view'), kind);
+  assert.equal(await page.locator('.auth-data-requests form[action*="download"]').count(), 0);
+}
+export async function verifyStudioDataRequests(page, site, host) {
+  const origin = 'https://' + site.host;
+  const before = (await host.advance(0)).administrations;
+  await open(page, origin + '/account/data');
+  assert.equal(
+    await page
+      .locator(
+        'main[data-data-request-view="session"] form[action="/api/account/data-requests/export"]',
+      )
+      .count(),
+    1,
+  );
+  assert.equal(await page.locator(resume).count(), 0);
+  await open(page, origin + '/studio/data-requests');
+  await checkView(page, 'data_requests');
+  await page.locator('a[href="' + lookup + '"]').click();
+  await checkView(page, 'data_request_erasure');
+  assert.equal(await page.locator('form[action="' + submit + '"]').count(), 0);
+  const candidate = page.locator('form[action="' + lookup + '"] input[name="membership"]');
+  await candidate.fill(active);
+  await candidate.press('Enter');
+  await page.waitForURL(origin + lookup + '?membership=' + active);
+  await checkView(page, 'unavailable');
+  assert.equal(
+    await page
+      .locator('section[aria-labelledby="page-failure-title"] > p[role="alert"]')
+      .isVisible(),
+    true,
+  );
+  assert.equal(await page.locator('form[action="' + submit + '"]').count(), 0);
+  await page.locator('section[aria-labelledby="page-failure-title"] a').click();
+  await candidate.fill(revoked);
+  await candidate.press('Enter');
+  await page.waitForURL(origin + lookup + '?membership=' + revoked);
+  await checkView(page, 'data_request_erasure');
+  assert.equal(await page.locator('.auth-data-requests code').textContent(), revoked);
+  assert.equal(
+    await page.locator('.auth-data-requests time').getAttribute('datetime'),
+    '2026-11-23T12:00:00.000Z',
+  );
+  assert.equal(await page.locator('.auth-data-requests a[href^="/studio/members/"]').count(), 0);
+  await page.locator('.auth-data-requests summary').press('Enter');
+  const form = page.locator('form[action="' + submit + '"]');
+  assert.equal(await form.evaluate((element) => element.checkValidity()), false);
+  await form.getByRole('checkbox').press('Space');
+  assert.equal(await form.evaluate((element) => element.checkValidity()), true);
+  const [posted] = await withProofWaiters(
+    [
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname === submit,
+      ),
+    ],
+    () => form.locator('button').press('Enter'),
+  );
+  assert.equal(posted.status(), 303);
+  assert.equal(await posted.request().headerValue('origin'), origin);
+  assert.equal(
+    await posted.headerValue('location'),
+    origin + '/studio/data-requests/' + receipt + '?result=erasure',
+  );
+  const fields = new URLSearchParams(posted.request().postData());
+  assert.deepEqual([...fields.keys()], ['csrfToken', 'idempotencyKey', 'membershipId', 'confirm']);
+  assert.equal(fields.get('membershipId'), revoked);
+  assert.equal(fields.get('confirm'), 'erase');
+  await page.locator('#data-request-result-title').waitFor();
+  await checkView(page, 'data_request');
+  assert.equal(await page.locator('form[action="/api/studio/data-request-cancel"]').count(), 1);
+  await open(page, origin + '/studio/data-requests');
+  await checkView(page, 'data_requests');
+  await page.locator('.auth-resource-list a[href="/studio/data-requests/' + receipt + '"]').click();
+  await checkView(page, 'data_request');
+  assert.equal(await page.locator('#data-request-result-title').count(), 0);
+  const after = (await host.advance(0)).administrations;
+  for (const [kind, count] of Object.entries({
+    listOwnDataRequests: 1,
+    listDataRequests: 2,
+    getRevokedMembershipErasureTarget: 2,
+    createDataErasureForSubject: 1,
+    getDataRequest: 2,
+    getMembership: 0,
+  }))
+    assert.equal((after[kind] ?? 0) - (before[kind] ?? 0), count);
+}
+async function checkContinuation(page, kind) {
+  const form = page.locator(resume);
+  assert.equal(await form.count(), 1);
+  assert.equal(await form.getAttribute('method'), 'post');
+  assert.deepEqual(await form.evaluate((element) => [...new FormData(element).keys()]), [
+    'csrfToken',
+    'activity',
+  ]);
+  assert.equal(await form.locator('input[name="activity"]').inputValue(), kind);
+  assert.equal(await form.getByRole('button').isVisible(), true);
+  assert.equal(await page.locator('form[action="/api/auth/signout"]').count(), 1);
+}
+export async function verifyRetainedNoScript(page, site) {
+  const origin = 'https://' + site.host;
+  await page.locator('a[href="' + activity + '"]').click();
+  assert.equal(await page.locator(resume).count(), 2);
+  for (const kind of ['data', 'consents']) {
+    await open(page, origin + '/account/' + kind);
+    await checkContinuation(page, kind);
+    assert.match(
+      await page.locator('meta[http-equiv="refresh"]').getAttribute('content'),
+      /^\d+;url=\/account\/activity$/,
+    );
+    await page.locator('a[href="' + activity + '"]').click();
+    assert.equal(await page.locator('details').count(), 4);
+  }
+  await open(page, origin + '/api/auth/entry');
+}
+export async function verifyRetainedActivity(page, site, host) {
+  const origin = 'https://' + site.host;
+  await open(page, origin + activity);
+  assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('details[open]').count(), 1);
+  await page.locator('a[href="/api/auth/signin"]').click();
+  await page.getByRole('button').click();
+  await page.waitForURL(origin + '/api/auth/entry');
+  await page.clock.install();
+  const before = await host.advance(0);
+  await open(page, origin + '/account/data');
+  assert.equal(await page.locator('main').getAttribute('data-data-request-view'), 'entry_scopes');
+  await page.getByRole('button', { name: /Branch <West>/ }).click();
+  await page.locator('main[data-data-request-view="entry"]').waitFor();
+  await page.locator('a[href*="step=closure"]').click();
+  await page.locator('main[data-data-request-view="entry_closure"]').waitFor();
+  await checkContinuation(page, 'data');
+  assert.equal(await page.getByRole('checkbox').count(), 2);
+  const warning = page.locator('#entry-warning[aria-live="polite"]');
+  assert.equal(await warning.textContent(), '');
+  await page.getByRole('checkbox').first().focus();
+  for (let i = 0; i < 3; i++) await host.advance(60_000);
+  await page.clock.fastForward(181_000);
+  assert.ok((await warning.textContent()).length > 0);
+  assert.equal(
+    await page
+      .getByRole('checkbox')
+      .first()
+      .evaluate((element) => element === document.activeElement),
+    true,
+  );
+  await open(page, origin + '/account/consents');
+  await page.locator('form[action="/api/auth/entry/consents"] button').click();
+  await page.getByText('Fixture purpose notice', { exact: true }).waitFor();
+  await checkContinuation(page, 'consents');
+  assert.ok((await warning.textContent()).length > 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await host.advance(60_000);
+  await host.advance(60_000);
+  await page.clock.fastForward(121_000);
+  await page.waitForURL(origin + activity);
+  assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
+  assert.equal(await page.locator('a[href="/api/auth/signin"]').count(), 1);
+  assert.doesNotMatch(
+    await page.content(),
+    /Fixture purpose notice|membershipId|idempotencyKey|Branch &lt;West&gt;/,
+  );
+  const after = await host.advance(0);
+  assert.equal(after.refreshes, before.refreshes);
+  for (const [kind, count] of Object.entries({
+    listRetainedDataRequestScopes: 1,
+    readRetainedDataRequestScopeLabel: 3,
+    listRetainedDataRequests: 2,
+    listOwnConsentHistory: 1,
+  }))
+    assert.equal((after.administrations[kind] ?? 0) - (before.administrations[kind] ?? 0), count);
+}

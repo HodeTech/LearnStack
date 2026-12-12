@@ -428,6 +428,7 @@ export function createBffRequestRuntime(admission?: Pick<PublicAdmissionHolder, 
       const path = binding.target.split('?', 1)[0];
       if (
         ![
+          '/account/activity',
           '/account/consents',
           '/api/auth/entry/consents',
           '/api/auth/entry/consents/withdraw',
@@ -440,6 +441,7 @@ export function createBffRequestRuntime(admission?: Pick<PublicAdmissionHolder, 
       return Object.freeze({
         signal: frame.controller.signal,
         cleaned: frame.cleaned,
+        abort: frame.invalidate,
         pin(assert: () => void, owner: object, expiresInMs: number) {
           frame.assertCurrent();
           if (frame.outputStarted || frame.lease) return unavailable();
@@ -482,6 +484,7 @@ export function createBffRequestRuntime(admission?: Pick<PublicAdmissionHolder, 
       return Object.freeze({
         signal: frame.controller.signal,
         cleaned: frame.cleaned,
+        abort: frame.invalidate,
         pin(assert: () => void, owner: object, expiresInMs: number) {
           frame.assertCurrent();
           if (frame.outputStarted || frame.lease) return unavailable();

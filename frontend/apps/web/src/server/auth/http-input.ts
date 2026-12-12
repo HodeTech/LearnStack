@@ -42,6 +42,20 @@ export function bffActivity(method: string, headers: Headers): 'read' | 'passive
     ? 'read'
     : 'passive';
 }
+/** Allow a native form's provider redirect only to the configured issuer origin. */
+export function checkProviderOrigin(value: string): string {
+  const url = new URL(value);
+  if (
+    url.origin !== value ||
+    !(
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    )
+  )
+    throw new Error('Native provider unavailable');
+  return url.origin;
+}
+
 export function exactBffOrigin(request: BffHttpRequest) {
   if (request.headers.get('origin') !== 'https://' + request.host) throw new BffInputError();
 }

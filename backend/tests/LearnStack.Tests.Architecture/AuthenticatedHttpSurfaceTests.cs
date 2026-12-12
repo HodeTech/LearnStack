@@ -149,6 +149,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         new("LearnStack.Api.Identity.MembershipsController", "Get", "GET", "identity/memberships", "{id}",
             "GetMembershipDetail", typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.GetMembershipDetailQuery), "LearnStackOperation:identity.membership.read",
             typeof(LearnStack.Api.Identity.MembershipDetailResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.membership.read", typeof(LearnStack.Modules.Identity.Domain.Membership))),
+        new("LearnStack.Api.Identity.MembershipsController", "ReadErasureTarget", "GET", "identity/memberships", "{id}/erasure-target",
+            "ReadRevokedMembershipForErasure", typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.ReadRevokedMembershipForErasureQuery), "LearnStackOperation:identity.membership.read_erasure_target",
+            typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.RevokedMembershipErasureTarget), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.membership.read_erasure_target", typeof(LearnStack.Modules.Identity.Domain.Membership))),
         new("LearnStack.Api.Identity.MembershipsController", "SetProfile", "PUT", "identity/memberships", "{id}/profile",
             "SetMembershipProfile", typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.SetMembershipProfileCommand), "LearnStackOperation:identity.membership_profile.write",
             typeof(LearnStack.Api.Identity.AdministrationVersionReceipt), 200, 1, new(OperationClass.Must, OperationType.Update, "identity.membership_profile.write", typeof(LearnStack.Modules.Identity.Domain.Membership))),
@@ -279,6 +282,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         new("LearnStack.Api.Identity.OwnDataExportChunksController", "ReadChunk", "POST", "identity/me/data-requests", "{id}/artifact/chunks",
             "ReadOwnDataExportChunk", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadOwnDataExportChunkCommand), "LearnStackOperation:identity.data_request.read_export_chunk",
             typeof(LearnStack.Api.Identity.DataExportChunkResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.data_export.read_chunk", typeof(LearnStack.Modules.Identity.Domain.DataExportTicket))),
+        new("LearnStack.Api.Identity.OwnDataExportChunksController", "ReadChunkBatch", "POST", "identity/me/data-requests", "{id}/artifact/chunk-batches",
+            "ReadOwnDataExportChunkBatch", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadOwnDataExportChunkBatchCommand), "LearnStackOperation:identity.data_request.read_export_chunk_batch",
+            typeof(LearnStack.Api.Identity.DataExportChunkBatchResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.data_export.read_chunk", typeof(LearnStack.Modules.Identity.Domain.DataExportTicket))),
         new("LearnStack.Api.Identity.DataRequestsController", "Create", "POST", "identity/data-requests", "exports",
             "CreateDataExportForSubject", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.CreateDataExportForSubjectCommand), "LearnStackOperation:identity.data_request.create_export",
             typeof(LearnStack.Api.Identity.DataRequestAcceptedResponse), 202, 25, new(OperationClass.Must, OperationType.Create, "identity.data_request.create_export", typeof(LearnStack.Modules.Identity.Domain.DataSubjectRequest))),
@@ -301,6 +307,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         new("LearnStack.Api.Identity.DataRequestEntryController", "Scopes", "GET", "identity/data-request-entry", "scopes",
             "ListRetainedDataRequestScopes", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ListRetainedDataRequestScopesQuery), "LearnStackOperation:identity.data_request.list_retained_scopes",
             typeof(LearnStack.Api.Identity.RetainedDataRequestScopePageResponse), 200, null, new()),
+        new("LearnStack.Api.Identity.DataRequestEntryController", "ScopeLabel", "GET", "identity/data-request-entry", "scope-label",
+            "ReadRetainedDataRequestScopeLabel", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadRetainedDataRequestScopeLabelQuery), "LearnStackOperation:identity.data_request.read_retained_scope_label",
+            typeof(LearnStack.Api.Identity.RetainedDataRequestScopeLabelResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.data_request.read_scope_label", typeof(LearnStack.Modules.Identity.Domain.DataSubjectRequest))),
         new("LearnStack.Api.Identity.DataRequestEntryController", "Requests", "GET", "identity/data-request-entry", "requests",
             "ListRetainedDataRequests", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ListRetainedDataRequestsQuery), "LearnStackOperation:identity.data_request.list_retained",
             typeof(LearnStack.Api.Identity.OwnDataRequestPage), 200, null, new()),
@@ -325,6 +334,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         new("LearnStack.Api.Identity.DataRequestEntryController", "ReadChunk", "POST", "identity/data-request-entry", "chunks",
             "ReadRetainedDataExportChunk", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadRetainedDataExportChunkCommand), "LearnStackOperation:identity.data_request.read_retained_export_chunk",
             typeof(LearnStack.Api.Identity.DataExportChunkResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.data_export.read_chunk", typeof(LearnStack.Modules.Identity.Domain.DataExportTicket))),
+        new("LearnStack.Api.Identity.DataRequestEntryController", "ReadChunkBatch", "POST", "identity/data-request-entry", "chunk-batches",
+            "ReadRetainedDataExportChunkBatch", typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadRetainedDataExportChunkBatchCommand), "LearnStackOperation:identity.data_request.read_retained_export_chunk_batch",
+            typeof(LearnStack.Api.Identity.DataExportChunkBatchResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.data_export.read_chunk", typeof(LearnStack.Modules.Identity.Domain.DataExportTicket))),
         // ADR-0099: the protected federation operations hand off to the one runner, without Idempotency-Key.
         new("LearnStack.Api.Identity.FederationController", "Get", "GET", "identity/federation", null,
             "GetFederationConnection", typeof(LearnStack.Modules.Identity.Application.Contracts.Federation.GetFederationConnectionQuery), "LearnStackOperation:identity.federation.read",
@@ -379,9 +391,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         errors.Should().BeEmpty(
             "Fix: retain the exact ADR-0064/0076 reads and ADR-0078/0079 finite entry/administration union; all findings: {0}", string.Join("\n", errors));
         // The totals Standard 21 publishes for this rule; Violations binds the production surface to this literal census.
-        Endpoints.Should().HaveCount(96, "the census closes the surface at 96 MVC actions");
-        Endpoints.Select(endpoint => endpoint.Request).Distinct().Should().HaveCount(91,
-            "Standard 21 publishes 91 distinct IRequest roots for the 96 actions");
+        Endpoints.Should().HaveCount(100, "the census closes the surface at 100 MVC actions");
+        Endpoints.Select(endpoint => endpoint.Request).Distinct().Should().HaveCount(95,
+            "Standard 21 publishes 95 distinct IRequest roots for the 100 actions");
     });
 
     /// <summary><see href="../../../docs/decisions/0064-tenant-api-authentication-boundary.md">ADR-0064</see>'s controls mutate the same production route census.</summary>
@@ -533,7 +545,7 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         var map = Types(modules).ToDictionary(Key, StringComparer.Ordinal);
         var account = map.Values.Single(type => type.FullName == Account);
         var handlers = HandlerRoots(map).ToArray();
-        handlers.Should().HaveCount(70, "all finite HTTP requests have real production handlers; the seven invitation operations and three policy operations share two additional handler classes, the federation commands share one handler class beside its two query handlers, and each of the twenty-four data-request requests (fifteen live, nine retained-entry) has its own thin handler");
+        handlers.Should().HaveCount(74, "all finite HTTP requests have real production handlers; the seven invitation operations and three policy operations share two additional handler classes, the federation commands share one handler class beside its two query handlers, and each of the twenty-seven data-request operations (sixteen live, eleven retained-entry) has its own thin handler");
         Violations(modules, facts).Should().BeEmpty();
         AssertPolicyMetadataControls(modules, facts);
         AssertControllerMetadataControls(modules, facts);
@@ -755,7 +767,9 @@ public sealed partial class AuthenticatedHttpSurfaceTests
                     ? InvitationEntryHandoff(type, action, entry)
                     : type.FullName == FederationController
                     ? FederationHandoff(type, action)
-                    : entry.ProtectedOperation is null ? PublicSurfaceTests.Dispatches(type, action.Name, entry.Request.FullName)
+                    : entry.ProtectedOperation is null ? PublicSurfaceTests.Dispatches(type, action.Name, entry.Request.FullName,
+                        Endpoints.Where(candidate => candidate.Controller == entry.Controller && candidate.ProtectedOperation is null)
+                            .Select(candidate => candidate.Action))
                     : ProtectedHandoff(type, action, entry)))
                     errors.Add("Construct exactly " + entry.Request.FullName + " at its single validated pipeline dispatch: " + type.FullName + "." + action.Name);
             }

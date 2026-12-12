@@ -66,6 +66,7 @@ describe('captured ingress provenance', () => {
         '/portal/profile',
         '/api/auth/entry',
         // The person's own data-request page is credentialed: it is served on the native authority only.
+        '/account/activity',
         '/account/data',
         '/account/data?group=tenant&result=export',
       ]) {
@@ -75,6 +76,7 @@ describe('captured ingress provenance', () => {
       }
       for (const target of [
         '/api/auth/signout',
+        '/api/auth/entry/continue',
         '/api/auth/entry/create',
         '/api/auth/entry/select',
         '/api/auth/switch',

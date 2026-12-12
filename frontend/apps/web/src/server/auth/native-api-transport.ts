@@ -1,10 +1,23 @@
 import { randomBytes } from 'node:crypto';
 
+import { DATA_EXPORT_BATCH_RESPONSE_BYTES } from '@learnstack/sdk/administration-server';
+
 import { canonicalAddress, normalizeHost, validSecret } from '../ingress.js';
 import { NativeApiError } from './native-contract.js';
 import type { NativeBinding, NativeScope } from './native-contract.js';
 
 export const NATIVE_API_MAX_BYTES = 256 * 1024;
+
+// Only the SDK's two canonical batch paths can exceed 256 KiB. Match the full wire
+// string, including the retained group's exact query. Problems keep the ordinary cap.
+const uuidV7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const liveBatch = new RegExp(
+  '^/api/v1/identity/me/data-requests/' + uuidV7 + '/artifact/chunk-batches$',
+);
+const retainedBatch = new RegExp(
+  '^/api/v1/identity/data-request-entry/chunk-batches[?]group=(?:tenant|' + uuidV7 + ')$',
+);
+
 export const NATIVE_API_DEADLINE_MS = 10_000;
 export type NativeApiConfiguration = Readonly<{
   apiOrigin: string;
@@ -170,6 +183,12 @@ export function createNativeApiTransport(
         media !== (response.status < 400 ? 'application/json' : 'application/problem+json')
       )
         throw new NativeApiError('response');
+      const limit =
+        response.status === 200 &&
+        init.method === 'POST' &&
+        (scope === null ? retainedBatch : liveBatch).test(path)
+          ? DATA_EXPORT_BATCH_RESPONSE_BYTES
+          : NATIVE_API_MAX_BYTES;
       let bytes = 0;
       while (reader) {
         const chunk = await reader.read();
@@ -177,7 +196,7 @@ export function createNativeApiTransport(
         interrupted();
         if (chunk.done) break;
         bytes += chunk.value.byteLength;
-        if (bytes > NATIVE_API_MAX_BYTES) throw new NativeApiError('response');
+        if (bytes > limit) throw new NativeApiError('response');
       }
       body = new Uint8Array(bytes);
       let offset = 0;

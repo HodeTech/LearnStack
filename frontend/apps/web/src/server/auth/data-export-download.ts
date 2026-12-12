@@ -1,9 +1,11 @@
-import type { DataExportChunk, DataExportTicket } from '@learnstack/sdk/administration-server';
+import {
+  DATA_EXPORT_BATCH_CHUNKS,
+  DATA_EXPORT_CHUNK_BYTES as CHUNK_BYTES,
+} from '@learnstack/sdk/administration-server';
+import type { DataExportChunkBatch, DataExportTicket } from '@learnstack/sdk/administration-server';
 
 import type { NativeOperationResult } from './native-operation-contract.js';
 
-/** ADR-0107 § 4: every chunk but the last holds exactly this much plaintext. */
-const CHUNK_BYTES = 128 * 1024;
 /** A ticket authorizes reads for fifteen minutes. */
 const TICKET_LIFETIME_MS = 15 * 60 * 1000;
 /**
@@ -16,7 +18,7 @@ const MAXIMUM_RESUMES = 2;
 /**
  * Every API call is one request under the visitor's admission budget, so a large export meets `429` part way. A `429`,
  * or a `503` that names its `Retry-After`, is a pause, not a failure: the API refused it before reading the ticket or
- * rolled the read back, so the relay waits and repeats the same call (a chunk read with the same index and ticket, a
+ * rolled the read back, so the relay waits and repeats the same call (a batch read with the same start and ticket, a
  * renewal as a new mint). A missing or unusable `Retry-After` on a `429` waits the default, `0` still waits a second,
  * and no pause exceeds the one-minute window.
  */
@@ -26,7 +28,7 @@ const MAXIMUM_PAUSE_MS = 60_000;
 /** A write or end that makes no progress for this long destroys the connection, like any failure after the headers. */
 export const DATA_EXPORT_STALL_MS = 60_000;
 /**
- * A bundle of 64 MiB is 512 chunk reads, and a visitor address that shares its budget with others can need longer than
+ * A bundle of 64 MiB takes 64 batch reads, and a visitor address that shares its budget with others can need longer than
  * one ticket's fifteen minutes. The relay therefore mints the next ticket this long before the current one ends (a read
  * and one whole pause always fit in it), at most `MAXIMUM_RENEWALS` times: a download is bounded by its owner's end and
  * by about three tickets, never by the first one's fifteen minutes. Renewals are counted apart from `MAXIMUM_RESUMES`,
@@ -36,7 +38,7 @@ export const DATA_EXPORT_STALL_MS = 60_000;
 const RENEW_AHEAD_MS = MAXIMUM_PAUSE_MS + 10_000;
 const MAXIMUM_RENEWALS = 2;
 
-/** The response the relay owns once the first chunk is proven: headers, ordered writes, end or destruction. */
+/** The response the relay owns once the first batch is proven: headers, ordered writes, end or destruction. */
 export type DataExportSink = Readonly<{
   begin: (byteCount: number) => void;
   /** Resolves after the bytes are handed to the socket; rejects when the response can take no more. */
@@ -93,7 +95,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Mints a ticket, reads the chunks in index order and relays them as one body, one chunk in flight. Each chunk is
+ * Mints a ticket and relays a single attachment with one batch in flight. Each batch is
  * proven (index, count, exact size) before a byte of it is written, and its decoded buffer is zeroed after the write
  * settles. Nothing outlives `ownerDeadline` (the instant the response's owner ends, in `now`'s clock); a ticket's own
  * fifteen minutes do not end the download, because the relay renews it before it ends (see `RENEW_AHEAD_MS`). The ticket
@@ -102,7 +104,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 export async function relayDataExport(
   input: Readonly<{
     mint: () => Promise<NativeOperationResult>;
-    read: (ticket: string, index: number) => Promise<NativeOperationResult>;
+    read: (ticket: string, startIndex: number, count: number) => Promise<NativeOperationResult>;
     sink: DataExportSink;
     signal: AbortSignal;
     now: () => number;
@@ -114,6 +116,8 @@ export async function relayDataExport(
   const ticketEndOf = (granted: DataExportTicket) =>
     Math.min(Date.parse(granted.expiresAt), input.now() + TICKET_LIFETIME_MS);
   // The first mint pauses for nothing: no ticket is held yet, so its refusal is the person's answer.
+  const retired = () => input.signal.aborted || input.now() >= ownerEnd;
+  if (retired()) return { kind: 'refused', stage: 'ticket', result: null };
   const minted = await input.mint();
   if (minted.kind !== 'success') return { kind: 'refused', stage: 'ticket', result: minted };
   const first = minted.data as DataExportTicket;
@@ -122,9 +126,13 @@ export async function relayDataExport(
   const byteCount = first.byteCount;
   let ticketEnd = ticketEndOf(first);
   if (
+    !Number.isSafeInteger(byteCount) ||
+    byteCount < 1 ||
+    byteCount > 64 * 1024 * 1024 ||
     count !== Math.ceil(byteCount / CHUNK_BYTES) ||
-    Number.isNaN(ticketEnd) ||
-    input.now() >= ownerEnd
+    !Number.isFinite(ticketEnd) ||
+    ticketEnd <= input.now() ||
+    retired()
   )
     return { kind: 'refused', stage: 'ticket', result: null };
   // Before the headers the browser waits with nothing to show: the download starts within one pause window, or the
@@ -148,14 +156,16 @@ export async function relayDataExport(
     ready?: () => Promise<void>,
   ): Promise<NativeOperationResult | null> => {
     for (;;) {
+      if (retired()) return null;
       if (ready) await ready();
+      if (retired()) return null;
       const result = await operation();
-      if (input.signal.aborted) return null;
+      if (retired()) return null;
       const pause = pauseFor(result);
       const limit = begun ? ownerEnd : Math.min(ownerEnd, startBy);
       if (pause === null || input.now() + pause >= limit) return result;
       await wait(pause, input.signal);
-      if (input.signal.aborted) return null;
+      if (retired()) return null;
     }
   };
   /**
@@ -209,8 +219,8 @@ export async function relayDataExport(
   };
   try {
     for (let index = 0; index < count; ) {
-      if (input.signal.aborted || input.now() >= ownerEnd) return fail(null);
-      const read = await call(() => input.read(ticket, index), fresh);
+      const requested = Math.min(DATA_EXPORT_BATCH_CHUNKS, count - index);
+      const read = await call(() => input.read(ticket, index, requested), fresh);
       if (read === null) return fail(null);
       if (read.kind !== 'success') {
         if (read.kind !== 'api-error' || read.status !== 404 || resumes >= MAXIMUM_RESUMES)
@@ -219,10 +229,16 @@ export async function relayDataExport(
         await renew(false);
         continue;
       }
-      const chunk = read.data as DataExportChunk;
-      const expected = index < count - 1 ? CHUNK_BYTES : byteCount - (count - 1) * CHUNK_BYTES;
-      if (chunk.index !== index || chunk.count !== count) return fail(null);
-      const bytes = Buffer.from(chunk.bytes, 'base64');
+      const batch = read.data as DataExportChunkBatch;
+      if (
+        retired() ||
+        batch.startIndex !== index ||
+        batch.count !== requested ||
+        batch.chunkCount !== count
+      )
+        return fail(null);
+      const expected = Math.min(requested * CHUNK_BYTES, byteCount - index * CHUNK_BYTES);
+      const bytes = Buffer.from(batch.bytes, 'base64');
       if (bytes.length !== expected) {
         bytes.fill(0);
         return fail(null);
@@ -232,7 +248,8 @@ export async function relayDataExport(
           input.sink.begin(byteCount);
           begun = true;
         }
-        if (!(await progress(input.sink.write(bytes), input.signal))) return fail(null);
+        if (retired() || !(await progress(input.sink.write(bytes), input.signal)) || retired())
+          return fail(null);
       } catch {
         begun = true;
         return fail(null);
@@ -240,16 +257,16 @@ export async function relayDataExport(
         // After a destroyed connection too: the socket no longer sends what it still held.
         bytes.fill(0);
       }
-      index += 1;
+      index += requested;
     }
   } catch (error) {
     if (error instanceof Finish) return error.outcome;
-    throw error;
+    return fail(null);
   }
   try {
     // A finished response ends its own lease, so the end is judged by its own settlement and not by the signal: a
     // response that closes instead rejects it.
-    if (!(await progress(input.sink.end()))) return fail(null);
+    if (retired() || !(await progress(input.sink.end()))) return fail(null);
   } catch {
     return fail(null);
   }

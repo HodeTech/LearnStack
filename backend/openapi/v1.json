@@ -6452,6 +6452,273 @@
         "x-version-introduced": "v1"
       }
     },
+    "/api/v1/identity/data-request-entry/scope-label": {
+      "get": {
+        "tags": [
+          "DataRequestEntry"
+        ],
+        "description": "Only the display name of the exact retained organization, or null for the tenant-wide group or an unavailable name. MUST sensitive read audit.",
+        "operationId": "ReadRetainedDataRequestScopeLabel",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "description": "The one retained group the operation acts in: tenant for the real host\u0027s tenant-wide group, or the organization\u0027s canonical UUIDv7. On an organization host only that organization. A group the subject does not retain is not_found.",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 6,
+              "pattern": "^(tenant|[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only the display name of the exact retained organization, or null for the tenant-wide group or an unavailable name. MUST sensitive read audit.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetainedDataRequestScopeLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "validation_failed for malformed or noncanonical input, a missing or extra group, extra or repeated query, an unexpected body, a tenant or organization selector header, an invalid key or precondition, or a key or precondition on an operation that takes none.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized for present invalid, expired or undecidable credentials, a missing or invalid native session source, or a binding that is not Active; bare Bearer challenge.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "Bearer"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden when the request carries no retained-entry credential a ticket can bind, or its witness closed.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method_not_allowed after earlier host, credential and scope gates.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "GET"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large; request bodies are at most 4 KiB.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited by the existing visitor/subject admission.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission.",
+                "required": true,
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error without provider, query, identity, ticket or submitted-value diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TenantBearer": [],
+            "NativeSessionSource": []
+          }
+        ],
+        "x-version-introduced": "v1"
+      }
+    },
     "/api/v1/identity/data-request-entry/requests": {
       "get": {
         "tags": [
@@ -8536,7 +8803,7 @@
             }
           },
           "404": {
-            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint\u0027s 409).",
+            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -8678,7 +8945,7 @@
             }
           },
           "409": {
-            "description": "business_rule_violation. errors.artifact carries data_export_unavailable when the request has no available, unexpired artifact or the key it was sealed under is no longer in the export key ring: the artifact is gone and only a new export helps. It carries data_export_ticket_limit when a ticket bound is reached: this session already holds 3 unconsumed, unexpired tickets over the artifact (wait until one is consumed by its final chunk or expires, 15 minutes after it was minted; a ticket of an earlier, refreshed credential does not count), or 20 tickets have been minted over the artifact in all, which is final: file a new export.",
+            "description": "business_rule_violation. errors.artifact carries data_export_unavailable when the artifact is unavailable, its key has left the ring or 20 tickets have been minted over it. File a new export. For data_export_ticket_limit this session holds 3 unconsumed, unexpired tickets. Retry when one is consumed or expires 15 minutes after minting.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -8834,7 +9101,284 @@
             }
           },
           "404": {
-            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint\u0027s 409).",
+            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method_not_allowed after earlier host, credential and scope gates.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "POST"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large; request bodies are at most 4 KiB.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited by the existing visitor/subject admission.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission.",
+                "required": true,
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error without provider, query, identity, ticket or submitted-value diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TenantBearer": [],
+            "NativeSessionSource": []
+          }
+        ],
+        "x-version-introduced": "v1"
+      }
+    },
+    "/api/v1/identity/data-request-entry/chunk-batches": {
+      "post": {
+        "tags": [
+          "DataRequestEntry"
+        ],
+        "description": "Reads one to eight consecutive chunks with the same credential and ticket. The final batch may be shorter and consumes the ticket only after all chunks authenticate. A refusal discloses no bytes. Body only, no key or precondition. One MUST sensitive read audit per batch.",
+        "operationId": "ReadRetainedDataExportChunkBatch",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "description": "The one retained group the operation acts in: tenant for the real host\u0027s tenant-wide group, or the organization\u0027s canonical UUIDv7. On an organization host only that organization. A group the subject does not retain is not_found.",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 6,
+              "pattern": "^(tenant|[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetainedDataExportChunkBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The startIndex, actual count, artifact chunkCount and one Base64 encoding of the consecutive plaintext bytes. At most 1 MiB of plaintext and 1.5 MiB of JSON. Decoding every chunk\u0027s bytes and concatenating them in index order yields the bundle: one UTF-8 JSON document, served as application/json; charset=utf-8, whose top-level member schema_version names its format.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportChunkBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "validation_failed for malformed or noncanonical input, a missing or extra group, extra or repeated query, an unexpected body, a tenant or organization selector header, an invalid key or precondition, or a key or precondition on an operation that takes none.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized for present invalid, expired or undecidable credentials, a missing or invalid native session source, or a binding that is not Active; bare Bearer challenge.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "Bearer"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden when the request carries no retained-entry credential a ticket can bind, or its witness closed.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11311,7 +11855,7 @@
             }
           },
           "404": {
-            "description": "not_found without an Active Membership in exactly the context\u0027s group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint\u0027s 409).",
+            "description": "not_found without an Active Membership in exactly the context\u0027s group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11453,7 +11997,7 @@
             }
           },
           "409": {
-            "description": "business_rule_violation. errors.artifact carries data_export_unavailable when the request has no available, unexpired artifact or the key it was sealed under is no longer in the export key ring: the artifact is gone and only a new export helps. It carries data_export_ticket_limit when a ticket bound is reached: this session already holds 3 unconsumed, unexpired tickets over the artifact (wait until one is consumed by its final chunk or expires, 15 minutes after it was minted; a ticket of an earlier, refreshed credential does not count), or 20 tickets have been minted over the artifact in all, which is final: file a new export.",
+            "description": "business_rule_violation. errors.artifact carries data_export_unavailable when the artifact is unavailable, its key has left the ring or 20 tickets have been minted over it. File a new export. For data_export_ticket_limit this session holds 3 unconsumed, unexpired tickets. Retry when one is consumed or expires 15 minutes after minting.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11607,7 +12151,282 @@
             }
           },
           "404": {
-            "description": "not_found without an Active Membership in exactly the context\u0027s group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint\u0027s 409).",
+            "description": "not_found without an Active Membership in exactly the context\u0027s group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method_not_allowed after earlier host, credential and scope gates.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "POST"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large; request bodies are at most 16 KiB.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited by the existing visitor/subject admission.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission.",
+                "required": true,
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error without provider, query, identity, ticket or submitted-value diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "TenantBearer": []
+          }
+        ],
+        "x-version-introduced": "v1"
+      }
+    },
+    "/api/v1/identity/me/data-requests/{id}/artifact/chunk-batches": {
+      "post": {
+        "tags": [
+          "OwnDataExportChunks"
+        ],
+        "description": "Reads one to eight consecutive chunks with the same credential and ticket. The final batch may be shorter and consumes the ticket only after all chunks authenticate. A refusal discloses no bytes. Body only, no key or precondition. One MUST sensitive read audit per batch.",
+        "operationId": "ReadOwnDataExportChunkBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Canonical lowercase RFC UUIDv7 of a request of the context\u0027s group. Another group\u0027s request is absent.",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataExportChunkBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The startIndex, actual count, artifact chunkCount and one Base64 encoding of the consecutive plaintext bytes. At most 1 MiB of plaintext and 1.5 MiB of JSON. Decoding every chunk\u0027s bytes and concatenating them in index order yields the bundle: one UTF-8 JSON document, served as application/json; charset=utf-8, whose top-level member schema_version names its format.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportChunkBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "validation_failed for malformed or noncanonical input, extra or repeated query, an unexpected body, an invalid key or precondition, or a key or precondition on a ticket operation.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized for present invalid, expired or undecidable credentials; bare Bearer challenge.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "Bearer"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden when the request carries no live session the ticket can bind.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found without an Active Membership in exactly the context\u0027s group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -30778,6 +31597,72 @@
         },
         "additionalProperties": false
       },
+      "DataExportChunkBatchInput": {
+        "required": [
+          "ticket",
+          "startIndex",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "maxLength": 43,
+            "minLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string",
+            "description": "Sensitive opaque download ticket: canonical unpadded base64url of 32 bytes. Body only; never a route, query or log."
+          },
+          "startIndex": {
+            "maximum": 511,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataExportChunkBatchResponse": {
+        "required": [
+          "startIndex",
+          "count",
+          "chunkCount",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "startIndex": {
+            "maximum": 511,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          },
+          "chunkCount": {
+            "maximum": 512,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "contentEncoding": "base64",
+            "maxLength": 1398104,
+            "minLength": 4,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DataExportChunkInput": {
         "required": [
           "ticket",
@@ -33646,6 +34531,42 @@
           }
         }
       },
+      "RetainedDataExportChunkBatchInput": {
+        "required": [
+          "requestId",
+          "ticket",
+          "startIndex",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticket": {
+            "maxLength": 43,
+            "minLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string",
+            "description": "Sensitive opaque download ticket: canonical unpadded base64url of 32 bytes. Body only; never a route, query or log."
+          },
+          "startIndex": {
+            "maximum": 511,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "RetainedDataExportChunkInput": {
         "required": [
           "requestId",
@@ -33671,6 +34592,22 @@
             "minimum": 0,
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RetainedDataRequestScopeLabelResponse": {
+        "required": [
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "maxLength": 200,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false

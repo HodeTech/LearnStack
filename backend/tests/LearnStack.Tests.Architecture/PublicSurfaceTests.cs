@@ -237,12 +237,16 @@ public sealed class PublicSurfaceTests
 
     // Each action is checked independently, including its generated async body.
     // Merely finding Send somewhere else in the same controller is insufficient.
-    internal static bool Dispatches(TypeDefinition type, string action, string? exactRequest = null)
+    internal static bool Dispatches(TypeDefinition type, string action, string? exactRequest = null,
+        IEnumerable<string>? directActions = null)
     {
-        var actionNames = type.Methods.Where(method => method.IsPublic && method.CustomAttributes.Any(attribute =>
+        // The authenticated census supplies the independently declared unkeyed actions.
+        // Public reads keep their GET/HEAD census, including the planted controls below.
+        var actionNames = (directActions ?? type.Methods.Where(method => method.IsPublic && method.CustomAttributes.Any(attribute =>
                 attribute.AttributeType.FullName == typeof(HttpGetAttribute).FullName
                 || attribute.AttributeType.FullName == typeof(HttpHeadAttribute).FullName))
-            .Select(method => method.Name).Append(action).ToHashSet(StringComparer.Ordinal);
+            .Select(method => method.Name).Append(action)).ToHashSet(StringComparer.Ordinal);
+        if (!actionNames.Contains(action)) return false;
         var allSends = Il.Methods(type).Where(method => method.Definition.HasBody)
             .SelectMany(method => method.Definition.Body.Instructions)
             .Count(instruction => instruction.Operand is MethodReference call

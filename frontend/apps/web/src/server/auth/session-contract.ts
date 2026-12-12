@@ -142,9 +142,11 @@ export type SessionCompletion = Readonly<{
   returnPath: NativeReturnPath;
   session: SessionProjection;
 }>;
+export type RetainedActivity = 'data' | 'consents';
 export type LoginCompletion = Readonly<{
   kind: 'entry';
   invitation?: string;
+  activity?: RetainedActivity;
   handle: string;
   browser: string;
   entry: EntryProjection;
@@ -272,6 +274,14 @@ export interface BffSessionStore {
       federation?: boolean;
     }>,
   ): Promise<LoginStart>;
+  /** ADR-0110: only a proved entry can request a fresh retained authorization. */
+  continueEntry(
+    binding: SessionBinding,
+    source: string,
+    csrf: string,
+    activity: RetainedActivity,
+    signal?: AbortSignal,
+  ): Promise<LoginStart>;
   /** ADR-0099 § Sign-in exposure: the option the sign-in page may render, or null on any missing or failed read. */
   signInOption(
     host: string,
@@ -345,7 +355,14 @@ export interface BffSessionStore {
     source: string,
     input: PagePreparation,
   ): Promise<NativePageSnapshot | NativeEntrySnapshot>;
-  retainConsent(binding: SessionBinding, lease: NativeConsentResponseLease): string;
+  retainConsent(
+    binding: SessionBinding,
+    lease: NativeConsentResponseLease,
+  ): Readonly<{
+    csrfToken: string;
+    expiresAt: number;
+    remainingMs: number;
+  }>;
   retainedConsent(
     binding: SessionBinding,
     source: string,

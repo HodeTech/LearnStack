@@ -69,6 +69,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         new("identity/memberships", "GET", typeof(MembershipsController), "List", typeof(ListMembershipsQuery), typeof(Page<MembershipDirectoryItem>), "identity.membership.list"),
         new("identity/session-scope/admissions", "POST", typeof(NativeSessionAdmissionController), "Admit", typeof(AdmitNativeSessionScopeCommand), typeof(NativeSessionScopeAdmission), "identity.membership.admit_session_scope"),
         new("identity/memberships/{id}", "GET", typeof(MembershipsController), "Get", typeof(GetMembershipDetailQuery), typeof(MembershipDetailResponse), "identity.membership.read"),
+        new("identity/memberships/{id}/erasure-target", "GET", typeof(MembershipsController), "ReadErasureTarget", typeof(ReadRevokedMembershipForErasureQuery), typeof(RevokedMembershipErasureTarget), "identity.membership.read_erasure_target"),
         new("identity/memberships/{id}/profile", "PUT", typeof(MembershipsController), "SetProfile", typeof(SetMembershipProfileCommand), typeof(AdministrationVersionReceipt), "identity.membership_profile.write", ProtectedAdministrationOperation.SetMembershipProfile),
         new("identity/memberships/{id}/role-assignments", "PUT", typeof(MembershipsController), "ReplaceRoles", typeof(ReplaceMembershipRoleAssignmentsCommand), typeof(AdministrationVersionReceipt), "identity.membership.replace_role_assignments", ProtectedAdministrationOperation.ReplaceMembershipRoleAssignments),
         new("identity/memberships/{id}/status", "PUT", typeof(MembershipsController), "ChangeStatus", typeof(ChangeMembershipStatusCommand), typeof(AdministrationVersionReceipt), "identity.membership.change_status", ProtectedAdministrationOperation.ChangeMembershipStatus),
@@ -126,6 +127,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         new("identity/me/data-requests/{id}/artifact/revocations", "POST", typeof(OwnDataRequestsController), "Revoke", typeof(RevokeOwnDataExportCommand), typeof(AdministrationVersionReceipt), "identity.data_request.revoke_own_export", ProtectedAdministrationOperation.RevokeOwnDataExport),
         new("identity/me/data-requests/{id}/artifact/tickets", "POST", typeof(OwnDataExportTicketsController), "MintTicket", typeof(MintOwnDataExportTicketCommand), typeof(DataExportTicketResponse), "identity.data_request.mint_export_ticket"),
         new("identity/me/data-requests/{id}/artifact/chunks", "POST", typeof(OwnDataExportChunksController), "ReadChunk", typeof(ReadOwnDataExportChunkCommand), typeof(DataExportChunkResponse), "identity.data_request.read_export_chunk"),
+        new("identity/me/data-requests/{id}/artifact/chunk-batches", "POST", typeof(OwnDataExportChunksController), "ReadChunkBatch", typeof(ReadOwnDataExportChunkBatchCommand), typeof(DataExportChunkBatchResponse), "identity.data_request.read_export_chunk_batch"),
         new("identity/data-requests/exports", "POST", typeof(DataRequestsController), "Create", typeof(CreateDataExportForSubjectCommand), typeof(DataRequestAcceptedResponse), "identity.data_request.create_export", ProtectedAdministrationOperation.CreateDataExportForSubject),
         new("identity/data-requests/erasures", "POST", typeof(DataRequestsController), "CreateErasure", typeof(CreateDataErasureForSubjectCommand), typeof(DataErasureAcceptedResponse), "identity.data_request.create_erasure", ProtectedAdministrationOperation.CreateDataErasureForSubject),
         new("identity/data-requests", "GET", typeof(DataRequestsController), "List", typeof(ListDataRequestsQuery), typeof(DataRequestPage), "identity.data_request.list"),
@@ -134,6 +136,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         new("identity/data-requests/{id}/artifact/revocations", "POST", typeof(DataRequestsController), "Revoke", typeof(RevokeDataExportCommand), typeof(AdministrationVersionReceipt), "identity.data_request.revoke_export", ProtectedAdministrationOperation.RevokeDataExport),
         // ADR-0106 § 9: the retained own-scope native entry; each action sends the source's captured request.
         new("identity/data-request-entry/scopes", "GET", typeof(DataRequestEntryController), "Scopes", typeof(ListRetainedDataRequestScopesQuery), typeof(RetainedDataRequestScopePageResponse), "identity.data_request.list_retained_scopes"),
+        new("identity/data-request-entry/scope-label", "GET", typeof(DataRequestEntryController), "ScopeLabel", typeof(ReadRetainedDataRequestScopeLabelQuery), typeof(RetainedDataRequestScopeLabelResponse), "identity.data_request.read_retained_scope_label"),
         new("identity/data-request-entry/requests", "GET", typeof(DataRequestEntryController), "Requests", typeof(ListRetainedDataRequestsQuery), typeof(OwnDataRequestPage), "identity.data_request.list_retained"),
         new("identity/data-request-entry/exports", "POST", typeof(DataRequestEntryController), "CreateExport", typeof(CreateRetainedDataExportCommand), typeof(DataRequestAcceptedResponse), "identity.data_request.create_retained_export", ProtectedAdministrationOperation.CreateRetainedDataExport),
         new("identity/data-request-entry/erasures", "POST", typeof(DataRequestEntryController), "CreateErasure", typeof(CreateRetainedDataErasureCommand), typeof(DataErasureAcceptedResponse), "identity.data_request.create_retained_erasure", ProtectedAdministrationOperation.CreateRetainedDataErasure),
@@ -142,6 +145,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
         new("identity/data-request-entry/revocations", "POST", typeof(DataRequestEntryController), "RevokeExport", typeof(RevokeRetainedDataExportCommand), typeof(AdministrationVersionReceipt), "identity.data_request.revoke_retained_export", ProtectedAdministrationOperation.RevokeRetainedDataExport),
         new("identity/data-request-entry/tickets", "POST", typeof(DataRequestEntryController), "MintTicket", typeof(MintRetainedDataExportTicketCommand), typeof(DataExportTicketResponse), "identity.data_request.mint_retained_export_ticket"),
         new("identity/data-request-entry/chunks", "POST", typeof(DataRequestEntryController), "ReadChunk", typeof(ReadRetainedDataExportChunkCommand), typeof(DataExportChunkResponse), "identity.data_request.read_retained_export_chunk"),
+        new("identity/data-request-entry/chunk-batches", "POST", typeof(DataRequestEntryController), "ReadChunkBatch", typeof(ReadRetainedDataExportChunkBatchCommand), typeof(DataExportChunkBatchResponse), "identity.data_request.read_retained_export_chunk_batch"),
         new("public/sign-in", "GET", typeof(PublicSignInController), "Get", typeof(GetPublicSignInQuery), typeof(PublicSignIn)),
         new("public/sign-in", "HEAD", typeof(PublicSignInController), "Head", typeof(GetPublicSignInQuery), typeof(void)),
         // ADR-0099: the federation controller holds only FederationOperationRunner; the census observes the runner's sends.
@@ -344,7 +348,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
     private static void AssertActionInventory(IEnumerable<ControllerActionDescriptor> actions)
     {
         var actual = actions.ToArray();
-        actual.Should().HaveCount(96);
+        actual.Should().HaveCount(100);
         actual.Select(action => action.ControllerTypeInfo.FullName + "." + action.MethodInfo.Name).Order(StringComparer.Ordinal)
             .Should().Equal(ApprovedActions.Select(expected => expected.Controller.FullName + "." + expected.Action).Order(StringComparer.Ordinal),
                 "every convention must reach exactly the approved controller/action multiset");
@@ -476,6 +480,8 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
                 "RevokeExport" => new RevokeRetainedDataExportCommand(organization, Guid.Parse(CensusTarget), 7),
                 "MintTicket" => new MintRetainedDataExportTicketCommand(organization, Guid.Parse(CensusTarget)),
                 "ReadChunk" => new ReadRetainedDataExportChunkCommand(organization, Guid.Parse(CensusTarget), new string('A', 43), 0),
+                "ReadChunkBatch" => new ReadRetainedDataExportChunkBatchCommand(organization, Guid.Parse(CensusTarget), new string('A', 43), 0, 8),
+                "ScopeLabel" => new ReadRetainedDataRequestScopeLabelQuery(organization),
                 _ => throw new InvalidOperationException("Unclassified retained data-request entry action"),
             };
             context.Features.Set(new LearnStack.Api.Authentication.OwnDataRequestEntryRequest(request));
@@ -500,6 +506,8 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
             : controllerType == typeof(NativeSessionAdmissionController) ? "{}"
             : controllerType == typeof(FederationController) ? FederationCensusBody(expected.Action)
             : controllerType == typeof(OwnDataExportTicketsController) ? "{}"
+            : controllerType == typeof(OwnDataExportChunksController) && expected.Action == "ReadChunkBatch"
+                ? "{\"ticket\":\"" + new string('A', 43) + "\",\"startIndex\":0,\"count\":8}"
             : controllerType == typeof(OwnDataExportChunksController)
                 ? "{\"ticket\":\"" + new string('A', 43) + "\",\"index\":0}" : string.Empty;
         using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
@@ -648,7 +656,7 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
 
     private static void AssertUnion(IEnumerable<string> actual)
     {
-        ApprovedActions.Should().HaveCount(96);
+        ApprovedActions.Should().HaveCount(100);
         ApprovedActions.Count(expected => expected.Protected is not null).Should().Be(37);
         ApprovedActions.Count(expected => expected.Controller == typeof(FederationController)).Should().Be(11);
         ApprovedActions.Count(expected => expected.Policy is null).Should().Be(10, "eight public site and course reads plus the sign-in GET and HEAD");

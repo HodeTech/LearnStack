@@ -118,13 +118,13 @@ public sealed class OwnDataRequestPolicyTests
     }
 
     /// <summary>
-    /// The arm is pinned to the ten live request types and their own ids: a type outside the set under a well-formed
+    /// The arm is pinned to the eleven live request types and their own ids: a type outside the set under a well-formed
     /// <c>identity.data_request.</c> id, and a live type under another id, are not covered although the Membership is.
     /// </summary>
     [Theory]
     [InlineData("probe-type-prefixed-id")]
     [InlineData("live-type-foreign-id")]
-    public async Task Own_data_request_admits_only_its_ten_live_types_under_their_own_ids(string label)
+    public async Task Own_data_request_admits_only_its_eleven_live_types_under_their_own_ids(string label)
     {
         using var rig = new Rig(TenantContextOrigin.HostAndClaim, Branch);
         rig.Reader.ReadAsync(Arg.Any<AuthorizationCandidate>(), Arg.Any<CancellationToken>())
@@ -137,8 +137,10 @@ public sealed class OwnDataRequestPolicyTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().BeSameAs(TenantContextFactory.Refused);
-        new IdentityOperationPolicySource().Policies.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequest)
-            .Should().HaveCount(10, "the production catalog registers exactly the pinned set");
+        var own = new IdentityOperationPolicySource().Policies.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequest).ToArray();
+        own.Should().HaveCount(11, "the production catalog registers exactly the pinned set");
+        own.Should().ContainSingle(policy => policy.RequestType == typeof(ReadOwnDataExportChunkBatchCommand)
+            && policy.Id == "identity.data_request.read_export_chunk_batch");
         (await rig.RunAsync(new CreateOwnDataExportCommand())).IsSuccess.Should().BeTrue("the pinned type under its own id is admitted");
     }
 
@@ -258,6 +260,8 @@ public sealed class OwnDataRequestPolicyTests
     [InlineData("cancel", "ReadWrite")]
     [InlineData("ticket", "ReadWrite")]
     [InlineData("chunk", "ReadWrite")]
+    [InlineData("revoke", "ReadWrite")]
+    [InlineData("scopeLabel", "ReadWrite")]
     public void Each_purpose_has_its_fixed_transaction_mode_and_shape(string label, string mode)
     {
         var purpose = Enum.Parse<OwnDataRequestPurpose>(label, ignoreCase: true);

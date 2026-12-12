@@ -28,7 +28,12 @@ export type NativeOperation =
     }> &
       Page)
   | Readonly<{
-      kind: 'getMembership' | 'getRole' | 'getOrganization' | 'getInvitation';
+      kind:
+        | 'getMembership'
+        | 'getRevokedMembershipErasureTarget'
+        | 'getRole'
+        | 'getOrganization'
+        | 'getInvitation';
       id: string;
     }>
   | Readonly<{
@@ -153,10 +158,26 @@ export type OwnDataRequestOperation =
     }>
   | (Readonly<{ kind: 'cancelOwnDataRequest' | 'revokeOwnDataExport'; id: string }> & Write)
   | Readonly<{ kind: 'mintOwnDataExportTicket'; id: string }>
+  | Readonly<{
+      kind: 'readOwnDataExportChunkBatch';
+      id: string;
+      ticket: string;
+      startIndex: number;
+      count: number;
+    }>
   | Readonly<{ kind: 'readOwnDataExportChunk'; id: string; ticket: string; index: number }>;
 /** The closed retained-entry set (ADR-0106 § 9): discovery and the actions in one named group. */
 export type RetainedDataRequestOperation =
   | (Readonly<{ kind: 'listRetainedDataRequestScopes' }> & Page)
+  | Readonly<{ kind: 'readRetainedDataRequestScopeLabel'; group: string }>
+  | Readonly<{
+      kind: 'readRetainedDataExportChunkBatch';
+      group: string;
+      id: string;
+      ticket: string;
+      startIndex: number;
+      count: number;
+    }>
   | (Readonly<{ kind: 'listRetainedDataRequests'; group: string }> & Page)
   | Readonly<{
       kind:

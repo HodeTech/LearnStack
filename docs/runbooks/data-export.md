@@ -103,12 +103,12 @@ record. For `section_bytes`, the person sees the included and total counts.
 For `membership_limit`, all activity records are omitted and no total is
 available. A receipt without a count therefore cannot confirm complete coverage.
 
-The BFF relays the file chunk by chunk. How it resumes, pauses and gives up is owned by
-[Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests),
-and [Capacity](#capacity) lists what that means for operations. A download that fails
-after it began ends as a failed browser download, never as a short file shown complete;
-the person downloads again. A `409 data_export_ticket_limit` tells the person to wait
-15 minutes or ask for a new copy, and `data_export_unavailable` to ask for a new copy.
+The BFF relays up to eight stored chunks per read. See
+[Frontend Architecture](../standards/07-frontend-architecture.md#subject-data-requests)
+for failure recovery and [Capacity](#capacity) for the request budget.
+If a transfer fails after it starts, restart from the beginning. A temporary
+partial file may remain on the device. Reauthentication starts a new owner.
+It cannot resume a previous attachment or consume one of its tickets.
 
 ## What an administrator sees
 
@@ -133,8 +133,8 @@ while it still can be cancelled, and offers no way to delete its file.
 |---|---|
 | Start refused: `the setting DataExport:KeyRing (environment DataExport__KeyRing) is absent or malformed` | The host has no usable ring. |
 | Critical log `DataExportChunkCustodyRefused` (event 3193) with tenant, artifact, chunk index and key label | A stored chunk could not be opened: its key left the ring, or the ciphertext was altered. The subject saw `404 not_found`. Logged critical the first time an artifact is refused under a key label in the process; every repeat (the other chunks, retries) is the same event at warning. One download repeats it for the same chunk: the BFF resumes twice on a refused chunk, and with an altered chunk both resumes reach it again. A restart reports it critical again. |
-| `409 data_export_unavailable` on a ticket mint for an artifact the receipt shows `available` and `readable` | The ring no longer holds the artifact's key. Only a new export helps. |
-| `409 data_export_ticket_limit` on a ticket mint | A ticket bound is reached: the session already holds the most open tickets (it frees when one is consumed or expires), or the artifact has had its last ticket, which is final. One download can spend three tickets (the first and two resumes), so a download that failed over an altered chunk leaves its session at the bound until they expire. The numbers are in the [Identity module](../modules/identity/README.md). |
+| `409 data_export_unavailable` on a mint for an available file | The key has left the ring or the file exhausted its lifetime ticket allowance. Request a new export. |
+| `409 data_export_ticket_limit` on a ticket mint | The binding holds three open tickets. Wait for consumption or expiry (up to fifteen minutes). A failed download can have used the initial ticket and both retries. See [Identity](../modules/identity/README.md) for limits. |
 | `learnstack_data_export_total{outcome}` | Export job runs: `completed`, `blocked_hold`, `failed_too_large`, `noop`, `failed`. `blocked_hold` ends this request and preserves any earlier readable artifact. A steady `failed` rate means attempts keep rolling back. See [A stuck or dead export request](#a-stuck-or-dead-export-request). |
 | `learnstack_data_export_duration_seconds{outcome}`, `learnstack_data_export_bundle_bytes` | Run time and stored bundle size. Bundles near `DataExport:MaxBytes` precede `failed_too_large`. |
 | `learnstack_data_export_truncations_total` | Collections stored bundles state as truncated at their cap. Not an error; a rising rate means more people reach a section cap. |
@@ -158,21 +158,18 @@ builds its bundle and takes the shared tenant fence only for its writes, so it d
 hold up administration in its tenant; it does hold its worker for up to the job
 runtime's stage budget. Add API hosts to add export throughput.
 
-Downloads are paced by the API's admission budget, not by the export hosts: each chunk
-of 128 KiB is one API request, under the person's 60-a-minute visitor budget and the
-BFF node's 600-a-minute peer budget
-([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)
-owns how the relay pauses for them).
+Each native read carries up to eight 128 KiB chunks in a single API
+call. A 16 MiB file needs 16 reads and a 64 MiB file needs 64. Add
+one call per ticket mint, plus any retries, discovery and page requests.
+The shared limits remain 60 requests per minute per visitor and 600
+per physical peer. Older single-chunk clients spend one permit per chunk.
+See [Frontend Architecture](../standards/07-frontend-architecture.md#subject-data-requests)
+for backpressure and retry behavior.
 
-- A download moves at most about 7.5 MiB a minute: about two minutes at the default
-  16 MiB ceiling, about nine at 64 MiB. Raising `DataExport:MaxBytes` lengthens every
-  large download accordingly. A ticket lasts fifteen minutes, and the download renews
-  it before it ends (at most twice), so a download that shares its visitor address's
-  budget with others can still finish after the first ticket's end; it never outlives
-  the person's session.
-- The retained entry lives five minutes from the start of its sign-in and is never
-  extended, so a bundle above about 30 MiB rarely finishes through it; the page states
-  when the entry ends, and the person signs in again and starts the download at once.
+- A maximum file crosses at least one visitor budget window. A quiet
+  client can finish inside the five-minute entry if throughput permits.
+  Shared traffic, a slow link or a shorter credential lifetime can
+  still interrupt it. Sign in and start a new download promptly.
 - People behind one address share one visitor budget, and every person on a BFF node
   shares its peer budget: about ten concurrent large downloads on one node spend it,
   and the node's other requests get `429` for the rest of that minute.

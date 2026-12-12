@@ -5653,17 +5653,17 @@ structural test proves — and what it does not.
 
 #### `Authenticated_Http_Surface_Is_Enumerated_And_ReadOnly`
 
-- **Asserts:** the production census closes the finite HTTP surface at 96 MVC
-  actions and 91 distinct `IRequest` roots (both totals asserted on the literal census
+- **Asserts:** the production census closes the finite HTTP surface at 100 MVC
+  actions and 95 distinct `IRequest` roots (both totals asserted on the literal census
   that the rule binds to production), including the public and authenticated
   reads, the anonymous sign-in read, 37 protected keyed writes, native
   session-scope admission, the eleven ADR-0099 federation actions, which reach
-  their requests only through `FederationOperationRunner`, the fifteen live
-  ADR-0106/ADR-0107 data-request actions (nine of them keyed, the person's account
-  closure filing among them; the ticket mint and the chunk read each sit on a
-  controller of their own, unkeyed), and the nine ADR-0106 § 9 retained-entry actions
-  on one controller (five keyed), each of which sends exactly the request its source
-  captured. It also
+  their requests only through `FederationOperationRunner`, the exact-group
+  revoked Membership read, the sixteen live data-request actions (nine keyed)
+  and the eleven retained-entry actions on one controller (five keyed).
+  Each retained action sends exactly the request its source captured.
+  ADR-0110 adds one unkeyed batch read to each mode and a MUST label
+  read to the retained mode alone. It also
   checks the separate three exact GlobalSelf middleware routes. The canonical
   name is historical: administration includes writes, and sensitive reads can
   require a ReadWrite owner to commit MUST audit evidence. AccountSite and public

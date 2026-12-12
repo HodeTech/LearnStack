@@ -552,7 +552,13 @@ export function createBffHttpProtocol(store: BffSessionStore, preparation?: Nati
             ]);
           return redirect(
             request,
-            completed.invitation ? '/invitations/confirm' : '/api/auth/entry',
+            completed.activity === 'consents'
+              ? '/account/consents'
+              : completed.activity === 'data'
+                ? '/account/data'
+                : completed.invitation
+                  ? '/invitations/confirm'
+                  : '/api/auth/entry',
             [
               bffCookie(BFF_COOKIES.entry, completed.handle, 300),
               bffCookie(BFF_COOKIES.browser, completed.browser, cookieLife),
@@ -562,6 +568,25 @@ export function createBffHttpProtocol(store: BffSessionStore, preparation?: Nati
         }
         bffQuery(request.target, []);
         exactBffOrigin(request);
+        if (path === '/api/auth/entry/continue') {
+          const fields = await bffForm(request, ['csrfToken', 'activity']);
+          const activity = fields.get('activity');
+          if (activity !== 'data' && activity !== 'consents') throw new BffInputError();
+          const csrf = fields.get('csrfToken');
+          if (!isBffOpaque(csrf)) return result(request, { code: 'csrf' }, 403);
+          if (!entryBinding) return redirect(request, '/api/auth/signin', []);
+          const started = await store.continueEntry(
+            entryBinding,
+            request.source,
+            csrf,
+            activity,
+            request.signal,
+          );
+          if (request.signal.aborted) throw new BffInputError();
+          return redirect(request, started.redirectUrl, [
+            bffCookie(BFF_COOKIES.login + started.state, started.proof, 300),
+          ]);
+        }
         if (path === '/api/auth/signin/keycloak') {
           const fields = await bffForm(request, [
             'csrfToken',
@@ -1133,12 +1158,24 @@ export function createBffHttpProtocol(store: BffSessionStore, preparation?: Nati
           error instanceof BffSessionError &&
           error.clearTransaction
         ) {
+          if (error.reason === 'reauthenticate')
+            return redirect(request, '/api/auth/signin', [
+              clearBffCookie(BFF_COOKIES.login + error.clearTransaction),
+            ]);
           const cookies = bffCookies(request.headers.get('cookie'));
           if (cookies.has(BFF_COOKIES.invitation))
             return redirect(request, '/invitations/confirm', [
               clearBffCookie(BFF_COOKIES.login + error.clearTransaction),
             ]);
         }
+        if (
+          path === '/api/auth/entry/continue' &&
+          error instanceof BffSessionError &&
+          ['reauthenticate', 'revoked', 'expired', 'provider_refused', 'identity'].includes(
+            error.reason,
+          )
+        )
+          return redirect(request, '/api/auth/signin', []);
         const entryRequest = [
           '/api/auth/entry',
           '/api/auth/entry/create',

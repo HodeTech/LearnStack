@@ -22,24 +22,24 @@
     "entry_choose": "Talebinizin geçerli olacağı yer",
     "entry_tenant": "Kurum genelindeki üyelik",
     "entry_organization": "Şube",
-    "entry_names": "Şube adları burada gösterilemiyor. Şubeler her zaman aynı sırayla listelenir; ancak numaralar her sayfada birden başlar ve başka bir şubeye katıldığınızda değişebilir.",
+    "entry_names": "Şube adı gösterilemiyorsa numara şubenin bu sayfadaki sırasını belirtir. İşlem seçmeden önce talepleri kontrol edin.",
     "entry_empty": "Bu kurumda bu hesaba ait bir üyelik ya da talep bulunamadı; bu yüzden burada gösterilecek bir şey yok.",
     "view": "Talepleri göster",
     "entry_selected_tenant": "Kurum genelindeki üyeliğinizle ilgili talepler",
     "entry_selected_organization": "Bir şubedeki üyeliğinizle ilgili talepler",
     "change": "Başka bir yer seç",
-    "entry_time_limit": "Güvenliğiniz için bu sayfa yalnızca sınırlı bir süre çalışır: giriş yapmaya başladığınız andan itibaren en fazla 5 dakika. Bu süreden sonra yeniden giriş yapın ve \"Veri talepleriniz\" bağlantısını seçin. Daha önce yaptığınız talepler korunur.",
+    "entry_time_limit": "Güvenliğiniz için kişisel bilgileriniz giriş işleminin başlangıcından itibaren en fazla 5 dakika gösterilir. Devam etmek için yeniden giriş yapın. Bu durumda seçimleriniz temizlenir ve devam eden indirme işlemleri durur.",
     "entry_time_until": "Bu sayfa şu zamana kadar çalışır",
     "entry_time_left": "Sayfa yüklendiğinde kalan süre",
     "entry_time_under_minute": "bir dakikadan az"
   },
   "result": {
-    "title": "İşleminiz kaydedildi",
-    "export": "Verilerinizin kopyası için talebiniz kaydedildi. Hazırlanması genellikle birkaç dakika sürer. Bu sayfa kendiliğinden yenilenmez; dosyanın hazır olup olmadığını görmek için daha sonra bu sayfaya dönün.",
-    "erasure": "Silme talebiniz kaydedildi. Silme işlemi 24 saat sonra başlar; o zamana kadar talebinizi iptal edebilirsiniz.",
-    "closure": "Hesap kapatma talebiniz kaydedildi. Herhangi bir işlem yapılmadan önce bir operatör talebi doğrulamak için size e-postayla ulaşır. Operatör işleme başlayana kadar talebinizi iptal edebilirsiniz.",
-    "cancelled": "Talep iptal edildi. Hiçbir şey değişmedi.",
-    "revoked": "Dosya silindi. İhtiyaç duyduğunuzda yeni bir kopya isteyebilirsiniz."
+    "title": "Talep durumu",
+    "export": "Listede verilerinizin bir kopyası için talep var.",
+    "erasure": "Bir silme işlemi planlandı. İptal süresinin ne zaman dolacağını aşağıdaki talepte görebilirsiniz.",
+    "closure": "Bir hesap kapatma talebi operatörün işlem yapmasını bekliyor. Operatör işleme başlayana kadar talebi iptal edebilirsiniz.",
+    "cancelled": "Bir talep iptal edilmiş olarak görünüyor.",
+    "revoked": "Bu talebe ait dosya silindi."
   },
   "export": {
     "title": "Verilerinizin bir kopyasını alın",
@@ -219,7 +219,7 @@
     "data_request_not_cancellable": "Bu talep artık iptal edilemez: işlem başladı ya da sona erdi.",
     "subject_is_requester": "Kendi verilerinizle ilgili talepleri kendi veri sayfanızdan yaparsınız.",
     "snapshot_too_large": "Bu talep, tek bir talebin kapsayabileceğinden daha fazla üyeliği içeriyor. Yardım için kurumla iletişime geçin.",
-    "data_export_ticket_limit": "Bu dosya kısa sürede ya da toplamda çok fazla kez indirildi. 15 dakika bekleyip yeniden deneyin; yine olmazsa yeni bir kopya isteyin.",
+    "data_export_ticket_limit": "Bu oturum için çok fazla indirme işlemi açık. Sürelerinin dolması için en fazla 15 dakika bekleyin. Gerekirse yeniden giriş yapıp indirmeyi baştan başlatın.",
     "subject_not_admitted": "Hesabınız kapatılıyor; bu nedenle yeni bir talep oluşturulamaz."
   },
   "error": {
@@ -240,5 +240,21 @@
     "unavailable": "Bu hizmet şu anda kullanılamıyor. Birkaç dakika sonra yeniden deneyin.",
     "unconfirmed": "Talebinizin kaydedilip kaydedilmediğini doğrulayamadık. Yeniden denemeden önce geri dönüp taleplerinizi kontrol edin.",
     "download": "İndirme başlatılamadı. Geri dönüp yeniden deneyin."
+  },
+  "activity": {
+    "title": "Veri talepleri ve rızalar",
+    "open": "Yönergeleri süre sınırı olmadan okuyun",
+    "intro": "Bu sayfada süre sınırı yoktur. Kişisel kayıtlarınız burada gösterilmez. İstediğiniz zaman bu sayfaya dönebilirsiniz.",
+    "prepare": "Giriş yapmadan önce",
+    "guidance": "Üyeliğinizin sona erdiği yerler dahil, işlem yapmak istediğiniz kurumu veya şubeyi belirleyin. Bir kopya indirecekseniz yeterli depolama alanı ve kesintisiz bir bağlantısı olan kişisel bir cihaz kullanın.",
+    "restart": "İndirme durursa eksik dosyayı silip indirmeyi baştan başlatın. Talebinizi yeniden göndermeden önce durumunu kontrol edin.",
+    "consent_title": "Rızaları inceleyin veya geri çekin",
+    "consent_help": "Bir üyelik seçip bilgilendirme metinlerini okuyun. Rızanızı geri çekmek için ilgili metnin onay kutusunu işaretleyip formu gönderin. Rızanızı geri çektiğinizde kayıtlı yanıt gizlenir. Yanıt silinmez.",
+    "signin_help": "Giriş yapın ve kurum seçmeden önce veri taleplerinizi veya kişisel rızalarınızı açın. Oturumunuz sona ermişse istediğiniz zaman yeniden giriş yapabilirsiniz.",
+    "continue_data": "Veri taleplerine devam etmek için yeniden giriş yapın",
+    "continue_consents": "Rızalara devam etmek için yeniden giriş yapın",
+    "warning": "İki dakika veya daha az süreniz kaldı. Devam etmek için yeniden giriş yapın veya süre sınırı olmayan yönergelere dönün.",
+    "noscript": "Yukarıdaki bitiş saatini kontrol edin. JavaScript kapalıyken otomatik uyarı verilmez. Şimdi yeniden giriş yapabilirsiniz.",
+    "signout": "Çıkış yap"
   }
 }

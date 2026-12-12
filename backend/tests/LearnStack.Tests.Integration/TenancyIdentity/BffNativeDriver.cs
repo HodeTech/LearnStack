@@ -10,11 +10,13 @@ internal sealed class BffNativeDriver : IAsyncDisposable
     private static readonly string[] InvitationBrowserWitnesses = ["script", "noScript", "exactOrigin", "networkPrivateFree", "browserPrivateFree", "historyPrivateFree"];
     private static readonly string[] ErrorStages = (new[] { "input", "input-issuer", "input-api", "input-secrets", "input-sites", "setup", "compile", "build", "start", "command", "request", "request-deadline", "request-connect", "request-tls", "request-socket", "response-json", "cleanup", "privacy", "native-stop",
                      "cleanup-cdp", "cleanup-disconnect", "cleanup-browser-wait", "cleanup-browser-stop", "cleanup-browser-forced", "cleanup-browser-exit", "cleanup-browser-signal", "cleanup-native-shutdown", "cleanup-native-wait", "cleanup-native-stop", "cleanup-native-forced", "cleanup-owner", "cleanup-native-exit", "cleanup-native-signal",
-                     "browser-administration-pages", "browser-no-script",
+                     "browser-administration-pages", "browser-data-requests", "browser-retained-activity", "browser-no-script",
                          "browser-custom-field-author-boolean", "browser-custom-field-author-number", "browser-custom-field-author-enum", "browser-custom-field-own-consent", "browser-custom-field-retirement", "browser-custom-field-no-script",
                      "browser-no-script-hidden-render", "browser-no-script-missing-form", "browser-no-script-invisible-form", "browser-no-script-native-buttons", "browser-no-script-native-profile-form",
                      "browser-no-script-anonymous", "browser-no-script-signin", "browser-no-script-confirm", "browser-no-script-select", "browser-no-script-controls", "browser-no-script-submit", "browser-no-script-origin", "browser-no-script-result", "browser-no-script-cache", "browser-no-script-saved", "browser-no-script-privacy", "browser-no-script-signout", "browser-no-script-headers", "browser-launch", "browser-anonymous", "browser-signin-document", "browser-submit", "browser-entry-confirmation", "browser-origin-null", "browser-origin-absent", "browser-origin-other", "browser-storage", "browser-extension", "browser-logout-submit", "browser-logout-origin", "browser-logout-origin-null", "browser-logout-origin-other", "browser-logout-response", "browser-logout-location", "browser-logout-navigation", "browser-logout-cookie-header", "browser-logout-cookie", "browser-back-revalidation", "browser-history-setup", "browser-history-revalidation", "browser-headers",
                      "browser-invitation-capture", "browser-invitation-noscript", "browser-invitation-origin", "browser-invitation-confirm", "browser-invitation-history", "browser-invitation-cancel",
+                     "browser-download-page", "browser-download-interruption", "browser-download-observe",
+                     "browser-download-rejected", "browser-download-first-name", "browser-download-first-url", "browser-download-restart", "browser-download-digest",
                      "browser-executable", "browser-spawn", "browser-devtools", "browser-devtools-inactive",
                      "browser-devtools-unreadable", "browser-devtools-missing", "browser-devtools-empty", "browser-devtools-malformed",
                      "browser-not-live", "browser-connect", "browser-context" }
@@ -132,7 +134,7 @@ internal sealed class BffNativeDriver : IAsyncDisposable
         var expected = counter ? "rejected_history" : unavailablePageCounter ? "rejected_pages" : "passed";
         var properties = string.Join(',', reply.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         if (properties != (rejected ? "hosts,outcome,phase,protocol,version,witness"
-            : "administrationPages,disabledPreferenceChoices,hosts,naturalRestores,noScriptHosts,outcome,phase,protocol,version"))
+            : "administrationPages,dataRequestHosts,disabledPreferenceChoices,hosts,naturalRestores,noScriptHosts,outcome,phase,protocol,retainedActivityHosts,version"))
             throw new InvalidOperationException("BFF browser fixture receipt has an invalid closed shape.");
         var version = reply.GetProperty("version").GetString();
         driver._expectedExit = rejected ? 1 : 0;
@@ -143,6 +145,8 @@ internal sealed class BffNativeDriver : IAsyncDisposable
         var restores = rejected ? 0 : reply.GetProperty("naturalRestores").GetInt32();
         if (restores is < 0 or > 32) throw new InvalidOperationException("BFF browser restore count is outside its bound.");
         if (!rejected && (reply.GetProperty("administrationPages").GetInt32() != 10
+            || reply.GetProperty("dataRequestHosts").GetInt32() != 2
+            || reply.GetProperty("retainedActivityHosts").GetInt32() != 2
             || reply.GetProperty("noScriptHosts").GetInt32() != 2
             || reply.GetProperty("disabledPreferenceChoices").GetInt32() != 1))
             throw new InvalidOperationException("BFF browser fixture lacks both hosts' complete page/no-script witnesses.");
@@ -208,6 +212,30 @@ internal sealed class BffNativeDriver : IAsyncDisposable
         catch { throw new InvalidOperationException("BFF entry browser receipt has an invalid closed shape."); }
     }
 
+    internal async Task DownloadBrowserAsync(string host, string cookie, string subjectKey, byte[] sha256)
+    {
+        await WriteAsync(new
+        {
+            protocol = 1,
+            action = "download-browser",
+            host,
+            cookie,
+            subjectKey,
+            sha256 = Convert.ToHexStringLower(sha256)
+        });
+        var reply = await ReadAsync("download_browser");
+        try
+        {
+            if (string.Join(',', reply.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal))
+                != "digestMatched,interrupted,length,phase,protocol"
+                || !reply.GetProperty("interrupted").GetBoolean()
+                || !reply.GetProperty("digestMatched").GetBoolean()
+                || reply.GetProperty("length").GetInt32() != 64 * 1024 * 1024)
+                throw new InvalidOperationException();
+        }
+        catch { throw new InvalidOperationException("The retained download browser proof was incomplete."); }
+    }
+
     internal async Task InvitationBrowserAsync(string host, string code)
     {
         await WriteAsync(new { protocol = 1, action = "invitation-browser", host, cookie = "", code });
@@ -240,7 +268,7 @@ internal sealed class BffNativeDriver : IAsyncDisposable
         // A browser start may be replaced twice after a 20-second DevTools wait each; 150 seconds leave the
         // observation itself room after the worst accepted start. The fixture's own 4-minute deadline still bounds it.
         responseBudget.CancelAfter(TimeSpan.FromSeconds(phase is "ready" or "held-build" ? 90
-            : phase is "entry_browser" or "invitation_browser" or "browser_result" ? 150 : 40));
+            : phase is "entry_browser" or "invitation_browser" or "download_browser" or "browser_result" ? 150 : 40));
         try
         {
             for (var count = 0; count < 8; ++count)

@@ -15,6 +15,7 @@ import type {
   PermissionRegistry,
   RoleDetail,
   RoleDirectory,
+  RevokedMembershipErasureTarget,
   SubjectDataRequest,
   SubjectDataRequestPage,
 } from '@learnstack/sdk/administration-server';
@@ -566,11 +567,26 @@ export async function preloadPage(
         };
         break;
       }
-      case 'data_request_erasure':
-        // ADR-0106 § 3: no member read; the API decides whether the Membership is Revoked and in this group.
+      case 'data_request_erasure': {
         if (!capabilities.canManageMemberships) throw new PageReadFailure('denied', 403);
-        view = { kind: 'data_request_erasure', membershipId: plan.membershipId ?? null };
+        if (!plan.membershipId) {
+          view = { kind: 'data_request_erasure', target: null };
+          break;
+        }
+        // ADR-0109: the address identifies a candidate. Only the audited exact-group read establishes revocation.
+        const { membershipId, status, revokedAt } = await data<RevokedMembershipErasureTarget>({
+          kind: 'getRevokedMembershipErasureTarget',
+          id: plan.membershipId,
+        });
+        if (
+          membershipId !== plan.membershipId ||
+          status !== 'Revoked' ||
+          !Number.isFinite(Date.parse(revokedAt))
+        )
+          throw new PageReadFailure('unavailable', 503);
+        view = { kind: 'data_request_erasure', target: { membershipId, status, revokedAt } };
         break;
+      }
       case 'custom_fields': {
         if (!capabilities.canManageCustomFields || organizationId !== null)
           throw new PageReadFailure('denied', 403);

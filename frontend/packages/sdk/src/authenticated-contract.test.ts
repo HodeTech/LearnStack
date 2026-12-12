@@ -90,6 +90,7 @@ describe('generated GET contract ownership', () => {
       '/api/v1/identity/data-requests': 'ListDataRequests',
       '/api/v1/identity/data-requests/{id}': 'GetDataRequest',
       '/api/v1/identity/data-request-entry/scopes': 'ListRetainedDataRequestScopes',
+      '/api/v1/identity/data-request-entry/scope-label': 'ReadRetainedDataRequestScopeLabel',
       '/api/v1/identity/data-request-entry/requests': 'ListRetainedDataRequests',
     });
     expect(PUBLIC_GET_CONTRACTS).toEqual({
@@ -136,6 +137,7 @@ describe('generated GET contract ownership', () => {
       | 'ListDataRequests'
       | 'GetDataRequest'
       | 'ListRetainedDataRequestScopes'
+      | 'ReadRetainedDataRequestScopeLabel'
       | 'ListRetainedDataRequests'
     >();
     expect(RootContracts).toBe(AUTHENTICATED_GET_CONTRACTS);

@@ -76,13 +76,14 @@ public sealed class IdentityAuditCatalogSource : IAuditCatalogSource
         builder.MustAudit<RevokeDataExportCommand>("identity.data_export.revoke", OperationType.Delete, typeof(DataExportArtifact));
         builder.MustAudit<MintOwnDataExportTicketCommand>("identity.data_export.mint_ticket", OperationType.ReadSensitive, typeof(DataExportTicket));
         builder.MustAudit<ReadOwnDataExportChunkCommand>("identity.data_export.read_chunk", OperationType.ReadSensitive, typeof(DataExportTicket));
+        builder.MustAudit<ReadOwnDataExportChunkBatchCommand>("identity.data_export.read_chunk", OperationType.ReadSensitive, typeof(DataExportTicket));
         builder.MustAudit<ListDataRequestsQuery>("identity.data_request.list", OperationType.ReadSensitive, typeof(DataSubjectRequest));
         builder.MustAudit<GetDataRequestQuery>("identity.data_request.read", OperationType.ReadSensitive, typeof(DataSubjectRequest));
         builder.MustAudit<ReadDataRequestReceiptQuery>("identity.data_request.read_receipt", OperationType.ReadSensitive, typeof(DataSubjectRequest));
         builder.Off<ListOwnDataRequestsQuery>();
         builder.Off<GetOwnDataRequestQuery>();
         builder.Off<ReadOwnDataRequestReceiptQuery>();
-        // ADR-0106 § 9, § 13: the retained own-scope entry writes exactly the live path's rows under the same names.
+        // ADR-0106 § 9, § 13: retained equivalents share the live path's operations. ADR-0110 adds the label read.
         builder.MustAudit<CreateRetainedDataExportCommand>("identity.data_request.create_export", OperationType.Create, typeof(DataSubjectRequest));
         builder.MustAudit<CreateRetainedDataErasureCommand>("identity.data_request.create_erasure", OperationType.Create, typeof(DataSubjectRequest));
         builder.MustAudit<CreateRetainedAccountClosureCommand>("identity.data_request.create_closure", OperationType.Create, typeof(DataSubjectRequest));
@@ -90,7 +91,9 @@ public sealed class IdentityAuditCatalogSource : IAuditCatalogSource
         builder.MustAudit<RevokeRetainedDataExportCommand>("identity.data_export.revoke", OperationType.Delete, typeof(DataExportArtifact));
         builder.MustAudit<MintRetainedDataExportTicketCommand>("identity.data_export.mint_ticket", OperationType.ReadSensitive, typeof(DataExportTicket));
         builder.MustAudit<ReadRetainedDataExportChunkCommand>("identity.data_export.read_chunk", OperationType.ReadSensitive, typeof(DataExportTicket));
+        builder.MustAudit<ReadRetainedDataExportChunkBatchCommand>("identity.data_export.read_chunk", OperationType.ReadSensitive, typeof(DataExportTicket));
         builder.Off<ListRetainedDataRequestScopesQuery>();
+        builder.MustAudit<ReadRetainedDataRequestScopeLabelQuery>("identity.data_request.read_scope_label", OperationType.ReadSensitive, typeof(DataSubjectRequest));
         builder.Off<ListRetainedDataRequestsQuery>();
         builder.Off<ReadRetainedDataRequestReceiptQuery>();
         builder.MustAudit<AdmitNativeSessionScopeCommand>(IdentityOperationPolicySource.NativeSessionAdmissionOperation,

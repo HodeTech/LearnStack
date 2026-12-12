@@ -278,12 +278,12 @@ public sealed class DataRequestServiceTests
 
     /// <summary>
     /// Ticket and MUST audit rows are permanent, so minting is bounded and a bound reached is its own refusal,
-    /// <c>data_export_ticket_limit</c>, never the <c>data_export_unavailable</c> of an artifact that is gone: at most
+    /// <c>data_export_ticket_limit</c> for a binding or <c>data_export_unavailable</c> when all mints are spent: at most
     /// three open tickets per session binding (a consumed or expired one frees a slot, and a ticket left open by a
     /// credential since refreshed does not block the new one), and at most twenty ever per artifact, which is final.
     /// </summary>
     [Fact]
-    public async Task Minting_is_bounded_per_session_binding_and_per_artifact_and_a_bound_is_refused_as_ticket_limit()
+    public async Task Minting_distinguishes_retryable_binding_limits_from_final_artifact_exhaustion()
     {
         var harness = new Harness();
         var request = harness.Completed();
@@ -318,10 +318,15 @@ public sealed class DataRequestServiceTests
             (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).IsSuccess.Should().BeTrue();
         }
 
+        harness.Sessions.Binding = Binding('a');
+        var both = await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None);
+        both.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_unavailable",
+            "the final artifact limit takes precedence over the binding limit");
+
         harness.Store.Now = () => At + DataRequestLimits.TicketLifetime;
         harness.Sessions.Binding = Binding('f');
         var final = await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None);
-        final.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_ticket_limit",
+        final.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_unavailable",
             "twenty tickets ever per artifact is final, whatever their state or binding");
         harness.Store.Tickets.Should().HaveCount(DataRequestLimits.MaximumTicketsPerArtifact);
     }
@@ -371,6 +376,31 @@ public sealed class DataRequestServiceTests
         Code(await harness.Download.ReadChunkAsync(subject, request.Id.Value, ticket, 0, CancellationToken.None))
             .Should().Be("not_found", "a consumed cursor reads nothing more");
         harness.Audit.Designated.Should().Contain(harness.Store.Tickets.Single());
+    }
+
+    [Fact]
+    public async Task A_batch_never_discloses_a_prefix_or_consumes_the_ticket_on_a_missing_chunk_and_its_scope_clears_unwritten_bytes()
+    {
+        var harness = new Harness();
+        var request = harness.Completed();
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var ticket = (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).Value!.Ticket;
+        harness.Artifacts.MissingIndex = 1;
+        Code(await harness.Download.ReadChunkBatchAsync(subject, request.Id.Value, ticket, 0, 8, CancellationToken.None))
+            .Should().Be("not_found");
+        harness.Store.Tickets.Single().ConsumedAt.Should().BeNull();
+        harness.Artifacts.Served.Should().ContainSingle().Which.AsSpan().IndexOfAnyExcept((byte)0).Should().Be(-1);
+
+        harness.Artifacts.MissingIndex = null;
+        var result = await harness.Download.ReadChunkBatchAsync(subject, request.Id.Value, ticket, 0, 8, CancellationToken.None);
+        var batch = result.Value!;
+        batch.Count.Should().Be(2);
+        batch.Bytes.Length.Should().Be(200_000);
+        batch.Bytes[0].Should().Be(1);
+        batch.Bytes[^1].Should().Be(2);
+        harness.Store.TicketSaves.Should().Be(1);
+        harness.Download.Dispose();
+        batch.Bytes.AsSpan().IndexOfAnyExcept((byte)0).Should().Be(-1, "the transport may never run after a failed audit or commit");
     }
 
     [Fact]
@@ -1156,6 +1186,7 @@ public sealed class DataRequestServiceTests
 
         /// <summary>The store answers every chunk as absent, as it does for a chunk it cannot open.</summary>
         public bool Unopenable { get; set; }
+        public int? MissingIndex { get; set; }
 
         public bool CanOpen(string keyVersion) => Ring.Contains(keyVersion);
 
@@ -1167,12 +1198,12 @@ public sealed class DataRequestServiceTests
 
         public Task<DataExportPlaintextChunk?> ReadChunkAsync(DataExportArtifactLocator artifact, int index, CancellationToken cancellationToken)
         {
-            if (Unopenable)
+            if (Unopenable || MissingIndex == index)
             {
                 return Task.FromResult<DataExportPlaintextChunk?>(null);
             }
 
-            var bytes = Enumerable.Repeat((byte)(index + 1), 16).ToArray();
+            var bytes = Enumerable.Repeat((byte)(index + 1), index == 0 ? DataRequestLimits.ChunkPlaintextBytes : 200_000 - DataRequestLimits.ChunkPlaintextBytes).ToArray();
             Served.Add(bytes);
             return Task.FromResult<DataExportPlaintextChunk?>(new DataExportPlaintextChunk(index, 2, bytes));
         }

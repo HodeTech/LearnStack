@@ -22,24 +22,24 @@
     "entry_choose": "Where your request applies",
     "entry_tenant": "Institution-wide membership",
     "entry_organization": "Branch",
-    "entry_names": "Branch names cannot be shown here. Branches are always listed in the same order, but they are numbered from 1 on each page, and the numbers can change when you join another branch.",
+    "entry_names": "If a branch name is unavailable, the number shows its position on this page. Check the requests before choosing an action.",
     "entry_empty": "No membership or request was found for this account in this institution, so there is nothing to show here.",
     "view": "Show requests",
     "entry_selected_tenant": "Requests about your institution-wide membership",
     "entry_selected_organization": "Requests about your membership in one branch",
     "change": "Choose another place",
-    "entry_time_limit": "For your security, this page works only for a limited time: at most 5 minutes from when you began to sign in. After that, sign in again and choose \"Your data requests\". Requests you have already made are kept.",
+    "entry_time_limit": "For your security, personal information is visible for at most 5 minutes from the start of sign-in. Sign in again to continue. This clears your selections and stops any download in progress.",
     "entry_time_until": "This page works until",
     "entry_time_left": "Time left when this page was loaded",
     "entry_time_under_minute": "less than a minute"
   },
   "result": {
-    "title": "Your action has been recorded",
-    "export": "Your request for a copy of your data has been recorded. It usually takes a few minutes. This page does not update by itself: come back to it later to see when the file is ready.",
-    "erasure": "Your erasure request has been recorded. It starts after 24 hours, and you can cancel it until then.",
-    "closure": "Your account closure request has been recorded. Before anything happens, an operator contacts you by e-mail to confirm it. You can cancel it until the operator begins.",
-    "cancelled": "The request has been cancelled. Nothing was changed.",
-    "revoked": "The file has been deleted. You can ask for a new copy whenever you need one."
+    "title": "Request status",
+    "export": "This list includes a request for a copy of your data.",
+    "erasure": "An erasure is scheduled. See the request below for the cancellation deadline.",
+    "closure": "An account closure request is waiting for an operator. You can cancel it until the operator begins.",
+    "cancelled": "A request is marked as cancelled.",
+    "revoked": "The file for this request has been deleted."
   },
   "export": {
     "title": "Get a copy of your data",
@@ -219,7 +219,7 @@
     "data_request_not_cancellable": "This request can no longer be cancelled: it has already started or ended.",
     "subject_is_requester": "Requests about your own data are made on your own data page.",
     "snapshot_too_large": "This request covers more memberships than one request can hold. Contact the institution for help.",
-    "data_export_ticket_limit": "This file has been downloaded too often in a short time, or too often in total. Wait 15 minutes and try again; if it still does not work, ask for a new copy.",
+    "data_export_ticket_limit": "Too many downloads are open for this sign-in. Wait up to 15 minutes for them to expire, then sign in again if needed and restart the download.",
     "subject_not_admitted": "Your account is being closed, so no new request can be made."
   },
   "error": {
@@ -240,5 +240,21 @@
     "unavailable": "This service is not available right now. Try again in a few minutes.",
     "unconfirmed": "We could not confirm whether your request was recorded. Go back and check your requests before trying again.",
     "download": "The download could not be started. Go back and try again."
+  },
+  "activity": {
+    "title": "Data requests and consents",
+    "open": "Read the instructions without a time limit",
+    "intro": "Take as much time as you need here. This page shows no personal records. You can return to it at any time.",
+    "prepare": "Before you sign in",
+    "guidance": "Decide which institution or branch to use, including any where your membership has ended. To download a copy, use a private device with enough storage and a stable connection.",
+    "restart": "If a download stops, discard any partial file and restart from the beginning. Check your request status before sending anything again.",
+    "consent_title": "Review or withdraw consent",
+    "consent_help": "Choose a membership and read its notices. To withdraw consent, check the confirmation box for the notice you want and submit it. Withdrawal hides the saved answer. It does not erase it.",
+    "signin_help": "Sign in, then choose your data requests or personal consents before choosing an institution. If a sign-in has ended, you can always start again.",
+    "continue_data": "Sign in again to continue to data requests",
+    "continue_consents": "Sign in again to continue to consents",
+    "warning": "Two minutes or less remain. Sign in again to continue, or return to the instructions without a time limit.",
+    "noscript": "Check the end time above. Without JavaScript there is no automatic warning. You can sign in again now.",
+    "signout": "Sign out"
   }
 }

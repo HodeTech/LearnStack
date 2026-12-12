@@ -56,7 +56,7 @@ public enum DataExportDownloadOutcome
     /// <summary>Refused for any reason but the two below: absent, unreadable, foreign, unbound or invalid.</summary>
     Refused = 2,
 
-    /// <summary>A mint refused by a ticket bound (<c>data_export_ticket_limit</c>).</summary>
+    /// <summary>A mint refused by either the binding or the artifact ticket bound.</summary>
     Limit = 3,
 
     /// <summary>The artifact's key is no longer in the ring, or a stored chunk could not be opened.</summary>

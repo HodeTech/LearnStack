@@ -12,6 +12,9 @@ export type DataRequestAccepted =
 /** A sensitive download cursor; it travels only in a request body and never reaches a page, URL or log. */
 export type DataExportTicket = components['schemas']['DataExportTicketResponse'];
 export type DataExportChunk = components['schemas']['DataExportChunkResponse'];
+export type DataExportChunkBatch = components['schemas']['DataExportChunkBatchResponse'];
+export type RetainedDataRequestScopeLabel =
+  components['schemas']['RetainedDataRequestScopeLabelResponse'];
 export type RetainedDataRequestScope = components['schemas']['RetainedDataRequestScopeResponse'];
 export type RetainedDataRequestScopePage =
   components['schemas']['RetainedDataRequestScopePageResponse'];
@@ -49,6 +52,7 @@ export const DATA_REQUEST_POST_CONTRACTS = Object.freeze({
   '/api/v1/identity/me/data-requests/{id}/artifact/revocations': 'RevokeOwnDataExport',
   '/api/v1/identity/me/data-requests/{id}/artifact/tickets': 'MintOwnDataExportTicket',
   '/api/v1/identity/me/data-requests/{id}/artifact/chunks': 'ReadOwnDataExportChunk',
+  '/api/v1/identity/me/data-requests/{id}/artifact/chunk-batches': 'ReadOwnDataExportChunkBatch',
   '/api/v1/identity/data-request-entry/exports': 'CreateRetainedDataExport',
   '/api/v1/identity/data-request-entry/erasures': 'CreateRetainedDataErasure',
   '/api/v1/identity/data-request-entry/closures': 'CreateRetainedAccountClosure',
@@ -56,4 +60,5 @@ export const DATA_REQUEST_POST_CONTRACTS = Object.freeze({
   '/api/v1/identity/data-request-entry/revocations': 'RevokeRetainedDataExport',
   '/api/v1/identity/data-request-entry/tickets': 'MintRetainedDataExportTicket',
   '/api/v1/identity/data-request-entry/chunks': 'ReadRetainedDataExportChunk',
+  '/api/v1/identity/data-request-entry/chunk-batches': 'ReadRetainedDataExportChunkBatch',
 } as const);

@@ -72,6 +72,17 @@ test('actual form, confirmation and nonce observations remain closed and payload
       true,
     );
   assert.equal(dataRequestProofView(page('', 'entry_scopes'), policy).historyProtected, true);
+  const withExpiry = (view, destination) =>
+    page('', view).replace('</script>', ";location.replace('" + destination + "')</script>");
+  for (const [view, destination, expected] of [
+    ['entry_scopes', '/account/activity', true],
+    ['entry_scopes', '/account/activity?group=tenant', false],
+    ['session', '/account/activity', false],
+  ])
+    assert.equal(
+      dataRequestProofView(withExpiry(view, destination), policy).historyProtected,
+      expected,
+    );
 });
 test('anonymous 200 HTML cannot masquerade as a credentialed request page', () => {
   assert.deepEqual(

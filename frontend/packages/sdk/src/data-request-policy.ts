@@ -41,6 +41,9 @@ export const DATA_REQUEST_RETAINED_KINDS = [
 ] as const;
 /** ADR-0107 § 4: at most 128 KiB of plaintext per chunk, at most 64 MiB per bundle. */
 export const DATA_EXPORT_CHUNK_BYTES = 128 * 1024;
+/** ADR-0110 reserves the larger wire ceiling exclusively for successful chunk batches. */
+export const DATA_EXPORT_BATCH_CHUNKS = 8;
+export const DATA_EXPORT_BATCH_RESPONSE_BYTES = 1536 * 1024;
 export const DATA_EXPORT_MAXIMUM_BYTES = 64 * 1024 * 1024;
 export const DATA_EXPORT_MAXIMUM_CHUNKS = DATA_EXPORT_MAXIMUM_BYTES / DATA_EXPORT_CHUNK_BYTES;
 
@@ -215,6 +218,11 @@ export function subjectDataRequestPage(value: unknown, maximum: number): boolean
     pageInfo(value.pageInfo, 1024)
   );
 }
+export function retainedScopeLabel(value: unknown): boolean {
+  return (
+    fields(value, ['displayName']) && (value.displayName === null || text(value.displayName, 200))
+  );
+}
 export function retainedScopePage(value: unknown): boolean {
   return (
     fields(value, ['items', 'pageInfo']) &&
@@ -251,16 +259,50 @@ export function dataExportTicketResponse(value: unknown): boolean {
     value.chunkCount === Math.ceil(value.byteCount / DATA_EXPORT_CHUNK_BYTES)
   );
 }
-/** Canonical padded base64 of 1 to 128 KiB; the relay checks the exact size per index. */
+// Check the decoded length without creating a second plaintext buffer. A character count
+// alone would still allow two extra bytes at the padded upper bound.
+function base64Bytes(value: unknown, minimum: number, maximum: number): boolean {
+  if (
+    typeof value !== 'string' ||
+    value.length > Math.ceil(maximum / 3) * 4 ||
+    value.length % 4 !== 0
+  )
+    return false;
+  const bytes = (value.length / 4) * 3 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
+  return (
+    bytes >= minimum &&
+    bytes <= maximum &&
+    /^[A-Za-z0-9+/]*(?:[AQgw]==|[AEIMQUYcgkosw048]=)?$/.test(value)
+  );
+}
+
 export function dataExportChunkResponse(value: unknown): boolean {
   return (
     fields(value, ['index', 'count', 'bytes']) &&
     integer(value.count, 1, DATA_EXPORT_MAXIMUM_CHUNKS) &&
     integer(value.index, 0, value.count - 1) &&
-    typeof value.bytes === 'string' &&
-    value.bytes.length >= 4 &&
-    value.bytes.length <= 174764 &&
-    value.bytes.length % 4 === 0 &&
-    /^[A-Za-z0-9+/]*(?:[AQgw]==|[AEIMQUYcgkosw048]=)?$/.test(value.bytes)
+    base64Bytes(value.bytes, 1, DATA_EXPORT_CHUNK_BYTES)
+  );
+}
+
+export function batchRange(start: number, count: number): boolean {
+  return (
+    integer(start, 0, DATA_EXPORT_MAXIMUM_CHUNKS - 1) && integer(count, 1, DATA_EXPORT_BATCH_CHUNKS)
+  );
+}
+
+export function dataExportBatchResponse(value: unknown, start: number, requested: number): boolean {
+  if (
+    !fields(value, ['startIndex', 'count', 'chunkCount', 'bytes']) ||
+    value.startIndex !== start ||
+    !integer(value.chunkCount, start + 1, DATA_EXPORT_MAXIMUM_CHUNKS)
+  )
+    return false;
+  const count = Math.min(requested, value.chunkCount - start);
+  const final = start + count === value.chunkCount;
+  const maximum = count * DATA_EXPORT_CHUNK_BYTES;
+  return (
+    value.count === count &&
+    base64Bytes(value.bytes, final ? maximum - DATA_EXPORT_CHUNK_BYTES + 1 : maximum, maximum)
   );
 }

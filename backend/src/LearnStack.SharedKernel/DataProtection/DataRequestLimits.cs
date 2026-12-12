@@ -43,6 +43,9 @@ public static class DataRequestLimits
     /// <summary>The most plaintext one encrypted chunk holds (ADR-0107 § 4: 128 KiB).</summary>
     public const int ChunkPlaintextBytes = 128 * 1024;
 
+    /// <summary>The most existing storage chunks in one download batch (ADR-0110).</summary>
+    public const int MaximumBatchChunks = 8;
+
     /// <summary>AES-256-GCM nonce length; a fresh nonce per chunk (ADR-0107 § 4).</summary>
     public const int NonceBytes = 12;
 

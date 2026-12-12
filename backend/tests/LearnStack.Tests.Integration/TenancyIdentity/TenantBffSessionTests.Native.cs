@@ -123,6 +123,7 @@ public sealed partial class TenantBffSessionTests
         api.AccountResponses.Responses.Count.Should().Be(1);
         (await ScopeAdmissionCountAsync(database, identity.Tenant, chosenOrganization)).Should().Be(beforeAdmission + 1,
             "selecting a branch from the sealed second-page cursor obtains the actual audited admission");
+        await AssertRetainedContinuationAsync(native, provider, browser, identity);
         await native.CompleteAsync();
     }
 
@@ -363,6 +364,10 @@ public sealed partial class TenantBffSessionTests
         private string? _armed;
         private int _suppressed;
         private int _bootstrapRequests;
+        private int _batchCalls;
+        private int _lostBatch;
+        internal int BatchCalls => Volatile.Read(ref _batchCalls);
+        internal void LoseSecondBatch() => Interlocked.Exchange(ref _lostBatch, 2);
         internal int Suppressed => Volatile.Read(ref _suppressed);
         internal int BootstrapRequests => Volatile.Read(ref _bootstrapRequests);
         internal void Arm(string path)
@@ -378,6 +383,27 @@ public sealed partial class TenantBffSessionTests
             {
                 if (http.Request.Path == "/api/v1/identity/self/bootstrap" && http.Request.Method == "POST")
                     Interlocked.Increment(ref _bootstrapRequests);
+                if (http.Request.Path == "/api/v1/identity/data-request-entry/chunk-batches"
+                    && http.Request.Method == "POST"
+                    && Interlocked.Increment(ref _batchCalls) == Volatile.Read(ref _lostBatch))
+                {
+                    // Withhold the second successful response once. The browser has already received batch one.
+                    await using var buffer = new MemoryStream();
+                    var original = http.Response.Body;
+                    http.Response.Body = buffer;
+                    try
+                    {
+                        await continuation();
+                        if (http.Response.StatusCode == 200 && buffer.Length > 0) Interlocked.Increment(ref _suppressed);
+                        http.Abort();
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(buffer.GetBuffer());
+                        http.Response.Body = original;
+                    }
+                    return;
+                }
                 var armed = Volatile.Read(ref _armed);
                 if (armed is null || http.Request.Path != armed || http.Request.Method is not ("POST" or "PUT")
                     || Interlocked.CompareExchange(ref _armed, null, armed) != armed)

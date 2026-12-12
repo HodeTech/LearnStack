@@ -3,6 +3,7 @@ using LearnStack.Api.Authentication;
 using LearnStack.Api.Idempotency;
 using LearnStack.Api.PublicReads;
 using LearnStack.SharedKernel.DataProtection;
+using MappedLength = LearnStack.SharedKernel.Domain.MappedLength;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -15,15 +16,23 @@ namespace LearnStack.Api.Identity;
 /// </summary>
 internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransformer
 {
-    private enum Shape { Read, Page, Create, Mutation, Ticket, Chunk }
+    private enum Shape { Read, Page, Create, Mutation, Ticket, Chunk, Batch, Label }
 
     private static readonly string[] SuccessStatuses = ["200", "201", "202"];
 
     /// <summary>What a client does with a ticket or chunk refusal (ADR-0107 § 4).</summary>
-    private const string DownloadRecovery = " A ticket is bound to the credential that minted it, so a not_found during a download may only mean the "
-        + "session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint "
-        + "answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key "
-        + "ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint's 409).";
+    private const string DownloadRecovery = " A ticket is bound to the credential that minted it. After reauthentication restart "
+        + "with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed.";
+
+    private const string BatchRead = "Reads one to eight consecutive chunks with the same credential and ticket. "
+        + "The final batch may be shorter and consumes the ticket only after all chunks authenticate. "
+        + "A refusal discloses no bytes. Body only, no key or precondition. One MUST sensitive read audit per batch.";
+
+    private const string BatchResponse = "The startIndex, actual count, artifact chunkCount and one Base64 encoding "
+        + "of the consecutive plaintext bytes. At most 1 MiB of plaintext and 1.5 MiB of JSON.";
+
+    private const string ScopeLabel = "Only the display name of the exact retained organization, or null for the tenant-wide group "
+        + "or an unavailable name. MUST sensitive read audit.";
 
     /// <summary>The assembled bundle's shape, stated on both chunk routes.</summary>
     private const string BundleShape = "Decoding every chunk's bytes and concatenating them in index order yields the bundle: one UTF-8 JSON "
@@ -42,6 +51,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
         new("identity/me/data-requests/{id}/artifact/revocations", HttpMethod.Post, "RevokeOwnDataExport", Shape.Mutation, "AdministrationVersionReceipt", "EmptyAdministrationInput", true),
         new("identity/me/data-requests/{id}/artifact/tickets", HttpMethod.Post, "MintOwnDataExportTicket", Shape.Ticket, "DataExportTicketResponse", "EmptyAdministrationInput", true),
         new("identity/me/data-requests/{id}/artifact/chunks", HttpMethod.Post, "ReadOwnDataExportChunk", Shape.Chunk, "DataExportChunkResponse", "DataExportChunkInput", true),
+        new("identity/me/data-requests/{id}/artifact/chunk-batches", HttpMethod.Post, "ReadOwnDataExportChunkBatch", Shape.Batch, "DataExportChunkBatchResponse", "DataExportChunkBatchInput", true),
         new("identity/data-requests/exports", HttpMethod.Post, "CreateDataExportForSubject", Shape.Create, "DataRequestAcceptedResponse", "DataExportForSubjectInput", false),
         new("identity/data-requests/erasures", HttpMethod.Post, "CreateDataErasureForSubject", Shape.Create, "DataErasureAcceptedResponse", "DataExportForSubjectInput", false),
         new("identity/data-requests", HttpMethod.Get, "ListDataRequests", Shape.Page, "DataRequestPage", null, false),
@@ -79,6 +89,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
     private static readonly Contract[] RetainedContracts =
     [
         new("identity/data-request-entry/scopes", HttpMethod.Get, "ListRetainedDataRequestScopes", Shape.Page, "RetainedDataRequestScopePageResponse", null, true),
+        new("identity/data-request-entry/scope-label", HttpMethod.Get, "ReadRetainedDataRequestScopeLabel", Shape.Label, "RetainedDataRequestScopeLabelResponse", null, true),
         new("identity/data-request-entry/requests", HttpMethod.Get, "ListRetainedDataRequests", Shape.Page, "OwnDataRequestPage", null, true),
         new("identity/data-request-entry/exports", HttpMethod.Post, "CreateRetainedDataExport", Shape.Create, "DataRequestAcceptedResponse", "EmptyAdministrationInput", true),
         new("identity/data-request-entry/erasures", HttpMethod.Post, "CreateRetainedDataErasure", Shape.Create, "DataErasureAcceptedResponse", "EmptyAdministrationInput", true),
@@ -87,6 +98,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
         new("identity/data-request-entry/revocations", HttpMethod.Post, "RevokeRetainedDataExport", Shape.Mutation, "AdministrationVersionReceipt", "RetainedDataRequestTargetInput", true),
         new("identity/data-request-entry/tickets", HttpMethod.Post, "MintRetainedDataExportTicket", Shape.Ticket, "DataExportTicketResponse", "RetainedDataRequestTargetInput", true),
         new("identity/data-request-entry/chunks", HttpMethod.Post, "ReadRetainedDataExportChunk", Shape.Chunk, "DataExportChunkResponse", "RetainedDataExportChunkInput", true),
+        new("identity/data-request-entry/chunk-batches", HttpMethod.Post, "ReadRetainedDataExportChunkBatch", Shape.Batch, "DataExportChunkBatchResponse", "RetainedDataExportChunkBatchInput", true),
     ];
 
     private static void DescribeRetained(OpenApiDocument document, IOpenApiPathItem path, OpenApiOperation operation, Contract contract)
@@ -171,6 +183,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
                     ? "Accepted: the request's initial resource, scheduled. Its erasure runs as a background job once its " + WindowHours + "-hour cancellable window ends; read the group's requests for its status."
                     : "Accepted: the request's initial resource. Its export runs as a background job; read the group's requests for its status.",
                 Shape.Ticket => "The opaque ticket, returned exactly once and never replayed, with the expiry and the chunks it authorizes.",
+                Shape.Label => ScopeLabel,
+                Shape.Batch => BatchResponse + " " + BundleShape,
                 Shape.Chunk => "One decrypted chunk: index, count and the base64 of at most " + ChunkSize + " of plaintext. " + BundleShape,
                 Shape.Mutation => "Committed receipt, or the retained receipt of a completed exact-key replay.",
                 _ => discovery ? "The subject's retained groups on the real host, in order." : "Current receipt-safe projection: status and counts, never content.",
@@ -184,14 +198,14 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("401", "unauthorized for present invalid, expired or undecidable credentials, a missing or invalid native session source, or a binding that is not Active; bare Bearer challenge."),
             ("403", "forbidden when the request carries no retained-entry credential a ticket can bind, or its witness closed."),
             ("404", "not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike."
-                + (contract.Shape is Shape.Ticket or Shape.Chunk ? DownloadRecovery : string.Empty)),
+                + (contract.Shape is Shape.Ticket or Shape.Chunk or Shape.Batch ? DownloadRecovery : string.Empty)),
             ("405", "method_not_allowed after earlier host, credential and scope gates."),
             ("413", "payload_too_large; request bodies are at most 4 KiB."),
             ("429", "rate_limited by the existing visitor/subject admission."),
             ("500", "internal_error without provider, query, identity, ticket or submitted-value diagnostics."),
             ("503", "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header)."),
         ], methods);
-        if (contract.Body is not null && contract.Shape != Shape.Chunk) operation.Responses["409"] = new OpenApiResponse
+        if (contract.Body is not null && contract.Shape is not (Shape.Chunk or Shape.Batch)) operation.Responses["409"] = new OpenApiResponse
         {
             Description = contract.Shape switch
             {
@@ -228,6 +242,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
 
     private static string RetainedDescription(Contract contract) => contract.Name switch
     {
+        "ReadRetainedDataRequestScopeLabel" => ScopeLabel,
+        "ReadRetainedDataExportChunkBatch" => BatchRead,
         "ListRetainedDataRequestScopes" => "The retained own scope of ADR-0106 § 9: the groups on the real host where the verified subject holds or held a Membership of any status or has a data request. On an organization host only that organization's group. No Active Membership, no ordinary native session and no tenant or organization selector. Audit Off. No request body.",
         "ListRetainedDataRequests" => "The subject's own requests in one retained group, newest first, for a Suspended person or a person whose Membership was revoked. A request whose job died is shown failed. Audit Off. No request body.",
         "CreateRetainedDataExport" => "The subject files an export of their own data in one retained group (ADR-0106 § 3, § 9). Refused when the subject holds no Membership of any status there. Strict empty JSON object. MUST audited.",
@@ -308,6 +324,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
                     ? "Accepted: the request's initial resource, scheduled. Its erasure runs as a background job once its " + WindowHours + "-hour cancellable window ends; read the Location for its status."
                     : "Accepted: the request's initial resource. Its export runs as a background job; read the Location for its status.",
                 Shape.Ticket => "The opaque ticket, returned exactly once and never replayed, with the expiry and the chunks it authorizes.",
+                Shape.Batch => BatchResponse + " " + BundleShape,
                 Shape.Chunk => "One decrypted chunk: index, count and the base64 of at most " + ChunkSize + " of plaintext. " + BundleShape,
                 Shape.Mutation => "Committed receipt, or the retained receipt of a completed exact-key replay.",
                 _ => "Current receipt-safe projection: status and counts, never content.",
@@ -322,7 +339,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("403", contract.Own ? "forbidden when the request carries no live session the ticket can bind."
                 : "forbidden without current identity.membership.admin covering the context's group."),
             ("404", contract.Own ? "not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike."
-                    + (contract.Shape is Shape.Ticket or Shape.Chunk ? DownloadRecovery : string.Empty)
+                    + (contract.Shape is Shape.Ticket or Shape.Chunk or Shape.Batch ? DownloadRecovery : string.Empty)
                 : "not_found for noncoverage, for a request or Membership of another group, a closure, or a request another administrator filed (cancel, revoke)."),
             ("405", "method_not_allowed after earlier host, credential and scope gates."),
             ("413", "payload_too_large; request bodies are at most 16 KiB."),
@@ -339,14 +356,14 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
                 Shape.Create when !contract.Own => "business_rule_violation: errors.$ carries lockey_request_already_active (a request of this kind is still active in the group), lockey_blocked_hold, lockey_subject_export_available (the person holds a readable export artifact in the group, of any origin, which this export would revoke: it can be filed once that artifact is revoked or has expired)" + SubjectNotAdmitted + "; request_in_progress, idempotency_key_reuse or idempotency_outcome_unavailable for retained-key state.",
                 Shape.Create => "business_rule_violation: errors.$ carries lockey_request_already_active (a request of this kind is still active in the group), lockey_blocked_hold" + SubjectNotAdmitted + "; request_in_progress, idempotency_key_reuse or idempotency_outcome_unavailable for retained-key state.",
                 Shape.Ticket => TicketConflict,
-                Shape.Chunk => "Never: a chunk refusal is not_found.",
+                Shape.Chunk or Shape.Batch => "Never: a chunk refusal is not_found.",
                 _ when contract.Name.StartsWith("Cancel", StringComparison.Ordinal) => contract.Own ? OwnCancelConflict : CancelConflict,
                 _ => "concurrency_conflict for a valid stale version; business_rule_violation for a status the transition does not admit (errors.artifact carries data_export_unavailable for an artifact already revoked, expired or purged); request_in_progress, idempotency_key_reuse or idempotency_outcome_unavailable for retained-key state.",
             },
             Headers = new Dictionary<string, IOpenApiHeader> { ["Cache-Control"] = new OpenApiHeader { Required = true, Schema = Enum("no-store") } },
             Content = new Dictionary<string, OpenApiMediaType> { ["application/problem+json"] = new() { Schema = Ref(document, "ProblemDetails") } },
         };
-        if (contract.Shape == Shape.Chunk) operation.Responses.Remove("409");
+        if (contract.Shape is Shape.Chunk or Shape.Batch) operation.Responses.Remove("409");
         if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers?.Remove("Retry-After");
         if (operation.Responses[status] is not OpenApiResponse success) return;
         success.Headers ??= new Dictionary<string, IOpenApiHeader>();
@@ -445,13 +462,10 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
         : "One canonical strong quoted decimal request version. Missing, weak, wildcard, list and noncanonical values are 400; a valid stale version is 409.";
 
     private static readonly string TicketConflict = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"business_rule_violation. errors.artifact carries data_export_unavailable when the request has no available, unexpired artifact "
-        + $"or the key it was sealed under is no longer in the export key ring: the artifact is gone and only a new export helps. It carries "
-        + $"data_export_ticket_limit when a ticket bound is reached: this session already holds {DataRequestLimits.MaximumOpenTicketsPerBinding} "
-        + $"unconsumed, unexpired tickets over the artifact (wait until one is consumed by its final chunk or expires, "
-        + $"{DataRequestLimits.TicketLifetime.TotalMinutes} minutes after it was minted; a ticket of an earlier, refreshed credential does not "
-        + $"count), or {DataRequestLimits.MaximumTicketsPerArtifact} tickets have been minted over the artifact in all, which is final: "
-        + $"file a new export.");
+        $"business_rule_violation. errors.artifact carries data_export_unavailable when the artifact is unavailable, its key "
+        + $"has left the ring or {DataRequestLimits.MaximumTicketsPerArtifact} tickets have been minted over it. File a new export. "
+        + $"For data_export_ticket_limit this session holds {DataRequestLimits.MaximumOpenTicketsPerBinding} unconsumed, unexpired tickets. "
+        + $"Retry when one is consumed or expires {DataRequestLimits.TicketLifetime.TotalMinutes} minutes after minting.");
 
     private static string Description(Contract contract) => contract.Shape switch
     {
@@ -471,6 +485,7 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ? "The subject revokes an unexpired available artifact of a request about them, which deletes its chunks at once; the metadata stays as the receipt. Strict empty JSON object. MUST audited."
             : "The administrator who filed an export revokes its unexpired available artifact, which deletes its chunks at once. Strict empty JSON object. MUST audited.",
         Shape.Ticket => "The subject mints a " + TicketMinutes + "-minute download cursor over their own available, unexpired artifact, bound to the credential of this session; an administrator never gets one. Stored only as a digest; not keyed and never replayed; no If-Match. Strict empty JSON object. MUST read-sensitive audited; refused when the row cannot be written.",
+        Shape.Batch => BatchRead,
         _ => "Reads one decrypted chunk through a ticket presented in the body, never the URL, in the session that minted it. Any index below count may be read while the ticket is unconsumed and unexpired; serving the final chunk (count - 1) consumes it, and a resumed download mints a new ticket. Every refusal is the same not_found. Not keyed. MUST read-sensitive audited per read; refused when the row cannot be written.",
     };
 
@@ -533,6 +548,30 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("index", new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "0", Maximum = (DataRequestLimits.MaximumChunkCount - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         schemas["RetainedDataExportChunkInput"] = Object(("requestId", Uuid()), ("ticket", Ticket()),
             ("index", new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "0", Maximum = (DataRequestLimits.MaximumChunkCount - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        schemas["RetainedDataRequestScopeLabelResponse"] = Object(("displayName", Text(true, MappedLength.DisplayName)));
+        static OpenApiSchema Range(int minimum, int maximum) => new()
+        {
+            Type = JsonSchemaType.Integer,
+            Format = "int32",
+            Minimum = minimum.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Maximum = maximum.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        (string, IOpenApiSchema)[] BatchInput() =>
+            [("ticket", Ticket()), ("startIndex", Range(0, DataRequestLimits.MaximumChunkCount - 1)),
+                ("count", Range(1, DataRequestLimits.MaximumBatchChunks))];
+        schemas["DataExportChunkBatchInput"] = Object(BatchInput());
+        schemas["RetainedDataExportChunkBatchInput"] = Object([("requestId", Uuid()), .. BatchInput()]);
+        schemas["DataExportChunkBatchResponse"] = Object(
+            ("startIndex", Range(0, DataRequestLimits.MaximumChunkCount - 1)),
+            ("count", Range(1, DataRequestLimits.MaximumBatchChunks)),
+            ("chunkCount", Range(1, DataRequestLimits.MaximumChunkCount)),
+            ("bytes", new OpenApiSchema
+            {
+                Type = JsonSchemaType.String,
+                ContentEncoding = "base64",
+                MinLength = 4,
+                MaxLength = 4 * ((DataRequestLimits.ChunkPlaintextBytes * DataRequestLimits.MaximumBatchChunks + 2) / 3),
+            }));
         schemas["DataExportChunkResponse"] = Object(
             ("index", new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "0" }),
             ("count", new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1" }),

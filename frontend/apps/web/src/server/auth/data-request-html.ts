@@ -2,6 +2,7 @@ import type { OwnDataRequest } from '@learnstack/sdk/administration-server';
 
 import type { DataRequestCopy, DataRequestKey } from './data-request-copy.js';
 import type { NativeDataRequestSnapshot } from './page-contract.js';
+import { activityLink, retainedDeadline } from './retained-activity-html.js';
 
 const uuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -24,7 +25,12 @@ export const DATA_REQUEST_HISTORY_SOURCE = dataRequestHistorySource();
 export type DataRequestPage = Extract<NativeDataRequestSnapshot, { kind: 'data_requests' }>;
 /** The closed document set: a page, a sign-in prompt, or one refusal sentence with a fixed way back. */
 export type DataRequestDocument =
-  | Readonly<{ kind: 'page'; page: DataRequestPage }>
+  | Readonly<{
+      kind: 'page';
+      page: DataRequestPage;
+      scopeLabels?: ReadonlyMap<string, string>;
+      entryRemainingMs?: number;
+    }>
   | Readonly<{ kind: 'signin' }>
   | Readonly<{
       kind: 'error';
@@ -94,20 +100,16 @@ export function dataRequestUnavailableSince(
     ? artifact.purgedAt
     : artifact.expiresAt;
 }
-/**
- * Whether a closed result the page was redirected with still describes the list as prepared. The Studio drops its notice
- * by the same rule (`dataRequestResultCurrent` in the administrator labels), so a request that moved on, or was never
- * there, is not announced as "recorded". A closure is announced only while it is still waiting for its operator.
- */
-export function dataRequestResultCurrent(
+/** Resolve the navigation hint to a current receipt. Only the API list supplies facts for the notice. */
+export function findDataRequestReceipt(
   result: NonNullable<DataRequestPage['result']>,
   items: readonly OwnDataRequest[],
   preparedAt: string,
   resultRequestId?: string,
-): boolean {
+): OwnDataRequest | undefined {
   switch (result) {
     case 'export':
-      return items.some(
+      return items.find(
         (item) =>
           item.kind === 'export' &&
           (item.status === 'requested' ||
@@ -115,15 +117,15 @@ export function dataRequestResultCurrent(
             (item.status === 'completed' && item.artifact?.readable === true)),
       );
     case 'erasure':
-      return items.some(
-        (item) => item.kind === 'erasure' && dataRequestState(item, preparedAt) === 'scheduled',
+      return items.find(
+        (item) => item.kind === 'erasure' && dataRequestCancellable(item, preparedAt),
       );
     case 'closure':
-      return items.some((item) => item.kind === 'closure' && item.status === 'scheduled');
+      return items.find((item) => item.kind === 'closure' && item.status === 'scheduled');
     case 'cancelled':
-      return items.some((item) => item.status === 'cancelled');
+      return items.find((item) => item.status === 'cancelled');
     case 'revoked':
-      return items.some(
+      return items.find(
         (item) =>
           item.id === resultRequestId &&
           item.kind === 'export' &&
@@ -288,6 +290,7 @@ export function renderDataRequestDocument(
   let title = phrase('common.title');
   let body: string;
   let view: string;
+  let deadline: ReturnType<typeof retainedDeadline> | undefined;
   // Only a retained group's page keeps its group in the address the history guard restores.
   let historyGroup: string | null = null;
   if (document.kind === 'signin') {
@@ -355,7 +358,7 @@ export function renderDataRequestDocument(
       (group === null ? '' : hidden('group', group));
     const items = page.requests?.items ?? [];
     // The retained entry is never extended: a download or a confirmation still running when it ends is cut off. The
-    // page-level notice (`entryTimeLimit`) states when; beside these two actions the page says what that means.
+    // page-level notice states when; beside these two actions the page says what that means.
     const entryDeadline = (purpose: 'download' | 'step') =>
       entry && page.entryExpiresAt !== null
         ? '<p>' +
@@ -366,55 +369,42 @@ export function renderDataRequestDocument(
     historyGroup = group;
     // The notice is a statement about the list on the page: it is printed only while the list still shows what it says
     // (a reload, a restored or a shared address keeps the query, and a script-free browser never rewrites it).
-    const shownResult =
-      page.result !== null &&
-      dataRequestResultCurrent(page.result, items, page.preparedAt, page.resultRequestId)
-        ? page.result
-        : null;
+    const navigation = page.result;
+    const receipt =
+      navigation === null
+        ? undefined
+        : findDataRequestReceipt(navigation, items, page.preparedAt, page.resultRequestId);
+    const shownResult = receipt ? navigation : null;
     const result =
-      shownResult === null
+      shownResult === null || !receipt
         ? ''
         : '<div class="notice" role="status"><h2>' +
           text('result.title') +
           '</h2><p>' +
           sentence(RESULTS[shownResult]) +
+          '</p><p>' +
+          sentence(KINDS[receipt.kind]) +
+          ' (' +
+          time(receipt.createdAt) +
+          ') — ' +
+          sentence(STATUSES[dataRequestState(receipt, page.preparedAt)]) +
           '</p></div>';
     // The result notice and its title prefix appear together, only on the documents that show the notice.
     const resultTitle = (base: string) =>
       shownResult === null ? base : phrase('result.title') + ' – ' + base;
-    /**
-     * The retained entry's owner lives at most five minutes from the start of sign-in and is never extended, so every
-     * retained document says so, with the instant it ends and the time that was left when the page was prepared. The
-     * one helper for every retained notice of that limit.
-     */
-    const entryTimeLimit = () => {
-      if (!entry || page.entryExpiresAt === null) return '';
+    if (entry && page.entryExpiresAt !== null) {
       const ends = Date.parse(page.entryExpiresAt);
-      const prepared = Date.parse(page.preparedAt);
-      if (!Number.isFinite(ends) || !Number.isFinite(prepared))
-        throw new Error('Data request response unavailable');
-      const minutes = Math.floor(Math.max(0, ends - prepared) / 60_000);
-      return (
-        '<div class="notice"><p>' +
-        text('scope.entry_time_limit') +
-        '</p><dl><dt>' +
-        text('scope.entry_time_until') +
-        '</dt><dd>' +
-        time(page.entryExpiresAt) +
-        '</dd><dt>' +
-        text('scope.entry_time_left') +
-        '</dt><dd>' +
-        (minutes < 1
-          ? text('scope.entry_time_under_minute')
-          : escape(
-              new Intl.NumberFormat(locale, {
-                style: 'unit',
-                unit: 'minute',
-                unitDisplay: 'long',
-              }).format(minutes),
-            )) +
-        '</dd></dl></div>'
+      deadline = retainedDeadline(
+        input,
+        'data',
+        page.csrfToken,
+        ends,
+        document.entryRemainingMs ?? ends - Date.parse(page.preparedAt),
       );
+    }
+    const branchLabel = (id: string) => {
+      const name = document.scopeLabels?.get(id)?.trim();
+      return name ? '<bdi>' + escape(name) + '</bdi>' : null;
     };
     const scopeText = entry
       ? '<p>' +
@@ -425,11 +415,12 @@ export function renderDataRequestDocument(
           : '<p><strong>' +
             (group === 'tenant'
               ? text('scope.entry_selected_tenant')
-              : text('scope.entry_selected_organization')) +
+              : text('scope.entry_selected_organization') +
+                (branchLabel(group) ? ' — ' + branchLabel(group) : '')) +
             '</strong></p><p><a class="action" href="/account/data">' +
             text('scope.change') +
             '</a></p>') +
-        entryTimeLimit()
+        (deadline?.panel ?? '')
       : '<p>' +
         (page.scope === 'organization'
           ? text('scope.session_organization')
@@ -455,17 +446,24 @@ export function renderDataRequestDocument(
         '</h2>' +
         (scopes.items.length === 0
           ? '<p>' + text('scope.entry_empty') + '</p>'
-          : (scopes.items.some((item) => item.organizationId !== null)
+          : (scopes.items.some(
+              (item) => item.organizationId !== null && !branchLabel(item.organizationId),
+            )
               ? '<p>' + text('scope.entry_names') + '</p>'
               : '') +
             '<ul>' +
             scopes.items
               .map((item, index) => {
                 const value = item.organizationId ?? 'tenant';
+                // Branch names can repeat or even match the institution-wide label.
+                const name = item.organizationId === null ? null : branchLabel(item.organizationId);
                 const label =
                   item.organizationId === null
                     ? text('scope.entry_tenant')
-                    : text('scope.entry_organization') + ' ' + String(++branch);
+                    : text('scope.entry_organization') +
+                      ' ' +
+                      String(++branch) +
+                      (name ? ' — ' + name : '');
                 // Each "Show requests" button is named by its own text and the place it opens.
                 const labelId = 'scope-' + String(index + 1);
                 return (
@@ -916,7 +914,10 @@ export function renderDataRequestDocument(
     nonce +
     '">' +
     dataRequestHistorySource(historyGroup) +
-    '</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
+    (deadline?.source ?? '') +
+    '</script>' +
+    (deadline?.noscript ?? '') +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
     escape(title) +
     '</title><style>' +
     css +
@@ -928,6 +929,7 @@ export function renderDataRequestDocument(
     text('common.title') +
     '</h1>' +
     body +
+    (document.kind !== 'page' ? activityLink(phrase) : '') +
     '<noscript><p>' +
     text('common.script_note') +
     '</p></noscript></main></body></html>'

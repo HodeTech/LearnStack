@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { OwnMembershipProfile } from '@learnstack/sdk/administration-server';
 
@@ -44,7 +44,7 @@ import type {
   NativeSnapshotTicket,
 } from './page-snapshot-contract.js';
 import { BffProviderError } from './provider-error.js';
-import type { LoginTransaction, ProviderCredentials } from './provider.js';
+import type { LoginTransaction, ProviderCredentials, ProviderPurpose } from './provider.js';
 import { BffSessionError } from './session-contract.js';
 import type {
   FederationSignInOption,
@@ -59,6 +59,7 @@ import type {
   SelectionCompletion,
   SessionCompletion,
   PublishedSessionIdentity,
+  RetainedActivity,
   NativeReturnPath,
   LogoutStart,
   SessionActivity,
@@ -92,6 +93,8 @@ export function bffSecretEquals(left: unknown, right: unknown): boolean {
     timingSafeEqual(Buffer.from(left), Buffer.from(right))
   );
 }
+
+const accessDigest = (token: string) => createHash('sha256').update(token).digest('base64url');
 
 type Group = {
   host: string;
@@ -136,6 +139,16 @@ type Owner = {
   work: Set<Promise<unknown>>;
   transaction?: LoginTransaction;
   verification?: true;
+  /** Only non-authorizing comparison evidence survives a prior entry's expiry. */
+  continuation?: Readonly<{
+    priorId: string;
+    activity: RetainedActivity;
+    issuedAt: number;
+    priorAuthTime?: number;
+    digest: string;
+  }>;
+  /** Only pinned native data responses can hold an entry credential stable during a download. */
+  dataResponses?: Map<AbortSignal, { abort: () => void; expiry?: ReturnType<typeof setTimeout> }>;
   proof?: string;
   returnPath: NativeReturnPath;
   contextHint?: string;
@@ -147,7 +160,7 @@ type Owner = {
   cursorKey?: Buffer;
   pageCursorKey?: Buffer;
   pageRevision?: object;
-  pageLeases?: Set<NativePageLease>;
+  pageLeases?: Set<Pick<NativePageLease, 'abort' | 'cleaned' | 'pinned'>>;
   busy?: Promise<unknown>;
   transition?: Promise<SelectionCompletion>;
   absolute: number;
@@ -289,6 +302,8 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     entry.providerTarget = undefined;
     entry.transaction = undefined;
     entry.verification = undefined;
+    entry.continuation = undefined;
+    entry.dataResponses = undefined;
     entry.logoutState = undefined;
     entry.logoutProof = undefined;
     entry.replacement = undefined;
@@ -1340,7 +1355,34 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     this.#sweepBackchannel();
   }
 
-  async start(input: Parameters<BffSessionStore['start']>[0]): Promise<LoginStart> {
+  start(input: Parameters<BffSessionStore['start']>[0]): Promise<LoginStart> {
+    return this.#start(input);
+  }
+
+  async continueEntry(
+    binding: SessionBinding,
+    source: string,
+    csrf: string,
+    activity: RetainedActivity,
+    signal?: AbortSignal,
+  ): Promise<LoginStart> {
+    this.#checkSource(binding.host, source);
+    const prior = this.#findEntry(binding);
+    this.#entryProof(prior, csrf);
+    if (activity !== 'data' && activity !== 'consents') throw new BffSessionError('configuration');
+    // No broker currently proves interactive upstream presence. An invitation cannot travel with this flow.
+    if (prior.provenance !== null || prior.invitation || prior.busy || prior.group.publishing)
+      throw new BffSessionError('reauthenticate');
+    return this.#start(
+      { host: binding.host, source, browser: binding.browser, returnPath: '/', signal },
+      { prior, activity },
+    );
+  }
+
+  async #start(
+    input: Parameters<BffSessionStore['start']>[0],
+    continuation?: Readonly<{ prior: Owner; activity: RetainedActivity }>,
+  ): Promise<LoginStart> {
     this.#checkSource(input.host, input.source);
     if (input.signal?.aborted) throw new BffSessionError('cancelled');
     if (
@@ -1389,7 +1431,12 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     let group = this.#groups.get(this.#groupKey(input.host, browser));
     const replacement = input.handle
       ? this.#find({ host: input.host, browser, handle: input.handle })
-      : undefined;
+      : continuation?.prior.replacement;
+    if (continuation) {
+      this.#assert(continuation.prior, 'entry');
+      if (group !== continuation.prior.group || (group.current && group.current !== replacement))
+        throw new BffSessionError('transaction');
+    }
     if (group?.publishing) throw new BffSessionError('transaction');
     // A binding alone never authorizes eviction of a lost/other primary cookie.
     if (group?.current && !replacement) {
@@ -1422,20 +1469,32 @@ export class InMemoryBffSessionStore implements BffSessionStore {
       utcOffset: this.#utc() - now,
       csrf: opaque(),
     };
+    if (continuation) {
+      const previous = continuation.prior.credentials!;
+      this.#reserveSubject(entry, previous);
+      entry.continuation = Object.freeze({
+        priorId: continuation.prior.id,
+        activity: continuation.activity,
+        issuedAt: this.#utc(),
+        priorAuthTime: previous.identity.authTime,
+        digest: accessDigest(previous.accessToken),
+      });
+    }
     group.members.add(entry);
     this.#owners.set(entry.id, entry);
     return this.#exclusive(entry, input.signal, async () => {
       try {
         this.#assert(entry, 'starting');
         const callbackUri = 'https://' + input.host + '/api/auth/callback/keycloak';
-        const start = await (input.verification
-          ? this.#dependencies.provider.begin(callbackUri, entry.controller.signal, 'verify_email')
-          : option
-            ? this.#dependencies.provider.begin(callbackUri, entry.controller.signal, {
-                kind: 'federation_signin',
-                alias: option.alias,
-              })
-            : this.#dependencies.provider.begin(callbackUri, entry.controller.signal));
+        let purpose: ProviderPurpose | undefined;
+        if (continuation) purpose = 'retained_continuation';
+        else if (input.verification) purpose = 'verify_email';
+        else if (option) purpose = { kind: 'federation_signin', alias: option.alias };
+        const start = await this.#dependencies.provider.begin(
+          callbackUri,
+          entry.controller.signal,
+          purpose,
+        );
         this.#assert(entry, 'starting');
         if (!isBffOpaque(start.transaction.state) || this.#states.has(start.transaction.state))
           throw new BffSessionError('response');
@@ -1652,6 +1711,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
         !['success', 'cancelled', 'error'].includes(actionStatuses[0]!))
     )
       throw new BffSessionError('transaction');
+    const challenge = entry.continuation;
     // Single-use before exchange; an unrelated/invalid proof never consumes it.
     entry.phase = 'exchange';
     this.#states.delete(input.state);
@@ -1672,21 +1732,28 @@ export class InMemoryBffSessionStore implements BffSessionStore {
         this.#assert(entry, 'exchange');
         // ADR-0099: the test callback never reaches subject reservation or credential assignment.
         if (entry.federationTest) return await this.#completeTest(entry, credentials, input);
-        // ADR-0099 § Host binding at code redemption, before any subject or custody is touched.
-        await this.#hostBound(
-          credentials,
-          {
-            host: input.host,
-            browser: input.browser,
-            handle: entry.id,
-            traceparent: input.traceparent,
-          },
-          input.source,
-          entry.controller.signal,
-          undefined,
-        );
-        this.#assert(entry, 'exchange');
-        this.#reserveSubject(entry, credentials);
+        const binding = {
+          host: input.host,
+          browser: input.browser,
+          handle: entry.id,
+          traceparent: input.traceparent,
+        };
+        if (challenge) {
+          await this.#validateContinuation(entry, challenge, credentials, binding, input.source);
+          this.#assert(entry, 'exchange');
+          this.#retirePriorEntry(entry, challenge, credentials);
+        } else {
+          // ADR-0099 § Host binding before any ordinary subject or custody is touched.
+          await this.#hostBound(
+            credentials,
+            binding,
+            input.source,
+            entry.controller.signal,
+            undefined,
+          );
+          this.#assert(entry, 'exchange');
+          this.#reserveSubject(entry, credentials);
+        }
         if (entry.invitation) {
           const offer = entry.invitation;
           this.#assert(offer, 'invitation');
@@ -1713,11 +1780,13 @@ export class InMemoryBffSessionStore implements BffSessionStore {
         entry.provenance = credentials.identity.idp;
         entry.transaction = undefined;
         entry.verification = undefined;
+        entry.continuation = undefined;
         entry.proof = undefined;
         entry.phase = 'entry';
         return Object.freeze({
           kind: 'entry',
           ...(entry.invitation ? { invitation: entry.invitation.id } : {}),
+          ...(challenge ? { activity: challenge.activity } : {}),
           handle: entry.id,
           browser: entry.group.browser,
           entry: this.#entryProjection(entry),
@@ -1731,10 +1800,71 @@ export class InMemoryBffSessionStore implements BffSessionStore {
         if (reason === 'host_binding') this.#endProviderSession(redeemed);
         this.#close(entry);
         this.#diagnostic(reason);
-        throw new BffSessionError(reason, input.state);
+        throw new BffSessionError(challenge ? 'reauthenticate' : reason, input.state);
       }
     });
   }
+  /**
+   * ADR-0110: a forced login URL is browser-editable. Verify the signed authentication time against the
+   * full issuance instant (never round down into a stale SSO second) and prove the new access credential
+   * against the same subject with the API's self read. No bootstrap, context selection or ticket mint.
+   */
+  async #validateContinuation(
+    entry: Owner,
+    challenge: NonNullable<Owner['continuation']>,
+    credentials: ProviderCredentials,
+    binding: SessionBinding,
+    source: string,
+  ) {
+    const { issuer, subject, idp, authTime } = credentials.identity;
+    if (idp !== null) throw new BffSessionError('host_binding');
+    if (
+      JSON.stringify([issuer, subject]) !== entry.subject?.key ||
+      authTime === undefined ||
+      !Number.isSafeInteger(authTime) ||
+      authTime <= 0 ||
+      authTime * 1000 < challenge.issuedAt ||
+      authTime * 1000 > this.#utc() ||
+      (challenge.priorAuthTime !== undefined && authTime <= challenge.priorAuthTime) ||
+      !credentials.accessToken ||
+      bffSecretEquals(challenge.digest, accessDigest(credentials.accessToken))
+    )
+      throw new BffSessionError('identity');
+    this.#bindProviderTarget(entry, credentials);
+    const self = await this.#dependencies.native.self(
+      credentials.accessToken,
+      this.#binding(binding, source),
+      entry.controller.signal,
+    );
+    this.#assert(entry, 'exchange');
+    if (self.state !== 'active') throw new BffSessionError('identity');
+    this.#dependencies.native.verifyAssociation(credentials.identity, self.association);
+  }
+
+  /** Fence sibling challenges and abort prior personal responses before publishing the new entry handle. */
+  #retirePriorEntry(
+    entry: Owner,
+    challenge: NonNullable<Owner['continuation']>,
+    credentials: ProviderCredentials,
+  ) {
+    const prior = this.#owners.get(challenge.priorId);
+    if (
+      entry.group.publishing ||
+      (prior && prior.phase !== 'entry' && prior.phase !== 'closing') ||
+      (prior?.credentials &&
+        bffSecretEquals(
+          accessDigest(prior.credentials.accessToken),
+          accessDigest(credentials.accessToken),
+        )) ||
+      this.#now() >= Math.min(credentials.accessExpiresAt, credentials.refreshExpiresAt)
+    )
+      throw new BffSessionError('transaction');
+    for (const sibling of entry.group.members)
+      if (sibling !== entry && sibling.continuation?.priorId === challenge.priorId)
+        this.#close(sibling);
+    if (prior) this.#close(prior);
+  }
+
   /**
    * ADR-0099 § Lifecycle and test, the federation_test callback. The ID token was validated like any sign-in; the
    * result passes only when its `idp` is the tested alias, its issuer and subject are the administrator's, its
@@ -1982,6 +2112,8 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     const entry = this.#findEntry(binding, true);
     this.#entryProof(entry, csrf);
     const idToken = entry.credentials!.idToken;
+    for (const sibling of entry.group.members)
+      if (sibling.continuation?.priorId === entry.id) this.#close(sibling);
     // This entry owns its provider logout; an unrelated live destination remains published.
     if (entry.invitation) this.#close(entry.invitation);
     this.#abortPages(entry);
@@ -2381,6 +2513,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
       'listMemberships',
       'listOrganizationMemberships',
       'getMembership',
+      'getRevokedMembershipErasureTarget',
       'getOwnProfile',
       'getOwnContexts',
       'getOwnCapabilities',
@@ -2428,18 +2561,56 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     });
   }
 
-  retainConsent(binding: SessionBinding, lease: NativeConsentResponseLease): string {
+  /** Native documents and relays must end immediately on owner retirement, even while a write is stalled. */
+  #trackResponse(owner: Owner, lease: NativeConsentResponseLease | NativeDataRequestResponseLease) {
+    // Entry selection also closes its documents. A live session may refresh without retiring the relay.
+    const page = { abort: lease.abort, cleaned: lease.cleaned, pinned: owner.phase === 'entry' };
+    (owner.pageLeases ??= new Set()).add(page);
+    const signal = owner.controller.signal;
+    if (!page.pinned) signal.addEventListener('abort', lease.abort, { once: true });
+    const unpin = () => {
+      clearTimeout(owner.dataResponses?.get(lease.signal)?.expiry);
+      owner.dataResponses?.delete(lease.signal);
+    };
+    lease.signal.addEventListener('abort', unpin, { once: true });
+    const release = () => {
+      signal.removeEventListener('abort', lease.abort);
+      lease.signal.removeEventListener('abort', unpin);
+      owner.pageLeases?.delete(page);
+      unpin();
+    };
+    const work = this.#tracked(owner, () => lease.cleaned);
+    void work.then(release, release);
+  }
+
+  #pinEntryResponse(
+    binding: SessionBinding,
+    lease: NativeConsentResponseLease | NativeDataRequestResponseLease,
+    data: boolean,
+  ) {
     const owner = this.#findEntry(binding);
+    const ends = Math.min(owner.deadline, owner.credentials!.refreshExpiresAt);
+    const remainingMs = Math.max(1, ends - this.#now());
     lease.pin(
       () => {
         this.#assert(owner, 'entry');
         if (lease.signal.aborted) throw new BffSessionError('revoked');
       },
       owner,
-      Math.max(1, Math.min(owner.deadline, owner.credentials!.refreshExpiresAt) - this.#now()),
+      remainingMs,
     );
-    void this.#tracked(owner, () => lease.cleaned);
-    return owner.csrf;
+    this.#trackResponse(owner, lease);
+    if (data) (owner.dataResponses ??= new Map()).set(lease.signal, { abort: lease.abort });
+    return Object.freeze({
+      csrfToken: owner.csrf,
+      scope: null,
+      expiresAt: Math.round(owner.utcOffset + ends),
+      remainingMs,
+    });
+  }
+
+  retainConsent(binding: SessionBinding, lease: NativeConsentResponseLease) {
+    return this.#pinEntryResponse(binding, lease, false);
   }
   async retainedConsent(
     binding: SessionBinding,
@@ -2492,7 +2663,15 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     try {
       return await this.#bounded(owner, signal, async (current) => {
         this.#assert(owner, 'entry');
-        if (owner.credentials!.accessExpiresAt - this.#now() <= BFF_LIMITS.refreshAheadMs) {
+        // The entry's current ticket is bound to this exact credential. Do not rotate it under
+        // a relay, including through a concurrent consent view. Expiry aborts that authorization.
+        const transferring =
+          owner.dataResponses &&
+          [...owner.dataResponses.values()].some((response) => response.expiry !== undefined);
+        if (
+          !transferring &&
+          owner.credentials!.accessExpiresAt - this.#now() <= BFF_LIMITS.refreshAheadMs
+        ) {
           if (!owner.refresh) {
             const previous = owner.credentials!;
             const work = this.#tracked(owner, async () => {
@@ -2523,6 +2702,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
           await this.#wait(owner.refresh, current);
         }
         const credentials = owner.credentials!;
+        if (credentials.accessExpiresAt <= this.#now()) throw new BffSessionError('expired');
         const result = await call(credentials.accessToken, this.#binding(binding, source), current);
         this.#assertSignal(current);
         this.#assert(owner, 'entry');
@@ -2544,28 +2724,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     lease: NativeDataRequestResponseLease,
     mode: 'session' | 'entry',
   ): DataRequestRetention {
-    if (mode === 'entry') {
-      const owner = this.#findEntry(binding);
-      // The entry's deadline is fixed at sign-in and never extended: the response ends with it.
-      const ends = Math.min(owner.deadline, owner.credentials!.refreshExpiresAt);
-      const remainingMs = Math.max(1, ends - this.#now());
-      lease.pin(
-        () => {
-          this.#assert(owner, 'entry');
-          if (lease.signal.aborted) throw new BffSessionError('revoked');
-        },
-        owner,
-        remainingMs,
-      );
-      void this.#tracked(owner, () => lease.cleaned);
-      // The same bound on the wall clock, as the entry projection states it: the page tells the person when it ends.
-      return Object.freeze({
-        csrfToken: owner.csrf,
-        scope: null,
-        expiresAt: Math.round(owner.utcOffset + ends),
-        remainingMs,
-      });
-    }
+    if (mode === 'entry') return this.#pinEntryResponse(binding, lease, true);
     const owner = this.#find(binding);
     if (!owner?.identity) throw new BffSessionError('revoked');
     const remainingMs = Math.max(1, this.#effective(owner) - this.#now());
@@ -2577,7 +2736,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
       owner,
       remainingMs,
     );
-    void this.#tracked(owner, () => lease.cleaned);
+    this.#trackResponse(owner, lease);
     return Object.freeze({
       csrfToken: owner.csrf,
       scope: owner.identity.organizationId === null ? 'tenant' : 'organization',
@@ -2630,6 +2789,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
         !captured ||
         ![
           'listRetainedDataRequestScopes',
+          'readRetainedDataRequestScopeLabel',
           'listRetainedDataRequests',
           'createRetainedDataExport',
           'createRetainedDataErasure',
@@ -2638,6 +2798,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
           'revokeRetainedDataExport',
           'mintRetainedDataExportTicket',
           'readRetainedDataExportChunk',
+          'readRetainedDataExportChunkBatch',
         ].includes(captured.kind)
       )
         throw new Error();
@@ -2658,8 +2819,22 @@ export class InMemoryBffSessionStore implements BffSessionStore {
     )
       captured = { ...captured, cursor: this.#openPageCursor(owner, purpose, captured.cursor) };
     const call = captured;
-    const result = await this.#retained(owner, binding, source, signal, (token, native, current) =>
-      retained(token, native, call, current),
+    const result = await this.#retained(
+      owner,
+      binding,
+      source,
+      signal,
+      (token, native, current) => {
+        const response = signal && owner.dataResponses?.get(signal);
+        if (call.kind === 'mintRetainedDataExportTicket' && response && !response.expiry) {
+          const remaining =
+            Math.min(owner.deadline, owner.credentials!.accessExpiresAt) - this.#now();
+          if (remaining <= 0) throw new BffSessionError('expired');
+          response.expiry = setTimeout(response.abort, remaining);
+          response.expiry.unref();
+        }
+        return retained(token, native, call, current);
+      },
     );
     return purpose ? this.#sealedPage(owner, purpose, result) : result;
   }

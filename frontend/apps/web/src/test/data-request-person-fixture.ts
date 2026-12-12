@@ -136,6 +136,7 @@ const OWN_OPERATIONS = [
   'revokeOwnDataExport',
   'mintOwnDataExportTicket',
   'readOwnDataExportChunk',
+  'readOwnDataExportChunkBatch',
 ];
 
 /**
@@ -155,6 +156,13 @@ export async function fixture(
         return ok({ items: page, pageInfo });
       case 'mintOwnDataExportTicket':
         return ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 2, byteCount: 131073 });
+      case 'readOwnDataExportChunkBatch':
+        return ok({
+          startIndex: operation.startIndex,
+          count: 2,
+          chunkCount: 2,
+          bytes: Buffer.concat([chunkBytes(0), chunkBytes(1)]).toString('base64'),
+        });
       case 'readOwnDataExportChunk':
         return ok({
           index: operation.index,
@@ -177,10 +185,19 @@ export async function fixture(
           ],
           pageInfo,
         });
+      case 'readRetainedDataRequestScopeLabel':
+        return ok({ displayName: 'Ankara <Central>' });
       case 'listRetainedDataRequests':
         return ok({ items: page, pageInfo });
       case 'mintRetainedDataExportTicket':
         return ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 2, byteCount: 131073 });
+      case 'readRetainedDataExportChunkBatch':
+        return ok({
+          startIndex: operation.startIndex,
+          count: 2,
+          chunkCount: 2,
+          bytes: Buffer.concat([chunkBytes(0), chunkBytes(1)]).toString('base64'),
+        });
       case 'readRetainedDataExportChunk':
         return ok({
           index: operation.index,
@@ -235,6 +252,7 @@ export async function fixture(
   own.mockClear();
   const handler = createNativeDataRequestHandler({
     catalogues: { en, tr },
+    providerOrigin: 'https://identity.example.test',
     store: f.store,
     responseLease: f.requestRuntime.nativeDataRequestResponse,
     now: () => now,

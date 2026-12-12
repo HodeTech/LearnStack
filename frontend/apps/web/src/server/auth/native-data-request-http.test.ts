@@ -459,8 +459,9 @@ describe('the retained own-scope entry', () => {
     expect(chooser.html).toContain('data-data-request-view="entry_scopes"');
     expect(count(chooser.html, /action="\/api\/auth\/entry\/data-requests"/g)).toBe(2);
     expect(chooser.html).toContain(shown(en.scope.entry_tenant));
-    expect(chooser.html).toContain(en.scope.entry_organization + ' 1');
-    expect(chooser.html).toContain(shown(en.scope.entry_names));
+    expect(chooser.html).toContain('<bdi>Ankara &lt;Central&gt;</bdi>');
+    expect(chooser.html).not.toContain('Ankara <Central>');
+    expect(chooser.html).not.toContain(shown(en.scope.entry_names));
     const view = await f.run('POST', '/api/auth/entry/data-requests', {
       csrfToken: f.csrf,
       group: organization,
@@ -477,13 +478,28 @@ describe('the retained own-scope entry', () => {
     });
     expect(filed.headers.get('location')).toBe('/account/data?group=tenant&result=erasure');
     expect(f.retained.mock.calls.map(([, , operation]) => operation)).toEqual([
-      { kind: 'listRetainedDataRequestScopes', limit: 20 },
+      { kind: 'listRetainedDataRequestScopes', limit: 5 },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
       { kind: 'listRetainedDataRequests', group: organization, limit: 20 },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
       { kind: 'createRetainedDataErasure', group: 'tenant', idempotencyKey: 'k'.repeat(43) },
     ]);
     // The retained path never performs a scoped live-session operation.
     expect(f.administration).not.toHaveBeenCalled();
     expect(f.native.self).not.toHaveBeenCalled();
+  });
+
+  it('retains an unambiguous fallback if an admitted branch has no name', async () => {
+    const f = await fixture('entry');
+    f.retained
+      .mockImplementationOnce(async () =>
+        ok({ items: [{ tenantId: id, organizationId: organization }], pageInfo }),
+      )
+      .mockImplementationOnce(async () => ok({ displayName: null }));
+    const chooser = await f.run('GET', '/account/data');
+    expect(chooser.html).toContain(en.scope.entry_organization + ' 1');
+    expect(chooser.html).toContain(shown(en.scope.entry_names));
+    expect(chooser.html).toContain('name="group" value="' + organization + '"');
   });
 
   it('states when the entry ends, restores the same group and leads a refused confirmation to the chooser', async () => {
@@ -658,8 +674,7 @@ describe('the export download relay', () => {
     expect(JSON.stringify([...wire.headers])).not.toContain(ticket);
     expect(f.own.mock.calls.map(([operation]) => operation.kind)).toEqual([
       'mintOwnDataExportTicket',
-      'readOwnDataExportChunk',
-      'readOwnDataExportChunk',
+      'readOwnDataExportChunkBatch',
     ]);
     for (const spy of output) expect(spy).not.toHaveBeenCalled();
   });
@@ -669,9 +684,14 @@ describe('the export download relay', () => {
     const output = watchOutput();
     f.own.mockImplementation((operation) =>
       operation.kind === 'mintOwnDataExportTicket'
-        ? ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 2, byteCount: 131073 })
-        : operation.kind === 'readOwnDataExportChunk' && operation.index === 0
-          ? ok({ index: 0, count: 2, bytes: chunkBytes(0).toString('base64') })
+        ? ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 9, byteCount: 1048577 })
+        : operation.kind === 'readOwnDataExportChunkBatch' && operation.startIndex === 0
+          ? ok({
+              startIndex: 0,
+              count: 8,
+              chunkCount: 9,
+              bytes: Buffer.alloc(1048576).toString('base64'),
+            })
           : { kind: 'transport-error' },
     );
     const wire = await f.run(
@@ -706,24 +726,30 @@ describe('the export download relay', () => {
     }
   });
 
-  /** A three-chunk bundle, so a failure after the second chunk still leaves a read to refuse. */
-  const threeChunks = (f: Awaited<ReturnType<typeof fixture>>, during: (index: number) => void) =>
+  /** A three-batch bundle, so a failure after the second batch still leaves a read to refuse. */
+  const threeBatches = (f: Awaited<ReturnType<typeof fixture>>, during: (index: number) => void) =>
     f.own.mockImplementation((operation) => {
       if (operation.kind === 'mintOwnDataExportTicket')
-        return ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 3, byteCount: 262145 });
-      if (operation.kind !== 'readOwnDataExportChunk') return ok({ version: '4' });
-      during(operation.index);
+        return ok({
+          ticket,
+          expiresAt: '2026-11-23T12:15:00Z',
+          chunkCount: 17,
+          byteCount: 2097153,
+        });
+      if (operation.kind !== 'readOwnDataExportChunkBatch') return ok({ version: '4' });
+      during(operation.startIndex / 8);
       return ok({
-        index: operation.index,
-        count: 3,
-        bytes: Buffer.alloc(operation.index < 2 ? 131072 : 1, 0x61).toString('base64'),
+        startIndex: operation.startIndex,
+        count: operation.count,
+        chunkCount: 17,
+        bytes: Buffer.alloc(operation.startIndex < 16 ? 1048576 : 1, 0x61).toString('base64'),
       });
     });
 
-  it('destroys a streaming download when the owner signs out between chunks', async () => {
+  it('destroys a streaming download when the owner signs out between batches', async () => {
     const f = await fixture('session');
     const owner = f.session!;
-    threeChunks(f, (index) => {
+    threeBatches(f, (index) => {
       if (index === 1) f.store.signout(owner.binding, f.csrf);
     });
     const wire = new DownloadWire();
@@ -737,16 +763,16 @@ describe('the export download relay', () => {
     expect(wire.destroyed).toBe(true);
     expect(wire.writableEnded).toBe(false);
     // The answer to a read the owner signed out during is not relayed, and no further read is made.
-    expect(Buffer.concat(wire.bytes).length).toBe(131072);
+    expect(Buffer.concat(wire.bytes).length).toBe(1048576);
     expect(
-      f.own.mock.calls.filter(([operation]) => operation.kind === 'readOwnDataExportChunk'),
+      f.own.mock.calls.filter(([operation]) => operation.kind === 'readOwnDataExportChunkBatch'),
     ).toHaveLength(2);
   });
 
-  it('destroys a streaming download when the browser goes away between chunks', async () => {
+  it('destroys a streaming download when the browser goes away between batches', async () => {
     const f = await fixture('session');
     let incoming: IncomingMessage | undefined;
-    threeChunks(f, (index) => {
+    threeBatches(f, (index) => {
       if (index === 1) {
         incoming!.aborted = true;
         incoming!.emit('aborted');
@@ -767,7 +793,7 @@ describe('the export download relay', () => {
     expect(wire.headersSent).toBe(true);
     expect(wire.destroyed).toBe(true);
     expect(wire.writableEnded).toBe(false);
-    expect(Buffer.concat(wire.bytes).length).toBe(131072);
+    expect(Buffer.concat(wire.bytes).length).toBe(1048576);
     expect(f.requestRuntime.snapshotCounts()).toEqual({ active: 0, owners: 0, bytes: 0 });
   });
 
@@ -793,7 +819,7 @@ describe('the export download relay', () => {
     expect(wire.html).not.toContain(ticket);
     expect(f.own.mock.calls.map(([operation]) => operation.kind)).toEqual([
       'mintOwnDataExportTicket',
-      'readOwnDataExportChunk',
+      'readOwnDataExportChunkBatch',
     ]);
   });
 
@@ -818,7 +844,7 @@ describe('the export download relay', () => {
     expect(wire.headers.has('content-disposition')).toBe(false);
     expect(f.retained.mock.calls.map(([, , operation]) => operation.kind)).toEqual([
       'mintRetainedDataExportTicket',
-      'readRetainedDataExportChunk',
+      'readRetainedDataExportChunkBatch',
     ]);
   });
 
@@ -834,8 +860,14 @@ describe('the export download relay', () => {
     expect(Buffer.concat(wire.bytes).length).toBe(131073);
     expect(f.retained.mock.calls.map(([, , operation]) => operation)).toEqual([
       { kind: 'mintRetainedDataExportTicket', group: 'tenant', id },
-      { kind: 'readRetainedDataExportChunk', group: 'tenant', id, ticket, index: 0 },
-      { kind: 'readRetainedDataExportChunk', group: 'tenant', id, ticket, index: 1 },
+      {
+        kind: 'readRetainedDataExportChunkBatch',
+        group: 'tenant',
+        id,
+        ticket,
+        startIndex: 0,
+        count: 2,
+      },
     ]);
   });
 });

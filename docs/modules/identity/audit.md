@@ -113,8 +113,9 @@ are explicit Off registrations, as the other own reads are.
 | DataSubjectRequest | `identity.data_request.cancel` | **MUST** (`update`) | `CancelOwnDataRequestCommand` and `CancelDataRequestCommand`; `requested → cancelled` for an export, `scheduled → cancelled` for an erasure before its execution time and for the subject's closure until its Begin commits, under the shared tenant fence with the expected version. |
 | DataExportArtifact | `identity.data_export.revoke` | **MUST** (`delete`) | `RevokeOwnDataExportCommand` and `RevokeDataExportCommand`; the unexpired artifact becomes `revoked` and its chunks are deleted in the same transaction. Ciphertext is never tracked. Erasure jobs and `FanOutClosureCommand` use the same operation when withdrawing an artifact. An expired artifact is recorded as `purged`. The erasure and fan-out operations record an audit attempt on each invocation. An attempt without an artifact change has no artifact identifier. |
 | DataExportTicket | `identity.data_export.mint_ticket` | **MUST** (`read-sensitive`) | `MintOwnDataExportTicketCommand`; one row about the new ticket. Its digest and session-binding digest are `[PiiSensitive]` and redacted in the capture; the ticket itself exists only in the response. |
-| DataExportTicket | `identity.data_export.read_chunk` | **MUST** (`read-sensitive`) | `ReadOwnDataExportChunkCommand`; one row per chunk read, about the ticket that authorized it; the final chunk's row also carries the ticket's consumption. No plaintext, ciphertext or ticket enters the row. |
+| DataExportTicket | `identity.data_export.read_chunk` | **MUST** (`read-sensitive`) | `ReadOwnDataExportChunkCommand` and `ReadOwnDataExportChunkBatchCommand`. One row per read about its ticket. A final read records consumption on the same transaction. No plaintext, ciphertext or ticket enters the row. |
 | Data request directory | `identity.data_request.list` | **MUST** (`read-sensitive`) | `ListDataRequestsQuery`: the group's export and erasure requests, status and counts only, never a closure. |
+| DataSubjectRequest | `identity.data_request.read_scope_label` | **MUST** (`read-sensitive`) | `ReadRetainedDataRequestScopeLabelQuery` records the admitted group read before disclosing a display name or null. Neither name nor label content enters the audit. |
 | DataSubjectRequest | `identity.data_request.read` | **MUST** (`read-sensitive`) | `GetDataRequestQuery`: an administrator's read of another person's request (ADR-0106 § 13), status and counts only. |
 | Original DataSubjectRequest outcome | `identity.data_request.read_receipt` | **MUST** (`read-sensitive`) | `ReadDataRequestReceiptQuery`: fresh disclosure admission of the original request before an administrator's keyed replay; never reruns the mutation. |
 
@@ -122,15 +123,15 @@ are explicit Off registrations, as the other own reads are.
 
 The retained own-scope native entry of
 [ADR-0106](../../decisions/0106-subject-data-requests-authority-and-status.md) § 9
-writes exactly the live path's rows under the same names: its creations, cancellation,
-revocation, ticket mint and chunk read register the operations above
+shares the live path's operation names for creations, cancellation,
+revocation, ticket mint and chunk reads
 (`CreateRetainedDataExportCommand` → `identity.data_request.create_export`,
 `CreateRetainedDataErasureCommand` → `identity.data_request.create_erasure`,
 `CreateRetainedAccountClosureCommand` → `identity.data_request.create_closure`,
 `CancelRetainedDataRequestCommand` → `identity.data_request.cancel`,
 `RevokeRetainedDataExportCommand` → `identity.data_export.revoke`,
 `MintRetainedDataExportTicketCommand` → `identity.data_export.mint_ticket`,
-`ReadRetainedDataExportChunkCommand` → `identity.data_export.read_chunk`), each MUST
+`ReadRetainedDataExportChunkCommand` and `ReadRetainedDataExportChunkBatchCommand` → `identity.data_export.read_chunk`), each MUST
 with the same class, on the transaction of the group the witness proved. Its group
 discovery, its group's request list and its replay-receipt read
 (`ListRetainedDataRequestScopesQuery`, `ListRetainedDataRequestsQuery`,

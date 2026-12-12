@@ -802,6 +802,7 @@ a limit, and the first version of this table was four of those.
 | Limit | Value | Enforced by |
 |-------|-------|-------------|
 | Request body (JSON) | **1 MiB** | `RequestBodyLimit` middleware, and `KestrelServerLimits.MaxRequestBodySize` behind it |
+| Encoded export batch success body | **1.5 MiB** | `DataExportChunkBatchResult`, the SDK parser and the [native relay](07-frontend-architecture.md#subject-data-requests) on the two ADR-0110 POST operations only |
 | Request headers, total | 32 KiB | Kestrel (`MaxRequestHeadersTotalSize`), server default |
 | Request header count | 100 | Kestrel (`MaxRequestHeaderCount`), server default |
 | URL length | 8 KiB | Kestrel (`MaxRequestLineSize`), server default |
@@ -810,6 +811,18 @@ a limit, and the first version of this table was four of those.
 | Rate limit (anonymous) | 60 req/min per canonical IP + 600 req/min per physical peer | [ADR-0053](../decisions/0053-trusted-public-server-rendering.md) / P02d-5 G34 delivers both budgets. Fixed one-minute windows, no queue; no host/cookie partition. ADR-0054 coordinated accounting is implemented by remediation Step 1; both independent review rounds passed. See below |
 | Rate limit (authenticated) | Additional 600 req/min per validated issuer + subject | [ADR-0064](../decisions/0064-tenant-api-authentication-boundary.md); P02b-5 Step 3 implements the component, Step 4 activates it after authentication and before resolution/audit. Existing early visitor/peer limits still apply |
 | Rate limit (protected writes) | Same budgets as authenticated requests above | Existing authenticated-subject admission plus visitor/physical-peer limits apply. No separate per-token write limit is implemented |
+
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+adds `ReadOwnDataExportChunkBatch` and `ReadRetainedDataExportChunkBatch`.
+Each uses the existing ticket and one permit per applicable budget.
+The requested count is 1–8. The response binds the start index, actual
+count and total stored chunk count to one contiguous Base64 value.
+Only a final range can be shorter. The whole response is refused if
+any chunk fails. The final ticket consumption and MUST audit commit
+before the writer sends any bytes. Single-chunk operations retain
+their earlier wire contract. `ReadRetainedDataRequestScopeLabel` is
+an independent read of the admitted organization's display name.
+The discovery page retains its original two-field items.
 
 429 responses include `Retry-After`. Accepted
 [ADR-0066](../decisions/0066-bounded-tenant-subject-admission.md) requires the

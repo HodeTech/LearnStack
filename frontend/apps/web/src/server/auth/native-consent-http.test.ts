@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONSENT_HISTORY_SOURCE, createNativeConsentHandler } from './native-consent-http';
 import type { NativeRetainedConsentCaller } from './native-operation-contract';
 import en from '../../i18n/messages/en/auth.json';
+import enData from '../../i18n/messages/en/data.json';
 import tr from '../../i18n/messages/tr/auth.json';
+import trData from '../../i18n/messages/tr/data.json';
 import { bffFixture, bffHost, bffSource } from '../../test/bff-fixture';
 import { snapshotRequest, SnapshotWire } from '../../test/page-response-fixture';
 const id = '019a154b-0000-7000-8000-000000000011';
@@ -77,6 +79,8 @@ async function fixture() {
   f.administration.mockClear();
   const handler = createNativeConsentHandler({
     catalogues: { en: en.consents, tr: tr.consents },
+    providerOrigin: 'https://identity.example.test',
+    dataCatalogues: { en: enData, tr: trData },
     store: f.store,
     responseLease: f.requestRuntime.nativeConsentResponse,
   });
@@ -90,11 +94,13 @@ async function fixture() {
     target: string,
     form?: URLSearchParams,
     origin = 'https://' + bffHost,
+    headers: Record<string, string> = {},
   ) => {
     const request = snapshotRequest();
     request.method = method;
     request.url = target;
     request.headers.cookie = entry.cookie;
+    Object.assign(request.headers, headers);
     if (form) {
       request.headers.origin = origin;
       request.headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -119,6 +125,112 @@ async function fixture() {
   return { ...f, entry, retained, run };
 }
 describe('independent retained consent native shell', () => {
+  it('serves untimed instructions in both languages without credentials, reads, state or a timer', async () => {
+    const f = await fixture();
+    for (const [language, catalogue] of [
+      ['en', enData],
+      ['tr-TR', trData],
+    ] as const) {
+      const wire = await f.run('GET', '/account/activity', undefined, undefined, {
+        cookie: '',
+        'accept-language': language,
+      });
+      const html = wire.chunks.join('');
+      expect(wire.statusCode).toBe(200);
+      expect(wire.headers.get('cache-control')).toBe('no-store');
+      expect(wire.headers.get('content-security-policy')).toContain("form-action 'self';");
+      expect(html).toContain(catalogue.activity.title);
+      expect(html).toContain(catalogue.activity.consent_help);
+      expect(html).toContain(catalogue.activity.restart);
+      expect(html).toContain('href="/api/auth/signin"');
+      expect(html).not.toMatch(/<script|<form|<input|<time|http-equiv="refresh"/);
+    }
+    for (const query of [
+      'membershipId=' + id,
+      'group=tenant',
+      'result=export',
+      'step=closure',
+      'cursor=x',
+      'activity=consents',
+    ]) {
+      const wire = await f.run('GET', '/account/activity?' + query);
+      expect(wire.statusCode).toBe(400);
+      expect(wire.chunks.join('')).not.toContain(id);
+    }
+    expect((await f.run('HEAD', '/account/activity')).chunks).toEqual([]);
+    await expect(f.run('POST', '/account/activity')).rejects.toThrow(
+      'Public admission context unavailable',
+    );
+    expect(f.retained).not.toHaveBeenCalled();
+    expect(f.account).not.toHaveBeenCalled();
+    expect(f.administration).not.toHaveBeenCalled();
+  });
+  it('offers only the two clean continuation forms while an entry exists and fixed sign-in afterwards', async () => {
+    const f = await fixture();
+    const active = await f.run('GET', '/account/activity');
+    expect(active.statusCode).toBe(200);
+    expect(active.headers.get('content-security-policy')).toContain(
+      "form-action 'self' https://identity.example.test;",
+    );
+    const content = active.chunks.join('');
+    expect(content).not.toMatch(
+      /<script|<time|http-equiv="refresh"|membershipId|notice-canary|idempotencyKey|ticket|requestId/,
+    );
+    expect(content).not.toContain(id);
+    expect(content).not.toContain(evidence);
+    expect(
+      content.match(/<form method="post" action="\/api\/auth\/entry\/continue">/g),
+    ).toHaveLength(2);
+    expect(
+      [...content.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]+)"/g)].map((match) =>
+        match.slice(1),
+      ),
+    ).toEqual([
+      ['csrfToken', f.entry.finished.entry.csrfToken],
+      ['activity', 'data'],
+      ['csrfToken', f.entry.finished.entry.csrfToken],
+      ['activity', 'consents'],
+    ]);
+    f.advance(301_000);
+    const expired = await f.run('GET', '/account/activity');
+    expect(expired.statusCode).toBe(200);
+    expect(expired.chunks.join('')).not.toContain('<form');
+    expect(expired.chunks.join('')).toContain('href="/api/auth/signin"');
+    const stale = await f.run('GET', '/account/consents?membershipId=' + id);
+    expect(stale.statusCode).toBe(401);
+    expect(stale.chunks.join('')).toContain('href="/account/activity"');
+    expect(stale.chunks.join('')).not.toContain(id);
+    expect(f.retained).not.toHaveBeenCalled();
+    expect(f.requestRuntime.snapshotCounts()).toEqual({ active: 0, owners: 0, bytes: 0 });
+  });
+  it('renders a late Turkish warning before consent history with working no-script navigation', async () => {
+    const f = await fixture();
+    f.advance(205_000);
+    const wire = await f.run('GET', '/account/consents?membershipId=' + id, undefined, undefined, {
+      'accept-language': 'tr-TR',
+    });
+    const html = wire.chunks.join('');
+    expect(wire.statusCode).toBe(200);
+    expect(wire.headers.get('referrer-policy')).toBe('strict-origin');
+    expect(html).toContain(tr.consents.title);
+    expect(html).toContain('Rızayı geri çek');
+    expect(html).not.toContain('İzni geri çek');
+    expect(html).toContain('>' + trData.activity.warning + '</p>');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('href="/account/activity"');
+    expect(html).toContain('action="/api/auth/signout"');
+    expect(html).toContain(trData.activity.noscript);
+    expect(html).toMatch(
+      /<noscript><meta http-equiv="refresh" content="9[45];url=\/account\/activity">/,
+    );
+    const form =
+      /<form method="post" action="\/api\/auth\/entry\/continue">([\s\S]*?)<\/form>/.exec(
+        html,
+      )![1]!;
+    expect(form).toContain('name="activity" value="consents"');
+    expect(form).not.toMatch(/membershipId|notice|evidenceId|confirmed|idempotencyKey/);
+    expect(html.indexOf(form)).toBeLessThan(html.indexOf(id));
+  });
   it('uses credentialed entry ownership and the shared bounded response pool without CurrentSession or site bootstrap', async () => {
     const f = await fixture();
     const wire = await f.run('GET', '/account/consents?membershipId=' + id);
@@ -252,7 +364,9 @@ describe('retained consent private history guard', () => {
     expect(response.headers.get('content-security-policy')).toContain(
       "script-src 'nonce-" + nonce + "'",
     );
-    expect(html).toContain('<script nonce="' + nonce + '">' + CONSENT_HISTORY_SOURCE + '</script>');
+    expect(html).toContain('<script nonce="' + nonce + '">' + CONSENT_HISTORY_SOURCE);
+    expect(html.match(/<script /g)).toHaveLength(1);
+    expect(html).toContain("location.replace('/account/activity')");
     expect(html.indexOf(CONSENT_HISTORY_SOURCE)).toBeLessThan(html.indexOf('<body>'));
     expect(CONSENT_HISTORY_SOURCE).not.toContain('csrfToken');
     expect(CONSENT_HISTORY_SOURCE).not.toContain('notice');

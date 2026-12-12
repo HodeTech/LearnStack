@@ -858,6 +858,7 @@ classification; the OpenAPI document owns the exact wire shapes.
 | `POST identity/me/data-requests/{id}/artifact/revocations` | `identity.data_request.revoke_own_export` | `RevokeOwnDataExportCommand` |
 | `POST identity/me/data-requests/{id}/artifact/tickets` | `identity.data_request.mint_export_ticket` | `MintOwnDataExportTicketCommand` |
 | `POST identity/me/data-requests/{id}/artifact/chunks` | `identity.data_request.read_export_chunk` | `ReadOwnDataExportChunkCommand` |
+| `POST identity/me/data-requests/{id}/artifact/chunk-batches` | `identity.data_request.read_export_chunk_batch` | `ReadOwnDataExportChunkBatchCommand` |
 | (keyed replay only) | `identity.data_request.read_own_receipt` | `ReadOwnDataRequestReceiptQuery` |
 | `POST identity/data-requests/exports` | `identity.data_request.create_export` | `CreateDataExportForSubjectCommand` |
 | `POST identity/data-requests/erasures` | `identity.data_request.create_erasure` | `CreateDataErasureForSubjectCommand` |
@@ -916,7 +917,7 @@ classification; the OpenAPI document owns the exact wire shapes.
   stored only as a domain-separated SHA-256 digest beside a session-binding digest:
   `HttpDataExportSessionBinding` hashes the group, the actor, the verified issuer and
   subject and the digest of the exact bearer credential the request presented. The
-  ticket travels only in a request body; neither ticket operation is keyed or
+  ticket travels only in a request body. No ticket operation is keyed or
   conditional. While the ticket is unconsumed, unexpired (fifteen minutes) and presented
   in its own session, it authorizes reads of any index below the chunk count; serving
   the final chunk (`count - 1`) consumes it on the same transaction, and a resumed or
@@ -929,18 +930,20 @@ classification; the OpenAPI document owns the exact wire shapes.
   zeroed, and the ticket and chunk request bodies are read into a buffer that is zeroed
   once parsed (best effort: managed strings are beyond reach); responses are
   `no-store`.
-- **Ticket bounds.** Ticket rows and their MUST audit rows are permanent, so minting is
-  bounded, counted under the artifact's row lock in one statement:
-  `DataRequestLimits.MaximumOpenTicketsPerBinding` unconsumed, unexpired tickets per
-  session binding (a slot frees when one is consumed by its final chunk or expires; a
-  ticket left open by a credential since refreshed does not count against the new one)
-  and `DataRequestLimits.MaximumTicketsPerArtifact` tickets ever per artifact, consumed
-  or not, which is final. A bound reached is `409 business_rule_violation` with
-  `errors.artifact = lockey_data_export_ticket_limit`: wait, or, past the per-artifact
-  bound, file a new export. An artifact that is gone, unreadable or sealed under a key
-  the export key ring no longer holds is `errors.artifact =
-  lockey_data_export_unavailable`: only a new export helps. The OpenAPI document states
-  the numbers from the same constants.
+- **Batch reads.** [ADR-0110](../../decisions/0110-bounded-export-download-and-retained-continuation.md)
+  adds the two `chunk-batches` operations. The body carries `ticket`, `startIndex`
+  and `count` (1–8). Retained entry also requires `requestId`. Both paths return
+  the actual `count`, `startIndex`, artifact `chunkCount` and one Base64 `bytes`
+  value for the contiguous range. Only the final batch may be shorter. One
+  transaction locks the artifact and ticket, authenticates every requested chunk
+  and commits the final ticket consumption together with the MUST audit. Only then does
+  the writer encode the response. A failed batch discloses no bytes.
+- **Ticket bounds.** Mints count permanent receipts under the artifact lock.
+  An exhausted `MaximumOpenTicketsPerBinding` returns `409` with
+  `errors.artifact = lockey_data_export_ticket_limit`. Retry after consumption
+  or expiry. An exhausted `MaximumTicketsPerArtifact` takes precedence and
+  returns `409` with `errors.artifact = lockey_data_export_unavailable`, as
+  does a missing, unreadable or unopenable artifact. File a new export.
 - **One root per executor.** `DataRequestService` writes only `DataSubjectRequest`,
   through `IDataRequestStore`; `DataExportDownloadService` writes only
   `DataExportTicket`, through `IDataExportTicketStore`. Both derive the typed aggregate
@@ -964,6 +967,7 @@ the definer and the setter.
 | Route (under `/api/v1/identity/data-request-entry`) | Operation | Request |
 |---|---|---|
 | `GET scopes` | `identity.data_request.list_retained_scopes` | `ListRetainedDataRequestScopesQuery` |
+| `GET scope-label?group=` | `identity.data_request.read_retained_scope_label` | `ReadRetainedDataRequestScopeLabelQuery` |
 | `GET requests?group=` | `identity.data_request.list_retained` | `ListRetainedDataRequestsQuery` |
 | `POST exports?group=` | `identity.data_request.create_retained_export` | `CreateRetainedDataExportCommand` |
 | `POST erasures?group=` | `identity.data_request.create_retained_erasure` | `CreateRetainedDataErasureCommand` |
@@ -972,10 +976,11 @@ the definer and the setter.
 | `POST cancellations?group=` | `identity.data_request.cancel_retained` | `CancelRetainedDataRequestCommand` |
 | `POST tickets?group=` | `identity.data_request.mint_retained_export_ticket` | `MintRetainedDataExportTicketCommand` |
 | `POST chunks?group=` | `identity.data_request.read_retained_export_chunk` | `ReadRetainedDataExportChunkCommand` |
+| `POST chunk-batches?group=` | `identity.data_request.read_retained_export_chunk_batch` | `ReadRetainedDataExportChunkBatchCommand` |
 | (keyed replay only) | `identity.data_request.read_retained_receipt` | `ReadRetainedDataRequestReceiptQuery` |
 
-- **Entry.** The nine paths are the closed set `OwnDataRequestOperation.ForPath`: exact
-  path, method, action and request type. `NativeSessionSourceMiddleware` admits them
+- **Entry.** `OwnDataRequestOperation.ForPath` admits exactly eleven paths.
+  Each requires an exact method, action and request type. `NativeSessionSourceMiddleware` admits them
   selector-free (a tenant or organization header is `400`) with the separate native
   session credential, `ValidatedOwnDataRequestCredential` captures the stock-validated
   bearer credential of exactly these requests, and binding normalization must find an
@@ -989,6 +994,10 @@ the definer and the setter.
   `TenantContextFactory.CreateForOwnDataRequestScope`. A group the person does not
   retain is `404`; discovery pages at most twenty groups with the last group's key as
   `nextCursor`.
+- **Scope label.** Discovery still returns only the tenant and organization IDs.
+  A separate `ScopeLabel` witness lets the handler read the exact organization's
+  display name through [Tenancy](../tenancy/README.md). A tenant-wide group
+  or unavailable name yields `null`. The read requires a MUST audit on the owner.
 - **Captured request.** Each action sends exactly the request the source captured, read
   from its `OwnDataRequestEntryRequest` feature; the source mints the witness only for
   that request object on that endpoint, and the thin handlers
@@ -1008,9 +1017,8 @@ the definer and the setter.
   actor, the verified issuer and subject and the digest of the exact `Authorization`
   header the retained credential capture recorded, and only while the source is current
   on a ticket or chunk purpose. A ticket minted here is never honoured on the live path,
-  nor the reverse. When the BFF's entry handle refreshes the credential the binding no
-  longer matches, that download's cursor ends, and the resumed download mints a new
-  ticket.
+  nor the reverse. A changed credential requires a new ticket. A transfer cannot
+  move between owners. After reauthentication the subject restarts explicitly.
 
 #### Web surface (P03-10 Step 4)
 
@@ -1018,7 +1026,7 @@ The person's own page is the native `/account/data` document of
 [Frontend Architecture § Subject data requests](../../standards/07-frontend-architecture.md#subject-data-requests):
 the live session's group through the own routes above, the retained groups through the
 retained entry, the erasure and closure confirmations, and the export download relayed
-chunk by chunk as one attachment. Its copy names every refusal reason these routes emit,
+in bounded batches as one attachment. Its copy names every refusal reason these routes emit,
 and the retained classes no count reaches.
 
 The administrator's surface is Studio's `/studio/data-requests` list and request page,

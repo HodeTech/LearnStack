@@ -101,6 +101,7 @@ describe('P02d-7 exact demo identity boundary', () => {
       'frontend/apps/web/src/server/auth/native-consent-http.ts',
       'frontend/apps/web/src/server/auth/native-data-request-http.ts',
       'frontend/apps/web/src/server/auth/data-request-html.ts',
+      'frontend/apps/web/src/server/auth/retained-activity-html.ts',
       'frontend/apps/web/src/server/auth/invitation-html.ts',
       'frontend/apps/web/src/server/configured-public-client.ts',
       'frontend/apps/web/src/components/public/lesson.tsx',

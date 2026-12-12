@@ -201,6 +201,7 @@ export function admitIncomingRequest(
     path === '/api/auth' ||
     path?.startsWith('/api/auth/') ||
     (path !== undefined && BFF_POST_PATHS.includes(path)) ||
+    path === '/account/activity' ||
     path === '/account/consents' ||
     path === '/account/data' ||
     path === '/invitations' ||

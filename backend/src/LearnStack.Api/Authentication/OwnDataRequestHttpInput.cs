@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using LearnStack.Api.Common;
 using LearnStack.Api.Idempotency;
+using LearnStack.Api.Identity;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
@@ -96,12 +97,15 @@ internal sealed class OwnDataRequestHttpInput
         }
 
         object request;
-        if (purpose is OwnDataRequestPurpose.List or OwnDataRequestPurpose.Read)
+        if (purpose is OwnDataRequestPurpose.List or OwnDataRequestPurpose.Read or OwnDataRequestPurpose.ScopeLabel)
         {
             if (!await AdministrationHttpInput.ReadHasNoBodyAsync(http)) return null;
-            request = purpose == OwnDataRequestPurpose.List
-                ? new ListRetainedDataRequestScopesQuery(cursor, limit)
-                : new ListRetainedDataRequestsQuery(organization, cursor, limit);
+            request = purpose switch
+            {
+                OwnDataRequestPurpose.List => new ListRetainedDataRequestScopesQuery(cursor, limit),
+                OwnDataRequestPurpose.ScopeLabel => new ReadRetainedDataRequestScopeLabelQuery(organization),
+                _ => new ListRetainedDataRequestsQuery(organization, cursor, limit),
+            };
         }
         else
         {
@@ -126,6 +130,10 @@ internal sealed class OwnDataRequestHttpInput
                         ? new RevokeRetainedDataExportCommand(organization, revoked, version) : null,
                     OwnDataRequestPurpose.Ticket => TryRequestId(body, out var ticketed, "requestId")
                         ? new MintRetainedDataExportTicketCommand(organization, ticketed) : null,
+                    OwnDataRequestPurpose.Chunk when operation.RequestType == typeof(ReadRetainedDataExportChunkBatchCommand) =>
+                        TryRequestId(body, out var id, "requestId", "ticket", "startIndex", "count")
+                        && DataExportDownloadInput.TryBatch(body, out var ticket, out var start, out var count)
+                            ? new ReadRetainedDataExportChunkBatchCommand(organization, id, ticket!, start, count) : null,
                     OwnDataRequestPurpose.Chunk => TryChunk(body, organization),
                     _ => (object?)null,
                 };
@@ -184,7 +192,8 @@ internal sealed class OwnDataRequestHttpInput
         CancelRetainedDataRequestCommand => OwnDataRequestPurpose.Cancel,
         RevokeRetainedDataExportCommand => OwnDataRequestPurpose.Revoke,
         MintRetainedDataExportTicketCommand => OwnDataRequestPurpose.Ticket,
-        ReadRetainedDataExportChunkCommand => OwnDataRequestPurpose.Chunk,
+        ReadRetainedDataRequestScopeLabelQuery => OwnDataRequestPurpose.ScopeLabel,
+        ReadRetainedDataExportChunkCommand or ReadRetainedDataExportChunkBatchCommand => OwnDataRequestPurpose.Chunk,
         _ => 0,
     };
 
