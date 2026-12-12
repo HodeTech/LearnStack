@@ -1,160 +1,85 @@
 <h1 align="center">LearnStack</h1>
 
 <p align="center">
-  <strong>Live education from independent instructors and institutions.</strong>
+  <strong>A place to learn and teach live online.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=development" alt="Development branch CI status"></a>
+  <a href="#quickstart"><strong>Run the demo</strong></a> ·
+  <a href="#what-it-does">Product</a> ·
+  <a href="docs/roadmap/README.md#execution-order-after-phase-03">Roadmap</a> ·
+  <a href=".github/CONTRIBUTING.md">Contribute</a>
 </p>
 
 ![One foundation. Many ways to teach.](.github/assets/learnstack-banner.svg)
 
-<p align="center">
-  <a href="#what-it-does">Product vision</a> ·
-  <a href="#where-it-is-today">Current status</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="#how-it-fits-together">Architecture</a> ·
-  <a href="#where-to-start">Documentation</a>
-</p>
-
-LearnStack is building a **marketplace for live education**. Learners discover
-independent instructors and institutions, book and pay for lessons, and attend
-them in LearnStack. Institutions can also run their own sites, with their own
-branding and domain, on the same education foundation. The
-[pilot plan](docs/roadmap/phase-09a-course-marketplace-pilot.md) and
-[direction ADR](docs/decisions/0049-institution-sites-and-course-marketplace.md)
-are Proposed. The [roadmap](docs/roadmap/README.md#execution-order-after-phase-03)
-tracks the work from the current foundation to the first live purchase.
-
-Differences in how instructors and institutions teach live in
-[tenant customization data](docs/architecture/32-tenant-customization-model.md).
-The [platform vision](docs/architecture/01-platform-vision.md) defines the scope and
-the boundary between customization and capabilities that require platform code.
-
-> **Under active development.** The backend foundation, tenant site baseline
-> and initial identity and Studio workflows are implemented. Booking, live
-> teaching and marketplace commerce are planned.
-> See [current status](#where-it-is-today) before trying the local scaffold.
+> **Try today.** Browse two branded institution sites in the local demo.
+> The paid marketplace pilot is proposed.
+> [Current status](#where-it-is-today) · [Pilot plan](docs/roadmap/phase-09a-course-marketplace-pilot.md)
 
 ## What it does
 
-The product vision connects discovery, course content and live teaching in one place.
-The planned surfaces serve the people on each side of that experience:
+LearnStack brings together people who want to learn and people who want to
+teach. Through the planned marketplace, learners can find, book and attend
+live lessons from independent instructors and institutions. Instructors and
+institutions can reach learners and deliver the lessons they offer. Institutions
+can also run their own branded education sites on their own domains.
 
-| Surface | Who it serves | Intended experience |
-|---|---|---|
-| **Course Marketplace** | Learners, independent instructors and participating institutions | Discover, publish and purchase live teaching offers. |
-| **Institution site** | Visitors and prospective learners | Discover a school and browse its catalog on its own branded site. |
-| **Admin Studio** | Institution staff and instructors | Author content, manage people and organize teaching. |
-| **Learner and instructor portals** | Learners and instructors | Manage bookings, join live sessions and work through course content where included. |
+| Who | What you’ll be able to do |
+|---|---|
+| **Learner** | Find a lesson that fits your goals and schedule, book and pay for it, then join inside LearnStack. |
+| **Independent instructor** | Publish lessons under your own name, set your availability and teach online. |
+| **Institution** | Reach learners through the marketplace, run a branded site with your own catalog and team, or use both channels. |
 
-The public catalog, course and lesson pages and bounded Studio/member-account
-forms are implemented. Phase 06 owns the full renderer, Studio and portal
-expansion; the status below separates delivered foundations from that work.
-
-**Built for different ways of teaching.** Content types and level taxonomies already
-have a validated customization model. The wider design covers page blocks, lesson
-items, rules, custom fields and notification templates; their delivery is tracked in
-[the roadmap](docs/roadmap/README.md). Institutions and their branches follow the
-[Tenant / Organization model](docs/decisions/0017-tenant-organization-hierarchy.md).
+The **first paid pilot** is designed around one scheduled, standalone 1:1 online
+lesson per order with a group of approved sellers. It tests whether learners can
+find a lesson that fits, attend it and book again, and whether sellers can
+publish, teach and get paid. Expansion depends on what the pilot proves.
+[Platform vision](docs/architecture/01-platform-vision.md) ·
+[Proposed product decision](docs/decisions/0049-institution-sites-and-course-marketplace.md)
 
 ## Where it is today
 
-**Phase 01, Phase 02a, Phase 02d and Phase 02b are complete; Phase 03 is in progress.**
-[Phase 02d](docs/roadmap/phase-02d-walking-skeleton.md) owns the two-tenant walking
-skeleton. [Phase 02b](docs/roadmap/phase-02b-events-auth.md) owns the delivered
-events, jobs, authentication and session baseline. The
-[Phase 03](docs/roadmap/phase-03-identity-admin.md) Status block owns current state
-for identity, membership and authorization work; the
-[roadmap](docs/roadmap/README.md) lists every phase.
-
-| Area | Delivered now | Next milestone |
-|---|---|---|
-| **Tenancy** | Tenant provisioning, organizations, locales, typed settings/branding reads, host resolution and database isolation, plus bounded organization, default, locale and setting administration | Full organization and settings editors in [Phase 06](docs/roadmap/phase-06-renderer-admin-studio.md) |
-| **Identity** | Global User binding, contextual Membership/Profile/Role foundations, live scoped authorization, bounded member directory and trusted denial evidence, protected Studio membership and Role administration, native new-user entry and scope switching, verified invitations with automatic email, revision-pinned Membership custom values with personal consent, authenticated provider-event ingress with a deduplicated tenant Audit mirror, back-channel session revocation, confined tenant SAML/OIDC federation, an admitted Platform operator gate with a killswitch writer, production tenant onboarding, a controlled issuer rebind, fenced operator recovery of asynchronous work, and operator steps for the federation brokers a tenant left behind | DSAR, export and erasure in [Phase 03](docs/roadmap/phase-03-identity-admin.md) |
-| **Customization** | Content types, level taxonomies, exact-definition and generation-cached batched display readers, text-card metadata validation, finite Membership field definition authoring, create-only provisioning defaults and semantic built-in seed verification | Remaining authoring capabilities across [Phases 04–08a](docs/roadmap/README.md) |
-| **Audit** | Classified write path and transactional durability for business changes | Operational hardening in [Phase 11](docs/roadmap/phase-11-production-hardening.md) |
-| **Education** | Course and Lesson aggregates, translations, protected-content policy, scoped authoring commands, complete demo seeds and isolated public GET/HEAD reads | Full versioned curriculum in [Phase 05](docs/roadmap/phase-05-education-learning-content.md) |
-| **API foundation** | Error contracts, validation, tenancy, concurrency, observability, durable events/subscriber delivery, background jobs, the closed tenant bearer/AccountSite boundary and development realm reconciliation | Protected native administration operations in [Phase 03](docs/roadmap/phase-03-identity-admin.md); current exit state in [Phase 02b](docs/roadmap/phase-02b-events-auth.md) |
-| **Frontend** | Native TLS ingress, live locale entry, trusted server caller, localized catalog/course/lesson pages, safe themes, accessibility controls/manual smoke, generated typed SDK and optional bounded native BFF session scaffolds | Full renderer/Studio and Playwright Test/axe in [Phase 06](docs/roadmap/phase-06-renderer-admin-studio.md) |
-
-**Five modules contain domain implementations:** Tenancy, Customization, Audit,
-Education and Identity. Identity's [module specification](docs/modules/identity/README.md)
-distinguishes implemented global/contextual foundations, seed admission and live
-authorization from remaining new-user entry and administration surfaces. Content
-and Media remain scaffolded.
-
-The [roadmap](docs/roadmap/README.md#execution-order-after-phase-03) lists the
-post-03 implementation handoffs and links each owning phase's scope and gates.
+- **Available in the local demo.** Explore the English school and yoga studio,
+  each with its own branding, locales, catalog, course pages and lesson pages.
+  [Two-site delivery](docs/roadmap/phase-02d-walking-skeleton.md)
+- **Tenant account and admin foundations.** Tenant isolation, identity and initial
+  Studio and account workflows are implemented. See the
+  [Phase 03 status](docs/roadmap/phase-03-identity-admin.md) for delivery details.
+- **On the roadmap.** Shared portals, booking, the in-app classroom and paid
+  marketplace checkout are planned.
+  [Execution order](docs/roadmap/README.md#execution-order-after-phase-03)
 
 ## Quickstart
 
+Run the seeded institution-site demo from the repository root. It builds the API
+and web app locally and prints working links to the demo pages.
+
 ### 1. Prepare the tools
 
-Use Docker with **Compose V2**, Git, Make, Bash, Python 3, curl and OpenSSL
-(the TLS test fixtures require its CLI), plus:
+Install Docker with **Compose V2**, Git, Make, Bash, Python 3, curl, OpenSSL and
+[mkcert](https://github.com/FiloSottile/mkcert).
 
 | Tool | Repository requirement |
 |---|---|
 | .NET SDK | Version floor and roll-forward policy in [backend/global.json](backend/global.json) |
-| Node.js | Exactly `22.23.1` under [ADR-0083](docs/decisions/0083-owned-next-response-compression-cleanup.md) |
+| Node.js | Exactly `22.23.1` per [ADR-0083](docs/decisions/0083-owned-next-response-compression-cleanup.md) |
 | pnpm | `9.12.3`, pinned in [frontend/package.json](frontend/package.json) |
 
-ADR-0083 requires the exact Node/pnpm toolchain. Executable enforcement and
-installed/generated framework verification are implementation obligations;
-[Phase 03](docs/roadmap/phase-03-identity-admin.md) owns their delivery state.
+<!-- Preserve the original Quickstart link. -->
+<a name="3-prepare-local-https-and-start-the-applications"></a>
 
-### 2. Bootstrap from the repository root
+### 2. Set up local HTTPS
 
-```bash
-make hooks     # optional: install the repository Git hooks
+Add these entries to your hosts file.
+
+```text
+127.0.0.1 demo-english.learnstack.local demo-yoga.learnstack.local
+127.0.0.1 manage.demo-english.learnstack.local manage.demo-yoga.learnstack.local
 ```
 
-Continue with the manual HTTPS prerequisites below, then run `make demo`. It
-creates missing private configuration and restores dependencies without changing
-Git hooks. `make seed` converges application data and the development identity
-realm and its application-owned identity foundation without starting the API or
-web. The argument-free direct .NET Seeder remains data-only and runs only with
-`Deployment__Mode=Development`; production tenants are onboarded through the operator
-surface ([runbook](docs/runbooks/tenant-onboarding.md)).
-
-The seed provisions `demo-english` and `demo-yoga`, their organizations and host
-mappings, enabled locales, distinct branding, built-in and tenant-authored definitions,
-and eight scoped courses, ten lessons and twenty-seven translations. It uses the
-ordinary authoring pipeline and verifies completed acts before skipping them on rerun.
-[SeedData](backend/src/LearnStack.Tools.Seeder/SeedData.cs) owns the complete inventory.
-Both combined entries then await the same bounded development-realm reconciler.
-Older private files must explicitly add `KEYCLOAK_WEB_CLIENT_SECRET`,
-`KEYCLOAK_FEDERATION_ADMIN_SECRET` (with the identical `Federation__ClientSecret`),
-`KEYCLOAK_ACCOUNT_REMOVAL_SECRET` (with the identical `AccountRemoval__ClientSecret`)
-and the stable authority/issuer pair described in the realm guide; existing
-passwords/MFA and provider IDs are preserved. Prepare these secrets before the
-first `make dev` import, and retain them across reruns; `make dev` does not start
-without the federation admin or account removal secrets. Older files also need
-explicit private permissions after verifying their ownership/type; Makefile
-creation does not repair existing files. The
-[realm guide](infra/keycloak/README.md#secret-continuity-and-recovery) owns setup,
-refusal, safe secret recovery and qualification details.
-
-API startup also requires the fixed
-[invitation SMTP settings and encryption key ring](docs/modules/identity/providers.md#configuration-surface-and-source-bindings).
-Prepare these operator-owned values before starting the API or demo; an older
-private file is not silently supplied with a replacement encryption key. The API
-also refuses to start without the data export key ring `DataExport__KeyRing` (same
-JSON shape; `DataExport__MaxBytes` is optional), whose
-[runbook](docs/runbooks/data-export.md) covers rotation and key loss.
-Keycloak's separate
-[account-verification sender](infra/keycloak/README.md#invitation-email-and-recipient-verification)
-must also work for the complete new-recipient journey.
-
-### 3. Prepare local HTTPS and start the applications
-
-The demo prepares a missing private 32-byte hop secret in the ignored root `.env`.
-Existing values and optional projections must agree; they are not reset.
-
-Install mkcert using its [official instructions](https://github.com/FiloSottile/mkcert).
-Run its trust step yourself, then create the local leaf certificate:
+Install local trust and create the leaf certificate. Keep the CA private key
+local. The demo uses the ignored leaf and key paths below.
 
 ```bash
 mkcert -install
@@ -164,80 +89,113 @@ mkcert -cert-file .data/tls/public.pem -key-file .data/tls/public-key.pem \
   manage.demo-english.learnstack.local manage.demo-yoga.learnstack.local
 ```
 
-Manually map the four public and management names listed above to `127.0.0.1` in
-your hosts file. Repository commands never edit that file or install trust. Keep
-the CA private key local; only the ignored leaf/key paths belong in `.env`.
+### 3. Start and explore the demo
 
 ```bash
 make demo
 ```
 
-This foreground command restores pinned dependencies, starts the selected default
-stack, waits for PostgreSQL before migrations, retains both Keycloak realm gates,
-converges the seed and builds/starts the production API and native HTTPS web.
-Readiness includes actual seeded lesson content; nine seed-derived URLs are printed.
-Ctrl+C joins its owned API/web processes and preserves local infrastructure/data.
-Use `make down` to stop infrastructure explicitly. A second demo invocation or a
-foreign listener is refused; no foreign process is killed. If a hard kill leaves
-`.data/demo.lock`, confirm the earlier process tree has stopped before removing
-that lock manually. Missing/stale configuration or TLS is refused without reset.
+When the terminal prints the links, open the
+[English Hero](https://demo-english.learnstack.local:3000/) and
+[Anatolia Yoga](https://demo-yoga.learnstack.local:3000/). Compare their catalogs and
+open a course and a lesson on each site. The demo starts with public browsing.
+For protected account workflows, follow the
+[optional tenant sign-in setup](frontend/apps/web/README.md#optional-tenant-sign-in).
 
-Local demo database validation accepts only `Host`, `Port`, `Database`,
-`Username` and `Password`, with case-insensitive keys. Supported aliases are
-`Server` for `Host`; `User Name`, `Userid`, `User Id` and `Uid` for `Username`;
-and `Pwd` and `Psw` for `Password`. Single- or double-quoted values preserve
-whitespace and semicolons; double the matching quote to escape it. Duplicate
-canonical fields and unsupported keys are refused. Host must be `localhost` or
-`127.0.0.1`; port defaults to 5432 and must resolve to 5432. Role, password and
-database must match the root configuration. This is the closed local demo
-grammar, not general Npgsql connection-string support;
-[demo-database.mjs](scripts/demo-database.mjs) owns validation.
+Keep the demo running while you browse. Ctrl+C stops the API and web processes
+and preserves local infrastructure and data. Run `make down` to stop the
+infrastructure as well.
 
-For separate development/watch terminals, retain `make public-api` and
-`make public-web`. The CI lifecycle uses an isolated checkout/project and disposable
-configuration through `make demo DEMO_MODE=ci`. Install its locked managed browser
-first with `cd frontend && pnpm exec playwright install --with-deps chromium`.
-The CI mode requires a fresh checkout configuration and artifact directory; use
-local `make demo` for an existing workstation.
+<details>
+<summary><strong>Demo lifecycle and seeded data</strong></summary>
 
-Readiness is <http://127.0.0.1:5080/healthz> for the API and
-<https://localhost:3000/api/healthz> for the web listener. `pnpm dev/start` also use
-this launcher. Both processes read the same private root source; a web `.env.local`
-projection is optional and must match. No shell evaluates the values. Ordinary
-no-hop API startup remains supported outside this paired renderer recipe; supply
-both `ConnectionStrings:Default` (`learnstack_app`) and
-`ConnectionStrings:OutboxDispatcher` (`learnstack_outbox_admin`). The mandatory
-API worker verifies dispatcher connectivity at startup.
-Supply `Identity:AuthorityId` (`Identity__AuthorityId`) and
-`Authentication:Tenant:Issuer` (`Authentication__Tenant__Issuer`) matching the
-installed deployment authority, following
-[Identity deployment](docs/modules/identity/README.md#global-implementation-and-deployment).
-Direct API startup reads process/.NET configuration, not the root `.env`.
-The issuer is the canonical HTTPS tenant-realm URL,
-with loopback HTTP allowed only in `Development`. The development configuration
-defaults to `http://localhost:8080/realms/learnstack`; issuer configuration is
-validated without contacting Keycloak at startup. Credential-free public reads
-remain available when Keycloak is stopped. Optional tenant sign-in uses native
-server custody; see the [web setup](frontend/apps/web/README.md#optional-tenant-sign-in).
-The [phase document](docs/roadmap/phase-02b-events-auth.md) owns qualification state.
+`make demo` prepares missing private configuration, including the hop secret,
+restores pinned dependencies, checks PostgreSQL before migrations, converges
+application data and the development identity realm, then starts the production
+build of the API and native HTTPS web. Readiness checks seeded lesson content.
+The full inventory belongs to [SeedData](backend/src/LearnStack.Tools.Seeder/SeedData.cs).
 
-**Ingress, visitor budgets and public entry.** The web bootstraps the captured
-host through the API, redirects using enabled/default locales and refuses
-unavailable scope. The server caller enforces no-store, deadline/body limits and
-the closed authenticated hop. See
-[local setup](.claude/skills/local-dev-setup/SKILL.md) and
-[Compose documentation](infra/compose/README.md) for troubleshooting.
+Existing values and optional projections must agree. The lifecycle refuses
+missing or stale TLS, overlapping runs and foreign listeners. If a hard kill
+leaves `.data/demo.lock`, confirm the earlier process tree has stopped before
+removing the lock manually.
+
+The demo database grammar accepts `Host`, `Port`, `Database`, `Username` and
+`Password`, case-insensitively. Aliases are `Server` for `Host`, `User Name`,
+`Userid`, `User Id` and `Uid` for `Username`, and `Pwd` and `Psw` for `Password`.
+Quoted values preserve whitespace and semicolons. Double the matching quote to
+escape it. Each canonical field may occur once. Host must be `localhost` or
+`127.0.0.1`, port defaults to 5432 and must resolve to 5432, and role, password
+and database must match the root configuration.
+[Validation source](scripts/demo-database.mjs)
+
+`make seed` converges the application data and development realm on their own.
+The argument-free .NET Seeder is data-only and requires
+`Deployment__Mode=Development`. Use the operator surface for
+[production tenant onboarding](docs/runbooks/tenant-onboarding.md).
+
+</details>
+
+<details>
+<summary><strong>Existing local configuration and identity secrets</strong></summary>
+
+With an existing private environment, check both secret continuity and private
+file permissions before starting the demo. The Keycloak realm guide covers
+`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
+`KEYCLOAK_ACCOUNT_REMOVAL_SECRET`, their matching API values, the stable
+authority/issuer pair and recovery for older files. Prepare the private values
+before the first `make dev` import and keep them across reruns.
+[Realm setup and recovery](infra/keycloak/README.md#secret-continuity-and-recovery)
+
+API startup requires the invitation SMTP settings and encryption key ring,
+plus the data export key ring `DataExport__KeyRing`. Keycloak's account
+verification sender is needed for the full new-recipient journey.
+[Invitation configuration](docs/modules/identity/providers.md#configuration-surface-and-source-bindings) ·
+[Data export keys](docs/runbooks/data-export.md) ·
+[Recipient verification](infra/keycloak/README.md#invitation-email-and-recipient-verification)
+
+</details>
+
+<details>
+<summary><strong>Separate processes and CI mode</strong></summary>
+
+Use `make public-api` and `make public-web` in separate terminals for the paired
+development workflow. The listeners expose
+<http://127.0.0.1:5080/healthz> and <https://localhost:3000/api/healthz>.
+They read the same private root source. An optional web `.env.local` projection
+must match it. `pnpm dev/start` uses the native web launcher.
+
+Direct API startup uses process or .NET configuration. Set
+`ConnectionStrings:Default` (`learnstack_app`),
+`ConnectionStrings:OutboxDispatcher` (`learnstack_outbox_admin`),
+`Identity:AuthorityId` and `Authentication:Tenant:Issuer`. The API worker checks
+dispatcher connectivity at startup. The issuer uses the canonical HTTPS realm
+URL, with loopback HTTP allowed in `Development`. Its development default is
+`http://localhost:8080/realms/learnstack`.
+[Identity deployment](docs/modules/identity/README.md#global-implementation-and-deployment)
+
+To reproduce the CI demo lifecycle, use a fresh checkout with a disposable
+configuration and artifact directory. Install the managed Chromium browser
+from `frontend/` with `pnpm exec playwright install --with-deps chromium`, then
+run `make demo DEMO_MODE=ci` from the root.
+[Browser and Lighthouse proof](frontend/README.md#seeded-browser-and-lighthouse-proof)
+
+</details>
+
+[Local setup and troubleshooting](.claude/skills/local-dev-setup/SKILL.md) ·
+[Compose services](infra/compose/README.md)
 
 ### Everyday commands
 
 | Command | Purpose |
 |---|---|
 | `make help` | List available tasks. |
+| `make hooks` | Install the optional repository Git hooks. |
 | `make demo` | Build/start the seeded production sites; Ctrl+C preserves local data. |
 | `make dev` | Start the default local infrastructure. |
 | `make migrate` | Apply platform/module migrations and install or verify an explicitly configured [identity authority](docs/modules/identity/README.md#global-implementation-and-deployment). |
 | `make test` | Restore dependencies and run backend and frontend suites; Docker is required. |
-| `make lint` | Check backend formatting and frontend lint rules. |
+| `make lint` | Check backend formatting, frontend lint and documentation. |
 | `make down` | Stop infrastructure while preserving its data volumes. |
 
 The service inventory and optional `gated` profile live in
@@ -245,21 +203,22 @@ The service inventory and optional `gated` profile live in
 
 ## How it fits together
 
-**A modular monolith:** one ASP.NET Core host, explicit module boundaries and a
-PostgreSQL database with a `DbContext` per module. One Next.js application serves
-the LearnStack product surfaces. See the
-[technical architecture](docs/architecture/04-technical-architecture.md) and
-[cross-module contracts](docs/architecture/10-cross-module-contracts.md).
+**A modular monolith** runs in one ASP.NET Core host with explicit module
+boundaries and a PostgreSQL `DbContext` per module. One Next.js product app houses
+institution sites, Studio and portals. The proposed marketplace uses the same
+app with its own public listing projection and commerce authority.
+[Technical architecture](docs/architecture/04-technical-architecture.md) ·
+[Marketplace boundaries](docs/architecture/34-course-marketplace-scoping.md)
 
 | Layer | Choice | Current scope |
 |---|---|---|
 | Backend | .NET 10 · ASP.NET Core · EF Core · MediatR | Foundation and domain modules implemented |
 | Database | PostgreSQL 18 | Migrations, tenant / organization RLS and integration proofs |
-| Frontend | Next.js 15 · React 19 · TypeScript | App/UI scaffolds; generated SDK and injected transport implemented |
+| Frontend | Next.js 15 · React 19 · TypeScript | Localized public pages, bounded protected account surfaces and generated SDK |
 | Observability | OpenTelemetry · Serilog → OTLP | Cross-cutting backend instrumentation implemented |
 | Identity | Keycloak | Tenant API bearer boundary, real issuance, safe development realm reconciliation and optional native BFF sign-in |
-| Storage and search | SeaweedFS · PostgreSQL full-text search | Selected architecture; feature delivery belongs to Phases 04–05 |
-| Live classroom | LiveKit through a provider adapter | Planned in Phase 08c, starting with Cloud and retaining a self-hosted path |
+| Storage and search | SeaweedFS · PostgreSQL full-text search | Planned for content and media in [Phase 04](docs/roadmap/phase-04-cms-media-pages.md) |
+| Live classroom | LiveKit through a provider adapter | Planned in [Phase 08c](docs/roadmap/phase-08c-classroom.md), with Cloud as the initial target and a self-hosted path |
 
 Infrastructure grows against explicit triggers. The running foundation uses
 `InProcessEventBus`, `InMemoryCacheService`, `ConfigurationSecretProvider` and
@@ -299,8 +258,7 @@ backend/
   tests/          Unit, architecture, contract and integration suites
   analyzers/      LearnStack Roslyn analyzers
 frontend/
-  apps/web/       Public catalog, course and lesson pages
-                  Admin Studio and learner portal scaffolds
+  apps/web/       Institution catalog, courses, lessons and protected account flows
   packages/       Shared config, UI and generated API SDK
 infra/            Compose stack and service configuration
 scripts/          Seed and verification helpers
@@ -312,6 +270,7 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 | Your question | Start here |
 |---|---|
 | What are we building, and for whom? | [Platform vision](docs/architecture/01-platform-vision.md) · [MVP scope](docs/architecture/05-mvp-scope.md) |
+| How will the marketplace work? | [Pilot plan](docs/roadmap/phase-09a-course-marketplace-pilot.md) · [Marketplace scoping](docs/architecture/34-course-marketplace-scoping.md) |
 | What works today, and what comes next? | [Execution order](docs/roadmap/README.md#execution-order-after-phase-03) · [Phase 03](docs/roadmap/phase-03-identity-admin.md) |
 | How do I contribute? | [Contributing](.github/CONTRIBUTING.md) · [Working agreement](CLAUDE.md) · [Engineering standards](docs/standards/README.md) |
 | Why was a decision made? | [ADR index](docs/decisions/README.md) |
@@ -352,7 +311,8 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 [17 Page Builder](docs/architecture/17-page-builder.md) ·
 [20 Search](docs/architecture/20-search.md) ·
 [21 Feature Flags and Entitlements](docs/architecture/21-feature-flags.md) ·
-[23 Data Protection (KVKK / GDPR)](docs/architecture/23-data-protection.md)
+[23 Data Protection (KVKK / GDPR)](docs/architecture/23-data-protection.md) ·
+[34 Course Marketplace Scoping](docs/architecture/34-course-marketplace-scoping.md)
 
 **Live classroom** ·
 [07 In-App Live Classroom](docs/architecture/07-in-app-live-classroom.md) ·
@@ -381,6 +341,10 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 | [`docs/modules/`](docs/modules/tenancy/README.md) | Module contracts, permission matrices and audit coverage. |
 
 ## Conventions
+
+<p align="center">
+  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=development" alt="Development branch CI status"></a>
+</p>
 
 Documentation is **English**; diagrams use **Mermaid** with a text fallback.
 Commits follow **Conventional Commits**. The glossary, ADRs, standards and roadmap

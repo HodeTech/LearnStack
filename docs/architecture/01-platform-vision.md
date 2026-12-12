@@ -1,9 +1,10 @@
 # Platform Vision
 
-LearnStack is building a **marketplace for live education**. Learners discover an
-independent instructor or an institution, choose a suitable live offer, pay and
-attend through LearnStack. Sellers publish offers and teach through the same
-education foundation that also powers independent institution sites.
+LearnStack is for **people who want to learn and people who want to teach**.
+The initial focus is a marketplace for live education. Learners can find an
+independent instructor or an institution, choose a lesson that fits and attend
+through LearnStack. Instructors and institutions can reach learners, publish
+offers and teach. The same foundation powers independent institution sites.
 
 - **Learners** use the LearnStack-branded [Course Marketplace](../glossary.md#billing)
   to discover and purchase an approved offer, manage bookings and join lessons.
@@ -24,7 +25,7 @@ sale unit, commercial feasibility, evidence and expansion decision. The
 [MVP scope](05-mvp-scope.md) distinguishes that pilot from the institution-site
 validation already defined in the project.
 
-What is **not** fixed is the subject those businesses teach. The same code paths serve:
+The same education foundation supports many subjects and types of teaching:
 
 - An online English-learning platform with CEFR levels and placement tests.
 - A yoga studio platform with asana taxonomy, sequence-based lessons, and teacher
@@ -36,18 +37,19 @@ What is **not** fixed is the subject those businesses teach. The same code paths
 - An art workshop with portfolio uploads and peer-review assessments.
 - A certification body, an exam-prep provider, or a domain not anticipated above.
 
-LearnStack targets **one codebase, one set of container images, one Helm chart** for
-all of these customers. The differentiator across customers is their **data**
-(content, content type definitions, page block schemas, scoring rules, level taxonomies,
-custom fields) — not their code. LearnStack engineers never write per-vertical code.
-That claim holds inside a stated edge — see
-[Genericity boundary](#genericity-boundary) below.
+LearnStack targets **one codebase, one set of container images, one Helm chart**
+across these uses. Each institution describes its content, page blocks,
+scoring rules, level taxonomies and custom fields through data.
+[Genericity boundary](#genericity-boundary)
 
 ## Product thesis
 
-The marketplace should bring sellers new learners and help learners find a
-lesson that fits their goal, schedule and budget. Scheduling, attendance,
-payment recovery and seller support are part of the purchase experience.
+Learners should be able to compare lessons by fit, availability and price, book
+with confidence and get help when plans change. Instructors and institutions
+should be able to set expectations, teach the lesson and see whether they were
+paid. The pilot judges the experience by fulfilled purchases, repeat bookings and
+sustainable delivery. [Pilot evidence](../roadmap/phase-09a-course-marketplace-pilot.md#live-pilot-evidence)
+
 Institutions retain control over their own site and content. Shared discovery
 uses approved public fields while private education and operations stay scoped
 to their sources. [Marketplace delivery contracts](34-course-marketplace-scoping.md)
@@ -76,41 +78,42 @@ The shared infrastructure is:
 
 ## The three layers
 
+The target product has two channels on a shared education foundation.
+[Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md) owns the proposed
+marketplace path to launch.
+
 ```mermaid
 flowchart TB
-    subgraph Platform["LearnStack — the platform"]
-        LS["LearnStack core<br/>(generic education engine)"]
-        Hub["LearnStack Hub<br/>(operator control plane)"]
+    Learner["Learners"]
+    Instructor["Independent instructors"]
+    Institution["Institutions"]
+
+    subgraph Product["LearnStack product"]
+        Market["LearnStack marketplace<br/>Proposed in Phase 09a"]
+        Site["Independent institution sites<br/>Brand, domain and catalog"]
+        Core["Shared education foundation"]
+        Tenant["Institution tenant"]
+        Org["Organizations<br/>Branches, campuses, studios"]
     end
 
-    subgraph TenantA["Tenant A — English Hero"]
-        OrgA1["Organization: Istanbul"]
-        OrgA2["Organization: Ankara"]
-    end
-
-    subgraph TenantB["Tenant B — Anatolia Yoga"]
-        OrgB1["Studio Beşiktaş"]
-        OrgB2["Studio Şişli"]
-        OrgB3["Studio Kadıköy"]
-    end
-
-    subgraph TenantC["Tenant C — CodeAcademy"]
-        OrgC1["Bootcamp Cohort"]
-    end
-
-    LS --- TenantA
-    LS --- TenantB
-    LS --- TenantC
-    Hub -.manages.-> TenantA
-    Hub -.manages.-> TenantB
-    Hub -.manages.-> TenantC
+    Hub["LearnStack Hub<br/>Operator control plane"]
+    Learner --> Market
+    Learner --> Site
+    Instructor --> Market
+    Institution --> Market
+    Institution --> Site
+    Market --> Core
+    Site --> Core
+    Core --> Tenant
+    Tenant --> Org
+    Hub -. tenant lifecycle .-> Tenant
 ```
 
-- **LearnStack core** owns reusable capabilities. Identity, tenancy, organization,
-  content, catalog, enrollment, progress, classroom, scheduling, media, notification,
-  audit and reporting. The marketplace is planned on the product side of this
-  boundary, with a separate public projection and commerce authority. Plans
-  differentiate by features and limits (ADR-0021).
+- **LearnStack core** provides the shared capabilities for both channels,
+  including identity, content, scheduling, classroom, notification and audit.
+  The marketplace has its own proposed public listing projection and commerce
+  authority. The Hub manages tenant lifecycle through
+  [its control-plane boundary](24-learnstack-hub.md).
 - **Tenant** is an isolated owner of scoped education and operational data. An
   institution tenant owns its content, memberships, brand and site settings.
   [Phase 09a](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register)

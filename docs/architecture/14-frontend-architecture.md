@@ -1,12 +1,11 @@
 # Frontend Architecture
 
-LearnStack ships **two independent Next.js applications**:
+The product web app and Hub operator portal are independent Next.js applications.
 
-- **`apps/web`** in *this* repository — the tenant-facing surface. One Next.js app
-  (App Router) with `(public)`, `(studio)`, and `(portal)` route segments separating
-  marketing/CMS rendering, admin Studio, and learner/instructor portals. The multi-app
-  split is deferred until concrete need
-  ([ADR 0009 — Frontend Single App First](../decisions/0009-frontend-single-app-first.md)).
+- **`apps/web`** in this repository is the LearnStack product app. Its `(public)`,
+  `(studio)` and `(portal)` route groups organize institution sites, Studio and
+  account surfaces. The proposed marketplace follows the single-app approach in
+  [ADR-0009](../decisions/0009-frontend-single-app-first.md).
 - **`operator-portal`** in the **separate `learnstack-hub` repository** — the
   **operator portal** at `hub.learnstack.dev`. Operators authenticate against the
   `learnstack-hub` Keycloak realm (ADR-0004 Amendment 1); different realm, different
@@ -19,6 +18,11 @@ This document covers `apps/web`: app shape, API-owned tenant resolution, theming
 optional per-organization override, rendering strategies, data fetching, the tenant-driven
 block resolver, entitlement-aware UI, custom-domain handling, and the path to extracting
 independent apps when warranted.
+
+The host, routes, public listing projection and account authority for the
+marketplace depend on the [Phase 09a decisions](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register).
+The [Phase 06 shared portal foundation](../roadmap/phase-06-renderer-admin-studio.md#shared-portal-foundation)
+provides the planned shells and navigation for learner and instructor journeys.
 
 The [P02d-5 external-review remediation](../roadmap/phase-02d-delivery-log.md#p02d-5-external-review-remediation-2026-10-09)
 tracks verified gaps. [ADR-0054](../decisions/0054-bounded-public-renderer-admission.md)
@@ -70,15 +74,15 @@ is extracted only when duplication warrants it.
 ```text
 frontend/
   apps/
-    web/                                  # the only tenant-facing Next.js app
+    web/                                  # LearnStack product app
       src/
         app/
           (public)/[locale]/
             courses/
               [slug]/lessons/[lessonSlug]/
             status/not-found/
-          (studio)/studio/                # guarded account scaffold
-          (portal)/portal/                # guarded account scaffold
+          (studio)/studio/                # protected tenant administration
+          (portal)/portal/                # protected account surfaces
           api/healthz/                    # infrastructure GET only
         components/
           public/                         # P6 public views and states
@@ -94,7 +98,7 @@ frontend/
             tr/public.json
             tr/auth.json
         middleware.ts                     # ingress verification + locale entry
-        extensions/                       # client-side block resolver, see Page Builder
+        lib/customization/                # customization runtime helpers
   packages/
     ui/                                   # extracted only once duplication is real
     sdk/                                  # generated typed API client

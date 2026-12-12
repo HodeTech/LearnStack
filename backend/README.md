@@ -1,8 +1,14 @@
 # LearnStack Backend
 
-.NET 10 modular monolith — see [docs/standards/01-architecture-standards.md](../docs/standards/01-architecture-standards.md)
-for the module-layout rules and [docs/architecture/03-module-boundaries.md](../docs/architecture/03-module-boundaries.md)
-for the dependency direction the source enforces.
+The .NET 10 modular monolith provides the shared education foundation for
+institution sites and the proposed live lesson marketplace. The marketplace
+plan defines the public projection of approved listings, seller scope and commerce
+authority on top of that foundation.
+[Marketplace contracts](../docs/architecture/34-course-marketplace-scoping.md)
+
+The [architecture standard](../docs/standards/01-architecture-standards.md)
+defines module layout. The [module boundaries](../docs/architecture/03-module-boundaries.md)
+describe the dependency direction enforced in the source.
 
 ## Layout
 

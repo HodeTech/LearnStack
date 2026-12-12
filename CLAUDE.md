@@ -6,11 +6,14 @@ the conventions you must follow when contributing.
 
 ## What this is
 
-LearnStack's product direction is a **marketplace for live education**, with
-independent instructors and institutions as sellers. Institutions can also run
-their own branded and independently operated sites. The
-[roadmap](docs/roadmap/README.md#execution-order-after-phase-03) owns execution
-order. [ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md)
+LearnStack is for **people who want to learn and people who want to teach**.
+The proposed live education marketplace helps learners find and attend lessons
+while independent instructors and institutions can reach learners and deliver
+those lessons. Institutions can also operate their own branded sites.
+[Platform vision](docs/architecture/01-platform-vision.md) ·
+[Execution order](docs/roadmap/README.md#execution-order-after-phase-03)
+
+[ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md)
 and [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md) remain Proposed.
 The delivered foundation serves the current institution-site workflows.
 One binary, one schema, and one set of container

@@ -1,18 +1,17 @@
 # LearnStack Roadmap
 
-This roadmap tracks LearnStack's marketplace-first product direction. Learners
-discover and buy live education from independent instructors and institutions in
-the LearnStack-branded [Course Marketplace](../glossary.md#billing). Institutions
-can also run independent sites under their own brand and domain on the same
-education foundation.
+LearnStack brings together people who want to learn and people who want to teach.
+The first marketplace milestone is a lesson that a learner can find, book, pay
+for and attend, and that an instructor or institution can offer and deliver.
+Institutions can also run sites under their own brands and domains.
+[Platform vision](../architecture/01-platform-vision.md) ·
+[Proposed pilot](phase-09a-course-marketplace-pilot.md)
 
-LearnStack is not a single LMS implementation. It is an education-aware CMS, learning
-engine, and platform foundation that powers multiple brands, landing pages, catalogs,
-portals, and education products across domains — language schools, yoga studios, music
-schools, coding bootcamps — on the same code paths, differing only in **tenant
-customization data** ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md)).
-That claim has a stated edge: see
-[Platform Vision § Genericity boundary](../architecture/01-platform-vision.md).
+Both product channels use the shared education foundation. Language schools,
+yoga studios, music schools and coding bootcamps can shape their own sites,
+catalogs and learning workflows through tenant customization data.
+[Customization decision](../decisions/0018-tenant-driven-customization-model.md) ·
+[Genericity boundary](../architecture/01-platform-vision.md#genericity-boundary)
 
 The roadmap also references the **`learnstack-hub`** companion (separate repository, see
 [ADR-0019](../decisions/0019-learnstack-hub.md)). Hub's own plan lives in **its own

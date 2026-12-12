@@ -5,12 +5,12 @@ The institution-site MVP remains a separate validation of the same education
 foundation. The [roadmap](../roadmap/README.md#execution-order-after-phase-03)
 defines when to work on each path.
 
-The wider institution substrate below — kernel, tenancy + organization, identity, customization,
-audit, content, media, education, enrollment, progress, assessment, scheduling,
-classroom, notifications, analytics, integrations — ships in **every** deployment. The
-domain-specific shape (CEFR levels, vocabulary cards, placement-test rules, …) is loaded
-as **tenant customization data** ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md))
-at tenant provisioning, not compiled into the binary.
+The shared education foundation supports both channels. Deployment modes use the
+same codebase and qualify their runtime capabilities according to the
+[deployment model](25-deployment-models.md#supported-today-versus-prepared-seam).
+Institutions load their domain-specific shape as tenant customization data at
+provisioning, including vocabulary content types and placement-test rules.
+[Customization decision](../decisions/0018-tenant-driven-customization-model.md)
 
 ## MVP Goal
 

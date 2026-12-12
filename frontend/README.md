@@ -1,9 +1,12 @@
 # LearnStack Frontend Monorepo
 
-pnpm workspaces under `frontend/`. Tenant-facing surface ships as a **single**
-Next.js application per [ADR-0009](../docs/decisions/0009-frontend-single-app-first.md).
-The operator portal (`learnstack-hub-web`) lives in the separate `learnstack-hub`
-repository — not here.
+The pnpm workspace contains one Next.js product app for institution sites,
+Studio and portals. The proposed live lesson marketplace will use the same app,
+with its own public catalog and scoped account workflows. The Hub operator
+portal lives in the separate `learnstack-hub` repository.
+[Single-app decision](../docs/decisions/0009-frontend-single-app-first.md) ·
+[Marketplace pilot](../docs/roadmap/phase-09a-course-marketplace-pilot.md) ·
+[Web routes](apps/web/README.md#route-groups)
 
 ## Layout
 
@@ -17,12 +20,13 @@ frontend/
     ui/                        # design-system primitives (placeholder)
 ```
 
-There is **no `extensions/` folder** — ADR-0018 model is data, not code.
+`apps/web/src/lib/customization/` owns the web customization helpers.
+[Customization runtime](apps/web/README.md#customization-runtime-adr-0018)
 
 ## Prerequisites
 
 - Node 22.23.1 (see [.nvmrc](.nvmrc)).
-- pnpm 9.x — bootstrap via `corepack enable && corepack prepare pnpm@9.12.3 --activate`.
+- pnpm 9.12.3. Bootstrap with `corepack enable && corepack prepare pnpm@9.12.3 --activate`.
 
 ## Common Commands
 
@@ -41,12 +45,12 @@ The native ingress serves the configured tenant hosts over HTTPS on port 3000.
 Optional tenant sign-in and its private opt-in are documented in the
 [web setup](apps/web/README.md#optional-tenant-sign-in). Public-only operation is
 the default; realm configuration alone does not activate a browser session.
-Direct stock `next dev/start` is unsupported. P6 implements localized public
-catalog/course/lesson pages; its [closeout](../docs/roadmap/phase-02d-delivery-log.md#p02d-6-step-4-product-proof-and-accessibility-closeout)
-records completed reviews and passing manual accessibility. P6 is complete and
-merged through PR #27 on 2026-10-10. P7 delivers the shared demo and narrow
-Playwright library/Lighthouse proof; Phase 06 owns the broader Playwright Test/axe
-suite. Automated scores retain P6's separately attributed manual evidence.
+Use the native launcher for the localized catalog, course and lesson pages.
+Phase 02d owns the delivered public renderer, manual accessibility evidence
+and seeded browser proof. Phase 06 owns the broader Playwright Test/axe suite
+and the shared portal foundation used by the future marketplace.
+[Public renderer](../docs/roadmap/phase-02d-walking-skeleton.md) ·
+[Shared portal foundation](../docs/roadmap/phase-06-renderer-admin-studio.md#shared-portal-foundation)
 
 ## Seeded browser and Lighthouse proof
 

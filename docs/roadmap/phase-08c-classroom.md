@@ -349,9 +349,10 @@ which means the answer defaults to "no" forever.
 - **Underestimating TURN / STUN and bandwidth operations** — see
   [08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md). TURN failures
   look like "the app is broken" to the user and like nothing at all in the logs.
-- **Treating this phase as demo-quality.** The classroom is the capability that makes
-  LearnStack a platform for education businesses that teach live rather than a course
-  catalog with videos.
+- **Treating this phase as demo-quality.** Institution sites and the proposed
+  marketplace both depend on reliable classroom entry, delivery and attendance.
+  Exercise the actual provider path in the
+  [standalone delivery handoff](#standalone-session-delivery-readiness).
 
 ## Phase Exit Decision
 
