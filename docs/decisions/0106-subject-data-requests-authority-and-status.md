@@ -252,3 +252,15 @@ would otherwise withdraw after readmission, even when the frozen Membership
 snapshot excludes the new Membership. The subject may still file their own
 request under § 3. The [erasure runbook](../runbooks/data-erasure.md) owns
 operator handling.
+
+### Amendment 2 — Export hold decision and retained execution (2026-12-12)
+
+[ADR-0109](0109-subject-data-request-scope-and-recovery.md) supersedes the
+export recheck and affected transition clauses in §§ 7–8. A hold-blocked
+export commits `requested → fulfilling → blocked` as two updates in one
+transaction with its MUST result. `fulfilling` is never durable for an export.
+The canonical User fence orders hold writes and execution commitments.
+[ADR-0110](0110-bounded-export-download-and-retained-continuation.md) adds
+a scoped organization-label read, a batched ticket read and native
+interactive re-entry to § 9. The earlier record describes its original
+operation set. The status, authority model and original Decision stay intact.

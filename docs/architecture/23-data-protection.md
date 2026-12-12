@@ -157,7 +157,11 @@ Both KVKK Madde 11 ("kişisel verileri elde etme") and GDPR Article 15 require g
     says so in its first record (`complete` is `false`). Rows the person caused in an
     organization where they have no Membership of any status reach **no** export of
     theirs, because no export can be filed in a group without one. The "whole tenant"
-    reach of ADR-0107 § 3 and ADR-0108 § 4 is not delivered and needs its own decision.
+    reach is a known boundary of the shipped bundle. Accepted
+    [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+    defines version 2's subject-bound self export, including the confined
+    sentinel envelope. Administrator exports retain the exact group. The
+    [phase Status](../roadmap/phase-03-identity-admin.md) owns delivery.
   - **A cap truncates and says so**; it does not fail the request.
   - **The retained list is partial.** The tenant side counts the kinds its participants
     own and the operator's completion sets the audit log's kinds from the redaction; a

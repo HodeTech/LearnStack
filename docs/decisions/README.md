@@ -151,6 +151,8 @@ records hosted qualification. Phase 11 owns production qualification.
 | 0106 | [Subject Data Requests: Authority, Scope and Status](0106-subject-data-requests-authority-and-status.md) | Accepted 2026-11-22: requests bound to a scope group, self and administrator-on-behalf under the existing `identity.membership.admin` (an administrator erases only a Revoked Membership), no delegate, retained own-scope path, closed status transitions; G15 closed and G20 untouched. |
 | 0107 | [Data Request Fulfillment and Global Account Closure](0107-data-request-fulfillment-and-account-closure.md) | Accepted 2026-11-22: per-group transactional jobs, encrypted PostgreSQL export artifact behind a port, anonymise-and-revoke erasure, operator-driven Begin and Finalize closure with fences and Keycloak deletion, exact grants and retained-reference kinds; closes the G16 workflow. |
 | 0108 | [Privileged Audit Redaction](0108-privileged-audit-redaction.md) | Accepted 2026-11-22: one operator-admitted executor on the platform scope behind `IAuditRedactor`, locator declarations, a truthful surviving-reference report, no new grant or store method. |
+| 0109 | [Subject Data Request Scope and Recovery](0109-subject-data-request-scope-and-recovery.md) | Accepted 2026-12-12: confined job-bound Audit projection, trusted invitation attribution, serialized hold decisions and exact recovery. |
+| 0110 | [Bounded Export Download and Retained Continuation](0110-bounded-export-download-and-retained-continuation.md) | Accepted 2026-12-12: bounded export batches, untimed preparation and interactive retained re-entry. |
 
 ## Proposed ADRs
 

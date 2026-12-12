@@ -485,3 +485,14 @@ in the same transaction as the Closed transition and the MUST result. The
 receipt covers every closure request completed by that transaction. A repeat
 returns the recorded group list without rechecking current tenant service
 state. See [Account closure storage](../standards/05-database.md#account-closure-storage).
+
+### Amendment 2 — Export scope, bounded retrieval and closure readback (2026-12-12)
+
+[ADR-0109](0109-subject-data-request-scope-and-recovery.md) replaces § 3's
+export Audit scope and email-only recipient inclusion with the confined
+subject selector, version 2 scope fields and durable issuer/acceptor rule.
+Thus “recipient or acceptor” reaches an unambiguous accepted User through
+durable evidence. It adds the matching User lifecycle witness to § 7 and
+the exact blocker read of § 8. [ADR-0110](0110-bounded-export-download-and-retained-continuation.md)
+extends § 4 with named batch reads of existing encrypted chunks.
+The original Decision and stored artifacts retain their history.

@@ -38,6 +38,12 @@ The separate fixed-origin completion purpose derives from
 Invitation grant, policy and automatic submission additions derive from
 [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md);
 its new consumers remain planned until implemented.
+The P03-11 additions derive from
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md) and
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).
+Exact closure blocker inspection, revoked Membership target and retained
+organization label use MUST sensitive-read evidence. Export blocked by a
+hold commits its existing execution result in the same transaction.
 
 This standard defines **which operations must be audited**, **what an audit entry
 contains**, **how long entries are retained**, and how each module signs up for its

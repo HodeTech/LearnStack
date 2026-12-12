@@ -6643,6 +6643,26 @@ Real PostgreSQL as each role:
 - `PlatformOperatorHttpTests` and `PlatformAdminGateTests`: the routes, their
   statuses and contract, and the pair of permissions, each held alone.
 
+## Subject export projection and hold ordering
+
+**Derives from:** [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
+
+For the P03-11 writer, the Audit projection applies only under its
+`learnstack_audit_export` owner and signed job, attempt, backend PID, full
+transaction ID and page witness. Audit consumes the verifying job and
+Identity definers. They execute only for that owner. The canonical audit
+policy adds the witnessed SELECT arm and keeps FORCE RLS and its existing
+write checks. The accepted record owns the exact row selector and custody.
+
+The same User fence serializes hold activation and release with individual
+execution commitments. A hold is effective after commit in the database
+used by the gate. Export observes eligibility again in its existing fenced
+READ COMMITTED publish transaction. A blocked export writes the two
+terminal arrows inside that transaction. A closure's User moves before its
+initiating closure and sibling arrows. Ordinary RLS, context and fence order
+remain the baseline. The [Phase 03 Status](../roadmap/phase-03-identity-admin.md)
+owns implementation and evidence.
+
 ## Retained own data-request scope
 
 **Derives from:**

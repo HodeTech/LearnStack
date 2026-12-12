@@ -1908,6 +1908,16 @@ activation. Human accessibility evidence remains an independent obligation.
 
 ## Retained consent-subject admission
 
+**Accepted P03-11 successor.**
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+adds the BFF-only `/api/auth/entry/continue` POST, plus the separately
+admitted retained batch and exact label API reads. Continuation uses a
+fresh interactive, host-bound same-subject challenge. The BFF publishes a
+new short-lived owner with a distinct validated access credential and
+retires the earlier owner. The API origin stays in the existing exact-scope
+family. The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns
+runtime delivery of the successor.
+
 **Derives from:** [ADR-0095](../decisions/0095-revision-pinned-membership-custom-fields.md).
 **Accepted; P03-5 implementation/qualification pending.** `OwnConsentEntry` and
 `HostAndConsentSubject` admit only host-capped retained own-scope discovery, exact

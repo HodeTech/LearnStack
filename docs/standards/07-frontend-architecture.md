@@ -1228,6 +1228,17 @@ resubmitted, and Resume settles an uncertain write.
 
 ## Subject data requests
 
+**Accepted P03-11 successor.**
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+owns the two exact batch paths and their 1.5 MiB encoded response cap at the
+API, SDK and BFF transport. Existing single-chunk limits and ticket checks
+apply to those existing routes. The batch relay holds one authorization and
+does not report an incomplete attachment as successful. The closed native
+`POST /api/auth/entry/continue` starts interactive retained re-entry. Untimed
+public preparation carries no prior private activity. The
+[Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns delivery of
+this successor. The following text describes the shipped paths.
+
 **Derives from:**
 [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) §§ 9–11 and
 [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) §§ 4, 6

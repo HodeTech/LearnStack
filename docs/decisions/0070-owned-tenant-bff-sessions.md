@@ -719,3 +719,11 @@ client's credentials and the session's refresh token (Keycloak's refresh-token l
 form): best effort, never awaited by the refusal, returning and logging no token. The
 `federation_test` completion ends the provider session the same way, besides the
 browser end-session redirect it issues.
+
+### Amendment 13 — Retained owner re-entry navigation (2026-12-12)
+
+[ADR-0110](0110-bounded-export-download-and-retained-continuation.md) adds a
+retained-only route using fresh interactive authentication. It publishes
+a new retained owner under its own short authorization. This extension
+leaves the live owner's inactivity, absolute lifetime and refresh policy
+as defined here.

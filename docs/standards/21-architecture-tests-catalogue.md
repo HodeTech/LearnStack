@@ -2628,6 +2628,25 @@ because the filters hold, and removing both turns all five red.
   inspect.
 - **Phase:** 11.
 
+#### `Audit_Export_Projection_Has_One_Request_Bound_Entry_Point`
+
+- **Asserts:** the registered export roots and actual projection owner are the
+  sole path to the subject-only SQL entry. The applied grants, FORCE RLS and
+  private witness checks refuse unrelated roots, scope and mutable GUCs.
+  Include a planted missing or extra entry and a positive production census.
+- **Source:** [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
+- **Kind:** structural with real PostgreSQL behavioral controls.
+- **Status:** **Registered** — P03-11 Step 2.
+
+#### `Retained_Reentry_Requires_Fresh_Interactive_Authentication`
+
+- **Asserts:** the exact retained native continuation rejects passive SSO,
+  stale, foreign, spent and unverifiable challenges. The two batch routes
+  alone receive the bounded encoded response exception.
+- **Source:** [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).
+- **Kind:** behavioral with an exact route and limit census.
+- **Status:** **Registered** — P03-11 Step 3.
+
 #### `User_Aggregate_Has_No_TenantScoped_Columns`
 
 - **Asserts:** the `users` EF configuration declares only global attributes. Anything

@@ -558,6 +558,9 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 191 lines
+  - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
+  - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26873,3 +26876,194 @@ Then correct the inactive APISIX scaffold and raise `LS0001` and `LS0002` to
 errors with a clean build. The [phase exit criteria](phase-03-identity-admin.md#phase-exit-decision)
 continue to govern Phase 03 closure. G20 remains due before the first affected
 assignable permission key or grant contract change.
+
+## P03-11 — Phase exit enforcement
+
+### P03-11 proposed G17 and G18 decision package (2026-12-12)
+
+**Proposed.** The premises below were checked on `development` at
+`07f77fd14a6953e7a3ecc7ab2689a5cffe67be7c`. G17 and G18 remain Open.
+The maintainer's approval comes before the decision commit and any first
+writer, under [Decision Timing](README.md#decision-timing).
+
+#### G17 · What qualifies Phase 03 exit
+
+Keep one evidence index, following the
+[Phase 02b evidence index](phase-02b-exit-evidence.md) and
+[Phase 02d evidence index](phase-02d-exit-evidence.md). Map each D01–D16,
+C01–C21, inherited catalogue obligation and phase-exit condition to its
+Accepted decision, real test owners, observed outcomes and remaining gap.
+Name the positive that proves the subject exists and the negative that
+isolates the control. Record the executed revision and tree, pinned
+provider/infrastructure versions, and the boundary of manual evidence.
+Keep exact audit permissions, actual endpoint registration, physical
+`learnstack_app` RLS and native HTTPS/Keycloak as separate proofs with their
+own positive and denied cases. An architecture census with no production
+subject, a substitute test endpoint or manual work attributed to automation
+cannot close a criterion. Direct HTTP leaves the runtime provider SDK rule
+Awaiting backfill.
+
+**Proposed reconciliation of earlier gaps.** A fresh complete hosted A/B
+pair at the final integrated P03-11 source may satisfy the exit obligation
+for an earlier packet only when its affected production subject and
+discriminating controls are traced forward and run in that pair. Keep
+missing historical runs and archives visible as historical gaps. Credit
+verified historical receipts to their source. A broken or missing current
+test owner still blocks exit. The proposal applies the final-source rule
+in [ADR-0063](../decisions/0063-complete-bounded-ci-test-shards.md) and
+[Testing Standards](../standards/06-testing.md) to the integrated phase.
+It does not allow runs on different trees or a historical partial pair to
+be joined into one qualification.
+
+| Packet | Read-back on 2026-12-12 | Evidence needed |
+|---|---|---|
+| P03-3 / P03-4 | Final PR runs `41826206204` and `42252617289` show layout A. Both initial runs are past GitHub's rerun window. | Keep missing B and original-archive audits in history. Re-exercise the native entry, membership, organization, role and invitation subjects in the integrated proof. |
+| P03-5 | [Recorded final pair](#p03-5-merge-and-delivery-closeout-2026-11-11) has 50 verified originals. | Carry its exact attribution. Recheck later UI fixes with a human reviewer on the integrated source. |
+| P03-6 / P03-7 | Runs `43093319658` and `43250711064` have successful final layout B only. P03-6's run is past the rerun window. P03-7 is at that window's edge. | Preserve verified B. Fresh coverage must include durable provider ingress, attribution and real provider-to-native back-channel revocation. |
+| P03-8 | Run `44408689473` passed A on attempt 3. The hosted backend originals of the old attempt are no longer available via its artifact listing. | Reconcile federation's two real IdPs, safe linking and the operator's recovery path. Complete the Studio and sign-in manual check. |
+| P03-9 | Run `44895323320` at `db7776b9` passed A on attempt 1. Its post-merge B rerun refused the selector bound and PR identity, and two ordinary producers also failed tests. The quantified overflow was measured on the earlier `82d18d8d`. | Re-execute both layouts with the corrected bounds and real operator/role/bypass proof. PR #47 run `44909390165` passed B then A on the bounds-fix source under [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md). Its backend originals are no longer listed by GitHub. |
+| P03-10 | [Run 48940167227](https://github.com/HodeTech/LearnStack/actions/runs/48940167227) passed A on attempt 1. The PR head, tested checkout and landed merge share tree `c2320b76`. All 25 original ZIPs (57,047,876 bytes) were downloaded with attempt metadata and verified against API SHA-256 and entry CRCs. | Retain that A evidence. Obtain a complete current pair with DSAR product and manual controls. |
+
+Use two complete attempts of one hosted workflow run with opposite A/B
+layouts, matching source and toolchain, a distinct assignment and every
+required job and actual case population, without skips. Do not reuse
+passing siblings from a partial retry. Preserve original ZIPs before
+rerunning and before expiry with API IDs/digests, entry CRCs, attempt-level job outcomes,
+matches to the plan and production test manifests, maintained OpenAPI/SDK
+comparison, native resources and cleanup evidence, and public demo receipts.
+The existing selector limits, time ceilings and required check names apply.
+Once the reviewed steps and local verification are complete, open the
+requested PR and qualify the actual PR merge checkout while the PR is
+open, through both full attempts. Record base, head and checkout trees.
+A development dispatch is diagnostic and cannot replace the PR-only
+checks or their required-check read-back. If executable source changes,
+qualify the new source on both layouts. The evidence index can cite a
+documentation closeout by recording its exact source delta, its
+independent check results and which proof remains attached to the earlier
+eligible source.
+[GitHub rerun limits](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+govern when an old attempt can be rerun. A merged PR can lose the PR
+projection required by the aggregate. The still-open rerun window by
+itself does not establish historical qualification.
+
+**C17–C20 and related decisions before implementation.**
+
+- [Proposed ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  proposes the export reach, own global identity envelope, historical invitation
+  attribution, operator blocker lookup and matching closure witness. Prove
+  the hold recheck at the actual execution points, including a control
+  that activates an intervening hold. Phase 09 still owns the first hold
+  source with real domain records. Items 34 and 38 already have Accepted
+  amendments and remain regression cases.
+- [Proposed ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+  proposes the maximum retained download and the accessible data/consent
+  continuation. The opt-in organization label uses the Tenancy-owned
+  contract for an already admitted exact group, including its localized
+  fallback. Qualify the old SDK against the new API and use the pinned
+  comparison for served schema deltas. Check prior and new artifacts.
+  ADR-0109 owns prior and new invitation attribution proof.
+- Do the manual keyboard, screen-reader, focus/error, zoom/reflow, contrast
+  and deadline/recovery checks against the integrated source. Record date,
+  source, browser/assistive technology, locales, tenant/role, covered paths
+  and observed result using seeded data. Cover new-user entry, own profile,
+  Studio member/role/settings and switching, invitation acceptance/resend/
+  recovery, custom-field and consent forms, federation login and management,
+  personal data, retained entry, and Studio DSAR. Exercise expiry, conflicts,
+  429 and 503 where each journey can produce them. Count automation separately.
+  Keep the earlier manual attribution and obtain the maintainer's acceptance
+  for the integrated recheck. Link the recorded evidence in the PR under
+  [Accessibility Standards](../standards/16-accessibility.md#process).
+- Review every unresolved row in the
+  [P03-10 owed decision register](#p03-10--owed-adr-amendments-and-maintainer-decisions-2026-11-23)
+  against current code and the latest amendments. Bind each row to a fix,
+  test, truthful carrier correction, superseding decision or an existing
+  named owner. Correct the four transaction-ID witnesses that still
+  go through `text::xid` with forward Identity/Tenancy migrations and
+  an app-role regression that isolates wraparound. Review the earlier
+  federation and operator closeout dispositions the same way. A proven
+  phase requirement stays in this packet. Report the scope of the
+  already decided Phase 11 purge, archived/offboarding and deployment
+  obligations, as well as Phase 06's expanded editors.
+- Apply the scoped revoked-Membership recovery and closure witness choices
+  in ADR-0109 to owed items 68 and 74. For item 73, keep the approved
+  Membership-tenant and sentinel redaction subjects and document the
+  retained rows in any never-member tenant. Phase 11 Data Operations
+  owns that distinct retention policy. For item 76, keep confirmation
+  and receipt navigation stable and make result text describe the
+  server-observed receipt state. The address supplies navigation alone.
+  Align Turkish consent copy on `rıza` and bring local setup in line with
+  the account-removal credential under item 69.
+- Verify the inherited contributor trigger before altering CI. The
+  repository collaborators listing showed one write-capable user at
+  entry. Remote rulesets and check names remain under their existing
+  approvals. G20 is due at the first affected assignable key or grant
+  contract change. This plan calls for neither.
+
+#### G18 · Inactive APISIX scaffold
+
+Use `/api/v1/*` for both versioned routes. Keep the existing finite
+method sets and explicit priorities, with Architecture 30's bands 400
+for health, 200 for OPTIONS, and 100 for the authenticated catch-all
+placeholder. Keep the `gated` Compose profile, existing health proxy,
+and disabled route-level OIDC. No Hub HMAC or operator credential belongs
+in the gateway. Keep internal Hub traffic on its independent mTLS listener
+and remove the misleading commented route proposal. Correct the active
+architecture, scaffold README and core config comment, Phase 02b's
+process-topology pointer, and Phase 11 dashboard references against
+[ADR-0015 Amendment 2](../decisions/0015-api-gateway-apisix.md#amendment-2--hangfire-dashboard-guidance-withdrawn-2026-11-19)
+and [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md).
+
+Version 3.16.0 is pinned by the compose scaffold. Its
+[OIDC plugin schema](https://github.com/apache/apisix/blob/3.16.0/apisix/plugins/openid-connect.lua#L400-L428)
+requires a `client_secret` field even in bearer-only mode. The disabled
+scaffold carries no secret. Correct Architecture 30's Rule 3 example and
+the Phase 03 gateway text to distinguish plugin schema from the ban on
+reusing the Hub key. Phase 11 qualifies the pinned plugin's exact schema
+and validation path using a separate trust domain. Production public-route allowlisting,
+route lint and real activation stay with
+[Phase 11](phase-11-production-hardening.md) under ADR-0035. An isolated
+scaffold smoke exercises health and CORS priority against the pinned image.
+The negative controls check unmatched versions and the absence of an
+internal Hub route from that scaffold.
+
+#### Implementation sequence
+
+| Step | Coherent change | Evidence and review focus |
+|---|---|---|
+| 1. Exit enforcement | Correct the APISIX scaffold and related carriers. Raise LS0001 and LS0002 to Error using default analyzer severity and remove their warning exemptions. Reconcile scoped suppression proofs and standards. | Clean CI Release build and compiler dirty/clean cases in local and CI-like settings. Unchanged LS0001 Domain/Application and LS0002 production-wide coverage. Check real scaffold route matching, method visibility and dormant credentials. |
+| 2. Data rights and recovery | Complete the approved Audit projection, invitation ownership, runtime eligibility checks, and closure recovery. Fix inherited database witnesses and any applicable backend gap found by the production census. | Actual jobs and operator acts, PostgreSQL under the intended roles, new and existing data, exact grants, concurrency and retry, payload minimization and bounded reads. |
+| 3. Retained access and product journeys | Deliver the batched download, accessible continuation and exact organization labels across API, SDK and web. Finish and recheck affected Studio, entry and recovery journeys against the real stack. | Keycloak and native HTTPS, generated contracts, quota and maximum-size performance, cleanup, equivalent English/Turkish copy, keyboard, screen reader and recovery. |
+| 4. Integrated exit proof and handoff | Complete D01–D16, C01–C21 and inherited rule evidence, qualification and final owning docs. Prepare the reviewable development-to-main PR. | Full relevant local suites, link/index guards, exact-source complete hosted A/B with originals, manual record, truthful phase status and PR checks. |
+
+Each step has its own implementation commit, two independent review
+rounds with fresh reviewers in round two, and separate commits for
+verified fixes. Review the actual step boundary and its adjacent
+contracts. The next step starts after the previous fixes and review
+evidence are recorded. The branch remains `development`.
+
+### P03-11 maintainer review and acceptance (2026-12-12)
+
+The maintainer accepted G17/G18 and authorized acceptance of the corrected
+ADR-0109 and ADR-0110 after review. This decision precedes all implementation.
+G17 requires the fresh full A/B pair on the actual open PR checkout, retains
+the historical gaps and requires C20 maintainer evidence. G18 corrects the
+inactive scaffold and carrier statements, and leaves gateway activation,
+the allowlist and route lint with Phase 11.
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+names the signing/runtime and database owners, request/attempt/connection
+binding, bounded RLS selector and version 2 bundle. It keeps export
+fulfilling inside the business transaction and orders the final hold check
+with hold writers. It specifies the User transition order, sibling closure
+semantics and authorized blocker/revoked-member reads. C17 now distinguishes
+the confined self Audit exception from exact administrator-group reach.
+
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+keeps streaming within one owner and specifies browser-visible failure
+instead of promising that no partial bytes ever reach a client. It names
+the batch paths and their encoded ceiling, preserves old clients, and
+uses untimed safe preparation with fresh interactive re-entry. The
+refresh-only continuation and proposed 55-minute chain are superseded.
+The decision preserves the four-step plan and records material choices
+before the affected writers. Implementation, hosted evidence and manual
+acceptance have their own records.
