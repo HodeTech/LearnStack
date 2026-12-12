@@ -1026,6 +1026,15 @@ the fence omits and without which the grants add nothing: measured,
 an **unset** variable leaves the placeholder unbound and aborts init rather than
 creating a passwordless superuser-adjacent role — failing loud is the point.
 
+Among the login roles only the migration owner receives `TEMPORARY` for the transaction-local
+Role and Tenant creation receipts. The bootstrap revokes that privilege
+from the runtime roles. Before upgrading an existing database, reapply
+the role script as its administrator with the deployment's current role
+configuration. The creation migrations refuse a missing owner grant.
+[ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md)
+and [ADR-0042](../decisions/0042-tenant-provisioning-cross-aggregate-transaction.md) retain their
+original creation boundaries.
+
 The shipped script also creates the two confined roles after the four, with the same
 shape and `NOINHERIT NOBYPASSRLS` (`ingress_pw` and `rebind_pw`), converges their
 attributes, revokes every membership either holds or is granted, and adds both to the
@@ -1052,6 +1061,7 @@ CREATE ROLE learnstack_outbox_admin LOGIN PASSWORD :'outbox_pw'    BYPASSRLS;
 \getenv db POSTGRES_DB
 GRANT CONNECT ON DATABASE :"db"
     TO learnstack_migration, learnstack_app, learnstack_platform, learnstack_outbox_admin;
+GRANT TEMPORARY ON DATABASE :"db" TO learnstack_migration;
 
 -- Since PostgreSQL 15 the public schema no longer grants CREATE to PUBLIC, and the
 -- schema is owned by pg_database_owner. Without the CREATE grant below the first
@@ -1158,6 +1168,18 @@ the applied schema. Root UPDATE supports publication and concurrency;
 satellite UPDATE/DELETE and root DELETE have no Phase 02d command and are not
 pre-granted. Their later introduction requires the owning command's decision and
 coverage. No Education privilege is granted to `PUBLIC` or the outbox role.
+
+The [subject export projection](#subject-export-projection-and-hold-ordering)
+has a separate non-login role. Its only public relation grant is
+column-level SELECT on `audit_log` for `id`, `timestamp`, `tenant_id`,
+`organization_id`, `actor_user_id`, `module`, `operation`, `operation_type`,
+`operation_class`, `entity_type`, `entity_id`, `outcome`, `ip_address`,
+`user_agent`, `before_state`, `after_state`, `changes`, `metadata` and
+`identity_creation_subject_key`. It cannot alter these rows. Its only
+private table grant is SELECT on `audit_export_private.signing_keys`.
+The projected key is a stored derivative of immutable creation evidence.
+Its inputs remain under the append-only guard. Before-update comparison
+excludes the generated value because PostgreSQL has yet to compute it.
 
 **`audit_log`'s `UPDATE` is column-restricted, and the column list is the control.**
 `learnstack_platform` may rewrite only the six columns a GDPR erasure touches —
@@ -5113,11 +5135,16 @@ their independent bounded ownership after caller cancellation.
 The closed `ContextualIdentityStorageControl` saves one complete Role or Membership
 graph on that owner. During only that tracked save it suspends EF's automatic
 savepoints, restoring the previous flag in `finally`; every save failure poisons
-the whole unit. No partial repair or save retry is admitted. This lets the finite
-initial-Role guard verify its tuple's `xmin` against the current top transaction
-both during mutation and after `SaveChanges`, without a released-subtransaction
-lock or snapshot heuristic. Ordinary module contexts and global binding saves
-retain automatic savepoints. The exact adapter/caller census and real success,
+the whole unit. No partial repair or save retry is admitted. The Role's `AFTER INSERT` trigger records its ID and full
+`xid8` in an owner-private temporary table with `ON COMMIT DROP`.
+Only an actual insertion issues a receipt. Both initial-Role guards query
+`fn_identity_role_created_in_xact`, executable by the app role. The capture
+and verification functions use the migration owner and a fixed
+`pg_catalog` search path. Both check the local temporary schema,
+relation kind and owner. Neither commit nor rollback leaves a receipt.
+A retained Role cannot regain initial authority after logical restore,
+connection reuse or a transaction ID wrap. Ordinary module contexts and global binding saves retain automatic
+savepoints. The exact adapter/caller census and real success,
 constraint-failure and cancellation controls prove restoration, full rollback
 and the unchanged sibling-context default. The common coordinator still owns
 physical commit and central MUST durability.
@@ -5321,9 +5348,12 @@ same Tenant's Active, nondeleted Organization. Initial provisioning retains its
 untouched version-zero creation shape and temporary NULL/default sequence in
 one transaction. Every retained NULL-default Tenant UPDATE, including an
 unchanged-default no-op or version/stamp reset, requires the exclusive fence
-before returning. A tuple's current-transaction `xmin` alone does not prove
-INSERT-first origin; the preceding retained update cannot manufacture that
-exception without the fence. Deployment preflight refuses an invalid established default
+before returning. The Tenant `AFTER INSERT` trigger uses the same
+transaction-local receipt rules as Role creation, in a separate
+Tenancy-owned temporary relation. The application and platform writers
+can call `fn_tenancy_tenant_created_in_xact` to check the exact ID on
+their own backend. They cannot issue a receipt or retain it for a later
+transaction. Deployment preflight refuses an invalid established default
 without repair. The migration owner temporarily disables the two tables' RLS
 under transaction-held DDL locks to inspect retained rows, restores ENABLE/FORCE
 before commit, and rolls the whole change back on refusal. Runtime queries never
@@ -5751,7 +5781,9 @@ definer and the fifteenth logical tenant setter, implemented by the same four ph
 writers. The [User status witness](#the-user-status-witness) of the data-request guard
 is the eighteenth definer; it adds no logical tenant setter. The
 [delayed mirror's subject status](#the-delayed-mirrors-subject-status) is the nineteenth
-definer; it adds no logical tenant setter either. The operator act executor
+definer. Administrator standing adds one, and the transaction-local
+Role and Tenant receipts each add a capture trigger function and a verifier.
+None of these functions adds a logical tenant setter. The operator act executor
 that installs an operator act's resolved context is a fifth logical writer of the
 context accessor, beside the four of
 [ADR-0036 Amendment 2](../decisions/0036-tenant-resolution-trusted-inputs.md) (the Hub
@@ -6643,6 +6675,48 @@ Real PostgreSQL as each role:
 - `PlatformOperatorHttpTests` and `PlatformAdminGateTests`: the routes, their
   statuses and contract, and the pair of permissions, each held alone.
 
+## Subject export projection and hold ordering
+
+**Derives from:** [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
+
+For the P03-11 writer, the Audit projection applies only under its
+`learnstack_audit_export` owner and signed job, attempt, backend PID, full
+transaction ID and page witness. Audit consumes the verifying job and
+Identity definers. They execute only for that owner. The canonical audit
+policy adds the witnessed SELECT arm and keeps FORCE RLS and its existing
+write checks. The accepted record owns the exact row selector and custody.
+
+The administrator runs `02-create-roles.sql` and `03-audit-export.sql` before
+migrations. The projection role has no login, membership, schema creation
+or bypass right. Its database `TEMPORARY` privilege supports only its
+transaction-local sequence. The administrator owns the isolated pgcrypto
+installation. The owner can call only its byte-array HMAC overload there.
+The public definer delegates to the private invoker `read_page`. The job
+verifier and request verifier run as `learnstack_migration`. The latter
+inserts and deletes a PID and full transaction ID receipt for that person's
+Memberships inside its call. The Membership policy adds this read condition
+for the migration owner during an app session. Neither policy changes its
+write checks. PostgreSQL checks function privileges even for unselected
+branches. The two policy helpers are invokers with explicit role checks.
+Runtime login roles have no private schema usage.
+
+The projection validates every signed page and the final receipt. Ordinal
+zero creates a private temporary table. Each read consumes the next ordinal
+and advances its cursor before releasing rows. The selector operates only
+while the verified row is active. Closing deletes that row and leaves the
+empty table until commit to prevent reuse of the first ordinal. A retry
+requires a new transaction and attempt. The [deployment procedure](../runbooks/data-export.md#provision-the-audit-witness-key)
+owns key custody and recovery.
+
+The same User fence serializes hold activation and release with individual
+execution commitments. A hold is effective after commit in the database
+used by the gate. Export observes eligibility again in its existing fenced
+READ COMMITTED publish transaction. A blocked export writes the two
+terminal arrows inside that transaction. A closure's User moves before its
+initiating closure and sibling arrows. Ordinary RLS, context and fence order
+remain the baseline. The [Phase 03 Status](../roadmap/phase-03-identity-admin.md)
+owns implementation and evidence.
+
 ## Retained own data-request scope
 
 **Derives from:**
@@ -6705,8 +6779,11 @@ runs as the owner, that is, to a definer body. It is state-bound, not caller-bou
 policy cannot see which function is running. No other definer reads either table in that
 state: the self-discovery and creation definers require an identity announcement, the
 Membership guards run inside a tenant's write, the provider definers run for their own
-login role, the consent definer reads only its own table, and no other definer body
-names `data_subject_requests`. The definer census pins every body, so a new definer that
+login role and the consent definer reads only its own table. The subject
+export verifier and delayed export eligibility projection both require
+a writable transaction in the announced group. Only own-scope discovery
+uses the unannounced read-only arm of `data_subject_requests`.
+The definer census pins every body, so a new definer that
 would read through these arms is a reviewed change. The arms are read-only by their own
 predicate; the artifact, ticket and chunk tables gain none.
 
@@ -6716,8 +6793,10 @@ predicate; the artifact, ticket and chunk tables gain none.
 ([Security § The out-of-band setters](11-security.md#the-out-of-band-setters)). It
 consumes a single-use immutable operation/actor/subject/real-host/group/mode witness
 (`OwnDataRequestScopeWitness`) on a fresh physical owner: `list` and `read` are physical
-READ ONLY, `create`, `cancel`, `ticket`, `chunk` and `revoke` ordinary READ WRITE. It
-announces exactly the witness's group through the one witness-aware core, never joins or retargets
+READ ONLY. Creation, cancellation, ticket mint, chunk or batch read, revocation and
+`ScopeLabel` use ordinary READ WRITE. The two download shapes share `Chunk`.
+The label read commits MUST evidence and Tenancy projects only the name in
+that witnessed organization. The setter announces exactly the witness's group through the one witness-aware core, never joins or retargets
 an owner, and supplies no Membership, ordinary native session or tenant-wide
 `app.scope`. Its context origin, `HostAndOwnDataRequestScope`, reaches only operations
 of the `OwnDataRequestEntry` policy kind. Its one minter is the native retained-entry
@@ -6771,7 +6850,9 @@ else, and only:
 - with `result` changed only in the audit log's four retained kinds,
   `audit_actor_reference`, `audit_entity_reference`, `audit_metadata_reference` and
   `unscoped_audit_rows`, so the tenant side's record stays as its participants wrote it
-  (`Data request result refused.`).
+  (`Data request result refused.`). The operator writes the three final
+  group counts and omits unscoped evidence from the ordinary receipt.
+  The guard admits removal of a previous `unscoped_audit_rows` key.
 
 The branch stamps `updated_at` from the database clock, never earlier than the row's
 last stamp, `updated_by` as `UserId.SystemActor` and `completed_at` as that
@@ -6852,6 +6933,29 @@ status only after the snapshot. All three are forward-only, and the head of the 
 chain is pinned in `MigrationRollbackTests`. Every arrow reads its witnesses in SQL on
 the connection that writes: the subject's User status, the request's own state and the
 advisory fences that connection holds. None of them trusts a flag a caller passes.
+
+### Closure eligibility for delayed work
+
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+admits two Boolean Identity projections in `public`. Both are owned by
+`learnstack_migration`, run as SECURITY DEFINER with `search_path=pg_catalog`
+and qualified objects, have no PUBLIC execute and admit only
+`learnstack_app` among runtime roles. Keep column privileges, existing
+owner read policies and the trigger-only User witness unchanged.
+
+| Function | Exact evidence | Commitment |
+|---|---|---|
+| `fn_identity_invitation_prepare_allowed(uuid,uuid,uuid)` | Pending invitation, current generation and delivery job, stored inviter | Read after the shared Tenant fence and invitation row lock in Prepare. On a positive result the caller checks the locked expiry against `clock_timestamp()` in the same statement. |
+| `fn_identity_export_publish_allowed(uuid)` | Requested export and stored subject, either origin | Observe before collection. Decide again after exclusive User, shared Tenant and request locks, in that order. |
+
+Require a writable READ COMMITTED transaction, exact tenant and nullable
+organization, no widening or ambient subject selector. Check session
+and owner. Derive the User from the scoped record. Active permits work.
+Only confirmed Closing or Closed can refuse for inactivity. A stale row
+requires the ordinary stale-work check. Unknown evidence for a current
+record or a failed read aborts work. Read in a separate statement after
+a wait. Begin's exclusive Tenant fences order Prepare and its exclusive
+User fence orders publication. Hold neither across SMTP or collection.
 
 ### The closure's fences
 
@@ -6973,7 +7077,13 @@ each refused with its own `23514` message:
   ([ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md)
   § 10);
 - every participant tenant's key is held exclusively
-  (`User closure tenant fence refused.`).
+  (`User closure tenant fence refused.`);
+- [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  requires a closure of this User. Begin needs a `scheduled` row due by
+  `clock_timestamp()`. Finalize needs a `fulfilling` row, even when it
+  completes additional scheduled siblings. Update the User before the
+  witnessing request in the same transaction. The trigger refuses a
+  missing witness with `User closure request witness refused.`.
 
 The function then stamps `row_version` one higher, `updated_at` from the database
 clock, never earlier than the row's last stamp, and `updated_by` as
@@ -7010,12 +7120,9 @@ begun, so Finalize completes every one of them with the one it finalizes, under 
 same witnesses, and none stays open behind a closed account. Every other arrow, kind,
 origin and status stays refused. The
 application role's arrows include none of these four, and its `UPDATE` arm refuses
-every write of a closure's row but one that keeps it `scheduled` or cancels it
-(`Data request transition refused.`), so a closure the platform made `fulfilling` is
-written by these arrows alone; its own refusal record
-([ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) § 7)
-still admits a code on a scheduled request, a closure's included, and no
-application path writes one on a closure.
+every closure update except cancellation of a scheduled request
+(`Data request transition refused.`). Only the platform arm records a
+refusal on a scheduled closure or advances a fulfilling closure.
 
 ### The User status witness
 
@@ -7032,7 +7139,9 @@ Active for every export, erasure and closure of the person or an administrator
 a filing admitted while the person was Active whose transaction reaches the fence only
 after a Begin or a Finalize committed inserts nothing: no closure stays `scheduled`
 behind a closed account, and no administrator files for a person whose account is
-closing. A Closed subject has no request of any origin.
+closing. No request of any origin can be filed for a Closed subject.
+Previously filed requests can remain, including an unserved group's
+export pending its locked cancellation when service resumes.
 
 The application role cannot read another person's `users` row, so the arm asks
 `public.fn_identity_user_status(target uuid)`, which returns `text`: a `plpgsql`

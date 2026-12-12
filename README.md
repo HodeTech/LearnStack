@@ -148,8 +148,9 @@ before the first `make dev` import and keep them across reruns.
 [Realm setup and recovery](infra/keycloak/README.md#secret-continuity-and-recovery)
 
 API startup requires the invitation SMTP settings and encryption key ring,
-plus the data export key ring `DataExport__KeyRing`. Keycloak's account
-verification sender is needed for the full new-recipient journey.
+plus the data export key ring `DataExport__KeyRing`. Migration and API startup
+share a separate [Audit witness key](docs/runbooks/data-export.md#provision-the-audit-witness-key).
+Keycloak's account verification sender is needed for the full new-recipient journey.
 [Invitation configuration](docs/modules/identity/providers.md#configuration-surface-and-source-bindings) ·
 [Data export keys](docs/runbooks/data-export.md) ·
 [Recipient verification](infra/keycloak/README.md#invitation-email-and-recipient-verification)

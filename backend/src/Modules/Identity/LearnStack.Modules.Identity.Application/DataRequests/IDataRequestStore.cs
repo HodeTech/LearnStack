@@ -28,6 +28,12 @@ public interface IDataRequestStore : IAggregateWriteStore<DataSubjectRequest, Da
     /// <summary>The executing data-request job: refuses a caller that is not one of the module's export or erasure job roots.</summary>
     BackgroundJobId RequireCurrentJob();
 
+    /// <summary>
+    /// The current export job's subject is Active (true) or Closing/Closed (false). A missing projection
+    /// requires checking for stale work under lock and aborting if the request is still current (ADR-0111).
+    /// </summary>
+    Task<bool?> ExportPublishAllowedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken);
+
     /// <summary>The request in the ambient group, locked for update; <see langword="null"/> when absent.</summary>
     Task<DataSubjectRequest?> FindLockedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken);
 

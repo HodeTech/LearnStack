@@ -249,6 +249,11 @@ export function DataRequestDirectory({
         {admin('data_requests.from_member')}{' '}
         <a href="/studio/members">{admin('data_requests.open_members')}</a>
       </p>
+      {snapshot.capabilities?.canManageMemberships && (
+        <p>
+          <a href="/studio/data-requests/erasure">{admin('data_requests.erasure_page.lookup')}</a>
+        </p>
+      )}
       <section aria-labelledby="data-request-list-title">
         <h2 id="data-request-list-title">{admin('data_requests.list_title')}</h2>
         {view.items.length === 0 ? (
@@ -502,9 +507,8 @@ export function MemberDataRequests({
 }
 
 /**
- * ADR-0106 §§ 3, 11: the erasure filing for a Revoked Membership, the page a revocation leads to. A Revoked Membership
- * has no member page and nothing about it is read here: the statement of what is erased and kept, the 24-hour window
- * and the explicit confirmation precede the one form, and the API refuses any Membership it does not cover.
+ * ADR-0109: a revoked member has no member page. The limited read supplies the ID and revocation time for
+ * verification before confirmation. The API checks eligibility again when the administrator files.
  */
 export function DataRequestErasure({
   snapshot,
@@ -522,9 +526,25 @@ export function DataRequestErasure({
       <p>
         <a href="/studio/data-requests">{admin('data_requests.back')}</a>
       </p>
-      {view.membershipId === null ? (
+      {view.target === null ? (
         <>
-          <p>{admin('data_requests.erasure_page.missing')}</p>
+          <p id="erasure-lookup-help">{admin('data_requests.erasure_page.missing')}</p>
+          <form method="get" action="/studio/data-requests/erasure">
+            <label htmlFor="erasure-membership">
+              {admin('data_requests.erasure_page.identifier')} ({admin('invitations.required')})
+            </label>
+            <input
+              id="erasure-membership"
+              name="membership"
+              required
+              aria-required="true"
+              maxLength={36}
+              autoComplete="off"
+              pattern="[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+              aria-describedby="erasure-lookup-help"
+            />
+            <button type="submit">{admin('data_requests.erasure_page.lookup')}</button>
+          </form>
           <p>
             <a href="/studio/members">{admin('data_requests.open_members')}</a>
           </p>
@@ -532,9 +552,16 @@ export function DataRequestErasure({
       ) : (
         <>
           <p>{admin('data_requests.erasure_page.revoked')}</p>
-          <p>
-            {admin('data_requests.erasure_page.membership')}: <code>{view.membershipId}</code>
-          </p>
+          <dl className="auth-values auth-data-request-facts">
+            <dt>{admin('data_requests.erasure_page.membership')}</dt>
+            <dd>
+              <code>{view.target.membershipId}</code>
+            </dd>
+            <dt>{admin('data_requests.erasure_page.revoked_at')}</dt>
+            <dd>
+              <Instant value={view.target.revokedAt} locale={copy.locale} />
+            </dd>
+          </dl>
           <p>{admin('data_requests.erasure.summary')}</p>
           <p>{admin('data_requests.erasure_page.only_revoked')}</p>
           <details className="auth-danger">
@@ -561,7 +588,7 @@ export function DataRequestErasure({
             <p id="data-erasure-timing">{admin('data_requests.erasure.timing')}</p>
             <form action="/api/studio/data-request-erasure" method="post">
               <FormIdentityFields snapshot={snapshot} index={0} />
-              <input type="hidden" name="membershipId" value={view.membershipId} />
+              <input type="hidden" name="membershipId" value={view.target.membershipId} />
               <fieldset className="auth-data-request-confirm">
                 <legend>{admin('data_requests.erasure.legend')}</legend>
                 <label>

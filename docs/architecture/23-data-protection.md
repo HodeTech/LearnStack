@@ -33,9 +33,11 @@ fulfillment remains with its named owners.** Jointly Accepted
 [ADR-0072](../decisions/0072-application-owned-identity-bootstrap.md) and
 [ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md)
 require these controls before the first identity writer. Step 3 adds 17 reviewed
-global scalars; Step 4 adds 36 contextual scalars. The complete census covers six
-contexts, 26 entities and 254 scalar properties. Neither classification nor
-storage fulfills an erasure request.
+global scalars. Step 4 added 36 contextual scalars. At P03-1 the census
+covered six contexts, 26 entities and 254 scalar properties. Later packets
+expanded the model. The [phase evidence](../roadmap/phase-03-exit-evidence.md#source-and-execution-record)
+records the integrated counts, including the empty Platform context.
+The classification census and the erasure workflow have separate tests.
 
 P03-1 Step 2 implements reviewed declarations in each module's EF mappings and
 `PersonalDataModelCensus` in common Infrastructure. Each module owns declarations
@@ -132,14 +134,13 @@ Both KVKK Madde 11 ("kişisel verileri elde etme") and GDPR Article 15 require g
   short-lived ticketed download in their live session, readable for a fixed period after
   completion and revocable; no URL is a bearer credential. ADR-0107 § 4 owns both
   lifetimes and the [Identity module](../modules/identity/README.md) the ticket bound.
-- Delivered (P03-10 Step 1): the export job (`identity.data_export_tenant.v1` /
-  `identity.data_export_organization.v1`) runs on the group's own transaction; Identity,
-  Tenancy and Audit export sections, Customization and Education only describe
-  `attribution_reference`. Every identifier in the bundle but the request's own is
-  written `self` or `third_party`. The ceiling is `DataExport:MaxBytes`, the chunks are
-  sealed under the `DataExport:KeyRing` secret, both checked at API startup, and a
-  capped section is stated in the bundle and in the artifact's `truncation` receipt
-  column.
+- The export job (`identity.data_export_tenant.v1` or
+  `identity.data_export_organization.v1`) runs in the group's transaction. Identity,
+  Tenancy and Audit supply data. Customization and Education only describe
+  `attribution_reference`. The only raw identifier is the request's own. References
+  to people use `self` or `third_party`, and an automated actor uses `system`.
+  The API checks the `DataExport:MaxBytes` ceiling and the `DataExport:KeyRing`
+  secret used to seal the chunks at startup.
 - Plaintext in memory is cleared on a best-effort basis only: the buffers the export
   and download code own (the bundle's segments, each decrypted chunk, the parsed
   ticket and chunk request bodies) are overwritten with zeros, but managed strings,
@@ -148,17 +149,22 @@ Both KVKK Madde 11 ("kişisel verileri elde etme") and GDPR Article 15 require g
   personal data and secrets (the export key ring, session material) and are handled
   as such: not collected by default, access-controlled when taken, and deleted after
   use ([Data export runbook](../runbooks/data-export.md)).
-- Delivered reach and counts (P03-10 Step 1). The
-  [Identity module's bundle sections](../modules/identity/README.md#export-bundle-sections)
-  own the section contents, the audit reach words, the caps and the retained counts;
-  this document states only what they mean for the person:
-  - **The audit section is not the person's whole audit trail.** The job reads under the
-    row policy without a tenant-wide witness, so an export reaches one group's rows and
-    says so in its first record (`complete` is `false`). Rows the person caused in an
-    organization where they have no Membership of any status reach **no** export of
-    theirs, because no export can be filed in a group without one. The "whole tenant"
-    reach of ADR-0107 § 3 and ADR-0108 § 4 is not delivered and needs its own decision.
-  - **A cap truncates and says so**; it does not fail the request.
+- The [Identity module's bundle sections](../modules/identity/README.md#export-bundle-sections)
+  define the contents, limits and counts under
+  [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
+  - **Personal exports.** In version 2 only Audit extends beyond the request's
+    group. A signed read bound to the live job and person includes their activity
+    and records about their User and Memberships across the tenant, even where
+    they acted without a Membership. Matched global account creation events and
+    unsuccessful attempts contribute limited event details. Invitations stay
+    in the group and include only those the person sent or accepted.
+  - **Administrator-filed exports** stay within the exact group in every section.
+    Existing encrypted version 1 files retain their original, narrower personal reach.
+  - **Coverage.** In version 2, `audit_scope` records whether the selection finished
+    within its declared reach and any limit that intervened. A byte cap leaves
+    included and total counts on the person's receipt. A Membership limit omits
+    all Audit entries without a total. Group administrators cannot see personal
+    Audit truncation counts.
   - **The retained list is partial.** The tenant side counts the kinds its participants
     own and the operator's completion sets the audit log's kinds from the redaction; a
     kind not listed is retained and not counted, not zero. The web surface's retention
@@ -347,6 +353,11 @@ govern personal data; exclusion here grants no erasure exemption.
 | `data_export_artifacts` | Synchronous export receipt metadata (ADR-0107 § 4): subject, request, key-ring label, lifecycle, and the bundle's size, chunk count and immutable closed truncation statement (ADR-0107 § 3: collection names and counts), classified `Audit` because they measure the person's data; pseudonymous identifiers and counts, no content or key; retained as `request_receipt` after its chunks are purged |
 | `data_export_tickets` | Synchronous session-bound download cursor (ADR-0107 § 4): subject, artifact and credential digests only, never the ticket value; retained as `request_receipt`; the digests outlive the ticket's expiry until Phase 11's retention purge nulls them |
 | `data_export_chunks` | Synchronous encrypted export bundle (ADR-0107 § 4): PII-Sensitive AES-256-GCM ciphertext of the subject's own data, never in an EF snapshot or audit row; purged at revocation, expiry or erasure, not an asynchronous delivery copy |
+| `pg_temp.ls_tenant_creations` | Tenancy creation check. Only the current transaction can use the tenant identifier and full transaction ID. The relation drops on commit. |
+| `pg_temp.ls_role_creations` | Identity creation check. The role identifier and full transaction ID have the same transaction lifetime. |
+| `audit_export_private.signing_keys` | Deployment key material and version for ADR-0109. No person, export payload or job argument. Follow [key custody](../runbooks/data-export.md#provision-the-audit-witness-key). |
+| `audit_export_private.membership_receipt` | ADR-0109 verifier coordination. The migration owner inserts the backend ID, full transaction ID, tenant and subject, then removes the row within the same transaction. WAL and backup controls still apply. |
+| `pg_temp.ls_audit_export_sequence` | ADR-0109 self-export sequence, linked to the job, attempt, subject, scope, memberships and cursor. This is transaction-local verification state. The table drops on commit. |
 <!-- async-store-module-exclusions:end -->
 
 LearnStack job-table no-delete triggers also bind the owner; BYPASSRLS is not

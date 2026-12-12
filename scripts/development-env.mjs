@@ -1,23 +1,30 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 
 export function developmentEnvironment(template) {
-  const secret = randomBytes(32).toString('base64url');
+  const removal = randomBytes(32).toString('base64url');
   let source = template;
-  for (const key of ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'AccountRemoval__ClientSecret']) {
+  for (const [key, secret] of [
+    ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', removal],
+    ['AccountRemoval__ClientSecret', removal],
+    ['DataExport__AuditWitnessKey', randomBytes(32).toString('base64')],
+  ]) {
     const assignment = new RegExp('^' + key + '=([^\\r\\n]*)$', 'gm');
     const matches = [...source.matchAll(assignment)];
     if (matches.length !== 1 || matches[0][1] !== '')
-      throw new Error('Development account removal requires one blank template field for ' + key);
+      throw new Error('Development configuration requires one blank template field for ' + key);
     source = source.replace(assignment, key + '=' + secret);
   }
   return source;
 }
 
-export function createDevelopmentEnvironment(file, template) {
+export function createDevelopmentEnvironment(file, template, preflight) {
   if (existsSync(file)) return;
   const source = developmentEnvironment(readFileSync(template, 'utf8'));
+  preflight?.(source);
   try {
     writeFileSync(file, source, { flag: 'wx', mode: 0o600 });
   } catch (error) {
@@ -26,5 +33,21 @@ export function createDevelopmentEnvironment(file, template) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  createDevelopmentEnvironment('.env', '.env.example');
+  // make seed can materialize the default file before the seed owner starts.
+  // Qualify that exact candidate without adding API dependencies to make install.
+  let preflight;
+  if (process.env.LEARNSTACK_SEED_PREFLIGHT === '1'
+      && resolve(process.env.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env') === resolve('.env')) {
+    const { readLocalWebProjection } = await import('./compose.mjs');
+    const { auditWitnessEnvironment } = await import('./demo-database.mjs');
+    const { realmFailureNotice } = await import('./development-realm-errors.mjs');
+    preflight = source => {
+      try { auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env')); }
+      catch (error) {
+        console.error(realmFailureNotice(error));
+        process.exit(1);
+      }
+    };
+  }
+  createDevelopmentEnvironment('.env', '.env.example', preflight);
 }

@@ -23,6 +23,7 @@ import type {
   OwnMembershipProfile,
   PermissionRegistry,
   ProfileInput,
+  RevokedMembershipErasureTarget,
   RoleDetail,
   RoleDirectory,
 } from './administration-contract.js';
@@ -63,6 +64,8 @@ export {
 export {
   DATA_EXPORT_ARTIFACT_STATUSES,
   DATA_EXPORT_CHUNK_BYTES,
+  DATA_EXPORT_BATCH_CHUNKS,
+  DATA_EXPORT_BATCH_RESPONSE_BYTES,
   DATA_REQUEST_FAILURE_REASONS,
   DATA_REQUEST_KINDS,
   DATA_REQUEST_LAST_REFUSALS,
@@ -402,6 +405,20 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         200,
         options,
       ),
+    getRevokedMembershipErasureTarget: async (id: string, options?: AdministrationReadOptions) => {
+      const outcome = await request<RevokedMembershipErasureTarget>(
+        'erasureTarget',
+        () => {
+          const membership = resource('/api/v1/identity/memberships', id);
+          return membership ? { path: membership + '/erasure-target' } : undefined;
+        },
+        200,
+        options,
+      );
+      return outcome.kind === 'success' && outcome.data.membershipId !== id
+        ? ({ kind: 'invalid-response', reason: 'invalid-success' } as const)
+        : outcome;
+    },
     getOwnProfile: (options?: AdministrationReadOptions) =>
       request<OwnMembershipProfile>(
         'profile',

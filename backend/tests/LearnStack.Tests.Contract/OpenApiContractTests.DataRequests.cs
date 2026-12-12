@@ -25,6 +25,7 @@ public sealed partial class OpenApiContractTests
         new("/api/v1/identity/me/data-requests/{id}/artifact/revocations", "post", "RevokeOwnDataExport", DataRequestShape.Mutation, "AdministrationVersionReceipt", "EmptyAdministrationInput"),
         new("/api/v1/identity/me/data-requests/{id}/artifact/tickets", "post", "MintOwnDataExportTicket", DataRequestShape.Ticket, "DataExportTicketResponse", "EmptyAdministrationInput"),
         new("/api/v1/identity/me/data-requests/{id}/artifact/chunks", "post", "ReadOwnDataExportChunk", DataRequestShape.Ticket, "DataExportChunkResponse", "DataExportChunkInput"),
+        new("/api/v1/identity/me/data-requests/{id}/artifact/chunk-batches", "post", "ReadOwnDataExportChunkBatch", DataRequestShape.Ticket, "DataExportChunkBatchResponse", "DataExportChunkBatchInput"),
         new("/api/v1/identity/data-requests/exports", "post", "CreateDataExportForSubject", DataRequestShape.Create, "DataRequestAcceptedResponse", "DataExportForSubjectInput"),
         new("/api/v1/identity/data-requests/erasures", "post", "CreateDataErasureForSubject", DataRequestShape.Create, "DataErasureAcceptedResponse", "DataExportForSubjectInput"),
         new("/api/v1/identity/data-requests", "get", "ListDataRequests", DataRequestShape.Read, "DataRequestPage", null),
@@ -39,6 +40,7 @@ public sealed partial class OpenApiContractTests
     private static readonly DataRequestOperation[] RetainedDataRequestOperations =
     [
         new("/api/v1/identity/data-request-entry/scopes", "get", "ListRetainedDataRequestScopes", DataRequestShape.Read, "RetainedDataRequestScopePageResponse", null),
+        new("/api/v1/identity/data-request-entry/scope-label", "get", "ReadRetainedDataRequestScopeLabel", DataRequestShape.Read, "RetainedDataRequestScopeLabelResponse", null),
         new("/api/v1/identity/data-request-entry/requests", "get", "ListRetainedDataRequests", DataRequestShape.Read, "OwnDataRequestPage", null),
         new("/api/v1/identity/data-request-entry/exports", "post", "CreateRetainedDataExport", DataRequestShape.Create, "DataRequestAcceptedResponse", "EmptyAdministrationInput"),
         new("/api/v1/identity/data-request-entry/erasures", "post", "CreateRetainedDataErasure", DataRequestShape.Create, "DataErasureAcceptedResponse", "EmptyAdministrationInput"),
@@ -47,10 +49,12 @@ public sealed partial class OpenApiContractTests
         new("/api/v1/identity/data-request-entry/revocations", "post", "RevokeRetainedDataExport", DataRequestShape.Mutation, "AdministrationVersionReceipt", "RetainedDataRequestTargetInput"),
         new("/api/v1/identity/data-request-entry/tickets", "post", "MintRetainedDataExportTicket", DataRequestShape.Ticket, "DataExportTicketResponse", "RetainedDataRequestTargetInput"),
         new("/api/v1/identity/data-request-entry/chunks", "post", "ReadRetainedDataExportChunk", DataRequestShape.Ticket, "DataExportChunkResponse", "RetainedDataExportChunkInput"),
+        new("/api/v1/identity/data-request-entry/chunk-batches", "post", "ReadRetainedDataExportChunkBatch", DataRequestShape.Ticket, "DataExportChunkBatchResponse", "RetainedDataExportChunkBatchInput"),
     ];
 
     private static readonly string[] RetainedDataRequestSchemaNames =
-        ["RetainedDataRequestScopeResponse", "RetainedDataRequestScopePageResponse", "RetainedDataRequestTargetInput", "RetainedDataExportChunkInput"];
+        ["RetainedDataRequestScopeResponse", "RetainedDataRequestScopePageResponse", "RetainedDataRequestTargetInput", "RetainedDataExportChunkInput",
+            "RetainedDataRequestScopeLabelResponse", "RetainedDataExportChunkBatchInput"];
 
     private static List<string> RetainedDataRequestContractErrors(JsonNode document)
     {
@@ -67,7 +71,7 @@ public sealed partial class OpenApiContractTests
             var expected = new List<string>();
             var discovery = contract.Id == "ListRetainedDataRequestScopes";
             if (!discovery) expected.Add("group");
-            if (contract.Shape == DataRequestShape.Read) expected.AddRange(["cursor", "limit"]);
+            if (contract.Shape == DataRequestShape.Read && contract.Id != "ReadRetainedDataRequestScopeLabel") expected.AddRange(["cursor", "limit"]);
             if (contract.Shape is DataRequestShape.Create or DataRequestShape.Mutation) expected.Add("Idempotency-Key");
             if (contract.Shape == DataRequestShape.Mutation) expected.Add("If-Match");
             if (!parameters.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal), StringComparer.Ordinal))
@@ -145,8 +149,24 @@ public sealed partial class OpenApiContractTests
         "DataExportTruncationResponse",
         "DataExportArtifactResponse",
         "OwnDataRequestResponse", "OwnDataRequestPage", "DataRequestResponse", "DataRequestPage", "DataExportForSubjectInput",
-        "DataExportTicketResponse", "DataExportChunkInput", "DataExportChunkResponse",
+        "DataExportTicketResponse", "DataExportChunkInput", "DataExportChunkResponse", "DataExportChunkBatchInput", "DataExportChunkBatchResponse",
     ];
+
+    [Fact]
+    public async Task Batch_limits_cannot_widen_and_the_retained_label_cannot_move_into_scope_discovery()
+    {
+        var document = await Served();
+        DataRequestContractErrors(document).Should().BeEmpty();
+        var schemas = document["components"]!["schemas"]!;
+        schemas["DataExportChunkBatchResponse"]!["properties"]!["bytes"]!["maxLength"] = 1_398_105;
+        schemas["DataExportChunkBatchInput"]!["properties"]!["count"]!["maximum"] = 9;
+        schemas["RetainedDataExportChunkBatchInput"]!["properties"]!["count"]!["minimum"] = 0;
+        schemas["RetainedDataRequestScopeResponse"]!["properties"]!["displayName"] = new JsonObject();
+        DataRequestContractErrors(document).Should().Contain([
+            "data-request-batch:DataExportChunkBatchInput", "data-request-batch:RetainedDataExportChunkBatchInput",
+            "data-request-batch-bytes", "data-request-label-disclosure",
+        ]);
+    }
 
     private static List<string> DataRequestContractErrors(JsonNode document)
     {
@@ -195,6 +215,25 @@ public sealed partial class OpenApiContractTests
         foreach (var name in DataRequestSchemaNames)
             if (document["components"]?["schemas"]?[name] is not JsonObject schema || schema["additionalProperties"]?.GetValue<bool>() != false)
                 errors.Add("data-request-schema:" + name);
+        var schemas = document["components"]?["schemas"];
+        foreach (var name in new[] { "DataExportChunkBatchInput", "RetainedDataExportChunkBatchInput", "DataExportChunkBatchResponse" })
+        {
+            var fields = schemas?[name]?["properties"];
+            if (fields?["count"]?["minimum"]?.GetValue<int>() != 1 || fields?["count"]?["maximum"]?.GetValue<int>() != 8
+                || fields?["startIndex"]?["minimum"]?.GetValue<int>() != 0 || fields?["startIndex"]?["maximum"]?.GetValue<int>() != 511)
+                errors.Add("data-request-batch:" + name);
+        }
+
+        var batchBytes = schemas?["DataExportChunkBatchResponse"]?["properties"]?["bytes"];
+        if (batchBytes?["contentEncoding"]?.GetValue<string>() != "base64" || batchBytes?["maxLength"]?.GetValue<int>() != 1_398_104
+            || schemas?["DataExportChunkResponse"]?["properties"]?["bytes"]?["maxLength"]?.GetValue<int>() != 174_764)
+            errors.Add("data-request-batch-bytes");
+        if (schemas?["RetainedDataRequestScopeResponse"]?["properties"] is not JsonObject { Count: 2 } discovery
+            || discovery["tenantId"] is null || discovery["organizationId"] is null
+            || schemas?["RetainedDataRequestScopeLabelResponse"]?["properties"] is not JsonObject { Count: 1 } label
+            || label["displayName"]?["maxLength"]?.GetValue<int>() != 200)
+            errors.Add("data-request-label-disclosure");
+
         // ADR-0107 § 7: the person alone files a closure; its accepted resource is a scheduled closure and nothing else, and
         // the administrator's surface has no closure route.
         if (document["components"]?["schemas"]?["AccountClosureAcceptedResponse"]?["properties"] is not JsonObject closure

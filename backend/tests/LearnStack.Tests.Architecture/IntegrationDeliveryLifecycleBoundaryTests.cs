@@ -34,6 +34,9 @@ public sealed partial class OutboxDispatchConventionTests
     private const string LifecycleGlobalPrepared = DeliveryCoordinator + "/PreparedGlobalIdentityOwner";
     private const string LifecycleIdentityAssembly = "LearnStack.Modules.Identity.Infrastructure";
     private const string LifecycleIdentityBindings = "LearnStack.Modules.Identity.Infrastructure.Bindings.";
+    private const string LifecycleInstallerAssembly = "LearnStack.Tools.IdentityAuthorityInstaller";
+    private static readonly string[] LifecycleInstallerParameters =
+        ["System.String", LifecycleIdentityBindings + "IdentityAuthorityRegistration", "System.Byte[]", BoundaryCancellation];
     private const string LifecycleAcceptance = "LearnStack.Infrastructure.Messaging.PostgresDeliveryAcceptance";
     private const string LifecyclePlatform = "LearnStack.Infrastructure.MultiTenancy.PlatformAdminScope";
     private const string LifecycleIdempotencyStore = "LearnStack.Infrastructure.Idempotency.PostgresIdempotencyStore";
@@ -157,6 +160,8 @@ public sealed partial class OutboxDispatchConventionTests
                              new[] { "LearnStack.SharedKernel.Audit.GlobalIdentityCreationReference", "LearnStack.SharedKernel.Audit.AuditEntryDraft", BoundaryCancellation }, "database.CommitAsync"),
                          (LifecycleIdentityAssembly, LifecycleIdentityBindings + "IdentityAuthorityDeploymentInstaller", "InstallAsync",
                              new[] { "Npgsql.NpgsqlConnection", LifecycleIdentityBindings + "IdentityAuthorityRegistration", BoundaryCancellation }, "database.CommitAsync"),
+                         (LifecycleInstallerAssembly, LifecycleInstallerAssembly + ".Program", "InstallAsync",
+                             LifecycleInstallerParameters, "database.CommitAsync"),
                          (LifecycleIdentityAssembly, LifecycleIdentityBindings + "IdentityAuthorityQualification", "QualifyCoreAsync",
                              new[] { BoundaryCancellation }, "database.CommitAsync"),
                          (InfrastructureAssembly, LifecycleIdempotencyStore, "OwnAsync",
@@ -564,6 +569,8 @@ public sealed partial class OutboxDispatchConventionTests
                     ["LearnStack.SharedKernel.Audit.GlobalIdentityCreationReference", "LearnStack.SharedKernel.Audit.AuditEntryDraft", BoundaryCancellation]),
                 Owner(LifecycleIdentityAssembly, LifecycleIdentityBindings + "IdentityAuthorityDeploymentInstaller", "InstallAsync",
                     ["Npgsql.NpgsqlConnection", LifecycleIdentityBindings + "IdentityAuthorityRegistration", BoundaryCancellation]),
+                // ADR-0109: only this deployment child commits the authority and witness key together.
+                Owner(LifecycleInstallerAssembly, LifecycleInstallerAssembly + ".Program", "InstallAsync", LifecycleInstallerParameters),
                 Owner(LifecycleIdentityAssembly, LifecycleIdentityBindings + "IdentityAuthorityQualification", "QualifyCoreAsync", [BoundaryCancellation]),
                 // ADR-0104: the offline rebind owns two transactions of its own on its confined role, never business
                 // completion: the intent row commits alone, and the issuer change commits with its result row.

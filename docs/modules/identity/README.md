@@ -53,20 +53,19 @@ Existing-binding API admission uses the same read-only contract. The separately
 classified global-self bootstrap route uses the bounded entry contract below;
 ordinary API admission never creates a User.
 
-Set both `Identity__AuthorityId` and `Authentication__Tenant__Issuer` in the
-selected private deployment environment before `make migrate` installs/verifies
-the authority. Supply the migration connection and complete pair together, either
-as all three process variables or in the selected private environment file.
-The migration owner refuses partial input and never combines the two sources;
-a complete process selection takes precedence over file defaults. Schema-only
-process input also refuses a file that supplies an authority pair. The ID is
-deployment-pinned and never derived from an issuer URL.
+For full deployment, supply `ConnectionStrings__Migration`, `Identity__AuthorityId`,
+`Authentication__Tenant__Issuer` and the
+[Audit witness key](../../runbooks/data-export.md#provision-the-audit-witness-key)
+together in the process environment or selected private file.
+`make migrate` refuses partial input before migration writes. A complete process
+selection takes precedence over file defaults. For schema-only migration supply
+only the connection and omit all three registration settings from both sources.
+The ID is deployment-pinned and never derived from an issuer URL.
 The dedicated deployment child receives the migration credential only in its
 environment; restore/build and API processes receive no migration credential.
 An exact existing registration is a no-write verification. A conflicting pair
-refuses without repair/rebind. With both keys absent, migrations create the
-schema only; missing authority cannot admit a binding. A partially configured
-pair refuses before migration writes. See [the environment example](../../../.env.example)
+refuses without repair/rebind. Missing authority cannot admit a binding.
+See [the environment example](../../../.env.example)
 and the [canonical authority contract](../../standards/05-database.md#global-class-and-authority-anchor).
 
 Schema-only migration does not satisfy API startup. Every API host, including one
@@ -192,7 +191,7 @@ owns the decision. The following defines the P03-4 boundary. The
 |---|---|
 | Invitation root | Tenant-owned, org-scoped typed `InvitationId`; immutable normalized recipient email, inviter `UserId`, nullable OrganizationId, one compatible RoleId and offered Role version; no invitee UserId selector |
 | Pending uniqueness | One Pending offer per tenant/org/normalized email, null-safe, including an expired Pending offer awaiting explicit reissue |
-| Lifecycle | Pending → Accepted or Revoked; expiry is evaluated from database UTC after waits; Accepted/Revoked are terminal |
+| Lifecycle | Pending → Accepted or Revoked; Prepare and acceptance evaluate expiry from database UTC after waits; Accepted/Revoked are terminal |
 | Accepted disposition | Immutable accepted actor, original MembershipId and `created`/`already_member`; retained consumed verifier permits only own-result recovery |
 | Generation | Create stages generation 1; explicit reissue advances generation, token and job, using the current TTL; old codes are invalid immediately |
 | Email and verifier | Email is personal data; current/consumed domain-separated SHA-256 token verifiers are sensitive credential material; all raw values are excluded from audit/diagnostic sinks |
@@ -200,8 +199,12 @@ owns the decision. The following defines the P03-4 boundary. The
 `CreateInvitationCommand` automatically uses `IInvitationEmailStager` to enroll
 its encrypted envelope and identifier-only typed external job on the Invitation's
 ordinary unit of work. Invitation, envelope, job and MUST audit commit together.
-Reissue creates a new generation/envelope/job; it does not repin changed Role
-content. A lost response is resolved through the ordinary bounded receipt,
+Reissue creates a new generation, envelope and job. It retains the original
+inviter and Role version. Prepare uses database time after observing that
+inviter. If the inviter is Closing or Closed, reissue cannot restore delivery.
+After repeated failures Studio advises an authorized administrator to review
+the scope and role, revoke the offer and create a new one if still needed.
+This advice discloses no account state. A lost response is resolved through the ordinary bounded receipt,
 without a recoverable link in replay storage. No prepare/handoff or raw-link-read
 API is part of this contract. The private SQL-only delivery tables are common
 Infrastructure custody, not Identity aggregates or a new notification module.
@@ -859,6 +862,7 @@ classification; the OpenAPI document owns the exact wire shapes.
 | `POST identity/me/data-requests/{id}/artifact/revocations` | `identity.data_request.revoke_own_export` | `RevokeOwnDataExportCommand` |
 | `POST identity/me/data-requests/{id}/artifact/tickets` | `identity.data_request.mint_export_ticket` | `MintOwnDataExportTicketCommand` |
 | `POST identity/me/data-requests/{id}/artifact/chunks` | `identity.data_request.read_export_chunk` | `ReadOwnDataExportChunkCommand` |
+| `POST identity/me/data-requests/{id}/artifact/chunk-batches` | `identity.data_request.read_export_chunk_batch` | `ReadOwnDataExportChunkBatchCommand` |
 | (keyed replay only) | `identity.data_request.read_own_receipt` | `ReadOwnDataRequestReceiptQuery` |
 | `POST identity/data-requests/exports` | `identity.data_request.create_export` | `CreateDataExportForSubjectCommand` |
 | `POST identity/data-requests/erasures` | `identity.data_request.create_erasure` | `CreateDataErasureForSubjectCommand` |
@@ -867,6 +871,7 @@ classification; the OpenAPI document owns the exact wire shapes.
 | `POST identity/data-requests/{id}/cancellations` | `identity.data_request.cancel` | `CancelDataRequestCommand` |
 | `POST identity/data-requests/{id}/artifact/revocations` | `identity.data_request.revoke_export` | `RevokeDataExportCommand` |
 | (keyed replay only) | `identity.data_request.read_receipt` | `ReadDataRequestReceiptQuery` |
+| `GET identity/memberships/{id}/erasure-target` | `identity.membership.read_erasure_target` | `ReadRevokedMembershipForErasureQuery` |
 
 - **The group is the context's.** Every read and write names the announced tenant and
   `organization_id IS NOT DISTINCT FROM` the announced organization: the canonical row
@@ -897,7 +902,12 @@ classification; the OpenAPI document owns the exact wire shapes.
   export can store an artifact between that read and the insert.
 - **Receipts.** Identity, kind, origin, status, timestamps, the recorded refusal or
   failure code, the closed retained-reference kinds and counts, and the artifact's
-  status, expiry, byte and chunk counts and truncation statement. A request whose job is
+  status, expiry, byte and chunk counts and truncation statement. The subject sees every
+  stored truncation count. For a self-filed export the administrator's list and detail
+  views omit `audit.entries` because it can count activity outside the group. Other
+  collection counts and every count on administrator-filed exports remain visible.
+  This projection applies regardless of file version and leaves stored receipts and
+  encrypted files unchanged. A request whose job is
   dead is displayed `failed` (`execution_failed`) without a write, and an artifact past
   its expiry is displayed `expired`. The administrator's view adds the frozen Membership
   identifiers and `requestedByYou`; neither view holds content, a key version or the
@@ -911,7 +921,7 @@ classification; the OpenAPI document owns the exact wire shapes.
   stored only as a domain-separated SHA-256 digest beside a session-binding digest:
   `HttpDataExportSessionBinding` hashes the group, the actor, the verified issuer and
   subject and the digest of the exact bearer credential the request presented. The
-  ticket travels only in a request body; neither ticket operation is keyed or
+  ticket travels only in a request body. No ticket operation is keyed or
   conditional. While the ticket is unconsumed, unexpired (fifteen minutes) and presented
   in its own session, it authorizes reads of any index below the chunk count; serving
   the final chunk (`count - 1`) consumes it on the same transaction, and a resumed or
@@ -924,18 +934,20 @@ classification; the OpenAPI document owns the exact wire shapes.
   zeroed, and the ticket and chunk request bodies are read into a buffer that is zeroed
   once parsed (best effort: managed strings are beyond reach); responses are
   `no-store`.
-- **Ticket bounds.** Ticket rows and their MUST audit rows are permanent, so minting is
-  bounded, counted under the artifact's row lock in one statement:
-  `DataRequestLimits.MaximumOpenTicketsPerBinding` unconsumed, unexpired tickets per
-  session binding (a slot frees when one is consumed by its final chunk or expires; a
-  ticket left open by a credential since refreshed does not count against the new one)
-  and `DataRequestLimits.MaximumTicketsPerArtifact` tickets ever per artifact, consumed
-  or not, which is final. A bound reached is `409 business_rule_violation` with
-  `errors.artifact = lockey_data_export_ticket_limit`: wait, or, past the per-artifact
-  bound, file a new export. An artifact that is gone, unreadable or sealed under a key
-  the export key ring no longer holds is `errors.artifact =
-  lockey_data_export_unavailable`: only a new export helps. The OpenAPI document states
-  the numbers from the same constants.
+- **Batch reads.** [ADR-0110](../../decisions/0110-bounded-export-download-and-retained-continuation.md)
+  adds the two `chunk-batches` operations. The body carries `ticket`, `startIndex`
+  and `count` (1–8). Retained entry also requires `requestId`. Both paths return
+  the actual `count`, `startIndex`, artifact `chunkCount` and one Base64 `bytes`
+  value for the contiguous range. Only the final batch may be shorter. One
+  transaction locks the artifact and ticket, authenticates every requested chunk
+  and commits the final ticket consumption together with the MUST audit. Only then does
+  the writer encode the response. A failed batch discloses no bytes.
+- **Ticket bounds.** Mints count permanent receipts under the artifact lock.
+  An exhausted `MaximumOpenTicketsPerBinding` returns `409` with
+  `errors.artifact = lockey_data_export_ticket_limit`. Retry after consumption
+  or expiry. An exhausted `MaximumTicketsPerArtifact` takes precedence and
+  returns `409` with `errors.artifact = lockey_data_export_unavailable`, as
+  does a missing, unreadable or unopenable artifact. File a new export.
 - **One root per executor.** `DataRequestService` writes only `DataSubjectRequest`,
   through `IDataRequestStore`; `DataExportDownloadService` writes only
   `DataExportTicket`, through `IDataExportTicketStore`. Both derive the typed aggregate
@@ -959,6 +971,7 @@ the definer and the setter.
 | Route (under `/api/v1/identity/data-request-entry`) | Operation | Request |
 |---|---|---|
 | `GET scopes` | `identity.data_request.list_retained_scopes` | `ListRetainedDataRequestScopesQuery` |
+| `GET scope-label?group=` | `identity.data_request.read_retained_scope_label` | `ReadRetainedDataRequestScopeLabelQuery` |
 | `GET requests?group=` | `identity.data_request.list_retained` | `ListRetainedDataRequestsQuery` |
 | `POST exports?group=` | `identity.data_request.create_retained_export` | `CreateRetainedDataExportCommand` |
 | `POST erasures?group=` | `identity.data_request.create_retained_erasure` | `CreateRetainedDataErasureCommand` |
@@ -967,10 +980,11 @@ the definer and the setter.
 | `POST cancellations?group=` | `identity.data_request.cancel_retained` | `CancelRetainedDataRequestCommand` |
 | `POST tickets?group=` | `identity.data_request.mint_retained_export_ticket` | `MintRetainedDataExportTicketCommand` |
 | `POST chunks?group=` | `identity.data_request.read_retained_export_chunk` | `ReadRetainedDataExportChunkCommand` |
+| `POST chunk-batches?group=` | `identity.data_request.read_retained_export_chunk_batch` | `ReadRetainedDataExportChunkBatchCommand` |
 | (keyed replay only) | `identity.data_request.read_retained_receipt` | `ReadRetainedDataRequestReceiptQuery` |
 
-- **Entry.** The nine paths are the closed set `OwnDataRequestOperation.ForPath`: exact
-  path, method, action and request type. `NativeSessionSourceMiddleware` admits them
+- **Entry.** `OwnDataRequestOperation.ForPath` admits exactly eleven paths.
+  Each requires an exact method, action and request type. `NativeSessionSourceMiddleware` admits them
   selector-free (a tenant or organization header is `400`) with the separate native
   session credential, `ValidatedOwnDataRequestCredential` captures the stock-validated
   bearer credential of exactly these requests, and binding normalization must find an
@@ -984,6 +998,10 @@ the definer and the setter.
   `TenantContextFactory.CreateForOwnDataRequestScope`. A group the person does not
   retain is `404`; discovery pages at most twenty groups with the last group's key as
   `nextCursor`.
+- **Scope label.** Discovery still returns only the tenant and organization IDs.
+  A separate `ScopeLabel` witness lets the handler read the exact organization's
+  display name through [Tenancy](../tenancy/README.md). A tenant-wide group
+  or unavailable name yields `null`. The read requires a MUST audit on the owner.
 - **Captured request.** Each action sends exactly the request the source captured, read
   from its `OwnDataRequestEntryRequest` feature; the source mints the witness only for
   that request object on that endpoint, and the thin handlers
@@ -1003,9 +1021,8 @@ the definer and the setter.
   actor, the verified issuer and subject and the digest of the exact `Authorization`
   header the retained credential capture recorded, and only while the source is current
   on a ticket or chunk purpose. A ticket minted here is never honoured on the live path,
-  nor the reverse. When the BFF's entry handle refreshes the credential the binding no
-  longer matches, that download's cursor ends, and the resumed download mints a new
-  ticket.
+  nor the reverse. A changed credential requires a new ticket. A transfer cannot
+  move between owners. After reauthentication the subject restarts explicitly.
 
 #### Web surface (P03-10 Step 4)
 
@@ -1013,7 +1030,7 @@ The person's own page is the native `/account/data` document of
 [Frontend Architecture § Subject data requests](../../standards/07-frontend-architecture.md#subject-data-requests):
 the live session's group through the own routes above, the retained groups through the
 retained entry, the erasure and closure confirmations, and the export download relayed
-chunk by chunk as one attachment. Its copy names every refusal reason these routes emit,
+in bounded batches as one attachment. Its copy names every refusal reason these routes emit,
 and the retained classes no count reaches.
 
 The administrator's surface is Studio's `/studio/data-requests` list and request page,
@@ -1025,8 +1042,10 @@ person. A receipt names its subject by the frozen Membership, so the list names 
 the same audited member read the member page makes, and never reads a subject known to
 be Revoked, whose detail the API refuses. The member section files an export for that
 Membership. A Revoked Membership has no member page, so a successful revocation leads to
-the erasure page, which reads nothing about it and files the erasure behind an explicit
-confirmation that states what is erased and kept and the 24-hour window. Only the
+the erasure page. The same page accepts a prior revocation's exact Membership ID.
+The scoped `ReadRevokedMembershipForErasure` read returns only the matched ID,
+status and revocation time. Filing requires explicit confirmation of what is erased
+and kept and the 24-hour window. Only the
 administrator who filed a request sees its cancel and revoke forms. Each refusal reason
 of these routes has its own sentence; the copy shares the person's catalogue where the
 wording is the same.
@@ -1086,8 +1105,8 @@ acts, and the operator documentation owns them.
 
 What each participant writes into the bundle of
 [ADR-0107](../../decisions/0107-data-request-fulfillment-and-account-closure.md) § 3, in
-the order the bundle carries them; the envelope and the bounds are
-`DataExportBundleBuilder`'s.
+the order the bundle carries them. `DataExportBundleBuilder` writes schema version
+2 for new exports. Existing encrypted bundles keep their original format.
 
 **Identifier legend.** No identifier but the request's own leaves in a bundle. Where a
 record names a person, it writes one closed word instead:
@@ -1100,29 +1119,37 @@ record names a person, it writes one closed word instead:
 
 | Section | Collection | Contents |
 |---|---|---|
-| `audit` | `audit_scope` | One record, `{"reach": …, "complete": false}`, with the closed reach below |
-| `audit` | `entries` | The subject's rows in that reach, newest first, capped at 8 MiB (`DataRequestLimits.AuditSectionBytes`) |
+| `audit` | `entries` | Subject rows, newest first, sharing an 8 MiB section with the scope record |
+| `audit` | `audit_scope` | One final record with `reach`, `complete` and, when incomplete, `truncated` |
 | `customization`, `education` | none | Empty: definitions and content are tenant data; both only report `attribution_reference` |
+| `identity` | `invitation_scope` | Category-level notice that recipient records require a confirmed acceptor. Unaccepted email-only offers are excluded. |
 | `identity` | `memberships` | The snapshot Memberships: status, scope, role names, timestamps, display name, locale and every custom-field value with its revision, labels and classification, a value withheld by a withdrawn consent included |
 | `identity` | `invitations_accepted` | Oldest first: the person's own recipient address and `issued_by` |
 | `identity` | `invitations_issued` | Newest first: the invitee's address omitted, `accepted_by` as `self`, `third_party` or null; capped at 4 MiB (`DataRequestLimits.IssuedInvitationsCollectionBytes`) |
 | `tenancy` | `field_consents` | The subject's consent acts for the snapshot Memberships of the group, `recorded_by` as a closed word |
 
-- **The audit reach is what the row policy shows.** The export job runs on its group's
-  ordinary transaction, which holds no tenant-wide read witness, so
-  `audit_log_isolation` bounds what it can read. `reach` is one of three closed words:
-  `organization_and_tenant_level` (a self-requested export in an organization group:
-  that organization's rows and the tenant-level rows), `organization_only` (an
-  administrator's request in an organization group, ADR-0108 § 4) and
-  `tenant_level_only` (any request in the tenant-wide group). A self-requested export
-  therefore does **not** reach the rows recorded in the person's other organizations,
-  which ADR-0107 § 3 and ADR-0108 § 4 call "the whole tenant". Those rows are in
-  another export only where the person can file one: an export needs a Membership, of
-  any status, in its group. Rows the person caused in an organization where they have
-  none (a tenant-wide administrator acting in a branch) reach **no** export of theirs.
-- **`complete` says so.** It is `false` for every reach word, so the Step 4 screens can
-  tell the person the audit section is not their whole audit trail in the tenant;
-  `true` is reserved for a whole-tenant reach, which needs its own decision.
+- **Personal requests.** `tenant_subject_whole` includes this person's actor,
+  User entity and Membership entity rows throughout the tenant. Memberships
+  include retained records. Matched global identity creation and unsuccessful
+  attempted creation events contribute only time, module, operation, outcome
+  and entity type. The [signed projection](../../standards/05-database.md#subject-export-projection-and-hold-ordering)
+  orders them with tenant entries by descending timestamp and row ID. Only
+  the person's own actor rows can supply an IP address or user agent.
+  The other sections keep the frozen group scope.
+- **Administrator requests.** `organization_only` admits the exact organization.
+  `tenant_level_only` admits only rows without an organization. Both use
+  the frozen group Memberships and exclude global identity events.
+- **Completeness.** `complete` means the selector exhausted its declared reach.
+  A byte cap sets it to false and records `section_bytes` with the effective
+  limit in `audit_scope.truncated`. The section reserves 256 bytes for this
+  final scope record. The bundle also reports included and total entry counts.
+  Above 4,096 tenant Memberships a personal request omits all Audit entries,
+  sets `complete` to false and reports `membership_limit` with limit 4,096.
+  No total is available in that case, so neither the bundle's top-level
+  `truncated` nor the receipt carries an `audit.entries` count. Each download
+  points to `sections.audit.audit_scope[0]` for coverage. In version 1,
+  `complete` was always false and personal exports had narrower reach.
+  Verification failure rolls back the job.
 - **A cap truncates, whatever the ceiling.** The builder clamps every declared section
   and collection cap to half of `DataExport:MaxBytes`, so at the 1 MiB minimum the audit
   section and `invitations_issued` still truncate, stated in `truncated` and on the
@@ -1149,15 +1176,18 @@ record names a person, it writes one closed word instead:
   tenant-wide group, `federation_actor_reference` and `provider_event_record`; the
   operator's completion replaces the three audit kinds the Audit participant counted
   while the request waited (`audit_actor_reference`, `audit_entity_reference`,
-  `audit_metadata_reference`) with the redaction's exact counts, so a receipt's numbers
-  change at completion, and adds `unscoped_audit_rows` for an administrator's request.
+  `audit_metadata_reference`) with final counts for that exact group.
+  Wider totals and `unscoped_audit_rows` stay with the operator, including
+  for administrator requests under
+  [ADR-0111](../../decisions/0111-closure-job-eligibility-and-erasure-receipts.md).
   A kind not listed is retained and not counted, which
   is not zero: `invitation_envelope` (the application role holds no `SELECT` on the
   envelope table), `transport_evidence`, `execution_evidence`, `idempotency_cache` and
   `external_copy` have no subject-keyed count. The web surface's retention explanation
   names those classes in its copy ([Phase 03](../../roadmap/phase-03-identity-admin.md)
-  P03-10 Step 4), `unserved_group` is a closure's kind (Step 3), and Phase 11 owns
-  every retention period and the counting of the stores it purges.
+  P03-10 Step 4). `unserved_group` belongs to closure (Step 3). The
+  [retention schedule](../../standards/18-audit-coverage.md#retention)
+  applies by class. Phase 11 owns purge and the counting of the stores it purges.
 
 #### Tenant erasure (P03-10 Step 2)
 
@@ -1261,6 +1291,23 @@ run by the [account closure runbook](../../runbooks/account-closure.md).
   each in its own pipeline act; a group that does not report a start or an adoption
   makes the answer incomplete, and the operator repeats Begin. A repeat on a
   `fulfilling` closure fences, judges and writes nothing and fans out again.
+
+#### Pending work at Begin
+
+Under [ADR-0111](../../decisions/0111-closure-job-eligibility-and-erasure-receipts.md),
+the invitation delivery job rechecks the exact pending generation, current
+job and stored inviter before returning a plan. It takes the shared Tenant
+fence first. An inactive inviter gives the obsolete-plan result. A plan
+that committed earlier may reach SMTP, and its outcome remains recordable.
+Acceptance always checks current admission.
+
+For both origins the export job observes the requested subject before
+collection and checks eligibility again at publication. The latter follows
+the exclusive User fence, shared Tenant fence and request lock. Verify the
+same request version. Only confirmed inactivity cancels an otherwise
+current export. Leave previous files intact and create no new file, ticket
+or purge job. Loss of a signed read during collection rolls back and retries.
+See [Database Standards](../../standards/05-database.md#closure-eligibility-for-delayed-work).
 
 #### Closure fan-out (P03-10 Step 3)
 

@@ -128,20 +128,23 @@ public sealed partial class DataErasureReplayFloorTests
     /// </summary>
     private static async Task CloseAsync(DisposableSchemaDatabase database, string status)
     {
-        foreach (var sql in status == "Closed"
-                     ? new[] { "UPDATE public.users SET status='Closing' WHERE id=@user",
-                         "UPDATE public.users SET status='Closed', provider_subject=NULL WHERE id=@user" }
-                     : ["UPDATE public.users SET status='Closing' WHERE id=@user"])
+        var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
+            SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        await using var platform = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.PlatformConnectionString);
+        await using var transaction = await platform.BeginTransactionAsync();
+        await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
+            ("key", IdentityAdvisoryLockKey.ForUser(UserId.From(PersonA))));
+        await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
+            ("key", IdentityAdvisoryLockKey.ForTenant(TenantId.From(SchemaFixture.TenantA))));
+        await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", PersonA));
+        await FulfillClosureAsync(platform, transaction, closure);
+        if (status == "Closed")
         {
-            await using var platform = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.PlatformConnectionString);
-            await using var transaction = await platform.BeginTransactionAsync();
-            await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
-                ("key", IdentityAdvisoryLockKey.ForUser(UserId.From(PersonA))));
-            await ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
-                ("key", IdentityAdvisoryLockKey.ForTenant(TenantId.From(SchemaFixture.TenantA))));
-            await ExecuteAsync(platform, transaction, sql, ("user", PersonA));
-            await transaction.CommitAsync();
+            await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closed', provider_subject=NULL WHERE id=@user",
+                ("user", PersonA));
         }
+
+        await transaction.CommitAsync();
     }
 
     /// <summary>Every audit row the replayed delivery's handler could have caused: those whose causation is its event.</summary>

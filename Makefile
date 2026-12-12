@@ -218,6 +218,7 @@ wait-postgres: ## Wait for the selected stack's PostgreSQL before migrations.
 
 # ─── Seed ─────────────────────────────────────────────────────────────────
 .PHONY: seed seed-config seed-admin-origins
+seed-config: export LEARNSTACK_SEED_PREFLIGHT = 1
 seed-config: .env
 	./scripts/seed.sh --validate-config
 

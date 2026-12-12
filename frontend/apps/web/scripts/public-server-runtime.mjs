@@ -312,12 +312,17 @@ export async function startPublicRuntime(control) {
       nativeInvitationTarget = invitationTarget;
       nativeConsentTarget = consentTarget;
       nativeDataRequestTarget = dataRequestTarget;
+      const providerOrigin = new URL(bff.issuer).origin;
+      const dataCatalogues = { en: dataEn, tr: dataTr };
       dataRequestHandler = createNativeDataRequestHandler({
-        catalogues: { en: dataEn, tr: dataTr },
+        providerOrigin,
+        catalogues: dataCatalogues,
         store: bffSessions.store,
         responseLease: bffRequests.nativeDataRequestResponse,
       });
       consentHandler = createNativeConsentHandler({
+        providerOrigin,
+        dataCatalogues,
         catalogues: { en: authEn.consents, tr: authTr.consents },
         store: bffSessions.store,
         responseLease: bffRequests.nativeConsentResponse,
@@ -328,7 +333,7 @@ export async function startPublicRuntime(control) {
         store: bffSessions.store,
         responseLease: bffRequests.nativeResponse,
         render: createInvitationRenderer({ en: invitationEn, tr: invitationTr }),
-        providerOrigin: new URL(bff.issuer).origin,
+        providerOrigin,
         transport: globalThis.fetch,
       });
       assertStarting();

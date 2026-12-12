@@ -8,6 +8,8 @@ using LearnStack.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using LearnStack.Tests.Fixtures;
+using Npgsql;
 
 namespace LearnStack.Tests.Integration.Database;
 
@@ -34,8 +36,19 @@ namespace LearnStack.Tests.Integration.Database;
 internal static class MigrationChains
 {
     /// <summary>Applies every chain, as <c>learnstack_migration</c>.</summary>
-    public static Task ApplyAllAsync(string migrationConnectionString) =>
-        ApplyAsync(migrationConnectionString, platformTargetMigration: null);
+    public static async Task ApplyAllAsync(string migrationConnectionString)
+    {
+        await ApplyAsync(migrationConnectionString, platformTargetMigration: null);
+        await using var owner = new NpgsqlConnection(migrationConnectionString);
+        await owner.OpenAsync();
+        var key = Convert.FromBase64String(InvitationEmailFixtureConfiguration.Values["DataExport:AuditWitnessKey"]!);
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO audit_export_private.signing_keys(key_version,key_bytes) VALUES (1,@key)
+            ON CONFLICT (key_version) DO NOTHING
+            """, owner);
+        command.Parameters.AddWithValue("key", key);
+        await command.ExecuteNonQueryAsync();
+    }
 
     /// <summary>Applies every chain, pinning only Platform for an isolated historical migration proof.</summary>
     public static Task ApplyThroughPlatformMigrationAsync(string migrationConnectionString, string platformTargetMigration)
@@ -53,10 +66,14 @@ internal static class MigrationChains
         return ApplyAsync(migrationConnectionString, platformTargetMigration, identityTargetMigration);
     }
 
+    public static Task ApplyBeforeCreationWitnessesAsync(string migrationConnectionString) =>
+        ApplyAsync(migrationConnectionString, null, "20261212080036_admit_export_hold_refusal",
+            "20261109230237_membership_field_consent_evidence");
+
     private static async Task ApplyAsync(string migrationConnectionString, string? platformTargetMigration,
-        string? identityTargetMigration = null)
+        string? identityTargetMigration = null, string? tenancyTargetMigration = null)
     {
-        await ApplyTenancyAsync(migrationConnectionString);
+        await ApplyTenancyAsync(migrationConnectionString, tenancyTargetMigration);
 
         await using (var platform = new PlatformDbContext(
             Options<PlatformDbContext>(migrationConnectionString, PlatformDbContextFactory.HistoryTable)))
@@ -101,12 +118,13 @@ internal static class MigrationChains
     }
 
     /// <summary>Installs the shared scope function before a dependent chain is tested alone.</summary>
-    public static async Task ApplyTenancyAsync(string migrationConnectionString)
+    public static async Task ApplyTenancyAsync(string migrationConnectionString, string? targetMigration = null)
     {
         await using var tenancy = new TenancyDbContext(
             Options<TenancyDbContext>(migrationConnectionString, TenancyDbContextFactory.HistoryTable),
             StaticTenantContextAccessor.Unresolved);
-        await tenancy.Database.MigrateAsync();
+        if (targetMigration is null) await tenancy.Database.MigrateAsync();
+        else await tenancy.GetService<IMigrator>().MigrateAsync(targetMigration);
     }
 
     /// <summary>The history table every chain declares, for a fixture that counts them.</summary>

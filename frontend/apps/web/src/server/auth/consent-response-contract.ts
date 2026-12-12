@@ -8,6 +8,7 @@ import type { NativeConsentSnapshot, NativeDataRequestSnapshot } from './page-co
 export type NativeConsentResponseLease = Readonly<{
   signal: AbortSignal;
   cleaned: Promise<void>;
+  abort: () => void;
   pin: (assert: () => void, owner: object, expiresInMs: number) => void;
   publish: (value: NativeConsentSnapshot) => NativeConsentSnapshot;
 }>;
@@ -23,6 +24,7 @@ export type NativeConsentReceipt = ConsentReceipt;
 export type NativeDataRequestResponseLease = Readonly<{
   signal: AbortSignal;
   cleaned: Promise<void>;
+  abort: () => void;
   pin: (assert: () => void, owner: object, expiresInMs: number) => void;
   publish: (value: NativeDataRequestSnapshot) => NativeDataRequestSnapshot;
 }>;

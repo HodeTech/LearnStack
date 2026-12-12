@@ -72,6 +72,7 @@ describe('generated GET contract ownership', () => {
       '/api/v1/identity/federation': 'GetFederationConnection',
       '/api/v1/identity/organization-memberships': 'ListOrganizationMemberships',
       '/api/v1/identity/memberships/{id}': 'GetMembershipDetail',
+      '/api/v1/identity/memberships/{id}/erasure-target': 'ReadRevokedMembershipForErasure',
       '/api/v1/identity/me/profile': 'GetOwnMembershipProfile',
       '/api/v1/identity/me/contexts': 'ListOwnMembershipContexts',
       '/api/v1/identity/me/capabilities': 'GetOwnCapabilities',
@@ -89,6 +90,7 @@ describe('generated GET contract ownership', () => {
       '/api/v1/identity/data-requests': 'ListDataRequests',
       '/api/v1/identity/data-requests/{id}': 'GetDataRequest',
       '/api/v1/identity/data-request-entry/scopes': 'ListRetainedDataRequestScopes',
+      '/api/v1/identity/data-request-entry/scope-label': 'ReadRetainedDataRequestScopeLabel',
       '/api/v1/identity/data-request-entry/requests': 'ListRetainedDataRequests',
     });
     expect(PUBLIC_GET_CONTRACTS).toEqual({
@@ -109,6 +111,7 @@ describe('generated GET contract ownership', () => {
       | 'GetFederationConnection'
       | 'ListOrganizationMemberships'
       | 'GetMembershipDetail'
+      | 'ReadRevokedMembershipForErasure'
       | 'GetOwnMembershipProfile'
       | 'ListOwnMembershipContexts'
       | 'GetOwnCapabilities'
@@ -134,6 +137,7 @@ describe('generated GET contract ownership', () => {
       | 'ListDataRequests'
       | 'GetDataRequest'
       | 'ListRetainedDataRequestScopes'
+      | 'ReadRetainedDataRequestScopeLabel'
       | 'ListRetainedDataRequests'
     >();
     expect(RootContracts).toBe(AUTHENTICATED_GET_CONTRACTS);

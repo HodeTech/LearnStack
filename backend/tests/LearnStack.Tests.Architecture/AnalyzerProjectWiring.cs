@@ -13,7 +13,7 @@ internal static class AnalyzerProjectWiring
     private static readonly string[] ExecutionProperties = ["RunAnalyzers", "RunAnalyzersDuringBuild"];
     internal sealed record Reference(string FullPath, string OutputItemType, string ReferenceOutputAssembly);
     internal sealed record Evaluation(Reference[] References, bool DomainRule, bool VisibleScope, string[] Exemptions,
-        string[] Suppressions, bool RunsAnalyzers)
+        string[] Suppressions, bool RunsAnalyzers, string[] ConfigurationFiles)
     {
         public bool HasAnalyzer(string analyzerPath)
         {
@@ -22,6 +22,9 @@ internal static class AnalyzerProjectWiring
             return matches.Length == 1 && matches[0].OutputItemType == "Analyzer"
                 && matches[0].ReferenceOutputAssembly.Equals("false", StringComparison.OrdinalIgnoreCase);
         }
+
+        public IEnumerable<string> WeakeningConfigurationFiles() =>
+            ConfigurationFiles.Where(path => WeakensExceptionAnalyzers(File.ReadAllText(path)));
     }
 
     public static string AnalyzerPath => Path.Combine(RepositoryPaths.RepoRoot(),
@@ -36,7 +39,7 @@ internal static class AnalyzerProjectWiring
                 ArgumentList =
                 {
                     "msbuild", project, "-nologo", "-property:Configuration=" + configuration,
-                    "-getItem:ProjectReference,CompilerVisibleProperty",
+                    "-getItem:ProjectReference,CompilerVisibleProperty,EditorConfigFiles",
                     "-getProperty:LearnStackAnalyzeDomainExceptionThrow,WarningsNotAsErrors,NoWarn,RunAnalyzers,RunAnalyzersDuringBuild",
                 },
                 WorkingDirectory = Path.GetDirectoryName(project)!,
@@ -87,7 +90,9 @@ internal static class AnalyzerProjectWiring
             properties.GetProperty("NoWarn").GetString()!
                 .Split(WarningSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             !ExecutionProperties.Any(name =>
-                properties.GetProperty(name).GetString()!.Equals("false", StringComparison.OrdinalIgnoreCase)));
+                properties.GetProperty(name).GetString()!.Equals("false", StringComparison.OrdinalIgnoreCase)),
+            items.GetProperty("EditorConfigFiles").EnumerateArray().Select(item =>
+                item.GetProperty("FullPath").GetString()!).Distinct(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>Evaluation on one OS cannot prove an analyzer reference is unconditional.</summary>
@@ -104,8 +109,9 @@ internal static class AnalyzerProjectWiring
     }
 
     /// <summary>Also inspects settings inside targets that evaluation alone would not execute.</summary>
-    internal static bool SuppressesSensitiveRule(XDocument build) => build.Descendants().Any(element =>
-        element.Name.LocalName == "NoWarn" && Regex.IsMatch(element.Value, @"\bLS0002\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+    internal static bool WeakensExceptionAnalyzers(XDocument build) => build.Descendants().Any(element =>
+        element.Name.LocalName is "NoWarn" or "WarningsNotAsErrors"
+            && Regex.IsMatch(element.Value, @"\bLS000[12]\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
         || element.Name.LocalName is "RunAnalyzers" or "RunAnalyzersDuringBuild"
             && element.Value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
         || ChangesAnalyzerItem(element));
@@ -129,7 +135,7 @@ internal static class AnalyzerProjectWiring
                 });
     }
 
-    internal static bool SuppressesSensitiveRule(string editorConfig) => Regex.IsMatch(editorConfig,
-        @"^\s*dotnet_(?:diagnostic\.LS0002|analyzer_diagnostic(?:\.category-Security)?)\.severity\s*=\s*(?:none|silent|suggestion)\s*(?:[#;].*)?$",
+    internal static bool WeakensExceptionAnalyzers(string editorConfig) => Regex.IsMatch(editorConfig,
+        @"^\s*dotnet_(?:diagnostic\.LS000[12]|analyzer_diagnostic(?:\.category-(?:Security|Design))?)\.severity\s*=\s*(?:none|silent|suggestion|warning)\s*(?:[#;].*)?$",
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 }

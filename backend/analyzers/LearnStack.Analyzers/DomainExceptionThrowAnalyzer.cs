@@ -23,15 +23,6 @@ namespace LearnStack.Analyzers;
 /// help text; the wire-level id is <c>LS0001</c>. See ADR-0032 Amendment 1.
 /// </para>
 /// <para>
-/// Severity: <see cref="DiagnosticSeverity.Warning"/> until Phase 03 exit. Per
-/// ADR-0032 the severity escalates to <see cref="DiagnosticSeverity.Error"/>
-/// after Phase 03 exit when every existing call site has been migrated.
-/// Until then <c>LS0001</c> is listed in <c>WarningsNotAsErrors</c>
-/// (Directory.Build.props) so a legitimate aggregate-invariant throw does
-/// not break CI under <c>TreatWarningsAsErrors</c> before the documented
-/// escalation point.
-/// </para>
-/// <para>
 /// The assembly also carries LS0002 and is loaded by every production project.
 /// The compiler-visible LearnStackAnalyzeDomainExceptionThrow property keeps
 /// this rule scoped to Domain / Application (ADR-0032 Amendment 6).
@@ -63,7 +54,7 @@ public sealed class DomainExceptionThrowAnalyzer : DiagnosticAnalyzer
         title: Title,
         messageFormat: MessageFormat,
         category: "Design",
-        defaultSeverity: DiagnosticSeverity.Warning,
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: Description,
         helpLinkUri: "https://github.com/HodeTech/LearnStack/blob/main/docs/decisions/0032-exception-handling-logging-and-observability.md");

@@ -20,6 +20,7 @@ using LearnStack.Modules.Identity.Application.Memberships;
 using LearnStack.Modules.Tenancy.Application.Contracts.IdentityLifecycle;
 using LearnStack.Modules.Identity.Infrastructure.Persistence;
 using LearnStack.Modules.Tenancy.Application.Contracts.Locales;
+using LearnStack.Modules.Tenancy.Application.Contracts.DataRequests;
 using LearnStack.Modules.Tenancy.Application.Contracts.FieldConsents;
 using LearnStack.Modules.Education.Application.Audit;
 using LearnStack.Infrastructure.Audit;
@@ -426,6 +427,7 @@ public static class PersistenceCompositionExtensions
         services.TryAddScoped<IExactCustomFieldDefinitionReader, ExactCustomFieldDefinitionReader>();
         services.TryAddScoped<ICustomFieldLocaleConfigurationReader, CustomFieldLocaleConfigurationReader>();
         services.TryAddScoped<IMembershipFieldConsentReader, MembershipFieldConsentReader>();
+        services.TryAddScoped<IRetainedOrganizationLabelReader, RetainedOrganizationLabelReader>();
         services.TryAddScoped<IMembershipFieldConsentWriteStore, MembershipFieldConsentWriteStore>();
         services.TryAddScoped<IMembershipCustomFieldStore, MembershipCustomFieldStore>();
         services.TryAddScoped<ICustomFieldConsentMembershipReader, CustomFieldConsentMembershipReader>();

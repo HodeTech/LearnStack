@@ -324,7 +324,8 @@ internal static partial class PlatformOperatorEndpoints
         });
 
     private static async Task<(IResult? Refusal, PlatformAdmission? Admission)> AdmitAsync(
-        HttpContext http, IPlatformOperatorGate gate, PlatformOperation operation, string? ticket, CancellationToken cancellationToken)
+        HttpContext http, IPlatformOperatorGate gate, PlatformOperation operation, string? ticket, CancellationToken cancellationToken,
+        Guid? closureBlockersTarget = null)
     {
         var witness = http.Features.Get<PlatformOperatorFeature>()?.Witness;
         if (witness is null)
@@ -332,7 +333,9 @@ internal static partial class PlatformOperatorEndpoints
             return (Problem(http, StatusCodes.Status401Unauthorized, "lockey_unauthorized"), null);
         }
 
-        var admission = await gate.AdmitAsync(witness, operation, ticket, cancellationToken);
+        var admission = closureBlockersTarget is { } target
+            ? await gate.AdmitClosureBlockersAsync(witness, target, ticket, cancellationToken)
+            : await gate.AdmitAsync(witness, operation, ticket, cancellationToken);
         return admission.IsAdmitted ? (null, admission.Admission) : (RefusalProblem(http, admission.Refusal), null);
     }
 

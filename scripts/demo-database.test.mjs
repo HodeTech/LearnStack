@@ -20,6 +20,7 @@ const hostileAmbient = {
   PATH: '/owned/bin', HTTPS_PROXY: 'http://owned-proxy', SSL_CERT_FILE: '/owned/trust.pem',
   ConnectionStrings__Default: 'unselected-private',
   ConnectionStrings__Migration: 'migration-private',
+  DataExport__AuditWitnessKey: 'unselected-witness-private',
   ConnectionStrings__PlatformAdmin: 'platform-private',
   ConnectionStrings__OutboxDispatcher: 'dispatcher-private',
   ConnectionStrings__IdentityAuthorization: 'unselected-authorization-private',

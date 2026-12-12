@@ -91,6 +91,12 @@ FAILURE_SOURCES = {
     'ProducerExecutionTests.cs': 'producer_execution_test',
     'GlobalIdentityBootstrapTests.CreationDurability.cs': 'identity_creation_durability_test',
     'OutboxProcessorTests.cs': 'outbox_processor',
+    'OutboxDispatchMigrationTests.cs': 'outbox_dispatch_migration',
+    'DisposableSchemaDatabase.cs': 'disposable_schema',
+    'PostgresFixture.cs': 'postgres_fixture',
+    'MigrationChains.cs': 'migration_chains',
+    'HangfireGenerationPhaseHarness.cs': 'generation_phase_harness',
+    'SeederTests.cs': 'seeder_test',
     'BffNativeDriver.cs': 'bff_native_driver',
     'TenantBffSessionTests.cs': 'bff_session',
     'FrameworkOwnershipDriver.cs': 'framework_ownership_driver',
@@ -929,6 +935,10 @@ BFF_BROWSER_FAILURE_STAGES = {
     'browser-not-live', 'browser-connect', 'browser-context',
     'browser-launch', 'browser-anonymous', 'browser-signin-document', 'browser-submit',
     'browser-entry-confirmation', 'browser-administration-pages', 'browser-no-script',
+    'browser-data-requests', 'browser-retained-activity',
+    'browser-download-page', 'browser-download-interruption', 'browser-download-observe',
+    'browser-download-rejected', 'browser-download-first-name', 'browser-download-first-url',
+    'browser-download-restart', 'browser-download-digest',
     'browser-custom-field-author-boolean', 'browser-custom-field-author-number', 'browser-custom-field-author-enum',
     'browser-custom-field-own-consent', 'browser-custom-field-retirement', 'browser-custom-field-no-script',
     'browser-invitation-capture', 'browser-invitation-confirm', 'browser-invitation-cancel',
@@ -1025,6 +1035,36 @@ def closed_bff_invitation_details(case, raw):
 
 BFF_ENTRY_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBffSessionTests.'
     'Real_entry_pagination_keeps_subject_and_authority_out_of_JSON_HTML_and_browser_history')
+
+
+BFF_DOWNLOAD_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBffSessionTests.'
+    'Native_retained_download_rejects_an_interrupted_stream_and_restarts_all_64_MiB_in_one_entry')
+# The session driver launches a separate browser for this command and owns
+# its shutdown. The native server and other browser journeys have separate owners.
+BFF_DOWNLOAD_STAGES = {stage for stage in BFF_BROWSER_FAILURE_STAGES if stage.startswith('browser-download-')} | {
+    'command', 'browser-executable', 'browser-spawn', 'browser-devtools', 'browser-connect', 'browser-context',
+    'cleanup-cdp', 'cleanup-disconnect', 'cleanup-browser-wait', 'cleanup-browser-stop', 'cleanup-browser-forced',
+    'cleanup-browser-exit', 'cleanup-browser-signal', 'cleanup-owner',
+}
+BFF_DOWNLOAD_REASONS = {
+    stage + suffix for stage in BFF_DOWNLOAD_STAGES for suffix in ('', '_unexpected_output', '_cleanup_failed')
+} | {
+    'deadline_input', 'response', 'exit', 'output', 'unexpected_output',
+}
+
+
+def closed_bff_download_details(raw):
+    """The download driver exposes only fixed phase names and an incomplete-receipt refusal."""
+    message = raw.get('ErrorMessage')
+    if not isinstance(message, str) or len(message) > 65536:
+        return None
+    message = message.removeprefix('System.InvalidOperationException : ')
+    if message == 'The retained download browser proof was incomplete.':
+        return {'stage': 'bff_download', 'phase': 'download_browser', 'reason': 'incomplete_receipt'}
+    match = re.fullmatch(r'BFF native fixture did not reach the closed download_browser/([a-z_0-9-]{1,96}) phase\.', message)
+    if match is None or match[1] not in BFF_DOWNLOAD_REASONS:
+        return None
+    return {'stage': 'bff_download', 'phase': 'download_browser', 'reason': match[1]}
 
 
 def closed_bff_entry_details(raw):
@@ -1195,6 +1235,8 @@ def closed_failure_details(case, raw):
         return closed_bff_browser_details(raw) if case['assembly'] == 'learnstack.tests.integration' else None
     if case['name'] in BFF_INVITATION_FAILURE_CASES:
         return closed_bff_invitation_details(case, raw) if case['assembly'] == 'learnstack.tests.integration' else None
+    if case['name'] == BFF_DOWNLOAD_FAILURE_CASE:
+        return closed_bff_download_details(raw) if case['assembly'] == 'learnstack.tests.integration' else None
     if case['name'] == BFF_ENTRY_FAILURE_CASE and case['assembly'] == 'learnstack.tests.integration':
         details = closed_bff_entry_details(raw)
         if details is not None:

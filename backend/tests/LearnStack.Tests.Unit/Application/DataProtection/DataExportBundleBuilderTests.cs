@@ -34,7 +34,7 @@ public sealed class DataExportBundleBuilderTests
         var root = document.RootElement;
         root.EnumerateObject().Select(property => property.Name).Should()
             .Equal("schema_version", "request", "generated_at", "sections", "truncated");
-        root.GetProperty("schema_version").GetInt32().Should().Be(DataExportBundleBuilder.SchemaVersion);
+        root.GetProperty("schema_version").GetInt32().Should().Be(2);
         root.GetProperty("request").GetProperty("id").GetString().Should().Be(subject.RequestId.ToString("D"));
         root.GetProperty("request").GetProperty("kind").GetString().Should().Be("export");
         root.GetProperty("request").GetProperty("origin").GetString().Should().Be("self");
@@ -82,6 +82,33 @@ public sealed class DataExportBundleBuilderTests
         truncated.GetProperty("included").GetInt64().Should().Be(included);
         truncated.GetProperty("total").GetInt64().Should().Be(50);
         bundle.Truncations.Should().ContainSingle().Which.Should().Be(new DataExportTruncation("audit.entries", included, 50));
+    }
+
+    [Fact]
+    public async Task A_closing_record_has_space_inside_the_clamped_section_even_when_entries_fill_the_remaining_bytes()
+    {
+        var options = new DataExportOptions(DataRequestLimits.MinimumBundleBytes);
+        var builder = Builder(options, new Participant("audit", async writer =>
+        {
+            var cap = writer.ReserveSectionTail(256);
+            cap.Should().Be(options.MaxBytes / 2);
+            writer.RemainingBytes.Should().Be(cap - 256);
+            // One JSON string plus the entries array framing uses all but one of the unreserved bytes.
+            var entry = "\"" + new string('a', (int)writer.RemainingBytes - 17) + "\"";
+            (await Append(writer, "entries", entry)).Should().Be(UserDataExportAppend.Appended);
+            writer.RemainingBytes.Should().Be(1);
+            (await Append(writer, "entries", "1")).Should().Be(UserDataExportAppend.SectionCapReached);
+            writer.DeclareTruncated("entries", 1, 2);
+            writer.ReserveSectionTail(0);
+            (await Append(writer, "audit_scope", """{"complete":false}""")).Should().Be(UserDataExportAppend.Appended);
+        }, cap: DataRequestLimits.AuditSectionBytes));
+
+        using var bundle = (await builder.BuildAsync(Subject(), GeneratedAt, CancellationToken.None)).Bundle!;
+        using var document = await Read(bundle);
+        var audit = document.RootElement.GetProperty("sections").GetProperty("audit");
+        audit.GetProperty("entries").GetArrayLength().Should().Be(1);
+        audit.GetProperty("audit_scope")[0].GetProperty("complete").GetBoolean().Should().BeFalse();
+        bundle.Truncations.Should().ContainSingle().Which.Should().Be(new DataExportTruncation("audit.entries", 1, 2));
     }
 
     [Fact]
@@ -310,6 +337,7 @@ public sealed class DataExportBundleBuilderTests
             await FluentActions.Invoking(() => kept!.AppendAsync("a", Encoding.UTF8.GetBytes("1"), CancellationToken.None).AsTask())
                 .Should().ThrowAsync<InvalidOperationException>();
             FluentActions.Invoking(() => kept!.DeclareTruncated("a", 0, 1)).Should().Throw<InvalidOperationException>();
+            FluentActions.Invoking(() => kept!.ReserveSectionTail(0)).Should().Throw<InvalidOperationException>();
             kept!.RemainingBytes.Should().Be(0);
         }
         else if (misuse == "name")

@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using FluentAssertions;
 using LearnStack.Application.Jobs;
 using LearnStack.Infrastructure.DataProtection;
 using LearnStack.Infrastructure.Persistence;
 using LearnStack.Modules.Identity.Infrastructure.Persistence;
 using LearnStack.SharedKernel.Audit;
+using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
@@ -28,6 +30,41 @@ internal static class DataExportTestKit
     internal static string KeyRing => InvitationEmailFixtureConfiguration.Values[DataExportCipher.KeyRingSecret]!;
 
     internal static DataExportCipher Cipher() => new(new FixedSecrets(KeyRing));
+
+    /// <summary>
+    /// Stores a deterministic UTF-8 JSON document using the original 128 KiB encrypted artifact format.
+    /// The independent digest is computed before encryption. No HTTP request or ticket has run yet.
+    /// </summary>
+    internal static async Task<(Guid Request, Guid Artifact, byte[] Sha256)> StoreBundleAsync(string appConnectionString,
+        Guid tenant, Guid? organization, Guid subject, Guid membership, int byteCount)
+    {
+        await using var scope = await OpenAsync(appConnectionString, tenant, organization, [subject]);
+        using var cipher = Cipher();
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var request = await DataExportArtifactStoreTests.FulfillingRequestAsync(scope, subject, membership);
+        var artifact = Guid.CreateVersion7();
+        var put = new DataExportArtifactPut(artifact, request.Id.Value, request.SubjectUserId, request.Group, byteCount);
+        var stored = await DataExportArtifactStoreTests.Store(scope, cipher).PutAsync(put, Chunks(), CancellationToken.None);
+        stored.ByteCount.Should().Be(byteCount);
+        await DataExportArtifactStoreTests.CompleteAsync(scope, request);
+        await scope.Frame.CompleteAsync();
+        return (request.Id.Value, artifact, digest.GetHashAndReset());
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks()
+        {
+            const int size = DataRequestLimits.ChunkPlaintextBytes;
+            for (var offset = 0; offset < byteCount; offset += size)
+            {
+                var block = new byte[Math.Min(size, byteCount - offset)];
+                block.AsSpan().Fill((byte)('a' + (offset / size % 26)));
+                if (offset == 0) "{\"schema_version\":1,\"payload\":\""u8.CopyTo(block);
+                if (byteCount - offset <= size) "\"}"u8.CopyTo(block.AsSpan(block.Length - 2));
+                digest.AppendData(block);
+                yield return block;
+                await Task.Yield();
+            }
+        }
+    }
 
     /// <summary>A cipher over another key ring, such as one a key has left.</summary>
     internal static DataExportCipher Cipher(string ring) => new(new FixedSecrets(ring));

@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,172 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,226 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -557,6 +557,33 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Hosted migration and audit proof corrections (2026-12-11)](#p03-10-hosted-migration-and-audit-proof-corrections-2026-12-11) — 15 lines
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
+  - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 888 lines
+  - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
+  - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
+  - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
+  - [P03-11 Step 1 — Review round 1 corrections (2026-12-12)](#p03-11-step-1--review-round-1-corrections-2026-12-12) — 20 lines
+  - [P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-1--review-round-2-and-local-closeout-2026-12-12) — 20 lines
+  - [P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)](#p03-11-step-2--hold-ordering-and-bounded-recovery-2026-12-12) — 29 lines
+  - [P03-11 Step 2 — Review round 1 corrections (2026-12-12)](#p03-11-step-2--review-round-1-corrections-2026-12-12) — 28 lines
+  - [P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)](#p03-11-step-2--review-round-2-and-recovery-closeout-2026-12-12) — 36 lines
+  - [P03-11 Step 3 — Signed subject Audit export (2026-12-12)](#p03-11-step-3--signed-subject-audit-export-2026-12-12) — 37 lines
+  - [P03-11 Step 3 — Review round 1 corrections (2026-12-12)](#p03-11-step-3--review-round-1-corrections-2026-12-12) — 33 lines
+  - [P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)](#p03-11-step-3--review-round-2-and-projection-closeout-2026-12-12) — 26 lines
+  - [P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)](#p03-11-step-4--bounded-downloads-and-fresh-retained-entry-2026-12-12) — 37 lines
+  - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
+  - [P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)](#p03-11-step-4--review-round-2-and-retained-access-closeout-2026-12-12) — 25 lines
+  - [P03-11 — Closure job decision before implementation (2026-12-12)](#p03-11--closure-job-decision-before-implementation-2026-12-12) — 11 lines
+  - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 29 lines
+  - [P03-11 Step 5 — Review round 1 corrections (2026-12-12)](#p03-11-step-5--review-round-1-corrections-2026-12-12) — 24 lines
+  - [P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)](#p03-11-step-5--review-round-2-and-delayed-work-closeout-2026-12-12) — 35 lines
+  - [P03-11 Step 6 — Integrated exit evidence (2026-12-12)](#p03-11-step-6--integrated-exit-evidence-2026-12-12) — 50 lines
+  - [P03-11 Step 6 — Review round 1 corrections (2026-12-12)](#p03-11-step-6--review-round-1-corrections-2026-12-12) — 37 lines
+  - [P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12) — 33 lines
+  - [P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)](#p03-11-pr-49--native-postgresql-setup-2026-12-12) — 24 lines
+  - [P03-11 PR 49 — Storage and migration controls (2026-12-12)](#p03-11-pr-49--storage-and-migration-controls-2026-12-12) — 26 lines
+  - [P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)](#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12) — 38 lines
+  - [P03-11 PR 49 — Integrated qualification (2026-12-12)](#p03-11-pr-49--integrated-qualification-2026-12-12) — 31 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26818,3 +26845,945 @@ agree on which users are eligible administrators. The retained document has
 distinct request and closure sections and suppresses new actions on a
 continuation page. Studio links only to the member record it could read and
 explains the execution-time readmission refusal.
+
+### P03-10 merge and delivery closeout (2026-12-12)
+
+[PR #48](https://github.com/HodeTech/LearnStack/pull/48) merged into `main` at
+`2026-12-12T06:47:10Z` as `be82bf19`, from head `e5f66720`. The four
+implementation steps are complete under the Accepted G15 and G16 workflow
+[decision package](#p03-10-decision-package-and-acceptance-2026-11-22).
+
+| Step | Delivered scope |
+|---|---|
+| [1](#p03-10-step-1--verification-and-closeout-2026-11-22) | Subject-scoped request authority and receipts, encrypted export, ticketed retrieval, revocation and scheduled expiry cleanup |
+| [2](#p03-10-step-2--verification-and-closeout-2026-11-23) | Tenant erasure, participant and locator coverage, privileged audit redaction, and operator inspection and completion |
+| [3](#p03-10-step-3--global-account-closure-2026-11-23) | Fenced Begin and Finalize, per-group erasure, the confined Keycloak removal client, and a durable platform receipt for repeat Finalize |
+| [4](#p03-10-step-4--the-web-surface-2026-11-23) | Personal data and retained-entry pages, Studio administration, export download and deletion, and operator runbooks |
+
+The final review changes scope audit counts to the receipt's group and keep
+the whole-act report with the platform operator. Export withdrawal during
+closure writes a required artifact audit record in the same transaction.
+Finalize checks receipt storage before calling Keycloak. A stale erasure
+snapshot leaves a re-admitted group waiting for recovery. The final head also
+includes the API-only removal secret projection, stable invitation paging,
+bounded audit export reads, 168-hour artifact expiry, and corrected Studio
+history and deletion notices. Accepted amendments resolve owed items 34
+and 38 as recorded in the [December 11 entry](#p03-10-pr-48-ci-triage-and-erasure-decisions-2026-12-11).
+
+**Hosted evidence.** [Run 48940167227](https://github.com/HodeTech/LearnStack/actions/runs/48940167227),
+attempt 1, passed all 27 workflow jobs in layout A. Its tested source
+`4f70156b` and merge commit `be82bf19` have the same tree. The
+[backend aggregate](https://github.com/HodeTech/LearnStack/actions/runs/48940167227/artifacts/16603094580)
+records 6,578 cases and the
+[integration aggregate](https://github.com/HodeTech/LearnStack/actions/runs/48940167227/artifacts/16603940535)
+records 4,620. The populations share a producer and are reported separately.
+The final CI correction aligns the storage assertion, the revoke redirect
+expectations, the literal Studio translation calls and the BFF source pin.
+The [merge push run](https://github.com/HodeTech/LearnStack/actions/runs/48943425901)
+is a separate layout-A run. Final-head layout B and original-archive pair
+qualification remain open under G17.
+
+**Open acceptance and follow-up.**
+
+| Area | Work carried forward |
+|---|---|
+| C17 · Export scope and eligibility | Resolve the RLS-bounded audit reach in owed item 6, inclusion of the person's own global identity events and historically verified recipient-only invitations, and execution-time hold rechecks. |
+| C18 · Download and recovery | Qualify the configured maximum export through retained entry. The [download budget](../runbooks/data-export.md#capacity) limits the five-minute path. Run the re-admission recovery through Finalize and decide how the operator finds the blocking request. Retained organization labels remain owed item 56. |
+| C20 · Manual UI evidence | Qualify the new screens with the real API and Keycloak for downloads and error recovery, record keyboard and screen-reader checks, and resolve the retained-entry timing decision in item 66. |
+| Retention and offboarding | Carry expired-artifact purge recovery, unserved groups and retained-copy reconciliation to [Phase 11 Data Operations](phase-11-production-hardening.md#data-operations). Use the [owed decision register](#p03-10--owed-adr-amendments-and-maintainer-decisions-2026-11-23) for remaining contract dispositions. |
+
+**Next packet.** P03-11 starts with the G17 and G18 decision pass. Reconcile
+D01–D16 and C01–C21 against source-bound evidence, the outstanding layout
+pairs and manual proofs, and assign the remaining P03-10 acceptance work.
+Then correct the inactive APISIX scaffold and raise `LS0001` and `LS0002` to
+errors with a clean build. The [phase exit criteria](phase-03-identity-admin.md#phase-exit-decision)
+continue to govern Phase 03 closure. G20 remains due before the first affected
+assignable permission key or grant contract change.
+
+## P03-11 — Phase exit enforcement
+
+### P03-11 proposed G17 and G18 decision package (2026-12-12)
+
+**Proposed.** The premises below were checked on `development` at
+`07f77fd14a6953e7a3ecc7ab2689a5cffe67be7c`. G17 and G18 remain Open.
+The maintainer's approval comes before the decision commit and any first
+writer, under [Decision Timing](README.md#decision-timing).
+
+#### G17 · What qualifies Phase 03 exit
+
+Keep one evidence index, following the
+[Phase 02b evidence index](phase-02b-exit-evidence.md) and
+[Phase 02d evidence index](phase-02d-exit-evidence.md). Map each D01–D16,
+C01–C21, inherited catalogue obligation and phase-exit condition to its
+Accepted decision, real test owners, observed outcomes and remaining gap.
+Name the positive that proves the subject exists and the negative that
+isolates the control. Record the executed revision and tree, pinned
+provider/infrastructure versions, and the boundary of manual evidence.
+Keep exact audit permissions, actual endpoint registration, physical
+`learnstack_app` RLS and native HTTPS/Keycloak as separate proofs with their
+own positive and denied cases. An architecture census with no production
+subject, a substitute test endpoint or manual work attributed to automation
+cannot close a criterion. Direct HTTP leaves the runtime provider SDK rule
+Awaiting backfill.
+
+**Proposed reconciliation of earlier gaps.** A fresh complete hosted A/B
+pair at the final integrated P03-11 source may satisfy the exit obligation
+for an earlier packet only when its affected production subject and
+discriminating controls are traced forward and run in that pair. Keep
+missing historical runs and archives visible as historical gaps. Credit
+verified historical receipts to their source. A broken or missing current
+test owner still blocks exit. The proposal applies the final-source rule
+in [ADR-0063](../decisions/0063-complete-bounded-ci-test-shards.md) and
+[Testing Standards](../standards/06-testing.md) to the integrated phase.
+It does not allow runs on different trees or a historical partial pair to
+be joined into one qualification.
+
+| Packet | Read-back on 2026-12-12 | Evidence needed |
+|---|---|---|
+| P03-3 / P03-4 | Final PR runs `41826206204` and `42252617289` show layout A. Both initial runs are past GitHub's rerun window. | Keep missing B and original-archive audits in history. Re-exercise the native entry, membership, organization, role and invitation subjects in the integrated proof. |
+| P03-5 | [Recorded final pair](#p03-5-merge-and-delivery-closeout-2026-11-11) has 50 verified originals. | Carry its exact attribution. Recheck later UI fixes with a human reviewer on the integrated source. |
+| P03-6 / P03-7 | Runs `43093319658` and `43250711064` have successful final layout B only. P03-6's run is past the rerun window. P03-7 is at that window's edge. | Preserve verified B. Fresh coverage must include durable provider ingress, attribution and real provider-to-native back-channel revocation. |
+| P03-8 | Run `44408689473` passed A on attempt 3. The hosted backend originals of the old attempt are no longer available via its artifact listing. | Reconcile federation's two real IdPs, safe linking and the operator's recovery path. Complete the Studio and sign-in manual check. |
+| P03-9 | Run `44895323320` at `db7776b9` passed A on attempt 1. Its post-merge B rerun refused the selector bound and PR identity, and two ordinary producers also failed tests. The quantified overflow was measured on the earlier `82d18d8d`. | Re-execute both layouts with the corrected bounds and real operator/role/bypass proof. PR #47 run `44909390165` passed B then A on the bounds-fix source under [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md). Its backend originals are no longer listed by GitHub. |
+| P03-10 | [Run 48940167227](https://github.com/HodeTech/LearnStack/actions/runs/48940167227) passed A on attempt 1. The PR head, tested checkout and landed merge share tree `c2320b76`. All 25 original ZIPs (57,047,876 bytes) were downloaded with attempt metadata and verified against API SHA-256 and entry CRCs. | Retain that A evidence. Obtain a complete current pair with DSAR product and manual controls. |
+
+Use two complete attempts of one hosted workflow run with opposite A/B
+layouts, matching source and toolchain, a distinct assignment and every
+required job and actual case population, without skips. Do not reuse
+passing siblings from a partial retry. Preserve original ZIPs before
+rerunning and before expiry with API IDs/digests, entry CRCs, attempt-level job outcomes,
+matches to the plan and production test manifests, maintained OpenAPI/SDK
+comparison, native resources and cleanup evidence, and public demo receipts.
+The existing selector limits, time ceilings and required check names apply.
+Once the reviewed steps and local verification are complete, open the
+requested PR and qualify the actual PR merge checkout while the PR is
+open, through both full attempts. Record base, head and checkout trees.
+A development dispatch is diagnostic and cannot replace the PR-only
+checks or their required-check read-back. If executable source changes,
+qualify the new source on both layouts. The evidence index can cite a
+documentation closeout by recording its exact source delta, its
+independent check results and which proof remains attached to the earlier
+eligible source.
+[GitHub rerun limits](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+govern when an old attempt can be rerun. A merged PR can lose the PR
+projection required by the aggregate. The still-open rerun window by
+itself does not establish historical qualification.
+
+**C17–C20 and related decisions before implementation.**
+
+- [Proposed ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  proposes the export reach, own global identity envelope, historical invitation
+  attribution, operator blocker lookup and matching closure witness. Prove
+  the hold recheck at the actual execution points, including a control
+  that activates an intervening hold. Phase 09 still owns the first hold
+  source with real domain records. Items 34 and 38 already have Accepted
+  amendments and remain regression cases.
+- [Proposed ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+  proposes the maximum retained download and the accessible data/consent
+  continuation. The opt-in organization label uses the Tenancy-owned
+  contract for an already admitted exact group, including its localized
+  fallback. Qualify the old SDK against the new API and use the pinned
+  comparison for served schema deltas. Check prior and new artifacts.
+  ADR-0109 owns prior and new invitation attribution proof.
+- Do the manual keyboard, screen-reader, focus/error, zoom/reflow, contrast
+  and deadline/recovery checks against the integrated source. Record date,
+  source, browser/assistive technology, locales, tenant/role, covered paths
+  and observed result using seeded data. Cover new-user entry, own profile,
+  Studio member/role/settings and switching, invitation acceptance/resend/
+  recovery, custom-field and consent forms, federation login and management,
+  personal data, retained entry, and Studio DSAR. Exercise expiry, conflicts,
+  429 and 503 where each journey can produce them. Count automation separately.
+  Keep the earlier manual attribution and obtain the maintainer's acceptance
+  for the integrated recheck. Link the recorded evidence in the PR under
+  [Accessibility Standards](../standards/16-accessibility.md#process).
+- Review every unresolved row in the
+  [P03-10 owed decision register](#p03-10--owed-adr-amendments-and-maintainer-decisions-2026-11-23)
+  against current code and the latest amendments. Bind each row to a fix,
+  test, truthful carrier correction, superseding decision or an existing
+  named owner. Correct the four transaction-ID witnesses that still
+  go through `text::xid` with forward Identity/Tenancy migrations and
+  an app-role regression that isolates wraparound. Review the earlier
+  federation and operator closeout dispositions the same way. A proven
+  phase requirement stays in this packet. Report the scope of the
+  already decided Phase 11 purge, archived/offboarding and deployment
+  obligations, as well as Phase 06's expanded editors.
+- Apply the scoped revoked-Membership recovery and closure witness choices
+  in ADR-0109 to owed items 68 and 74. For item 73, keep the approved
+  Membership-tenant and sentinel redaction subjects and document the
+  retained rows in any never-member tenant. Phase 11 Data Operations
+  owns that distinct retention policy. For item 76, keep confirmation
+  and receipt navigation stable and make result text describe the
+  server-observed receipt state. The address supplies navigation alone.
+  Align Turkish consent copy on `rıza` and bring local setup in line with
+  the account-removal credential under item 69.
+- Verify the inherited contributor trigger before altering CI. The
+  repository collaborators listing showed one write-capable user at
+  entry. Remote rulesets and check names remain under their existing
+  approvals. G20 is due at the first affected assignable key or grant
+  contract change. This plan calls for neither.
+
+#### G18 · Inactive APISIX scaffold
+
+Use `/api/v1/*` for both versioned routes. Keep the existing finite
+method sets and explicit priorities, with Architecture 30's bands 400
+for health, 200 for OPTIONS, and 100 for the authenticated catch-all
+placeholder. Keep the `gated` Compose profile, existing health proxy,
+and disabled route-level OIDC. No Hub HMAC or operator credential belongs
+in the gateway. Keep internal Hub traffic on its independent mTLS listener
+and remove the misleading commented route proposal. Correct the active
+architecture, scaffold README and core config comment, Phase 02b's
+process-topology pointer, and Phase 11 dashboard references against
+[ADR-0015 Amendment 2](../decisions/0015-api-gateway-apisix.md#amendment-2--hangfire-dashboard-guidance-withdrawn-2026-11-19)
+and [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md).
+
+Version 3.16.0 is pinned by the compose scaffold. Its
+[OIDC plugin schema](https://github.com/apache/apisix/blob/3.16.0/apisix/plugins/openid-connect.lua#L400-L428)
+requires a `client_secret` field even in bearer-only mode. The disabled
+scaffold carries no secret. Correct Architecture 30's Rule 3 example and
+the Phase 03 gateway text to distinguish plugin schema from the ban on
+reusing the Hub key. Phase 11 qualifies the pinned plugin's exact schema
+and validation path using a separate trust domain. Production public-route allowlisting,
+route lint and real activation stay with
+[Phase 11](phase-11-production-hardening.md) under ADR-0035. An isolated
+scaffold smoke exercises health and CORS priority against the pinned image.
+The negative controls check unmatched versions and the absence of an
+internal Hub route from that scaffold.
+
+#### Implementation sequence
+
+| Step | Coherent change | Evidence and review focus |
+|---|---|---|
+| 1. Exit enforcement | Correct the APISIX scaffold and related carriers. Raise LS0001 and LS0002 to Error using default analyzer severity and remove their warning exemptions. Reconcile scoped suppression proofs and standards. | Clean CI Release build and compiler dirty/clean cases in local and CI-like settings. Unchanged LS0001 Domain/Application and LS0002 production-wide coverage. Check real scaffold route matching, method visibility and dormant credentials. |
+| 2. Data rights and recovery | Complete the approved Audit projection, invitation ownership, runtime eligibility checks, and closure recovery. Fix inherited database witnesses and any applicable backend gap found by the production census. | Actual jobs and operator acts, PostgreSQL under the intended roles, new and existing data, exact grants, concurrency and retry, payload minimization and bounded reads. |
+| 3. Retained access and product journeys | Deliver the batched download, accessible continuation and exact organization labels across API, SDK and web. Finish and recheck affected Studio, entry and recovery journeys against the real stack. | Keycloak and native HTTPS, generated contracts, quota and maximum-size performance, cleanup, equivalent English/Turkish copy, keyboard, screen reader and recovery. |
+| 4. Integrated exit proof and handoff | Complete D01–D16, C01–C21 and inherited rule evidence, qualification and final owning docs. Prepare the reviewable development-to-main PR. | Full relevant local suites, link/index guards, exact-source complete hosted A/B with originals, manual record, truthful phase status and PR checks. |
+
+Each step has its own implementation commit, two independent review
+rounds with fresh reviewers in round two, and separate commits for
+verified fixes. Review the actual step boundary and its adjacent
+contracts. The next step starts after the previous fixes and review
+evidence are recorded. The branch remains `development`.
+
+### P03-11 maintainer review and acceptance (2026-12-12)
+
+The maintainer accepted G17/G18 and authorized acceptance of the corrected
+ADR-0109 and ADR-0110 after review. This decision precedes all implementation.
+G17 requires the fresh full A/B pair on the actual open PR checkout, retains
+the historical gaps and requires C20 maintainer evidence. G18 corrects the
+inactive scaffold and carrier statements, and leaves gateway activation,
+the allowlist and route lint with Phase 11.
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+names the signing/runtime and database owners, request/attempt/connection
+binding, bounded RLS selector and version 2 bundle. It keeps export
+fulfilling inside the business transaction and orders the final hold check
+with hold writers. It specifies the User transition order, sibling closure
+semantics and authorized blocker/revoked-member reads. C17 now distinguishes
+the confined self Audit exception from exact administrator-group reach.
+
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
+keeps streaming within one owner and specifies browser-visible failure
+instead of promising that no partial bytes ever reach a client. It names
+the batch paths and their encoded ceiling, preserves old clients, and
+uses untimed safe preparation with fresh interactive re-entry. The
+refresh-only continuation and proposed 55-minute chain are superseded.
+The decision preserves the four-step plan and records material choices
+before the affected writers. Implementation, hosted evidence and manual
+acceptance have their own records.
+
+### P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)
+
+The scaffold keeps its development gate and separates v1 OPTIONS from the
+backend-authenticated v1 method set. Health, preflight and catch-all
+priorities are 400, 200 and 100. The configuration carries no active OIDC
+route. Hub internal traffic retains its distinct listener. The owning
+gateway and Phase 11 documents now describe the actual route set, the
+withdrawn dashboard, and the pinned plugin's bearer-only schema.
+
+Both analyzer descriptors and Roslyn release rows now declare Error.
+The build no longer exempts either diagnostic. LS0001 keeps its
+Domain/Application project set and intentional invariant controls.
+LS0002 keeps its production-wide scope and diagnostic redaction. The
+architecture census verifies both rules' wiring and refuses the selected
+build and EditorConfig demotions.
+
+Local CI-style Release solution build passed with zero warnings and
+errors. Focused analyzer Unit passed 65 cases and Architecture passed
+37 cases, both with zero skips. An isolated APISIX 3.16.0 run mounted
+the actual configuration, reached an instrumented backend on health
+and v1 GET, and settled OPTIONS at the gateway. Unknown version, Hub
+internal, dashboard and unsupported method requests produced no
+upstream call. The two independent review rounds follow this step commit.
+
+### P03-11 Step 1 — Review round 1 corrections (2026-12-12)
+
+Two fresh reviewers checked the compiler and gateway. The LS0001 source
+scan now reads both actual Debug and Release symbols. The planted
+Release-only suppressed Result throw fails the Release census and is
+absent under Debug. Disposable local and CI builds check a justified
+exact-site invariant pragma at actual Error severity. The skill and
+catalogue follow the compiler contract.
+
+The gateway review verified the committed YAML and gated image. Security,
+Infrastructure and Infrastructure Stack now refer to the separate Hub
+listener. The APISIX ADR adds a historical navigation disclosure. The
+target OIDC example explicitly reserves exact audience validation for
+Phase 11. The isolated scaffold smoke covers method separation. It does
+not measure priority resolution between overlapping methods.
+
+CI-style Release build passed. The changed-build probes passed all 3
+cases, and the direct source and corpus checks passed all 7 cases.
+Documentation lint and the staged whitespace check passed.
+
+### P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)
+
+The second round used two fresh reviewers. Local Debug and CI Release
+probes now compile separately, so the CI clean control cannot reuse a
+local compiler output. The wiring proof reads the exact evaluated
+`EditorConfigFiles` items, including a planted explicitly linked
+global config with a demotion. The catalogue reflects the extra
+test method. The remaining Phase 02b dashboard pointer now refers
+to the operator API. The Phase 11 gateway sketch labels required
+OIDC secret placeholders for the two realms.
+
+The final CI-style Release build passed with zero warnings and errors.
+65 focused Unit, 38 focused Architecture and all 15 Contract cases
+passed with zero skips. The full Unit run before round 2 reported
+5,106 passing cases. The earlier unpartitioned local Architecture run
+was stopped after its source changed during review. Complete
+source-bound populations remain part of the integrated exit proof.
+The inactive scaffold's pinned-image route proof from Step 1 remains
+applicable because those files did not change during the two rounds.
+
+### P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)
+
+Split the ADR-0109 delivery at the privileged Audit boundary. This step
+owns the hold and closure transitions, recovery reads and invitation
+provenance. The following step owns the signed Audit projection, its
+database role and the whole-tenant Audit reach contract. The Phase 03
+acceptance ledger stays open while these changes are qualified together.
+
+Exports check for holds before collection and again under the publication
+fences. An execution refusal commits the existing MUST result and
+`blocked_hold` without replacing an earlier artifact. The PostgreSQL
+proof exercises an independent writer waiting behind the final read.
+Identity and Tenancy compare full transaction IDs through the native
+`xid8` cast, with a regression probe from the next epoch.
+
+User closure transitions require a due or fulfilling request of the same
+person. The real Begin and Finalize paths keep their transaction order.
+An exact blocker read shares Finalize's readiness predicate and returns
+metadata only. The exact-group revoked Membership read uses current
+authorization and an audited response with the ID, status and revocation
+time. The v2 bundle describes recipient provenance by category. Existing
+stored chunks keep their original bytes.
+
+The CI-style Release build, 38 focused Architecture and 458 focused
+PostgreSQL and API integration cases passed. All 15 Contract and 304
+focused Unit cases passed, together with the final four recovery API
+rechecks and documentation lint. The integrated exit proof still
+requires the current open pull request's complete layout pair.
+
+### P03-11 Step 2 — Review round 1 corrections (2026-12-12)
+
+Two independent reviewers checked the initial recovery commit. The native
+cast removed the overflow but discarded the epoch. The Role and Tenant
+insertion guards now retain the full `xid8`. Their read paths
+compare it directly with the current transaction and decline creation
+authority for older rows. A disposable PostgreSQL control plants matching
+low bits in a different epoch and checks the retained Tenant still needs
+its fence. The migration census pins the replacement heads and refused
+reversals. An export whose hold clears now has a test of the same durable
+job's second attempt after rollback and backoff.
+
+The gate binds the closure ID to the one blocker route. The scope commits
+the MUST sensitive read, with method, route template and request ID,
+before running the readiness query. An open erasure with a short snapshot
+takes precedence over an outstanding export. Settling that erasure lets
+fan-out withdraw the export. The served document declares the closed
+reasons and 256-group bound. The revoked Membership read has no-store on
+both success and refusal. Its SDK wrapper checks the returned ID and
+closed response fields. The invitation proof includes a pending offer to
+the same mailbox as an earlier confirmed acceptance.
+
+Release compilation, all 5,116 Unit and 15 Contract tests, SDK typecheck
+and all 288 SDK tests passed. The focused storage census passed 117 cases
+and the final focused Architecture run passed 26 cases. The v2 change
+is carried on the local development branch as part of the integrated
+P03-11 release.
+
+### P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)
+
+The second pair of reviewers checked the operator and SDK boundaries, mixed
+blockers, the hold and closure transactions and the inherited creation
+exceptions. The mixed erasure and export case already exercises the
+required precedence in `ClosureFanOutTests`. Two corrections followed.
+
+- A logical restore can reuse a persisted transaction ID in a different
+  cluster. Role and Tenant creation now use migration-owner temporary
+  receipts from actual insertions. A receipt requires the current backend
+  and full transaction ID. It disappears at commit or rollback and adds
+  no durable field to the restored data. Reapply the
+  [role bootstrap](../standards/05-database.md#database-roles) before
+  upgrading an existing database. The app and platform roles retain no
+  temporary-table creation privilege in the deployed database.
+- The exact blocker inspection commits the general platform security
+  event and its target-specific sensitive-read row together before the
+  read. A failed second write rolls back both. The structural test checks
+  the inspection's read, fence and reread separately from the two
+  Finalize acquisitions, with three additional planted departures.
+
+The applied-function census compares the final compiled SQL bodies, owners,
+grants and trigger callers. It caught a redundant platform grant on the
+Identity receipt verifier, which was removed. The PostgreSQL proof covers
+a populated upgrade, equal low transaction-ID bits in different epochs,
+caller-owned temporary relations, rollback and connection reuse. CI-style
+Release compilation passed without warnings. All 5,116 Unit and 15 Contract
+tests passed. The expanded integration run passed 664 cases, followed by
+7 focused checks including the independent epoch control. All 90 focused
+Architecture cases passed on the corrected source. Documentation lint passed.
+
+The split recorded at Step 2 leaves the signed Audit projection as Step 3,
+retained access and the product journeys as Step 4, and the integrated
+exit proof as Step 5. The acceptance criteria and hosted evidence
+requirements are unchanged.
+
+### P03-11 Step 3 — Signed subject Audit export (2026-12-12)
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+now binds each personal Audit page and its close to the executing job,
+attempt, physical transaction, request and exact cursor. PostgreSQL checks
+the live attempt and requested self-export again. The scoped job owner
+signs only inside its admitted business transaction. An administrator
+keeps the exact group read. The [bundle contract](../modules/identity/README.md#export-bundle-sections)
+covers ordering, matching global events, scalar and payload filtering,
+duplicate removal and the two truncation cases. A refused witness leaves
+the request and prior artifacts untouched.
+
+The new [deployment procedure](../runbooks/data-export.md#provision-the-audit-witness-key)
+installs a non-login role, grants just the projection columns and binds a
+separate signing key to the deployment. The deployment child verifies
+database diagnostic privacy and atomically installs or checks the key and
+authority registration. Existing private environments need that stable key
+and the two administrator bootstrap scripts before migration.
+
+PostgreSQL 18.4 required two changes during qualification. A skipped policy
+branch still needs function EXECUTE at initialization, so private invokers
+check their actual role and runtime logins have no private schema usage.
+A JSON expression index could not seek through the row policy. A stored
+derivative and partial index gave one seek in the [200,000-row comparison](../modules/audit/README.md#subject-data-export).
+The upgrade test starts with an earlier creation event and covers new
+failures, unrelated metadata, the two index definitions and redaction.
+The six writable columns stay unchanged.
+
+The initial broader integration run exposed a stale list of definer names.
+The corrected run passed 169 PostgreSQL cases including the applied
+authority census, the real job through both roots, tied timestamps across
+200-row pages, 4,096 and 4,097 Memberships, truncation through a fourth
+page and an exact count. The architecture guard now admits the one
+migration call and rejects a planted delegate. Seven targeted Architecture
+checks and all 15 Contract tests passed. Broader checks and both review
+rounds follow this implementation commit.
+
+### P03-11 Step 3 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers checked database selection, execution and
+deployment. The initial expanded PostgreSQL run passed 608 cases. The
+focused Architecture rerun passed 91. The wider architecture sweep also
+identified the missing `ReadErasureTarget` action in the independent job
+manifest. Its exact controller list now includes the Step 2 read.
+
+- Page each Audit branch before deduplication. Seek each Membership in
+  its own index order. The [branch measurements](../modules/audit/README.md#subject-data-export)
+  include the tradeoff for interleaved Memberships. Only the close count
+  filters duplicate actors. A statement can initialize the verified
+  scope without a temporary-table query per candidate row. The applied
+  function census pins that helper's complete body.
+- Use the SharedKernel job, attempt and Audit entry IDs through the signing
+  contract. Preserve the transient database error classification for
+  dependency timeouts. An invalid signature remains a separate refusal.
+- Group administrators no longer see the wider personal Audit entry
+  counts on either receipt view. Subject counts and group-filed export
+  counts remain available. Personal request and download text in both
+  locales explains invitation attribution, the reach of Audit events
+  and the file's authoritative coverage record. A Membership census
+  omission carries no invented count.
+- Compare available active and retained artifact keys before installing
+  the immutable signing key. Check private demo settings before any
+  command or file change. The deployment materials document separate
+  custody and pre-existing extension prerequisites. The bootstrap stops
+  on an incompatible `pgcrypto` installation without moving it.
+
+The setup checks passed 457 web and 135 Node cases. The personal
+receipt and request checks passed 49 web cases. Web type checks, lint
+and formatting passed. All 5,133 Unit tests passed.
+
+### P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)
+
+Three fresh reviewers traced the deployed projection, job and personal
+receipt flows, and signing-key installation. The export privacy check
+preserves caller cancellation and retryable database failures. Unsafe
+server settings still refuse the operation. The live job tests commit
+cancellation on a separate connection after signing either page two or
+the final count. Both runs roll back. A new attempt of the same job
+commits exactly one no-op success record, issues no proof and preserves
+the previous artifact and its chunk digest.
+
+Both locales now distinguish a blocked export from a blocked erasure on
+personal and Studio receipts. The Audit index inventory includes the
+two projection indexes. Default local setup checks the private web
+projection before installing the signing key, even on the first run
+without a root environment file. Separate deployments and schema-only
+migration retain their source selection.
+
+The CI Release build had zero warnings and errors. All 5,139 Unit tests
+and 98 focused Integration tests passed, including the applied database
+census. Nine job-owner and mutation checks passed on the corrected
+source. The setup checks passed 470 web and 135 Node tests. The
+receipt and native HTTP checks passed 86 tests and the catalogue checks
+passed 26. Type checking, lint and documentation checks passed. Full
+integrated verification remains part of Step 5.
+
+### P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)
+
+The live and retained batch reads each spend one permit for up to eight
+existing chunks. Single-chunk clients keep their routes and ceilings.
+The SDK and native transport admit the larger response only on those
+two batch reads. The relay validates the whole batch before writing it,
+respects browser backpressure and discards the buffers on every exit.
+An exhausted artifact and a temporary open-ticket limit have different
+recovery instructions.
+
+The retained warning offers a fresh interactive sign-in. Continuation
+carries no selection, pending command, ticket or download progress.
+The short owner still expires. The public guidance page contains no
+personal records. The scoped label read returns a display name only
+for an admitted group. Studio can verify a revoked Membership before
+confirming an erasure. Receipts use the observed server state in both
+languages. The authenticated dispatch inventories include the exact
+revoked target read introduced in Step 2.
+
+All 5,144 Release Unit and 16 Contract tests passed. The focused
+35-test Integration rerun covered the real visitor limit and retry,
+legacy reads, label scope and MUST rollback. The verified oasdiff
+1.33.0 comparison against the main snapshot reported no breaking
+changes. All 60 policy controls passed, including 39 breaking cases.
+The 135 focused web checks covered streaming, retries, limits and
+routing. Type checking and lint passed. Separate browser observations
+covered English and Turkish Studio, retained warning, expiry and
+no-script navigation. These are automated observations.
+
+The native HTTPS tests used real Keycloak and PostgreSQL. Fresh entry,
+a different visitor and stale callbacks were exercised. A real browser
+reported a failed download when the second batch was interrupted. The
+restart from byte zero under the same entry produced the expected
+64 MiB length and SHA-256 digest. This test passed in 2m38s without
+changing a quota or deadline. Integrated verification and the manual
+accessibility record are tracked separately.
+
+### P03-11 Step 4 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers covered the API, retained entry and browser
+journeys at `a404f0e6`. Replacement now waits for the previous response
+and competing exchanges to settle. Cancellation, expiry and identity
+are checked again before the new handle can reach the browser. A shorter
+provider lifetime shortens outstanding leases and both views. The client
+uses elapsed time so an initially fast device clock does not end a new
+entry immediately.
+
+The public guidance page has a keyboard skip target. A branch reference
+lasts for one entry, from chooser to confirmation, including duplicate
+and unavailable names. An optional label transport failure leaves the
+admitted list usable. The SDK applies the same display-name rules as
+Tenancy. A first batch can spend a full minute of cumulative retry time
+only while its owner can outlast the pause.
+
+The integration manifest now checks all four additional routes against
+the production application. Retained input tests cover the two new
+operations. The architecture catalogue describes the batch, short owner
+and actual proof paths. The closed CI browser stage list includes the
+new observations. The copied request-runtime proof compiles its SDK
+dependency from source. Its source pin changed after review of that
+generator and its two existing dynamic imports.
+
+The 60 input cases, production route manifest, 20 architecture checks,
+10 CI browser checks, 51 SDK cases and 44 relay cases passed. The
+continuation suite and its neighboring owners passed 322 tests. The
+revised transport, page and copied-runtime controls passed 71 tests.
+Three real browser and provider integration tests passed in 6m03s.
+The prior SDK from `be82bf19`, compiled separately, made ten calls to
+the new application with real PostgreSQL. It read the request, minted
+a ticket and fetched all three original chunks through each of the
+live and retained paths. Both 262,205-byte files matched the original
+SHA-256. The one-off consumer harness was outside the repository.
+
+The full web run during concurrent provider testing had 5,076 passing
+tests and five failures. Two identified the generator pin above. All
+63 genericity controls passed after its update. The three Next process
+ownership cases are checked separately under their ordinary budgets.
+All eight Next process controls passed on a separate run at the original
+limits. This rerun isolates the earlier failures but does not establish
+a single complete green web run.
+
+### P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)
+
+Three fresh reviewers examined the transport, entry lifetime and product
+journeys at `aeeb95fd`. On that revision one complete web run passed
+all 5,081 tests in 145 files under the original limits.
+
+The relay now reads the remaining lifetime again after mint and before
+each pause. A shortened owner gets the localized 429 or 503 response
+when the first retry would outlast the credential. Revocation interrupts
+an unfinished `end(body)` until the transport actually finishes or closes.
+Three delayed-end controls reproduced the earlier failure. The entry
+warning remains visible deep in either retained page at 320 pixels, with
+a keyboard link to the continuation button. It preserves the current
+focus. Public guidance, sign-in links, required fields and confirmation
+copy now agree with the actual available actions in both locales.
+
+TypeScript passed. The two relay/HTTP suites passed 96 cases. Separate
+overlapping response and product selections passed 445 and 319 cases.
+The three native HTTPS tests passed again in 3m41s, including a real
+no-script submission with safe recovery, the Keycloak interactive path,
+and a failed stream followed by a verified 64 MiB restart. The browser
+checks use seeded data and automation. Human observations under C20
+remain distinct. The additional closure decision and integrated proof
+have separate commits.
+
+### P03-11 — Closure job decision before implementation (2026-12-12)
+
+Tracing P03-10 item 59 found a window between closure Begin and group
+cleanup for a new invitation plan and a pending export. The maintainer
+approved [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+on 12 December. This acceptance precedes the migration and writers.
+The decision also reconciles the transaction, replacement, ticket, grant
+and report contracts of ADR-0106 through ADR-0108. It leaves SMTP plans
+committed before Begin deliverable. Step 5 covers the two delayed jobs
+and their database contract. The final integrated proof follows separately.
+
+### P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)
+
+After acceptance in `3bf3202d`, Identity gained the two record-bound
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+projections. The new forward migration adds no column grant or policy.
+An earlier invitation plan can finish delivery and record the result.
+A later Prepare refuses. An earlier export publication stands until
+ordinary withdrawal. A later publication cancels the current request of
+either origin. Unknown evidence rolls back the attempt. The current
+job, generation, exact group, transaction and signed export projection
+remain distinct checks.
+
+The local CI-style Release build in a separate output directory passed
+with zero warnings and errors. The 121 focused Unit cases include the
+200/201 threshold, and all 16 Contract cases passed. The 133 PostgreSQL
+cases passed with zero skips. They include the two commit orders, Begin
+rollback, the late SMTP result, a failed cancellation audit and retry,
+the signed read interrupted by Begin, and the prior file. They also
+cover installation and refusal to downgrade from the new head. An
+earlier rollback test expected the previous function count. The new
+count and the exact signatures, owners, grants and planted deviations
+are checked separately.
+
+The Release architecture checks for both readers, the job completion
+owner and the Identity dependency boundary passed. The completion
+check reads optimized IL. Its Debug run refused the emitted branch
+shape. No rule or timeout changed to obtain the Release result.
+The independent job-owner mutation suite also passed in 4m09s.
+
+### P03-11 Step 5 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers examined the invitation, publication and
+storage paths at `3a0320eb`. An obsolete Prepare returned an unmapped
+foundation refusal. The job runtime classified that as an unexpected
+fault and could spend six attempts on a final decision. The invitation
+boundary now returns the standard business refusal. Confirmed inactivity
+is terminal before a plan exists. Missing or unavailable eligibility
+still receives a bounded dependency retry. Finalize keeps its prior
+delivery semantics.
+
+The SQL census now pins the complete publication statement and rejects
+a removed current-attempt predicate. The earlier migration retains a
+direct refusal test. The cancellation test checks system actor, job ID
+and an unchanged existing purge alongside the previous file. The audit
+matrix and operating instructions distinguish cancellation from a no-op,
+earlier SMTP plans from later preparation, group receipt counts from
+operator totals and existing requests from filing after closure.
+
+The Release reruns passed 117 Unit, 18 PostgreSQL and three Architecture
+cases with zero skips. The modified projection census includes the
+removed-predicate control. The original branch and job budgets remain
+unchanged.
+
+### P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)
+
+Three new reviewers checked the committed range through `effadc99`.
+The skew controls first reproduced both wrong decisions in PostgreSQL.
+A fast worker discarded a valid invitation and a slow worker prepared an
+expired one. Prepare now tests the locked deadline against database time
+only after a positive inviter observation. The same statement preserves
+unknown evidence for retry. The architecture test removes the deadline
+condition to check that it detects the regression. No new database
+privilege, SQL function or round trip is needed.
+
+Reissue retains the original inviter. Studio now explains how to recover
+after repeated failures when withdrawal and reissue are both available.
+The English and Turkish text is absent on uncertain results and discloses
+no account state. The [rollout](../runbooks/account-closure.md#what-exists)
+requires the final Identity migration and retirement of older workers
+that still understand the same job keys.
+
+The [audit matrix](../modules/identity/audit.md) distinguishes the two
+MUST rows on cancellation. The successful storage row has no artifact,
+snapshots or changes. PostgreSQL cases check both rows against the job
+and confirm that closing only the requesting administrator still allows
+publication for an Active subject.
+
+The CI-style Release solution build had zero warnings and errors.
+The run passed 5,168 Unit, 16 Contract and 29 Architecture cases.
+Of 76 Integration cases, 74 passed at first. The new check expected
+one storage row per job even when an earlier transaction had rolled back.
+The revised assertion requires the separate failed row on that path and
+exactly one successful storage row in either case. All nine focused reruns
+passed, including both prior failures and both clock controls. No tests
+were skipped. Web typecheck, lint and 39 focused catalogue and invitation
+cases passed. The full web rerun and integrated human acceptance are tracked
+separately.
+
+### P03-11 Step 6 — Integrated exit evidence (2026-12-12)
+
+The accepted plan's last step follows the separate signed Audit and
+delayed-job reviews. The [exit index](phase-03-exit-evidence.md) maps
+D01–D16, C01–C21, inherited catalogue obligations, earlier federation
+and operator dispositions and all 76 P03-10 register entries to their
+decisions, owners, observed results and remaining boundaries. The Phase 03
+status stays open for the two complete hosted attempts. The maintainer reported success on the
+integrated accessibility checklist. The [human record](phase-03-exit-evidence.md#human-accessibility-record)
+distinguishes that report from automation and lists the missing details.
+
+The new production-path cases exercise two signed subjects with the same
+verified address, a foreign global identifier, a real directory endpoint
+with only its operation declaration removed, provider facts without an
+eligible membership, and attribution in separate tenant mirrors. One
+learner holds both seed profiles, signs in through the real provider and
+renews each native scope. English erasure leaves the Yoga profile, renewal
+and a new login working. Both profile IDs are queried together in each
+scope through `learnstack_app`. The erasure fixture advances the scheduled
+work to its due boundary. A separate export test decrypts both complete
+downloads and checks the unrelated local profile and the opposite tenant.
+A real MFA operator with delivery-read authority reaches the registered
+inspection and leaves one attributed scope entry. The same operator is
+denied personal data inspection.
+
+Added `CreationTransactionWitnessTests` to the shared fixture inventory.
+The topology check and six offline CI control suites passed 278 cases.
+The plan keeps its existing assignment algorithm, weight policy and time
+limits. The local commit hook now clears inherited repository-local Git
+settings only in its temporary ignore check. The regression first showed
+that the calling repository could affect the decision and now verifies
+the original config and both included and omitted paths.
+
+The integrated local run used the Release backend tree `324367f3` and
+web workspace tree `b3fe8124`. The solution built with zero warnings
+and errors. All ten selected integration cases passed, including the
+additional Yoga renewal and operator denial. All 5,091 web tests in 145
+files passed. An earlier development-server readiness timeout under
+concurrent compilation did not recur on either full rerun. No deadline
+changed. The separate Unit coverage run passed 5,168 cases. Coverlet
+reported 28,624 of 108,277 lines and 19,621 of 55,841 branches in its
+instrumented assemblies. The Architecture, Integration and browser
+runs are outside those percentages.
+
+The [English](../assets/p03-11/activity-en.png) and [Turkish](../assets/p03-11/activity-tr.png)
+public screenshots use no credential or personal record. The provider SDK
+catalogue rule remains Awaiting backfill until a runtime SDK exists.
+No hosted pair, human observation, production latency or phase completion
+is inferred from local runs.
+
+### P03-11 Step 6 — Review round 1 corrections (2026-12-12)
+
+Three reviewers checked `05b150e4` (tree `295821fe`). For C01 the
+existing seed-adoption race used a predetermined actor. The new
+actorless HTTP test observes two application owners waiting on the
+same subject key before release. One 201 and one 200 identify one
+generated User and one successful creation audit. The realm operator
+test now compares the stored correlation ID with the response header.
+For C21 a classified shadow column on the real User model passes the
+classification census while violating the global mapping contract.
+
+The download failure decoder now recognizes the driver's exact
+`download_browser` phase for the retained download case in the Integration
+assembly. It reports only closed stage names. Wrong owners, unknown
+suffixes and private text do not become diagnostics. All 112 native
+workflow control tests passed.
+
+The [evidence index](phase-03-exit-evidence.md) distinguishes the smaller
+signed truncation fixture from the configured Audit cap. It identifies
+the closure-blocker, theme and browser test owners. The crossed-host
+checks read anonymous session state. More precisely, the Step 6 erasure
+case backdates the request and inserts an equivalent due job to exercise
+the transactional worker. It leaves the originally scheduled job alone.
+`DataRequestHttpTests.ErasureCoverage` checks the actual scheduling row.
+
+The maintainer reports a successful integrated human check in Brave.
+The [accessibility record](phase-03-exit-evidence.md#human-accessibility-record)
+preserves the scope and limits of that report.
+
+The Release solution built with zero warnings and errors. Fifteen
+Architecture and three focused Integration cases passed with zero skips.
+Local VSTest discovery found 11,339 cases. Both assignments reproduced
+their exact selected case identities across all six Architecture and
+twelve ordinary Integration filters. The largest filters were 32,280
+bytes in A and 39,423 in B against the unchanged 65,536-byte ceiling.
+This local selection check does not execute the two hosted attempts.
+
+### P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)
+
+Three new reviewers checked `0d72892f` (tree `d61a75dc`). The catalogue
+recount failed locally on the earlier method count. The corrected
+[register](../standards/21-architecture-tests-catalogue.md#implemented-today)
+counts 427 Architecture methods and 313 implemented rules, 192 in that
+assembly and 121 outside it. The closure rule names the actual partial
+test class. The retained rule links the provider, binding and byte-limit
+controls. The Audit projection rule now counts the signature call and
+exact statement in one compiled reader. Removing either or placing a
+second copy in the administrator path fails that same check.
+
+The global User check also rejects complex properties. EF requires a
+CLR member for a complex type. A separate mapped control with just one
+direct scalar and a classified complex profile proves the distinction
+alongside the classified shadow column on the real User. All 11 selected
+Architecture tests passed with zero skips, including the catalogue,
+projection, closure and global model cases. All 113 native CI controls
+passed, including a download browser startup failure checkpoint and
+refusals for unrelated stages and arbitrary text.
+
+The [evidence index](phase-03-exit-evidence.md) distinguishes browser
+recovery after a refused continuation from actual provider re-entry.
+The roadmap preserves earlier manual gaps on the original revisions
+and records the maintainer's integrated Brave result. All six steps
+have had two review rounds. The hosted pair belongs to the open PR.
+
+The final local Release build had zero warnings and errors. VSTest
+discovery found 11,340 cases, 6,653 non-Docker and 4,687 Integration
+(31 native, 4,656 ordinary). Each layout selected the exact assigned
+identities for every Architecture and ordinary Integration shard.
+The two maximum filter sizes remained 32,280 and 39,423 bytes.
+
+### P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)
+
+[PR #49](https://github.com/HodeTech/LearnStack/pull/49) opened from
+`development` at `b677ee3e` against `be82bf19`. The first tested merge
+`547eed1c` shared tree `44752460` with the head. The
+[native job](https://github.com/HodeTech/LearnStack/actions/runs/48984376300/job/150664339394)
+recorded 23 failed generation cases, seven passed fatal-process cases
+and one passed generation control. A local run of the direct callback
+case failed at `postgres_migrations`. The isolated database ran the roles
+script but lacked the ADR-0109 administrator bootstrap required before
+migration. The job did not reach its time limit.
+
+Both the ordinary fixture and the isolated generation harness now use
+one ordered bootstrap. It executes the two repository scripts in separate
+psql sessions before migrations and reports only bounded failure stages.
+The native child still receives only its own outbox connection. Its
+network, process, time and cleanup constraints are unchanged.
+
+The same direct callback test then passed locally. A separate Release
+run passed all 31 native cases in 3 minutes 3 seconds with zero skips.
+The 26 targeted role and Audit bootstrap cases, both Docker trait
+Architecture tests and 43 assignment-result controls also passed.
+Hosted qualification requires a fresh pair on the corrected source.
+
+### P03-11 PR 49 — Storage and migration controls (2026-12-12)
+
+The first [PR attempt](https://github.com/HodeTech/LearnStack/actions/runs/48984376300/attempts/1)
+split six failing Architecture tests across shards 1, 2 and 4. Local
+reproduction found two causes. The inventory refused the new transaction
+receipts and the retained-default guard now derives the forward migration
+from an unchanged historical batch.
+
+The [storage inventory](../architecture/23-data-protection.md#durable-asynchronous-store-inventory)
+now includes all three temporary relations and both private tables.
+A scoped statement must match its migration, procedural context and
+complete declaration. The controls change its location, lifetime or name,
+append another table and try a dotted public identifier. The organization
+check retains the original digest and pins both uses of the batch,
+including the exact change to the creation predicate. All 84 targeted
+Architecture cases passed.
+
+Ordinary shard 6 failed the historical outbox Audit grant test. Locally,
+PostgreSQL refused to remove the indexes required by the installed
+projection. The isolated test now proves the grant is present, removed
+and restored before installing the dependent Identity chain and then
+checks that the fully migrated database retains it. The independent
+rollback test still requires refusal and unchanged schema once the
+projection is bound. All 35 selected migration and relation tests passed.
+No production migration or CI deadline changed.
+
+### P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)
+
+The first PR run ended at 20 of 27 jobs, five failed producers and two
+dependent aggregates. All 23 available original archives (57,804,067
+bytes) passed API digest and ZIP CRC checks. The bootstrap correction
+`332c7311` and migration controls `2bd318ef` built together without
+warnings or errors. Reruns passed 92 Architecture and 35 Integration cases.
+
+At `2bd318ef`, merge `1282eb0c` and head shared tree `3fc01a7f`.
+[Layout A](https://github.com/HodeTech/LearnStack/actions/runs/48988636853/attempts/1)
+passed 27 of 27 jobs with 6,653 non-Docker and 4,687 Docker cases.
+All 25 originals (57,811,193 bytes) were verified before rerun.
+[Layout B](https://github.com/HodeTech/LearnStack/actions/runs/48988636853/attempts/2)
+passed 24 of 27. Both failed ordinary producers and the dependent
+integration aggregate remain failed. The 24 available original ZIPs
+(57,805,910 bytes) passed API digest and CRC checks.
+
+- Ordinary 4 reported the divergent translation case. The receipt contains
+  no line or exception label. Its 1.5-second observation began before either
+  seeder reached the target write. A local two-second delay before starting
+  both runners made both variants fail the observation. The new check
+  requires the real PostgreSQL blocking chain from fixture owner to writer
+  and, for equal input, to the waiting contender. Divergent input must
+  already be refused. The same delayed variants passed. The delay was
+  removed. The case retains its 45-second deadline.
+- Ordinary 6 reported `invalid_state` in the expired-lease recovery index
+  case after 2.011 seconds. No statement, stack location or causal error
+  was retained. Both lease variants passed in ten fresh local runs and
+  all 350 cases from the exact B filter passed together in 10 minutes
+  14 seconds. The cause is unconfirmed. Preserve the plan, row count and
+  result assertions. CI now reports bounded source codes and lines for
+  the affected tests and database helpers under the existing eight-location
+  limit. No provider text or private path is copied. All 113 offline native
+  CI controls passed.
+
+These attempts do not form a qualified pair. The executable test changes
+require two new complete attempts.
+
+### P03-11 PR 49 — Integrated qualification (2026-12-12)
+
+The seeder and finite diagnostics change `bd84e340` built in Release
+with zero warnings and errors. Both translation and recovery index
+variants passed without the local delay. The maintainer's
+[Brave acceptance](phase-03-exit-evidence.md#human-accessibility-record)
+remains on the same product surfaces. No PR correction changed product
+code, time limits, protection or the assignment algorithm.
+
+[PR #49](https://github.com/HodeTech/LearnStack/pull/49) passed all 27 jobs
+on both [A](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/1)
+and [B](https://github.com/HodeTech/LearnStack/actions/runs/48999904977/attempts/2)
+of the same open-PR run. The base was `be82bf19`. Head `bd84e340` and tested
+merge `f0c44fec` shared tree `1458a76d`. The 50 original archives total
+115,608,245 bytes. Both complete 11,340-case populations passed with zero
+skips. The [qualification record](phase-03-exit-evidence.md#hosted-qualification)
+includes identities, assignment differences, toolchains, resource and
+cleanup observations, schema comparison, frontend and demo receipts.
+
+Under G17 this pair qualifies the traced production subjects and controls
+for phase exit. Historical gaps keep their original attribution. P03-11
+implementation and qualification are complete. Maintainer and database-owner
+review and merge remain open. Phase 04 implementation has not started.
+
+The evidence-only commit after `bd84e340` updates exactly
+`docs/roadmap/phase-03-exit-evidence.md` (receipts),
+`docs/roadmap/phase-03-identity-admin.md` (current status) and
+`docs/roadmap/phase-03-delivery-log.md` (this record and generated index).
+The source pair stays on `bd84e340`. The PR records the independent
+workflow for this documentation commit.

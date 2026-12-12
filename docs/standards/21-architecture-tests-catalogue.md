@@ -177,7 +177,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**424 test methods run in
+**427 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -217,8 +217,8 @@ two fifths of its subject is the defect this section is about. It also refuses a
 test class that exists nowhere, because otherwise a renamed or deleted file drops its entries
 out of the subject instead of failing.
 
-**309 rules in this catalogue are Implemented, and 190 of them are in that assembly.**
-The other 119 are no less binding, and most could not live there. The table says where
+**313 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
+The other 121 are no less binding, and most could not live there. The table says where
 and why, and deliberately carries no per-row count: those are the numbers nothing
 recomputes, and the first version of this table claimed "three rules" for a suite
 that holds ten.
@@ -454,8 +454,8 @@ otherwise).
 
 - **Asserts:** the Roslyn analyzer `LearnStackException-DomainExceptionThrow`
   (diagnostic id `LS0001`), run over the sources of the core `Domain` and `Application` and
-  every module's, reports nothing the rule refuses: no **unsuppressed** report anywhere —
-  that is a Warning nobody has justified — and no report at all, suppressed or not, inside a
+  every module's, reports nothing the rule refuses: no **unsuppressed** report anywhere
+  and no report at all, suppressed or not, inside a
   `Result`-returning method — property and indexer included, since `Result<T> Current => …`
   carries the same channel, and a local function or lambda counts as the member that contains
   it — because a member with a channel for an expected case has no excuse for throwing one. A suppressed report in a method that returns no result is the
@@ -467,20 +467,16 @@ otherwise).
   is a shape of the source, and the analyzer is how it is read. The compile-time row is the
   analyzer itself, `LearnStackException-DomainExceptionThrow`.
 - **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`, over `AnalyzerReport`,
-  Packet 10. The build cannot be the gate: `LS0001` is in `WarningsNotAsErrors` until the
-  Phase 03 escalation, and a pragma is the sanctioned way to keep a genuine invariant throw —
-  so the test compiles each project's sources itself, sets the severity, and reports
-  suppressed diagnostics. It parses with the symbols the build defines, so an `#if` region is
-  read rather than skipped, and fails loudly on an unparseable source. The wiring
-  leg evaluates actual MSBuild imports and analyzer-reference metadata rather than
-  assuming each project spells out its own reference. It also verifies the
-  compiler-visible `LS0001` scope flag; shared assembly wiring for `LS0002` must
-  not broaden the older rule. Its companion,
-  `The_Domain_Exception_Report_Can_Actually_Fail`, plants all four shapes — thrown from a
-  `Result` method, the same one silenced by a pragma, a pragma-silenced invariant guard, and
-  an unsuppressed throw — and requires exactly the three the rule refuses. Mutation-checked:
-  a `throw new DomainException(...)` in a `Result`-returning method in Tenancy fails it.
-- **Phase:** 02a (Packet 10); severity escalates Warning → Error after Phase 03 exit.
+  Packet 10. The test also inspects intentionally suppressed diagnostics, so
+  a pragma inside a Result-returning member still fails. It compiles each
+  project's sources separately and reports suppressed diagnostics. It uses the actual Debug and Release symbols and
+  fails on an unparseable source. The wiring leg evaluates MSBuild imports,
+  the analyzer reference and the compiler-visible LS0001 scope flag. Its
+  companion, `The_Domain_Exception_Report_Can_Actually_Fail`, plants Result
+  throws, exact-site suppressions, an unsuppressed void throw and a
+  Release-only suppression. The test permits only the justified invariant
+  guard and checks branch selection in both configurations.
+- **Phase:** 02a (Packet 10); P03-11 promotes the diagnostic to Error.
 
 #### `LearnStackException-DomainExceptionThrow` (Roslyn analyzer)
 
@@ -500,11 +496,8 @@ otherwise).
   Domain/Application scope. The same reference loads
   [LS0002](#learnstackexception-sensitiveexceptionmessage-roslyn-analyzer) in all
   production projects. Do not duplicate per-project references.
-- **Severity:** Warning in Phase 02a; listed in `WarningsNotAsErrors`
-  (Directory.Build.props) so it does not break CI under
-  `TreatWarningsAsErrors` before the documented escalation. Flipped to Error
-  (and removed from `WarningsNotAsErrors`) after the Phase 03 exit gate is
-  green across all modules.
+- **Severity:** Error in local and CI builds, with no warning exemption.
+  Genuine aggregate-invariant throws retain the documented exact-site pragma.
 - **Tests:** `DomainExceptionThrowAnalyzerTests`
   (`LearnStack.Tests.Unit`) runs the analyzer over synthetic compilations
   and asserts `LS0001` is reported (and no `AD0001` crash).
@@ -524,12 +517,11 @@ otherwise).
   C# projects under `backend/src` are wired automatically, while `LS0001` keeps
   its Domain/Application scope. The runtime and analyzer use one internal
   source for the complete single/two-word token union and word matcher.
-- **Severity:** Warning, including CI; `WarningsNotAsErrors` preserves this
-  posture until Phase 03 exit, when both diagnostics become Errors.
+- **Severity:** Error in every production project, with no warning exemption.
 - **Proofs:** compiler-clean positive/negative cases, exact ID/location/severity
   and no `AD0001`; independent union and two-word-only mutation; evaluated
-  MSBuild/new-project wiring and unchanged `LS0001` scope; a real `CI=true`
-  Warning build and an unrelated-warning failure control. No taint analysis or
+  MSBuild/new-project wiring and unchanged `LS0001` scope; real local and CI failure controls
+  and an unrelated compiler-warning control. No taint analysis or
   JavaScript/TypeScript coverage is claimed.
 - **Source:** [ADR-0032 Amendment 6](../decisions/0032-exception-handling-logging-and-observability.md#amendment-6--sensitive-exception-message-diagnostic-2026-10-25).
 - **Kind:** compile-time.
@@ -541,7 +533,7 @@ otherwise).
   production configurations, including suppressed reports;
   `The_Sensitive_Report_Sees_Suppressed_And_Conditional_Violations` plants them.
   `AnalyzerWiringTests` checks evaluated settings and unconditional reference
-  ancestry, with OS/CI/Choose and editorconfig/targets suppression controls.
+  ancestry, with OS/CI/Choose, evaluated analyzer config items and targets suppression controls.
   These are supporting proofs of this rule, not additional catalogue rules.
 - **Phase:** 02b (P02b-8).
 
@@ -558,9 +550,12 @@ otherwise).
 - **Type:** storage-definition and documentation census with dirty controls.
 - **Kind:** structural.
 - **Status:** **Implemented** — `AsyncStoreInventoryTests` reads the ordered,
-  compiled `UpOperations` for Platform, Audit, Tenancy, Customization and Education,
+  compiled `UpOperations` for Platform, Audit, Tenancy, Identity, Customization and Education,
   including expanded vendor installer SQL. It reconciles every table with the
-  canonical inventory or an explicit synchronous/module exclusion. Opaque
+  canonical inventory or an explicit synchronous/module exclusion.
+  The three `pg_temp` and two `audit_export_private` definitions require the
+  exact migration, body delimiter and declaration, including transaction
+  cleanup for each temporary table. Qualified names stay distinct. Opaque
   procedural DDL, stored projections and unsupported schema/path changes fail
   closed with their origin; planted controls assert the intended reason.
   Vendor rows independently match
@@ -2628,6 +2623,39 @@ because the filters hold, and removing both turns all five red.
   inspect.
 - **Phase:** 11.
 
+#### `Audit_Export_Projection_Has_One_Request_Bound_Entry_Point`
+
+- **Asserts:** the registered export roots and actual projection owner are the
+  sole path to the subject-only SQL entry. The applied grants, FORCE RLS and
+  private witness checks refuse unrelated roots, scope and mutable GUCs.
+  Include a planted missing or extra entry and a positive production census.
+- **Source:** [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
+- **Kind:** structural with real PostgreSQL behavioral controls.
+- **Status:** **Implemented** (`OutboxDispatchConventionTests`). The
+  [projection census](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobAuditExportBoundaryTests.cs)
+  checks the signature call and exact statement in one compiled reader,
+  including removed calls and extra calls in the administrator path.
+  The job owner and manifest tests check who can start an export.
+  `GlobalIdentitySchemaTests` and `DataExportExecutionTests` check the
+  installed grants, real witness and publication outcome.
+- **Phase:** P03-11 Step 3 and Step 6.
+
+#### `Retained_Reentry_Requires_Fresh_Interactive_Authentication`
+
+- **Asserts:** the exact retained native continuation rejects passive SSO,
+  stale, foreign, spent and unverifiable challenges. The two batch routes
+  alone receive the bounded encoded response exception.
+- **Source:** [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).
+- **Kind:** behavioral with an exact route and limit census.
+- **Status:** **Implemented** (Integration and web). The
+  [native entry journey](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Continuation.cs)
+  in `TenantBffSessionTests` proves the difference between available
+  provider SSO and fresh authentication, including refusal of a different
+  person and a repeated callback. [Continuation cases](../../frontend/apps/web/src/server/auth/retained-continuation.test.ts)
+  and [transport cases](../../frontend/apps/web/src/server/auth/native-data-request-client.test.ts)
+  check the binding, expiry and exact batch exceptions.
+- **Phase:** P03-11 Step 4.
+
 #### `User_Aggregate_Has_No_TenantScoped_Columns`
 
 - **Asserts:** the `users` EF configuration declares only global attributes. Anything
@@ -2639,7 +2667,10 @@ because the filters hold, and removing both turns all five red.
   [ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md).
 - **Type:** xUnit + EF model inspection. **Kind:** structural.
 - **Test owner:** `GlobalIdentityModelTests`.
-- **Status:** **Implemented** (`GlobalIdentityModelTests`) — actual global User model, exact scalar population and independent self filter.
+- **Status:** **Implemented** (`GlobalIdentityModelTests`). The test checks
+  the exact property and column pairs and the independent self filter.
+  The global model allows no complex property. A classified shadow column
+  and a classified complex profile both fail the ownership check.
 - **Phase:** P03-1 Step 3; contextual ownership extends in Step 4.
 
 ### Accepted Identity foundation obligations
@@ -2738,6 +2769,21 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   this census's subject; it has its own leg,
   [the closure fences rule](#the_closure_fences_are_taken_by_one_platform_acquirer_user_first_then_each_tenant_ascending_for_the_transaction).
 
+#### `Closure_Eligibility_Reads_Are_Confined_To_The_Two_Job_Owners`
+
+- **Asserts:** the two [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+  projections have the exact Identity job and store callers. Plant a
+  missing call and a substitution. Verify physical ownership, function
+  configuration, runtime grants, scoped stale facts and both commit orders.
+- **Type:** Architecture with PostgreSQL integration companions.
+- **Status:** **Implemented** in `OutboxDispatchConventionTests`
+  [eligibility census](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobClosureEligibilityBoundaryTests.cs).
+  `GlobalIdentitySchemaTests` inspects the installed owners, grants and bodies.
+  `AccountClosureStorageTests.Eligibility` checks the exact group and job facts.
+  `InvitationSmtpRuntimeTests.Closure` and `DataExportExecutionTests.Closure`
+  exercise both orders against the real Begin transaction.
+- **Phase:** 03.
+
 #### `The_Closure_Fences_Are_Taken_By_One_Platform_Acquirer_User_First_Then_Each_Tenant_Ascending_For_The_Transaction`
 
 - **Asserts:** in the production IL, the methods that derive both a User and a Tenant
@@ -2776,6 +2822,9 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   `AcquireAsync` once, names no advisory lock and derives no lock key, and in order
   takes the User fence alone, redacts, writes its intent checkpoint, calls the
   provider, takes every fence and only then moves the User to Closed.
+  The separate [blocker inspection](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  reads the subject, takes the User fence once, reads the same request
+  again and evaluates readiness under that fence.
 - **Why it matters:** the first transaction moves no User and no request, so the User
   key alone keeps its participant set fixed and no participant tenant's identity writes
   wait for its redaction; its key ends at the checkpoint's commit, so a Finalize that
@@ -2785,7 +2834,7 @@ Implemented requires nonempty production subjects and dirty/clean controls.
 - **Source:**
   [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) § 7;
   [Database Standards § The closure's fences](05-database.md#the-closures-fences).
-- **Type:** xUnit — source scan with five planted departures
+- **Type:** xUnit — source scan with eight planted departures
   (`The_Finalize_Census_Finds_A_Planted_Departure`); the behaviour is proven on
   PostgreSQL by `AccountClosureFinalizeTests`, whose second transaction the `users`
   trigger exception refuses without its own keys. **Kind:** structural.
@@ -3302,7 +3351,13 @@ owns delivery state, and later HTTP/native/browser consumers retain their own pr
 - **Source:** [Phase 03 § Attribute ownership](../roadmap/phase-03-identity-admin.md);
   ADR-0003 Amendment 3 § Test requirement.
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Registered.**
+- **Test owner:** [DataRequestHttpTests.TwoTenants.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.TwoTenants.cs).
+  The same person files in each seed tenant. Each complete, decrypted download
+  contains that tenant's profile and excludes the other tenant's profile and
+  an unrelated member of the selected tenant. The fixture confirms all three
+  profiles exist. Same-tenant organization and administrator scope have
+  separate [C17 controls](../roadmap/phase-03-exit-evidence.md#data-rights-audit-and-phase-exit).
+- **Status:** **Implemented** (P03-11).
 - **Phase:** 03.
 
 ### Audit
@@ -5639,17 +5694,17 @@ structural test proves — and what it does not.
 
 #### `Authenticated_Http_Surface_Is_Enumerated_And_ReadOnly`
 
-- **Asserts:** the production census closes the finite HTTP surface at 96 MVC
-  actions and 91 distinct `IRequest` roots (both totals asserted on the literal census
+- **Asserts:** the production census closes the finite HTTP surface at 100 MVC
+  actions and 95 distinct `IRequest` roots (both totals asserted on the literal census
   that the rule binds to production), including the public and authenticated
   reads, the anonymous sign-in read, 37 protected keyed writes, native
   session-scope admission, the eleven ADR-0099 federation actions, which reach
-  their requests only through `FederationOperationRunner`, the fifteen live
-  ADR-0106/ADR-0107 data-request actions (nine of them keyed, the person's account
-  closure filing among them; the ticket mint and the chunk read each sit on a
-  controller of their own, unkeyed), and the nine ADR-0106 § 9 retained-entry actions
-  on one controller (five keyed), each of which sends exactly the request its source
-  captured. It also
+  their requests only through `FederationOperationRunner`, the exact-group
+  revoked Membership read, the sixteen live data-request actions (nine keyed)
+  and the eleven retained-entry actions on one controller (five keyed).
+  Each retained action sends exactly the request its source captured.
+  ADR-0110 adds one unkeyed batch read to each mode and a MUST label
+  read to the retained mode alone. It also
   checks the separate three exact GlobalSelf middleware routes. The canonical
   name is historical: administration includes writes, and sensitive reads can
   require a ReadWrite owner to commit MUST audit evidence. AccountSite and public
@@ -5942,7 +5997,10 @@ structural test proves — and what it does not.
   use an interpolated cursor inside bounded, tenant-filtered EF queries; their
   complete read-method token fingerprints and helper signatures pin the observed
   execution shape. Four exact migration installer owners are checked separately,
-  including the administration and retained-default DDL batches.
+  including the administration and retained-default DDL batches. For retained
+  defaults the original batch digest remains fixed. The complete class token
+  fingerprint also covers its installation and the forward replacement that
+  consults the tenant creation receipt.
 - **Controls and limits:**
   `Organization_reader_census_rejects_missing_keys_extra_readers_and_unbounded_pages`
   exercises the same census on changed source, including key and binding removal,
@@ -6868,10 +6926,11 @@ the phase Status block owns packet state and qualification.
   current-scope and data-request continuations conceal upstream cursor material and
   authenticate their distinct purposes. The data-request download relay keeps its
   export ticket inside the relay, never in a URL, header, page or log; answers one
-  attachment only after the first chunk proves the bundle's geometry, or a refusal
-  before any byte; keeps one chunk in flight, zeroes each decoded buffer, and
-  destroys the connection on any later failure, so a short body never completes.
-- **Source:** ADR-0070/0071/0078/0079; ADR-0107 § 4; Security 11 § Tenant BFF sessions
+  attachment only after validating the first batch against the ticket geometry.
+  It holds one batch of at most eight chunks in flight, zeroes the decoded buffer
+  and aborts the connection on a later failure. The browser must report an
+  interrupted attachment as failed.
+- **Source:** ADR-0070/0071/0078/0079, ADR-0107 § 4, ADR-0110, Security 11 § Tenant BFF sessions
   and native entry and § Retained consent-subject admission.
 - **Type:** frontend source/production canaries. **Kind:** structural.
 - **Test owner:** `frontend/apps/web/src/test/bff-boundaries.test.ts` and
@@ -6882,8 +6941,9 @@ the phase Status block owns packet state and qualification.
   `src/test/bff-development-diagnostics.test.ts` and
   `src/test/bff-development-diagnostics-counter.test.ts`; their test-owned process
   controls live in `src/test/bff-proof-lifeline.test.ts`. The download relay's controls
-  live in `src/server/auth/data-export-download.test.ts` and
-  `src/server/auth/native-data-request-http.test.ts`; the person's routes, owner modes
+  live in `src/server/auth/data-export-download.test.ts`,
+  [TenantBffSessionTests.Download.cs](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Download.cs)
+  and `src/server/auth/native-data-request-http.test.ts`; the person's routes, owner modes
   and cursor purposes through the real SDK in
   `src/server/auth/native-data-request-routes.test.ts`,
   `src/server/auth/native-data-request-client.test.ts` and
@@ -8291,8 +8351,8 @@ names for the package's obligations are assigned with the step that introduces t
   `HostAndOwnDataRequestScope` origin, which the fifteenth logical tenant setter
   consumes on a fresh owner announcing exactly the witness's group; the `OwnDataRequest`
   kind requires the actor's Active Membership in exactly the announced group. The native
-  retained-entry operations (P03-10 Step 1, unit 4b; the closure filing, Step 3) close
-  the chain: exactly nine selector-free operations and the receipt read of their five
+  retained-entry operations include the exact scope label and the batch read.
+  Exactly eleven selector-free operations and the receipt read of their five
   keyed ones carry the `OwnDataRequestEntry` kind; `OwnDataRequestSubjectSource` is the
   one minter and the one registered `IOwnDataRequestScopeSource`, the one caller of the
   lookup and the one source of the captured request feature; `TenantResolverMiddleware`
@@ -8303,6 +8363,7 @@ names for the package's obligations are assigned with the step that introduces t
   non-Active binding and a ticket of the other path are refused.
 - **Source:**
   [ADR-0106 § 4 and § 9](../decisions/0106-subject-data-requests-authority-and-status.md),
+  [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md),
   [Database Standards § Retained own data-request scope](05-database.md#retained-own-data-request-scope),
   [Security § The out-of-band setters](11-security.md#the-out-of-band-setters).
 - **Type:** real app-role PostgreSQL behaviour, refusals, ACL and policy oracle with a
@@ -8318,7 +8379,8 @@ names for the package's obligations are assigned with the step that introduces t
   [OwnDataRequestPolicyTests.cs](../../backend/tests/LearnStack.Tests.Unit/Identity/OwnDataRequestPolicyTests.cs),
   [OwnDataRequestEntryInputTests.cs](../../backend/tests/LearnStack.Tests.Unit/Api/Authentication/OwnDataRequestEntryInputTests.cs),
   [AuthenticationAuthorityTests.DataRequest.cs](../../backend/tests/LearnStack.Tests.Architecture/AuthenticationAuthorityTests.DataRequest.cs),
-  [DataRequestHttpTests.RetainedEntry.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.RetainedEntry.cs).
+  [DataRequestHttpTests.RetainedEntry.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.RetainedEntry.cs),
+  [DataRequestHttpTests.Batches.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.Batches.cs).
 - **Phase:** 03 (P03-10, retained own scope).
 
 #### `Erasure_Operations_Run_Only_Under_The_Erasure_Witness`

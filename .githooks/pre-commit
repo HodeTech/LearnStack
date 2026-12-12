@@ -152,22 +152,28 @@ restage() { git add -- "$@"; }
 # is `.leakwatchignore`. One `git init` per commit, all paths checked in a
 # single batch. If anything about that fails the set comes back empty, which
 # means everything is scanned — the safe direction, never a silent skip.
+leakwatch_check_isolated_paths() (
+    # A hook may inherit absolute GIT_DIR and GIT_INDEX_FILE paths. Clear
+    # Git's repository-local environment only inside this subshell, before
+    # even initializing the temporary repository.
+    local names name
+    names="$(git rev-parse --local-env-vars)" || return 1
+    while IFS= read -r name; do
+        unset "$name" || return 1
+    done <<< "$names"
+    git init -q --template= "$1" || return 1
+    cp .leakwatchignore "$1/.gitignore" || return 1
+    git -C "$1" -c core.excludesFile=/dev/null check-ignore -z --no-index --stdin
+)
+
 leakwatch_ignored_paths=()
 if [[ -f .leakwatchignore && ${#all_staged[@]} -gt 0 ]]; then
     lw_isolated="$(mktemp -d)"
-    if git init -q "$lw_isolated" >/dev/null 2>&1 \
-        && cp .leakwatchignore "$lw_isolated/.gitignore" \
-        && git -C "$lw_isolated" config core.excludesFile /dev/null; then
-        # `git init` creates this file empty, but clear it explicitly: neither a
-        # global excludes file nor repository-local info/exclude may influence
-        # a decision that is meant to reflect .leakwatchignore alone.
-        : > "$lw_isolated/.git/info/exclude"
-
+    if printf '%s\0' "${all_staged[@]}" \
+        | leakwatch_check_isolated_paths "$lw_isolated" > "$lw_isolated/ignored" 2>/dev/null; then
         while IFS= read -r -d '' ignored_path; do
             leakwatch_ignored_paths+=("$ignored_path")
-        done < <(printf '%s\0' "${all_staged[@]}" \
-            | git -C "$lw_isolated" check-ignore -z --no-index --stdin 2>/dev/null \
-            || true)
+        done < "$lw_isolated/ignored"
     fi
     rm -rf "$lw_isolated"
 fi

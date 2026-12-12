@@ -5,7 +5,7 @@ import { DATA_EXPORT_STALL_MS, relayDataExport } from './data-export-download';
 import type { DataExportSink } from './data-export-download';
 import type { NativeOperationResult } from './native-operation-contract';
 
-const full = 128 * 1024;
+const full = 8 * 128 * 1024;
 const ticket = 'T'.repeat(42) + 'A';
 const renewed = 'R'.repeat(42) + 'A';
 const start = Date.parse('2026-11-23T12:00:00Z');
@@ -42,15 +42,22 @@ const minted = (
   ok({
     ticket,
     expiresAt: '2026-11-23T12:15:00Z',
-    chunkCount: 3,
+    chunkCount: 17,
     byteCount: 2 * full + 7,
     ...value,
   });
 const bytes = (index: number) => Buffer.alloc(index < 2 ? full : 7, 0x30 + index);
 const chunk = (
   index: number,
-  value: Partial<{ index: number; count: number; bytes: string }> = {},
-) => ok({ index, count: 3, bytes: bytes(index).toString('base64'), ...value });
+  value: Partial<{ startIndex: number; count: number; chunkCount: number; bytes: string }> = {},
+) =>
+  ok({
+    startIndex: index * 8,
+    count: index < 2 ? 8 : 1,
+    chunkCount: 17,
+    bytes: bytes(index).toString('base64'),
+    ...value,
+  });
 const bundle = () => Buffer.concat([bytes(0), bytes(1), bytes(2)]);
 
 /**
@@ -113,6 +120,9 @@ const relay = (
     signal: new AbortController().signal,
     now: clock,
     ...input,
+    // These multi-step fault scenarios are written in batch ordinals. The relay API
+    // uses stored chunk offsets, also asserted directly by the maximum-size test.
+    read: (value, startIndex, count) => input.read(value, startIndex / 8, count),
   });
 
 afterEach(() => {
@@ -120,7 +130,7 @@ afterEach(() => {
 });
 
 describe('ADR-0107 § 4 download relay', () => {
-  it('relays every chunk in order with the exact length, then zeroes each buffer once taken', async () => {
+  it('relays every batch in order with the exact length, then zeroes each buffer once taken', async () => {
     const out = sink();
     const read = vi.fn(async (_ticket: string, index: number) => chunk(index));
     expect(await relay({ read, sink: out })).toEqual({ kind: 'completed' });
@@ -131,7 +141,7 @@ describe('ADR-0107 § 4 download relay', () => {
     for (const buffer of out.handed) expect(buffer.every((byte) => byte === 0)).toBe(true);
   });
 
-  it('keeps one chunk in flight: the next read waits until the socket took the previous one', async () => {
+  it('keeps one batch in flight: the next read waits until the socket took the previous one', async () => {
     const out = sink('hold');
     const read = vi.fn(async (_ticket: string, index: number) => chunk(index));
     const run = relay({ read, sink: out });
@@ -166,7 +176,7 @@ describe('ADR-0107 § 4 download relay', () => {
   });
 
   const malformed = [
-    ['a chunk of another index', 1, chunk(1, { index: 2 })],
+    ['a chunk of another index', 1, chunk(1, { startIndex: 16 })],
     ['a chunk of another count', 1, chunk(1, { count: 4 })],
     ['a short full chunk', 1, chunk(1, { bytes: Buffer.alloc(full - 1).toString('base64') })],
     ['an oversized last chunk', 2, chunk(2, { bytes: Buffer.alloc(8).toString('base64') })],
@@ -186,7 +196,7 @@ describe('ADR-0107 § 4 download relay', () => {
   );
 
   it.each([
-    ['a first chunk of another index', chunk(0, { index: 1 })],
+    ['a first chunk of another index', chunk(0, { startIndex: 1 })],
     ['a first chunk of another count', chunk(0, { count: 4 })],
     ['a short first chunk', chunk(0, { bytes: Buffer.alloc(full - 1).toString('base64') })],
     ['an oversized first chunk', chunk(0, { bytes: Buffer.alloc(full + 3).toString('base64') })],
@@ -250,7 +260,7 @@ describe('ADR-0107 § 4 download relay', () => {
     mints = 0;
     expect(
       await relay({
-        mint: async () => minted(mints++ ? { chunkCount: 4, byteCount: 3 * full + 1 } : {}),
+        mint: async () => minted(mints++ ? { chunkCount: 25, byteCount: 3 * full + 1 } : {}),
         read: async (_ticket, index) => (index === 0 ? chunk(0) : notFound),
         sink: out,
       }),
@@ -331,7 +341,7 @@ describe('ADR-0107 § 4 download relay', () => {
   });
 
   it.each([
-    ['another chunk count', { chunkCount: 4, byteCount: 3 * full + 1 }],
+    ['another chunk count', { chunkCount: 25, byteCount: 3 * full + 1 }],
     ['another byte count in the same chunk count', { byteCount: 2 * full + 8 }],
     ['an expiry that is no date', { expiresAt: 'not-a-date' }],
   ])('refuses a renewal that carries %s, and destroys the connection', async (_, change) => {
@@ -373,7 +383,7 @@ describe('ADR-0107 § 4 download relay', () => {
         },
         sink: out,
         now: () => time,
-        ownerDeadline: start + 20 * 60 * 1000,
+        remainingMs: () => start + 20 * 60 * 1000 - time,
       }),
     ).toEqual({ kind: 'aborted' });
     out = sink('refuse');
@@ -395,13 +405,13 @@ describe('ADR-0107 § 4 download relay', () => {
         },
         sink: out,
         now: () => time,
-        ownerDeadline: start + 60 * 1000,
+        remainingMs: () => start + 60 * 1000 - time,
       }),
     ).toEqual({ kind: 'aborted' });
     expect(out.end).not.toHaveBeenCalled();
     // A response whose owner has already ended never starts.
     expect(
-      await relay({ read: async (_ticket, index) => chunk(index), ownerDeadline: start }),
+      await relay({ read: async (_ticket, index) => chunk(index), remainingMs: () => 0 }),
     ).toEqual({ kind: 'refused', stage: 'ticket', result: null });
   });
 });
@@ -410,8 +420,9 @@ describe('ADR-0107 § 4 download relay across more than one ticket', () => {
   const third = 'S'.repeat(42) + 'A';
   const four = (index: number) =>
     ok({
-      index,
-      count: 4,
+      startIndex: index * 8,
+      count: index < 3 ? 8 : 1,
+      chunkCount: 25,
       bytes: Buffer.alloc(index < 3 ? full : 7, 0x30 + index).toString('base64'),
     });
   /** A mint whose ticket always lives fifteen minutes from the clock it is read on. */
@@ -473,7 +484,7 @@ describe('ADR-0107 § 4 download relay across more than one ticket', () => {
     const out = sink();
     let time = start;
     const { mint, minting } = mintFrom(() => time, [ticket, renewed, third, 'U'.repeat(42) + 'A'], {
-      chunkCount: 4,
+      chunkCount: 25,
       byteCount: 3 * full + 7,
     });
     const used: string[] = [];
@@ -698,7 +709,7 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
         read: async (_ticket, index) => (index === 1 ? limited(30) : chunk(index)),
         sink: out,
         now,
-        ownerDeadline: start + 20_000,
+        remainingMs: () => start + 20_000 - now(),
       }),
     ).toEqual({ kind: 'aborted' });
     expect(Date.now()).toBe(start);
@@ -740,7 +751,7 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
     expect(Buffer.concat(out.written).equals(bundle())).toBe(true);
   });
 
-  it('pauses before the headers too, but refuses cleanly when the first chunk cannot start within a minute', async () => {
+  it('caps cumulative initial pauses at one minute without starting an incomplete attachment', async () => {
     const now = paced();
     let out = sink();
     let refused = false;
@@ -763,16 +774,65 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
     expect(out.events[0]).toBe('begin:' + (2 * full + 7));
 
     out = sink();
+    const busy = limited(41);
+    const answers = [limited(20), busy];
+    const stopped = relay({
+      read: async (_ticket, index) => answers.shift() ?? chunk(index),
+      sink: out,
+      now,
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await stopped).toEqual({ kind: 'refused', stage: 'chunk', result: busy });
+    expect(out.begin).not.toHaveBeenCalled();
+    expect(Date.now()).toBe(start + 40_000);
+  });
+
+  it('retries the same first batch after a full minute even when the first call took time', async () => {
+    const now = paced();
+    const out = sink();
+    const reads: [string, number][] = [];
+    const run = relay({
+      read: async (value, index) => {
+        reads.push([value, index]);
+        if (reads.length === 1) {
+          vi.setSystemTime(start + 250);
+          return limited(60);
+        }
+        return chunk(index);
+      },
+      sink: out,
+      now,
+      remainingMs: () => start + 300_000 - now(),
+    });
+    await flush();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(reads).toEqual([[ticket, 0]]);
+    expect(out.begin).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run).toEqual({ kind: 'completed' });
+    expect(reads).toEqual([
+      [ticket, 0],
+      [ticket, 0],
+      [ticket, 1],
+      [ticket, 2],
+    ]);
+    expect(Buffer.concat(out.written).equals(bundle())).toBe(true);
+  });
+
+  it('refuses a full-minute first pause at the owner deadline', async () => {
+    const now = paced();
+    const out = sink();
     const busy = limited(60);
     expect(
       await relay({
-        read: async (_ticket, index) => (index === 0 ? busy : chunk(index)),
+        read: async () => busy,
         sink: out,
         now,
+        remainingMs: () => start + 60_000 - now(),
       }),
     ).toEqual({ kind: 'refused', stage: 'chunk', result: busy });
     expect(out.begin).not.toHaveBeenCalled();
-    expect(Date.now()).toBe(start + 20_000);
+    expect(Date.now()).toBe(start);
   });
 
   it('ends a pause at once when the response is cancelled', async () => {
@@ -820,7 +880,7 @@ describe('ADR-0107 § 4 download relay against a stalled client', () => {
       read: async (_ticket, index) => chunk(index),
       sink: out,
       now,
-      ownerDeadline: start + 10_000,
+      remainingMs: () => start + 10_000 - now(),
     });
     await flush();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -854,5 +914,48 @@ describe('ADR-0107 § 4 download relay against a stalled client', () => {
     controller.abort();
     expect(await run).toEqual({ kind: 'aborted' });
     expect(Date.now()).toBe(start);
+  });
+});
+
+describe('ADR-0110 batch geometry', () => {
+  it('writes 64 MiB in 64 ordered batches, releasing each buffer before the next read', async () => {
+    let previous: Buffer | undefined;
+    let writes = 0;
+    const bytes = Buffer.alloc(full, 0x5a).toString('base64');
+    const result = await relayDataExport({
+      mint: async () => minted({ chunkCount: 512, byteCount: 64 * full }),
+      read: async (value, startIndex, count) => {
+        expect(previous?.some((byte) => byte !== 0) ?? false).toBe(false);
+        expect([value, startIndex, count]).toEqual([ticket, writes * 8, 8]);
+        return ok({ startIndex, count, chunkCount: 512, bytes });
+      },
+      sink: {
+        begin: (size) => expect(size).toBe(64 * full),
+        write: async (buffer) => {
+          expect(buffer.length).toBe(full);
+          expect(buffer.at(-1)).toBe(0x5a);
+          previous = buffer;
+          writes++;
+        },
+        end: async () => {
+          expect(writes).toBe(64);
+        },
+        abort: () => {
+          throw new Error('unexpected abort');
+        },
+      },
+      now: clock,
+      signal: new AbortController().signal,
+      remainingMs: () => start + 300_000 - clock(),
+    });
+    expect(result).toEqual({ kind: 'completed' });
+    expect(writes).toBe(64);
+    expect(previous?.some((byte) => byte !== 0)).toBe(false);
+  });
+  it('withholds the entire first batch on a wrong final count, even for the expected length', async () => {
+    const out = sink();
+    const result = await relay({ read: async () => chunk(0, { chunkCount: 18 }), sink: out });
+    expect(result).toEqual({ kind: 'refused', stage: 'chunk', result: null });
+    expect(out.events).toEqual([]);
   });
 });

@@ -7,9 +7,10 @@ internal sealed class OwnDataRequestEntryRequest
 {
     internal OwnDataRequestEntryRequest(object request)
     {
-        if (request is not (ListRetainedDataRequestScopesQuery or ListRetainedDataRequestsQuery or CreateRetainedDataExportCommand
+        if (request is not (ListRetainedDataRequestScopesQuery or ReadRetainedDataRequestScopeLabelQuery or ListRetainedDataRequestsQuery or CreateRetainedDataExportCommand
             or CreateRetainedDataErasureCommand or CreateRetainedAccountClosureCommand or CancelRetainedDataRequestCommand or RevokeRetainedDataExportCommand
-            or MintRetainedDataExportTicketCommand or ReadRetainedDataExportChunkCommand or ReadRetainedDataRequestReceiptQuery))
+            or MintRetainedDataExportTicketCommand or ReadRetainedDataExportChunkCommand
+            or ReadRetainedDataExportChunkBatchCommand or ReadRetainedDataRequestReceiptQuery))
             throw new ArgumentException("Data request entry request refused.");
         Request = request;
     }

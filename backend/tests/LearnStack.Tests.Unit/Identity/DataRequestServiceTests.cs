@@ -1,18 +1,21 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using FluentAssertions;
+using LearnStack.Application.DataProtection;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
 using LearnStack.SharedKernel.Time;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.Identity;
@@ -278,12 +281,12 @@ public sealed class DataRequestServiceTests
 
     /// <summary>
     /// Ticket and MUST audit rows are permanent, so minting is bounded and a bound reached is its own refusal,
-    /// <c>data_export_ticket_limit</c>, never the <c>data_export_unavailable</c> of an artifact that is gone: at most
+    /// <c>data_export_ticket_limit</c> for a binding or <c>data_export_unavailable</c> when all mints are spent: at most
     /// three open tickets per session binding (a consumed or expired one frees a slot, and a ticket left open by a
     /// credential since refreshed does not block the new one), and at most twenty ever per artifact, which is final.
     /// </summary>
     [Fact]
-    public async Task Minting_is_bounded_per_session_binding_and_per_artifact_and_a_bound_is_refused_as_ticket_limit()
+    public async Task Minting_distinguishes_retryable_binding_limits_from_final_artifact_exhaustion()
     {
         var harness = new Harness();
         var request = harness.Completed();
@@ -318,10 +321,15 @@ public sealed class DataRequestServiceTests
             (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).IsSuccess.Should().BeTrue();
         }
 
+        harness.Sessions.Binding = Binding('a');
+        var both = await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None);
+        both.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_unavailable",
+            "the final artifact limit takes precedence over the binding limit");
+
         harness.Store.Now = () => At + DataRequestLimits.TicketLifetime;
         harness.Sessions.Binding = Binding('f');
         var final = await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None);
-        final.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_ticket_limit",
+        final.Error!.Details!["artifact"].Single().Key.Should().Be("lockey_data_export_unavailable",
             "twenty tickets ever per artifact is final, whatever their state or binding");
         harness.Store.Tickets.Should().HaveCount(DataRequestLimits.MaximumTicketsPerArtifact);
     }
@@ -374,6 +382,31 @@ public sealed class DataRequestServiceTests
     }
 
     [Fact]
+    public async Task A_batch_never_discloses_a_prefix_or_consumes_the_ticket_on_a_missing_chunk_and_its_scope_clears_unwritten_bytes()
+    {
+        var harness = new Harness();
+        var request = harness.Completed();
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var ticket = (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).Value!.Ticket;
+        harness.Artifacts.MissingIndex = 1;
+        Code(await harness.Download.ReadChunkBatchAsync(subject, request.Id.Value, ticket, 0, 8, CancellationToken.None))
+            .Should().Be("not_found");
+        harness.Store.Tickets.Single().ConsumedAt.Should().BeNull();
+        harness.Artifacts.Served.Should().ContainSingle().Which.AsSpan().IndexOfAnyExcept((byte)0).Should().Be(-1);
+
+        harness.Artifacts.MissingIndex = null;
+        var result = await harness.Download.ReadChunkBatchAsync(subject, request.Id.Value, ticket, 0, 8, CancellationToken.None);
+        var batch = result.Value!;
+        batch.Count.Should().Be(2);
+        batch.Bytes.Length.Should().Be(200_000);
+        batch.Bytes[0].Should().Be(1);
+        batch.Bytes[^1].Should().Be(2);
+        harness.Store.TicketSaves.Should().Be(1);
+        harness.Download.Dispose();
+        batch.Bytes.AsSpan().IndexOfAnyExcept((byte)0).Should().Be(-1, "the transport may never run after a failed audit or commit");
+    }
+
+    [Fact]
     public async Task An_expired_ticket_never_reaches_the_plaintext_and_a_failed_consumption_clears_the_decrypted_chunk()
     {
         var harness = new Harness();
@@ -419,6 +452,28 @@ public sealed class DataRequestServiceTests
         view.Artifact.Readable.Should().BeFalse();
         Code(await other.Service.GetAsync(other.Caller(UserId.From(Guid.CreateVersion7()), DataRequestRole.Subject), completed.Id.Value,
             CancellationToken.None)).Should().Be("not_found");
+    }
+
+    [Theory]
+    [InlineData(DataRequestOrigin.Self)]
+    [InlineData(DataRequestOrigin.Administrator)]
+    public async Task Only_the_subject_sees_personal_audit_counts_and_both_roles_see_group_counts(DataRequestOrigin origin)
+    {
+        var harness = new Harness();
+        var request = harness.Completed(origin, [new("audit.entries", 5, 11), new("identity.invitations_issued", 1, 3)]);
+        var audit = new DataExportTruncationView("audit.entries", 5, 11);
+        var invitations = new DataExportTruncationView("identity.invitations_issued", 1, 3);
+        DataExportTruncationView[] visible = origin == DataRequestOrigin.Self ? [invitations] : [audit, invitations];
+
+        var admin = harness.Caller(Administrator, DataRequestRole.Administrator);
+        var detail = (await harness.Service.GetAsync(admin, request.Id.Value, CancellationToken.None)).Value!;
+        var list = (await harness.Service.ListAsync(admin, "identity.data_request.list", null, 20, CancellationToken.None)).Value!;
+        detail.Artifact!.Truncations.Should().Equal(visible);
+        list.Items.Single().Artifact!.Truncations.Should().Equal(visible);
+
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var own = (await harness.Service.GetAsync(subject, request.Id.Value, CancellationToken.None)).Value!;
+        own.Artifact!.Truncations.Should().Equal(audit, invitations);
     }
 
     /// <summary>
@@ -880,6 +935,35 @@ public sealed class DataRequestServiceTests
             .IsEligible.Should().BeTrue("an export removes nobody");
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData(false, null)]
+    [InlineData(false, true)]
+    [InlineData(true, null)]
+    public async Task Ambiguous_or_inconsistent_eligibility_never_settles_a_current_export(bool? probe, bool? locked)
+    {
+        var harness = new Harness();
+        var request = DataSubjectRequest.FileForSelf(DataSubjectRequestId.From(Guid.CreateVersion7()), DataRequestKind.Export,
+            Subject, new DataRequestScopeGroup(Tenant, null), [SubjectMembership], At).Value!;
+        harness.Store.Requests.Add(request);
+        harness.Store.ExportJob = BackgroundJobId.From(Guid.CreateVersion7());
+        harness.Store.Eligibility.Enqueue(probe);
+        harness.Store.Eligibility.Enqueue(locked);
+        var registry = new UserDataParticipantRegistry([]);
+        var handler = new DataExportJobHandlers(harness.Store, harness.Store, harness.Locks, new NoHoldSource(),
+            new Context(null), harness.Audit, harness.Clock, new Ids(), new DataExportBundleBuilder(registry, DataExportOptions.Default),
+            registry, harness.Artifacts, harness.Scheduler, NullLogger<DataExportJobHandlers>.Instance);
+
+        var run = () => handler.Handle(new RunTenantDataExportCommand(new(request.Id.Value)), CancellationToken.None);
+
+        await run.Should().ThrowAsync<InfrastructureException>();
+        harness.Locks.Acquired.Should().ContainSingle().Which.UserIds.Should().Equal(Subject);
+        harness.Store.Eligibility.Should().BeEmpty();
+        request.Status.Should().Be(DataRequestStatus.Requested);
+        harness.Artifacts.Purged.Should().BeEmpty();
+    }
+
     private static string Binding(char fill) => new(fill, 64);
 
     private static string? Code<T>(Result<T> result) => result.IsFailure ? result.Error!.Code : null;
@@ -919,7 +1003,8 @@ public sealed class DataRequestServiceTests
         });
 
         /// <summary>A completed export about the subject with a readable two-chunk artifact.</summary>
-        public DataSubjectRequest Completed(DataRequestOrigin origin = DataRequestOrigin.Self)
+        public DataSubjectRequest Completed(DataRequestOrigin origin = DataRequestOrigin.Self,
+            IReadOnlyCollection<DataExportTruncation>? truncations = null)
         {
             var group = new DataRequestScopeGroup(Tenant, null);
             var request = (origin == DataRequestOrigin.Self
@@ -928,8 +1013,8 @@ public sealed class DataRequestServiceTests
                 : DataSubjectRequest.FileForSubject(DataSubjectRequestId.From(Guid.CreateVersion7()), DataRequestKind.Export, Administrator,
                     Subject, group, [SubjectMembership], At)).Value!;
             request.StartFulfilling(At, UserId.SystemActor).IsSuccess.Should().BeTrue();
-            var artifact = DataExportArtifact.Create(DataExportArtifactId.From(Guid.CreateVersion7()), request, 200_000, "v1", At,
-                UserId.SystemActor).Value!;
+            var artifact = DataExportArtifact.Create(DataExportArtifactId.From(Guid.CreateVersion7()), request, 200_000, "v1",
+                truncations ?? [], At, UserId.SystemActor).Value!;
             request.Complete([], At, UserId.SystemActor).IsSuccess.Should().BeTrue();
             Store.Requests.Add(request);
             Store.Artifacts[request.Id] = new DataRequestArtifactRow(artifact, true);
@@ -957,7 +1042,13 @@ public sealed class DataRequestServiceTests
         public bool FailConsumption { get; set; }
         public int TicketSaves { get; private set; }
 
-        public BackgroundJobId RequireCurrentJob() => throw new InvalidOperationException("No job in a request.");
+        public BackgroundJobId? ExportJob { get; set; }
+        public Queue<bool?> Eligibility { get; } = new();
+
+        public BackgroundJobId RequireCurrentJob() => ExportJob ?? throw new InvalidOperationException("No job in a request.");
+
+        public Task<bool?> ExportPublishAllowedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Eligibility.Dequeue());
 
         public Task<DataSubjectRequest?> FindLockedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Requests.SingleOrDefault(request => request.Id == requestId));
@@ -1133,6 +1224,7 @@ public sealed class DataRequestServiceTests
 
         /// <summary>The store answers every chunk as absent, as it does for a chunk it cannot open.</summary>
         public bool Unopenable { get; set; }
+        public int? MissingIndex { get; set; }
 
         public bool CanOpen(string keyVersion) => Ring.Contains(keyVersion);
 
@@ -1144,12 +1236,12 @@ public sealed class DataRequestServiceTests
 
         public Task<DataExportPlaintextChunk?> ReadChunkAsync(DataExportArtifactLocator artifact, int index, CancellationToken cancellationToken)
         {
-            if (Unopenable)
+            if (Unopenable || MissingIndex == index)
             {
                 return Task.FromResult<DataExportPlaintextChunk?>(null);
             }
 
-            var bytes = Enumerable.Repeat((byte)(index + 1), 16).ToArray();
+            var bytes = Enumerable.Repeat((byte)(index + 1), index == 0 ? DataRequestLimits.ChunkPlaintextBytes : 200_000 - DataRequestLimits.ChunkPlaintextBytes).ToArray();
             Served.Add(bytes);
             return Task.FromResult<DataExportPlaintextChunk?>(new DataExportPlaintextChunk(index, 2, bytes));
         }

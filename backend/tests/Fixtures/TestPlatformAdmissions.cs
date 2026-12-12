@@ -27,6 +27,10 @@ internal static class TestPlatformAdmissions
             ticket,
             issuedAt ?? DateTimeOffset.UtcNow);
 
+    internal static PlatformAdmission ClosureBlockers(Guid requestId, string? ticket = null,
+        string? correlationId = "00-test-trace-01") => AdmissionMinter.Create(Witness(correlationId: correlationId),
+        PlatformOperations.DataRequestInspect, ticket, DateTimeOffset.UtcNow, requestId);
+
     private sealed class WitnessMinter : PlatformOperatorWitness.Minter
     {
         internal static PlatformOperatorWitness Create(
@@ -37,7 +41,8 @@ internal static class TestPlatformAdmissions
     private sealed class AdmissionMinter : PlatformAdmission.Minter
     {
         internal static PlatformAdmission Create(
-            PlatformOperatorWitness witness, PlatformOperation operation, string? ticket, DateTimeOffset issuedAt) =>
-            Mint(witness, operation, ticket, issuedAt);
+            PlatformOperatorWitness witness, PlatformOperation operation, string? ticket, DateTimeOffset issuedAt,
+            Guid? closureBlockersTarget = null) =>
+            Mint(witness, operation, ticket, issuedAt, closureBlockersTarget);
     }
 }

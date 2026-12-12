@@ -22,6 +22,7 @@ using LearnStack.Modules.Customization.Application.Contracts.Definitions;
 using LearnStack.Modules.Customization.Application.Contracts.CustomFields;
 using LearnStack.Modules.Customization.Application.CustomFields;
 using LearnStack.Modules.Tenancy.Application.Contracts.Locales;
+using LearnStack.Modules.Tenancy.Application.Contracts.DataRequests;
 using LearnStack.Modules.Tenancy.Application.Contracts.FieldConsents;
 using LearnStack.Modules.Tenancy.Application.Contracts.Seeding;
 using LearnStack.Modules.Tenancy.Application.Seeding;
@@ -186,6 +187,7 @@ public static class SeedComposition
         services.AddScoped<IExactCustomFieldDefinitionReader, ExactCustomFieldDefinitionReader>();
         services.AddScoped<ICustomFieldLocaleConfigurationReader, CustomFieldLocaleConfigurationReader>();
         services.AddScoped<IMembershipFieldConsentReader, MembershipFieldConsentReader>();
+        services.AddScoped<IRetainedOrganizationLabelReader, RetainedOrganizationLabelReader>();
         services.AddScoped<IMembershipFieldConsentWriteStore, MembershipFieldConsentWriteStore>();
         services.AddScoped<IMembershipCustomFieldStore, MembershipCustomFieldStore>();
         services.AddScoped<ICustomFieldConsentMembershipReader, CustomFieldConsentMembershipReader>();

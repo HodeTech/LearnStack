@@ -19,10 +19,12 @@ public sealed class OwnDataRequestEntryInputTests
     private const string Organization = "018f4d40-0000-7000-8000-000000000021";
     private const string Request = "018f4d40-0000-7000-8000-000000000031";
     private const string Ticket = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    private const string BatchPrefix = "{\"requestId\":\"" + Request + "\",\"ticket\":\"" + Ticket + "\",\"startIndex\":0,";
     private const string Root = "/api/v1/identity/data-request-entry/";
 
     [Theory]
     [InlineData("scopes", "GET", nameof(DataRequestEntryController.Scopes))]
+    [InlineData("scope-label", "GET", nameof(DataRequestEntryController.ScopeLabel))]
     [InlineData("requests", "GET", nameof(DataRequestEntryController.Requests))]
     [InlineData("exports", "POST", nameof(DataRequestEntryController.CreateExport))]
     [InlineData("erasures", "POST", nameof(DataRequestEntryController.CreateErasure))]
@@ -30,6 +32,7 @@ public sealed class OwnDataRequestEntryInputTests
     [InlineData("cancellations", "POST", nameof(DataRequestEntryController.Cancel))]
     [InlineData("revocations", "POST", nameof(DataRequestEntryController.RevokeExport))]
     [InlineData("tickets", "POST", nameof(DataRequestEntryController.MintTicket))]
+    [InlineData("chunk-batches", "POST", nameof(DataRequestEntryController.ReadChunkBatch))]
     [InlineData("chunks", "POST", nameof(DataRequestEntryController.ReadChunk))]
     public void Each_closed_purpose_matches_only_its_exact_path_method_action_and_policy(string segment, string method, string action)
     {
@@ -64,6 +67,16 @@ public sealed class OwnDataRequestEntryInputTests
     [InlineData("scopes", "?limit=21", "")]
     [InlineData("scopes", "?limit=01", "")]
     [InlineData("scopes", "?cursor=not-a-group", "")]
+    [InlineData("scope-label", "", "")]
+    [InlineData("scope-label", "?group=tenant&limit=1", "")]
+    [InlineData("scope-label", "?group=tenant&group=" + Organization, "")]
+    [InlineData("scope-label", "?group=" + Organization, "{}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"count\":0}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"count\":9}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"count\":1.0}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"count\":1,\"count\":2}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"count\":1,\"index\":0}")]
+    [InlineData("chunk-batches", "?group=tenant", BatchPrefix + "\"index\":0}")]
     [InlineData("requests", "", "")]
     [InlineData("requests", "?group=TENANT", "")]
     [InlineData("requests", "?group=018f4d40-0000-4000-8000-000000000021", "")]
@@ -110,12 +123,16 @@ public sealed class OwnDataRequestEntryInputTests
     [InlineData("cancellations", true, true)]
     [InlineData("revocations", true, true)]
     [InlineData("tickets", false, false)]
+    [InlineData("scope-label", false, false)]
+    [InlineData("chunk-batches", false, false)]
     [InlineData("chunks", false, false)]
     public async Task Keys_and_preconditions_reach_only_the_operations_that_take_them(string segment, bool keyed, bool conditional)
     {
         var body = segment switch
         {
             "exports" or "erasures" => "{}",
+            "scope-label" => "",
+            "chunk-batches" => BatchPrefix + "\"count\":8}",
             "chunks" => "{\"requestId\":\"" + Request + "\",\"ticket\":\"" + Ticket + "\",\"index\":0}",
             _ => "{\"requestId\":\"" + Request + "\"}",
         };
@@ -181,12 +198,13 @@ public sealed class OwnDataRequestEntryInputTests
         Assert.False(revocation.IsCurrent(http));
     }
 
-    [Fact]
-    public async Task The_chunk_body_is_bounded_at_four_kib()
+    [Theory]
+    [InlineData("chunk-batches", BatchPrefix + "\"count\":8}")]
+    [InlineData("chunks", "{\"requestId\":\"" + Request + "\",\"ticket\":\"" + Ticket + "\",\"index\":0}")]
+    public async Task The_chunk_body_is_bounded_at_four_kib(string segment, string body)
     {
-        var operation = OwnDataRequestOperation.ForPath(Root + "chunks")!;
-        var body = "{\"requestId\":\"" + Request + "\",\"ticket\":\"" + Ticket + "\",\"index\":0}";
-        var http = Http(Root + "chunks", "?group=tenant", body + new string(' ', 4097 - Encoding.UTF8.GetByteCount(body)));
+        var operation = OwnDataRequestOperation.ForPath(Root + segment)!;
+        var http = Http(Root + segment, "?group=tenant", body + new string(' ', 4097 - Encoding.UTF8.GetByteCount(body)));
         var failure = await Assert.ThrowsAsync<BadHttpRequestException>(() => OwnDataRequestHttpInput.ReadAsync(http, operation));
         Assert.Equal(413, failure.StatusCode);
     }

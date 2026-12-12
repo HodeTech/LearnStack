@@ -14,8 +14,9 @@ import { resolve, join } from 'node:path';
 import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { composeProcessEnvironment, composeSelection, repositoryRoot } from './compose.mjs';
-import { createDevelopmentEnvironment, developmentEnvironment } from './development-env.mjs';
+import { parseEnv } from 'node:util';
+import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
+import { developmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -28,7 +29,7 @@ import { demoRequest, vacant } from './demo-http.mjs';
 import { defaultServices, waitCompose } from './wait-compose.mjs';
 import { publicDemoApiEnvironment, publicWebEnvironment } from './public-runtime.mjs';
 import { apiCompletionObserver } from './demo-observation.mjs';
-import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration } from './demo-database.mjs';
+import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
 import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
@@ -42,6 +43,12 @@ const seederDll = join(
   backendRoot,
   'src/LearnStack.Tools.Seeder/bin/Release/net10.0/LearnStack.Tools.Seeder.dll',
 );
+
+// The compiled ingress parser is unavailable until after restore and build.
+// Check the private root and optional web projection before either can be changed.
+function preflightAuditWitness(source) {
+  auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
+}
 
 class DemoSetupCancellation extends Error {
   constructor(error) {
@@ -288,10 +295,17 @@ export async function startDemo(mode) {
         return Math.min(bound, workflowDeadline - Date.now());
       });
     }
-    if (mode === 'local' && existsSync(rootEnv)) {
-      const source = await readRealmEnvironmentFile(rootEnv);
+    let pendingLocalEnvironment;
+    if (mode === 'local') {
+      // Check the exact candidate before creating the lock or running any setup command.
+      if (!existsSync(rootEnv))
+        pendingLocalEnvironment = developmentEnvironment(
+          readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
+        );
+      const source = pendingLocalEnvironment ?? (await readRealmEnvironmentFile(rootEnv));
       realmEnvironment(source);
       eventReaderEnvironment(source);
+      preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
     }
     mkdirSync(join(repositoryRoot, '.data'), { recursive: true });
@@ -407,6 +421,7 @@ export async function startDemo(mode) {
         Object.entries(values)
           .map(([key, value]) => `${key}=${value}`)
           .join('\n') + '\n';
+      auditWitnessEnvironment(ownedEnvironment, values);
       writeFileSync(rootEnv, ownedEnvironment, { flag: 'wx', mode: 0o600 });
       realmEnvironment(ownedEnvironment);
       eventReaderEnvironment(ownedEnvironment);
@@ -433,10 +448,13 @@ export async function startDemo(mode) {
         { timeout: 15000 },
       );
     } else {
-      createDevelopmentEnvironment(rootEnv, join(repositoryRoot, '.env.example'));
+      // If a competing setup created the file after preflight, leave it untouched.
+      if (pendingLocalEnvironment !== undefined)
+        writeFileSync(rootEnv, pendingLocalEnvironment, { flag: 'wx', mode: 0o600 });
       const source = await readRealmEnvironmentFile(rootEnv);
       realmEnvironment(source);
       eventReaderEnvironment(source);
+      preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
       await run('node', ['scripts/public-local.mjs', 'prepare'], 'Private local preparation');
     }
@@ -450,6 +468,7 @@ export async function startDemo(mode) {
       if (process.env[key] !== undefined && process.env[key] !== value)
         throw new Error('Environment disagrees with private root configuration');
     const values = loadLocalEnvironment(repositoryRoot, process.env, { apiAuthentication: true });
+    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues, values);
     const configuration = publicServerConfiguration(values, repositoryRoot);
     await vacant(Number(new URL(configuration.apiOrigin).port || '80'));
     validateDemoDatabaseConfiguration(rawValues);
@@ -528,6 +547,7 @@ export async function startDemo(mode) {
         LEARNSTACK_COMPOSE_MODE: selected.mode,
         ConnectionStrings__Migration: rawValues.ConnectionStrings__Migration,
         ...identityEnvironment,
+        ...witnessEnvironment,
       },
       timeout: 300000,
     });

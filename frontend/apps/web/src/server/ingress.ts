@@ -201,6 +201,7 @@ export function admitIncomingRequest(
     path === '/api/auth' ||
     path?.startsWith('/api/auth/') ||
     (path !== undefined && BFF_POST_PATHS.includes(path)) ||
+    path === '/account/activity' ||
     path === '/account/consents' ||
     path === '/account/data' ||
     path === '/invitations' ||
@@ -438,9 +439,12 @@ export function loadLocalEnvironment(
       result[key] = value;
     }
   }
-  // The export key ring (ADR-0107 § 4) and bundle ceiling belong only to the
-  // selected API, which validates both at startup.
-  const dataExportKeys = ['DataExport__KeyRing', 'DataExport__MaxBytes'];
+  // Only the selected API runtime receives these export settings.
+  const dataExportKeys = [
+    'DataExport__KeyRing',
+    'DataExport__MaxBytes',
+    'DataExport__AuditWitnessKey',
+  ];
   for (const key of dataExportKeys) delete result[key];
   if (options.apiAuthentication) {
     for (const key of dataExportKeys) {

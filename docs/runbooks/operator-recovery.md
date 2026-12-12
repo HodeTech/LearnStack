@@ -239,13 +239,18 @@ access](operator-access.md#signals). Each inspection page also logs the scope-en
   against a suspension that commits at the same moment. A delivery about a person whose
   [account closure](account-closure.md) has begun or was finalized is different: its
   replay or reset runs the handler, which refuses the Closing or Closed person and
-  writes nothing, and resets nothing else. Two delayed jobs read no closing person's
-  status, an invitation e-mail the person issued and an export they filed before the
-  Begin; both are listed in [Account closure](account-closure.md#what-is-not-here).
+  writes nothing, and resets nothing else. An invitation plan committed before Begin
+  can still reach SMTP. Later plans refuse and a pending export of that person
+  is cancelled at publication. See [Account closure](account-closure.md#what-is-not-here).
 - **The invitation path.** A stuck or unknown outbound invitation email is a *job*, and
   nothing here releases it. Reissuing an invitation helps only while the tenant has a
   free slot; it neither reconciles nor releases the old effect, and four unresolved
-  effects can hold every slot with no operator remedy.
+  effects can hold every slot with no operator remedy. Reissue retains
+  the original inviter. Once that account is Closing or Closed, no new
+  generation can pass Prepare, even with capacity. If delivery repeatedly
+  fails and access is still intended, an authorized administrator can
+  review the scope and role, revoke the old offer and create a fresh one.
+  This invalidates the old code. An email already prepared can still arrive.
 - **Capacity.** The operator lane is one connection per store, so acts are one at a
   time, and a second concurrent call is refused with `503` at once. Send them one after
   another.

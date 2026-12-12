@@ -149,6 +149,11 @@ GRANT CONNECT ON DATABASE :"db"
     TO learnstack_migration, learnstack_app, learnstack_platform, learnstack_outbox_admin, learnstack_identity_ingress,
        learnstack_identity_rebind;
 
+-- Transaction-scoped creation receipts belong only to the trigger owner.
+REVOKE TEMPORARY ON DATABASE :"db" FROM learnstack_app, learnstack_platform, learnstack_outbox_admin,
+    learnstack_identity_ingress, learnstack_identity_rebind;
+GRANT TEMPORARY ON DATABASE :"db" TO learnstack_migration;
+
 -- Since PostgreSQL 15 the public schema no longer grants CREATE to PUBLIC, and
 -- the schema is owned by pg_database_owner. Without the CREATE grant below the
 -- first migration fails with "permission denied for schema public" — and the
@@ -165,3 +170,18 @@ GRANT USAGE         ON SCHEMA public
 -- exists, and under the entrypoint's ON_ERROR_STOP a single
 -- `relation "…" does not exist` aborts the whole init and the container never
 -- becomes healthy. Table grants live in the migration that creates each table.
+
+-- ADR-0109. The projection is never a connection principal. Install the cluster
+-- role once before the database-local schema and grants in 03-audit-export.sql.
+DO $projection$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'learnstack_audit_export') THEN
+        CREATE ROLE learnstack_audit_export NOLOGIN NOINHERIT NOBYPASSRLS;
+    END IF;
+    ALTER ROLE learnstack_audit_export NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
+        NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+    IF EXISTS (SELECT 1 FROM pg_auth_members
+        WHERE roleid='learnstack_audit_export'::regrole OR member='learnstack_audit_export'::regrole) THEN
+        RAISE EXCEPTION 'Remove all audit projection role memberships before deployment.';
+    END IF;
+END $projection$;

@@ -1,5 +1,6 @@
 using FluentValidation;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
+using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Pagination;
 
 namespace LearnStack.Modules.Identity.Application.DataRequests;
@@ -110,6 +111,20 @@ internal sealed class ReadOwnDataExportChunkValidator : AbstractValidator<ReadOw
         RuleFor(request => request.RequestId).Must(DataRequestInput.Id).WithErrorCode("lockey_identifier_required");
         RuleFor(request => request.Index).GreaterThanOrEqualTo(0).WithErrorCode("lockey_invalid_value");
         // The ticket is checked for its canonical spelling only; its value never reaches a message or a log.
+        RuleFor(request => request.Ticket).Must(ticket => DataExportTicketCodec.TryDigest(ticket) is not null)
+            .WithErrorCode("lockey_invalid_value").WithMessage("The ticket is not a canonical download ticket.");
+    }
+}
+
+internal sealed class ReadOwnDataExportChunkBatchValidator : AbstractValidator<ReadOwnDataExportChunkBatchCommand>
+{
+    public ReadOwnDataExportChunkBatchValidator()
+    {
+        RuleFor(request => request.RequestId).Must(DataRequestInput.Id).WithErrorCode("lockey_identifier_required");
+        RuleFor(request => request.StartIndex).InclusiveBetween(0, DataRequestLimits.MaximumChunkCount - 1)
+            .WithErrorCode("lockey_invalid_value");
+        RuleFor(request => request.Count).InclusiveBetween(1, DataRequestLimits.MaximumBatchChunks)
+            .WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Ticket).Must(ticket => DataExportTicketCodec.TryDigest(ticket) is not null)
             .WithErrorCode("lockey_invalid_value").WithMessage("The ticket is not a canonical download ticket.");
     }

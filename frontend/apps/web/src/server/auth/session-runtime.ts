@@ -31,6 +31,7 @@ export function installBffSessionRuntime(
     retainInvitation: owner.retainInvitation.bind(owner),
     invitationEntry: owner.invitationEntry.bind(owner),
     start: owner.start.bind(owner),
+    continueEntry: owner.continueEntry.bind(owner),
     complete: owner.complete.bind(owner),
     completeCallback: owner.completeCallback.bind(owner),
     signInOption: owner.signInOption.bind(owner),

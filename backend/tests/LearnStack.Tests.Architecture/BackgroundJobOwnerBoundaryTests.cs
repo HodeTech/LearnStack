@@ -15,6 +15,9 @@ public sealed partial class OutboxDispatchConventionTests
     ];
 
     private const string JobParticipant = "LearnStack.Application.Jobs.BackgroundJobCompletionParticipant";
+    private const string ExportWitness = "LearnStack.Api.Jobs.DataRequestExportWitness";
+    private const string ExportSigner = "LearnStack.Api.Jobs.SubjectExportSigner";
+    private const string ExportAttempt = "LearnStack.Application.Jobs.SubjectExportAttempt";
     private const string JobPostgresParticipant = "LearnStack.Infrastructure.Jobs.PostgresBackgroundJobCompletion";
     private const string JobCommitGate = "LearnStack.Application.Jobs.BackgroundJobCommitGate";
     private const string JobRunGate = "LearnStack.Application.Jobs.BackgroundJobRunGate";
@@ -297,6 +300,7 @@ public sealed partial class OutboxDispatchConventionTests
         (DeliveryApplication, JobParticipant), (InfrastructureAssembly, JobPostgresParticipant),
         (DeliveryApplication, JobCommitGate), (DeliveryApplication, JobRunGate), (DeliveryApplication, JobCheckpointOwner),
         (DeliveryApplication, JobPublication),
+        (BoundaryApi, ExportWitness), (BoundaryApi, ExportSigner),
         (KernelAssembly, JobTrustedContext), (KernelAssembly, AsyncDiagnostics),
     ];
 
@@ -309,7 +313,9 @@ public sealed partial class OutboxDispatchConventionTests
                      (DeliveryApplication, JobRunGate, new[] { "TryBeginCommit", "TryBeginCheckpointCommit" }),
                      (InfrastructureAssembly, JobPostgresParticipant, new[] { "CaptureCommitBudgetAsync", "BindFinalizationRead", "PreflightFinalizeAsync", "ReadFinalizationAsync", "FenceFinalizeAsync" }),
                      (DeliveryApplication, JobPublication, new[] { ".ctor", "Bind", "Publish", "SettleNoReceipt" }),
-                     (DeliveryApplication, JobAdmission, new[] { "RequireOwnerEntry", "BindOwnerAsync", "FenceOwnerAsync", "TryBeginOwnerCommit", "RequireRootParticipant" }),
+                     (DeliveryApplication, JobAdmission, new[] { "RequireOwnerEntry", "BindOwnerAsync", "FenceOwnerAsync", "TryBeginOwnerCommit", "RequireRootParticipant", "RequireSubjectExport" }),
+                     (BoundaryApi, ExportSigner, new[] { "Sign" }),
+                     (BoundaryApi, ExportWitness, new[] { "RequireAttempt" }),
                      (KernelAssembly, JobTrustedContext, new[] { ".ctor", "FromValidatedJob", "ForRecoveryRead", "ForRecipient" }),
                      (DeliveryApplication, JobStartRequest, new[] { "BindPublication" }),
                      (InfrastructureAssembly, JobExecutorType, new[] { "ExecuteBusinessAsync", "ExecutePublishedAsync", "get_ScopeFactory" }),
@@ -364,7 +370,7 @@ public sealed partial class OutboxDispatchConventionTests
             [(DeliveryApplication, JobAdmission, "BindOwnerAsync")]);
         Cap(DeliveryApplication, JobParticipant, "RequireRoot", "System.Void", [LifecycleUnit, "System.Type", "System.Object"],
             [(DeliveryApplication, JobParticipant, "FenceOwnerAsync"), (DeliveryApplication, JobParticipant, "FenceOwnerAsync"),
-             (DeliveryApplication, JobParticipant, "TryBeginCommit")]);
+             (DeliveryApplication, JobParticipant, "TryBeginCommit"), (DeliveryApplication, JobAdmission, "RequireSubjectExport")]);
         Cap(DeliveryApplication, JobParticipant, "FenceOwnerAsync", BoundaryTask,
             [LifecycleUnit, "System.Type", "System.Object", "LearnStack.SharedKernel.Results.IResultBase", BoundaryCancellation],
             [(DeliveryApplication, JobAdmission, "FenceOwnerAsync")]);
@@ -431,7 +437,19 @@ public sealed partial class OutboxDispatchConventionTests
         Cap(DeliveryApplication, JobAdmission, "RequireRootParticipant", JobAdmission + "/RequestFrame", [JobParticipant, LifecycleUnit],
             [(DeliveryApplication, JobAdmission, "BindOwnerAsync"), (DeliveryApplication, JobAdmission, "BindOwnerAsync"),
              (DeliveryApplication, JobAdmission, "FenceOwnerAsync"), (DeliveryApplication, JobAdmission, "FenceOwnerAsync"),
-             (DeliveryApplication, JobAdmission, "TryBeginOwnerCommit")]);
+             (DeliveryApplication, JobAdmission, "TryBeginOwnerCommit"), (DeliveryApplication, JobAdmission, "RequireSubjectExport")]);
+        Cap(DeliveryApplication, JobAdmission, "RequireSubjectExport", ExportAttempt,
+            [LifecycleUnit, "System.Type", "System.String", "LearnStack.SharedKernel.DataProtection.DataRequestScopeGroup"],
+            [(BoundaryApi, ExportWitness, "RequireAttempt"), (LifecycleIdentityAssembly, ExportJobStore, "RequireExportAttempt")]);
+        Cap(BoundaryApi, ExportWitness, "RequireAttempt", ExportAttempt,
+            ["LearnStack.SharedKernel.DataProtection.DataRequestScopeGroup"],
+            [(BoundaryApi, ExportWitness, "SignAsync"), (BoundaryApi, ExportWitness, "SignAsync"),
+             (BoundaryApi, ExportWitness, "SignAsync"), (BoundaryApi, ExportWitness, "SignAsync")]);
+        Cap(BoundaryApi, ExportSigner, "Sign", "LearnStack.SharedKernel.DataProtection.SubjectExportProof",
+            [ExportAttempt, "LearnStack.SharedKernel.DataProtection.UserDataSubject", "System.Int32", "System.UInt64",
+             "System.Guid", "System.Int32", "System.Nullable`1<System.DateTime>",
+             "System.Nullable`1<LearnStack.SharedKernel.Audit.AuditEntryId>", "System.Int64", "System.Boolean"],
+            [(BoundaryApi, ExportWitness, "SignAsync")]);
         Cap(InfrastructureAssembly, JobPostgresParticipant, "CaptureCommitBudgetAsync", BoundaryTask, [BoundaryCancellation],
             [(InfrastructureAssembly, JobPostgresParticipant, "FenceAsync"), (InfrastructureAssembly, JobPostgresParticipant, "FencePrepareAsync"),
              (InfrastructureAssembly, JobPostgresParticipant, "FenceFinalizeAsync")]);

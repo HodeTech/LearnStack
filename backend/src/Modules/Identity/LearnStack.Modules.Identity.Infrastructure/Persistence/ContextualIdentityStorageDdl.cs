@@ -209,6 +209,24 @@ public static class ContextualIdentityStorageDdl
         .Replace("target_member FOR KEY SHARE;", serializeParentLifecycle
             ? "target_member FOR NO KEY UPDATE;" : "target_member FOR KEY SHARE;", StringComparison.Ordinal);
 
+    /// <summary>The complete, compiled definitions are also the applied-schema inspection contract.</summary>
+    internal static void BindRoleCreation(MigrationBuilder migration)
+    {
+        var graph = CompleteGraphGuard();
+        // Only the function. Initial manifest constraints have already been installed.
+        var start = graph.IndexOf("FUNCTION public.fn_identity_complete_graph_guard()", StringComparison.Ordinal);
+        migration.Sql("CREATE OR REPLACE " + BindCreation(graph[start..]));
+        migration.Sql("CREATE OR REPLACE " + BindCreation(ErasureProfileClearingSql()));
+
+        static string BindCreation(string definition)
+        {
+            const string previous = "role.xmin = pg_current_xact_id()::text::xid";
+            if (definition.Split(previous, StringSplitOptions.None).Length != 2)
+                throw new InvalidOperationException("Expected a single initial Role predicate.");
+            return definition.Replace(previous, "public.fn_identity_role_created_in_xact(role.id)", StringComparison.Ordinal);
+        }
+    }
+
     private static string CompleteGraphGuard()
     {
         var manifest = IdentityFoundationManifest.Version1;

@@ -94,23 +94,7 @@ internal static class HangfireGenerationPhaseHarness
             await postgres.StartAsync(deadline.Token);
             stage = "postgres_setup_binding";
             QualifySetupBinding(await docker.Containers.InspectContainerAsync(postgres.Id, deadline.Token));
-            stage = "postgres_role_script_read";
-            var script = await File.ReadAllBytesAsync(RepositoryPath.RolesScript(), deadline.Token);
-            stage = "postgres_role_script_copy";
-            await postgres.CopyAsync(script, "/tmp/phase-roles.sql", ct: deadline.Token);
-            stage = "postgres_role_exec";
-            var roles = await postgres.ExecAsync(
-                ["psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "learnstack", "-f", "/tmp/phase-roles.sql"],
-                deadline.Token);
-            stage = roles.ExitCode switch
-            {
-                0 => "postgres_role_result",
-                1 => "postgres_role_exit_1",
-                2 => "postgres_role_exit_2",
-                3 => "postgres_role_exit_3",
-                _ => "postgres_role_exit_other",
-            };
-            Require(roles.ExitCode == 0);
+            await PostgresFixture.BootstrapAsync(postgres, deadline.Token, current => stage = current);
             // Setup uses the canonical migration inventory, never a vendor-only
             // handwritten schema or elevated credentials in the fatal child.
             stage = "postgres_migration_input";

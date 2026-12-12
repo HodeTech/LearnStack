@@ -154,6 +154,68 @@ export function ownBffProofChild({
     ),
   };
 }
+/** Closed synthetic responses in the copied HTTPS harness. External runs keep the real API. */
+function createDataRequestFixture(success, pageInfo) {
+  const revoked = '019a154b-0000-7000-8000-000000000081';
+  const request = '019a154b-0000-7000-8000-000000000082';
+  const branch = '019a154b-0000-7000-8000-000000000083';
+  const requests = new Map();
+  const missing = { kind: 'api-error', status: 404, error: { code: 'not_found' } };
+  const date = '2026-11-23T12:00:00.000Z';
+  return (operation, host) => {
+    switch (operation.kind) {
+      case 'getRevokedMembershipErasureTarget':
+        return operation.id === revoked
+          ? success({ membershipId: revoked, status: 'Revoked', revokedAt: date })
+          : missing;
+      case 'listDataRequests':
+        return success({ items: requests.has(host) ? [requests.get(host)] : [], pageInfo });
+      case 'createDataErasureForSubject': {
+        if (operation.membershipId !== revoked || requests.has(host)) return missing;
+        const receipt = {
+          id: request,
+          kind: 'erasure',
+          origin: 'administrator',
+          status: 'scheduled',
+          requestedByYou: true,
+          membershipIds: [revoked],
+          createdAt: date,
+          updatedAt: null,
+          completedAt: null,
+          executeAt: '2999-01-01T00:00:00Z',
+          lastRefusal: null,
+          failureReason: null,
+          retained: [],
+          artifact: null,
+          version: '0',
+        };
+        requests.set(host, receipt);
+        return {
+          ...success(receipt, true),
+          status: 201,
+          location: '/api/v1/identity/data-requests/' + request,
+        };
+      }
+      case 'getDataRequest':
+        return operation.id === request && requests.has(host)
+          ? success(requests.get(host), true)
+          : missing;
+      case 'listOwnDataRequests':
+        return success({ items: [], pageInfo });
+      case 'listRetainedDataRequestScopes':
+        return success({
+          items: [{ tenantId: '10000000-0000-4000-8000-000000000001', organizationId: branch }],
+          pageInfo,
+        });
+      case 'readRetainedDataRequestScopeLabel':
+        return operation.group === branch ? success({ displayName: 'Branch <West>' }) : missing;
+      case 'listRetainedDataRequests':
+        return operation.group === branch ? success({ items: [], pageInfo }) : missing;
+      default:
+        return undefined;
+    }
+  };
+}
 export function instrumentCopiedBffRuntime(
   sourceText,
   {
@@ -243,8 +305,11 @@ export function instrumentCopiedBffRuntime(
     const pageInfo = {nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false};
     const success = (data, version = false) => ({kind: 'success', status: 200, data: structuredClone(data), etag: version ? '"' + data.version + '"' : null, location: null, replayed: false});
     const customFieldBrowser = (${createCustomFieldBrowserFixture.toString()})({success,pageInfo,member,noticeHash:${JSON.stringify(customFieldBrowserNoticeHash)},exactText:${JSON.stringify(customFieldBrowserExactText)}});
+    const dataRequests = (${createDataRequestFixture.toString()})(success,pageInfo);
     const fixtureAdministration = async (_token, binding, operation) => {
       administrations[operation.kind] = (administrations[operation.kind] ?? 0) + 1;
+      const data = dataRequests(operation, binding.host);
+      if (data !== undefined) return data;
       const custom = customFieldBrowser.call(operation, binding);
       if (custom !== undefined) return custom;
       switch (operation.kind) {
@@ -286,6 +351,18 @@ export function instrumentCopiedBffRuntime(
       );`,
       '      const administration = fixtureDependencies.administration;',
     );
+    if (uiMode && !isolatedProtocol) {
+      launcher = replace(
+        launcher,
+        `        retainedConsent: createNativeRetainedConsentCaller(nativeConfiguration, globalThis.fetch),
+        retainedDataRequest: createNativeRetainedDataRequestCaller(
+          nativeConfiguration,
+          globalThis.fetch,
+        ),`,
+        `        retainedConsent: fixtureAdministration,
+        retainedDataRequest: fixtureAdministration,`,
+      );
+    }
     launcher = replace(
       launcher,
       "        diagnostic: (reason) => console.warn('BFF session lifecycle', { reason }),",
@@ -597,6 +674,7 @@ export async function prepareBffProof({
     'native-data-request-http',
     'data-request-copy',
     'data-request-html',
+    'retained-activity-html',
     'data-export-download',
     'native-federation-client',
     'consent-response-contract',

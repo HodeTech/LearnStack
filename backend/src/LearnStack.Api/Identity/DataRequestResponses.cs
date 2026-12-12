@@ -110,3 +110,13 @@ internal static class DataRequestProjection
 
     private static string? Instant(DateTimeOffset? value) => value is { } instant ? Instant(instant) : null;
 }
+
+public sealed record DataExportChunkBatchResponse(int StartIndex, int Count, int ChunkCount, [property: PiiSensitive] string Bytes)
+{
+    public override string ToString() => nameof(DataExportChunkBatchResponse);
+}
+
+public sealed record RetainedDataRequestScopeLabelResponse([property: PiiSensitive] string? DisplayName)
+{
+    public override string ToString() => nameof(RetainedDataRequestScopeLabelResponse);
+}

@@ -1,8 +1,15 @@
 using FluentAssertions;
+using LearnStack.Modules.Identity.Application.Contracts.Invitations;
+using LearnStack.Modules.Identity.Application.Invitations;
 using LearnStack.Modules.Identity.Domain;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Permissions;
+using LearnStack.SharedKernel.Tenancy;
+using LearnStack.SharedKernel.Time;
+using NSubstitute;
 using RoleEntity = LearnStack.Modules.Identity.Domain.Role;
 using Xunit;
 
@@ -270,6 +277,35 @@ public sealed class InvitationDomainTests
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, InvitationEmailReceiptId.From(Guid.CreateVersion7()),
             InvitationSubmissionStatus.Failed, At.AddMinutes(2), Inviter).IsFailure.Should().BeTrue();
         invitation.Version.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("inactive")]
+    [InlineData("expired")]
+    [InlineData("stale generation")]
+    [InlineData("stale job")]
+    public async Task Prepare_refuses_obsolete_work_and_only_checks_the_inviter_for_current_work(string reason)
+    {
+        var invitation = Create(Role());
+        var store = Substitute.For<IInvitationEmailJobStore>();
+        var tenant = Substitute.For<ITenantContext>();
+        tenant.TenantId.Returns(Tenant);
+        var clock = Substitute.For<IClock>();
+        var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
+            Substitute.For<IAuditSubject>(), clock);
+        store.RequireCurrentJob().Returns(reason == "stale job" ? BackgroundJobId.From(Guid.CreateVersion7()) : invitation.CurrentDeliveryJobId);
+        store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
+        store.IsPrepareAllowedAsync(invitation, CancellationToken.None).Returns(reason is not ("inactive" or "expired"));
+        var parameters = new InvitationEmailParameters(invitation.Id.Value,
+            reason == "stale generation" ? Guid.CreateVersion7() : invitation.GenerationId.Value, Guid.CreateVersion7());
+
+        var result = await handler.Handle(new PrepareTenantInvitationEmailCommand(parameters), CancellationToken.None);
+
+        result.Error?.Code.Should().Be("business_rule_violation");
+        result.Value.Should().BeNull();
+        _ = clock.DidNotReceive().UtcNow;
+        var checks = reason is "inactive" or "expired" ? 1 : 0;
+        await store.Received(checks).IsPrepareAllowedAsync(invitation, CancellationToken.None);
     }
 
     [Fact]

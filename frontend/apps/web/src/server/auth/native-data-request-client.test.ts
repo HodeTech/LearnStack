@@ -5,6 +5,7 @@ import {
   createNativeAdministrationCaller,
   createNativeRetainedDataRequestCaller,
 } from './native-administration-client';
+import { createNativeApiTransport, NATIVE_API_MAX_BYTES } from './native-api-transport';
 import type { RetainedDataRequestOperation } from './native-operation-contract';
 
 const id = '019a154b-0000-7000-8000-000000000011';
@@ -255,5 +256,79 @@ describe('native data-request operation sources (ADR-0106 § 9)', () => {
         ),
       ).toEqual({ kind: 'invalid-request' });
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ADR-0110 reserved transport ceiling', () => {
+  const own = '/api/v1/identity/me/data-requests/' + id + '/artifact/chunk-batches';
+  const retained = '/api/v1/identity/data-request-entry/chunk-batches?group=';
+  const scope = { tenantId: tenant, organizationId: null };
+  const limit = 1536 * 1024;
+  const read = (path: string, live: boolean, size: number, status = 200, method = 'POST') => {
+    const request = createNativeApiTransport(
+      configuration,
+      async () =>
+        new Response(new Uint8Array(size), {
+          status,
+          headers: {
+            'content-type': status >= 400 ? 'application/problem+json' : 'application/json',
+          },
+        }),
+    );
+    return request('owned-token', binding, live ? scope : null, path, { method }, signal());
+  };
+  it('admits exactly the two scoped 200 batch responses through the closed SDK and transport', async () => {
+    for (const [path, live] of [
+      [own, true],
+      [retained + 'tenant', false],
+      [retained + id, false],
+    ] as const) {
+      const response = await read(path, live, limit);
+      expect((await response.arrayBuffer()).byteLength).toBe(limit);
+      await expect(read(path, live, limit + 1)).rejects.toThrow();
+      await expect(read(path, !live, NATIVE_API_MAX_BYTES + 1)).rejects.toThrow();
+      await expect(read(path, live, NATIVE_API_MAX_BYTES + 1, 200, 'GET')).rejects.toThrow();
+      await expect(read(path, live, NATIVE_API_MAX_BYTES + 1, 503)).rejects.toThrow();
+      await expect(read(path, live, NATIVE_API_MAX_BYTES + 1, 202)).rejects.toThrow();
+    }
+    const ticket = 'T'.repeat(42) + 'A';
+    const bytes = Buffer.alloc(1024 * 1024, 42).toString('base64');
+    const transport = vi.fn<typeof fetch>(async () =>
+      json({ startIndex: 0, count: 8, chunkCount: 512, bytes }),
+    );
+    const range = { ticket, id, startIndex: 0, count: 8 };
+    const result = await createNativeAdministrationCaller(configuration, transport)(
+      'owned-token',
+      { ...binding, ...scope },
+      { kind: 'readOwnDataExportChunkBatch', ...range },
+      signal(),
+    );
+    expect(result.kind).toBe('success');
+    const entry = await createNativeRetainedDataRequestCaller(configuration, transport)(
+      'owned-token',
+      binding,
+      { kind: 'readRetainedDataExportChunkBatch', group: 'tenant', ...range },
+      signal(),
+    );
+    expect(entry.kind).toBe('success');
+    expect(transport.mock.calls.map(([url]) => url)).toEqual([
+      configuration.apiOrigin + own,
+      configuration.apiOrigin + retained + 'tenant',
+    ]);
+    expect(
+      new Headers(transport.mock.calls[1]![1]!.headers).has('x-learnstack-native-tenant-id'),
+    ).toBe(false);
+  });
+  it('leaves ordinary routes and lookalikes at 256 KiB', async () => {
+    for (const [path, live] of [
+      [own.replace('chunk-batches', 'chunks'), true],
+      [own + '?x', true],
+      [own.replace(id, 'other'), true],
+      [retained + 'tenant&group=tenant', false],
+      [retained + 'not-a-group', false],
+      [retained.replace('chunk-batches', 'chunks') + 'tenant', false],
+    ] as const) {
+      await expect(read(path, live, NATIVE_API_MAX_BYTES + 1)).rejects.toThrow();
+    }
   });
 });

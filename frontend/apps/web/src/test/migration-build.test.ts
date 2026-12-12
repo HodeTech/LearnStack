@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -207,6 +208,7 @@ it('confines a selected-file migration credential to EF after credential-free re
 const authority = {
   Identity__AuthorityId: '019a1929-5450-7bbb-8df1-516e8e002501',
   Authentication__Tenant__Issuer: 'https://identity.example/realms/learnstack',
+  DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
 };
 const migrationConnection =
   'Host=deployment.example;Username=learnstack_migration;Password=private-test-credential'; // leakwatch:ignore -- synthetic input; dotnet is a local stub
@@ -214,6 +216,120 @@ const environmentText = (values: Record<string, string>) =>
   Object.entries(values)
     .map(([key, value]) => `${key}='${value}'`)
     .join('\n') + '\n';
+
+it.each(['retained reuse', 'different rings', 'different witness', 'dangling symlink'])(
+  'refuses a local API projection with %s before any migration child or write',
+  (kind) => {
+    const files = fixture();
+    const local = join(files.root, '.env');
+    const web = join(files.root, 'frontend/apps/web/.env.local');
+    mkdirSync(dirname(web), { recursive: true });
+    const ring = (old: string) =>
+      JSON.stringify({
+        active: 'current',
+        keys: { current: randomBytes(32).toString('base64'), old },
+      });
+    const source = environmentText({
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      ...(kind === 'different rings'
+        ? { DataExport__KeyRing: ring(randomBytes(32).toString('base64')) }
+        : {}),
+    });
+    const projection = environmentText(
+      kind === 'different witness'
+        ? { DataExport__AuditWitnessKey: randomBytes(32).toString('base64') }
+        : {
+            DataExport__KeyRing: ring(
+              kind === 'retained reuse'
+                ? authority.DataExport__AuditWitnessKey
+                : randomBytes(32).toString('base64'),
+            ),
+          },
+    );
+    writeFileSync(local, source, { mode: 0o600 });
+    if (kind === 'dangling symlink') symlinkSync('absent', web);
+    else writeFileSync(web, projection, { mode: 0o600 });
+    writeFileSync(join(files.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+      mode: 0o700,
+    });
+    const { result, calls } = files.run({ ConnectionStrings__Migration: '' });
+    expect(result.status).not.toBe(0);
+    expect(calls).toEqual([]);
+    expect(existsSync(join(files.root, 'actions'))).toBe(false);
+    expect(readFileSync(local, 'utf8') === source).toBe(true);
+    if (kind !== 'dangling symlink') expect(readFileSync(web, 'utf8') === projection).toBe(true);
+    const output = result.stdout + result.stderr;
+    expect(output).toContain(kind === 'dangling symlink' ? 'preflight/private_file' : 'one source');
+    expect(output).not.toContain(authority.DataExport__AuditWitnessKey);
+    expect(output).not.toContain(projection);
+  },
+);
+
+it.each(['ambient', 'other file', 'schema only'])(
+  'does not consult the local API projection for %s migration',
+  (kind) => {
+    const files = fixture();
+    const web = join(files.root, 'frontend/apps/web/.env.local');
+    mkdirSync(dirname(web), { recursive: true });
+    symlinkSync('absent', web);
+    const deployment = { ConnectionStrings__Migration: migrationConnection, ...authority };
+    const file = kind === 'other file' ? 'deployment.env' : '.env';
+    writeFileSync(
+      join(files.root, file),
+      environmentText(
+        kind === 'schema only' ? { ConnectionStrings__Migration: migrationConnection } : deployment,
+      ),
+      { mode: 0o600 },
+    );
+    const { result, calls } = files.run(
+      kind === 'ambient'
+        ? deployment
+        : { ConnectionStrings__Migration: '', LEARNSTACK_COMPOSE_ENV_FILE: file },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls.some((call) => call.args[0]?.endsWith('.dll'))).toBe(kind !== 'schema only');
+  },
+);
+
+for (const source of ['ambient', 'file']) {
+  it.each(['active', 'retained', 'malformed'])(
+    `refuses a %s encryption key conflict in the ${source} deployment before every child`,
+    (kind) => {
+      const files = fixture();
+      const witness = authority.DataExport__AuditWitnessKey;
+      const ring =
+        kind === 'malformed'
+          ? '{"keys":"' + witness
+          : JSON.stringify({
+              active: 'current',
+              keys: {
+                current: kind === 'active' ? witness : randomBytes(32).toString('base64'),
+                old: kind === 'retained' ? ' ' + witness : randomBytes(32).toString('base64'),
+              },
+            });
+      const complete = {
+        ConnectionStrings__Migration: migrationConnection,
+        ...authority,
+        DataExport__KeyRing: ring,
+      };
+      if (source === 'file')
+        writeFileSync(join(files.root, '.env'), environmentText(complete), { mode: 0o600 });
+      writeFileSync(join(files.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+        mode: 0o700,
+      });
+      const { result, calls } = files.run(
+        source === 'ambient' ? complete : { ConnectionStrings__Migration: '' },
+      );
+      expect(result.status).not.toBe(0);
+      expect(calls).toEqual([]);
+      expect(existsSync(join(files.root, 'actions'))).toBe(false);
+      expect(result.stdout + result.stderr).toContain('one source');
+      expect(result.stdout + result.stderr).not.toContain(witness);
+      expect(result.stdout + result.stderr).not.toContain(ring);
+    },
+  );
+}
 
 it.each([
   'Username=learnstack_app',
@@ -244,7 +360,17 @@ it.each(['ambient', 'file'] as const)(
   'installs one complete %s selection with confined child environments',
   (source) => {
     const files = fixture();
-    const complete = { ConnectionStrings__Migration: migrationConnection, ...authority };
+    const complete = {
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      DataExport__KeyRing: JSON.stringify({
+        active: 'current',
+        keys: {
+          current: randomBytes(32).toString('base64'),
+          old: randomBytes(32).toString('base64'),
+        },
+      }),
+    };
     writeFileSync(
       join(files.root, '.env'),
       environmentText(
@@ -278,6 +404,7 @@ it.each(['ambient', 'file'] as const)(
       expect(call.environment.MSBUILDDISABLENODEREUSE).toBe('1');
       if (call.args[0] === 'build') expect(call.args).toContain('--disable-build-servers');
       expect(call.environment.KEYCLOAK_ADMIN_PASSWORD).toBeUndefined();
+      expect(call.environment.DataExport__KeyRing).toBeUndefined();
       expect(call.environment.ConnectionStrings__Default).toBeUndefined();
       expect(call.environment.UNRELATED_PRIVATE_VALUE).toBeUndefined();
       expect(call.connection).toBe(
@@ -286,12 +413,49 @@ it.each(['ambient', 'file'] as const)(
       for (const [key, value] of Object.entries(authority))
         expect(call.environment[key]).toBe(call === installed ? value : undefined);
       expect(call.args.join(' ')).not.toContain(migrationConnection);
+      expect(call.args.join(' ')).not.toContain(authority.DataExport__AuditWitnessKey);
     }
+    expect(result.stdout + result.stderr).not.toContain(authority.DataExport__AuditWitnessKey);
     expect(result.stdout + result.stderr).not.toContain('private-');
   },
 );
 
 it.each<{ name: string; ambient: Record<string, string>; file: Record<string, string> }>([
+  {
+    name: 'authority pair missing the witness key',
+    ambient: {
+      Identity__AuthorityId: authority.Identity__AuthorityId,
+      Authentication__Tenant__Issuer: authority.Authentication__Tenant__Issuer,
+    },
+    file: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+  },
+  {
+    name: 'witness key without an authority pair',
+    ambient: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+    file: {},
+  },
+  {
+    name: 'schema-only ambient connection masking a witness key in the file',
+    ambient: {},
+    file: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+  },
+  {
+    name: 'noncanonical witness key',
+    ambient: {
+      ...authority,
+      DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey.slice(0, -1),
+    },
+    file: {},
+  },
+  {
+    name: 'short witness key in a file',
+    ambient: { ConnectionStrings__Migration: '' },
+    file: {
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      DataExport__AuditWitnessKey: randomBytes(31).toString('base64'),
+    },
+  },
   { name: 'ambient connection with file pair', ambient: {}, file: authority },
   { name: 'explicitly empty ambient authority', ambient: { Identity__AuthorityId: '' }, file: {} },
   {
@@ -348,6 +512,9 @@ it.each<{ name: string; ambient: Record<string, string>; file: Record<string, st
   expect(calls).toEqual([]);
   expect(result.stdout + result.stderr).toContain('one source');
   expect(result.stdout + result.stderr).not.toContain(migrationConnection);
+  expect(result.stdout + result.stderr).not.toContain(
+    authority.DataExport__AuditWitnessKey.slice(0, -1),
+  );
 });
 
 it.each(['invalid mode', 'symlink'])(
@@ -380,6 +547,7 @@ it.each(['invalid mode', 'symlink'])(
 
 it.each([
   `Identity__AuthorityId=${authority.Identity__AuthorityId}\n`,
+  'export DataExport__AuditWitnessKey=duplicate\n',
   `export Identity__AuthorityId=${authority.Identity__AuthorityId}\n`,
   ` Authentication__Tenant__Issuer=${authority.Authentication__Tenant__Issuer}\n`,
 ])(

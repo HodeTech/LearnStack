@@ -15,6 +15,7 @@ import type {
 /** The closed retained data-request entry set (ADR-0106 § 9); only its own caller performs these. */
 const RETAINED_DATA_REQUESTS: readonly string[] = Object.freeze([
   'listRetainedDataRequestScopes',
+  'readRetainedDataRequestScopeLabel',
   'listRetainedDataRequests',
   'createRetainedDataExport',
   'createRetainedDataErasure',
@@ -23,6 +24,7 @@ const RETAINED_DATA_REQUESTS: readonly string[] = Object.freeze([
   'revokeRetainedDataExport',
   'mintRetainedDataExportTicket',
   'readRetainedDataExportChunk',
+  'readRetainedDataExportChunkBatch',
 ] satisfies readonly RetainedDataRequestOperation['kind'][]);
 /** Selector-free operations: a retained entry carries no tenant or organization header. */
 const UNSCOPED: readonly string[] = Object.freeze([
@@ -220,6 +222,31 @@ function createCaller(configuration: NativeApiConfiguration, transport: typeof f
         break;
       case 'mintOwnDataExportTicket':
         result = await sdk.mintOwnDataExportTicket(operation.id, read);
+        break;
+      case 'readOwnDataExportChunkBatch':
+        result = await sdk.readOwnDataExportChunkBatch(
+          operation.id,
+          operation.ticket,
+          operation.startIndex,
+          operation.count,
+          read,
+        );
+        break;
+      case 'readRetainedDataExportChunkBatch':
+        result = await sdk.readRetainedDataExportChunkBatch(
+          operation.group,
+          operation.id,
+          operation.ticket,
+          operation.startIndex,
+          operation.count,
+          read,
+        );
+        break;
+      case 'readRetainedDataRequestScopeLabel':
+        result = await sdk.readRetainedDataRequestScopeLabel(operation.group, read);
+        break;
+      case 'getRevokedMembershipErasureTarget':
+        result = await sdk.getRevokedMembershipErasureTarget(operation.id, read);
         break;
       case 'readOwnDataExportChunk':
         result = await sdk.readOwnDataExportChunk(

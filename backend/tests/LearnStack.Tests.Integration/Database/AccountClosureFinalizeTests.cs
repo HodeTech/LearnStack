@@ -212,6 +212,22 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         JsonNode.Parse(repeated[^1].After)!["provider"]!.GetValue<string>().Should().Be("absent", "a missing account is success");
     }
 
+    [Fact]
+    public async Task Blocker_read_refuses_entry_and_rolls_back_both_rows_when_the_sensitive_audit_fails()
+    {
+        await using var kit = await AccountClosureBeginKit.CreateAsync(schema.Postgres);
+        var request = Guid.CreateVersion7();
+        var admission = TestPlatformAdmissions.ClosureBlockers(request, correlationId: "refusal-" + Guid.NewGuid().ToString("N"));
+        await kit.SqlAsync("""
+            ALTER TABLE public.audit_log ADD CONSTRAINT reject_inspection
+                CHECK (operation <> 'platform.data_request.inspect') NOT VALID;
+            """);
+        var inspect = () => kit.Owner().ReadBlockersAsync(admission, request);
+        var error = (await inspect.Should().ThrowAsync<AuditWriteFailedException>()).Which;
+        error.InnerException.Should().BeOfType<PostgresException>().Which.ConstraintName.Should().Be("reject_inspection");
+        (await kit.AuditAsync(admission.Operator.CorrelationId!)).Should().BeEmpty();
+    }
+
     /// <summary>
     /// Every served group must be ready, and nothing is written while one is not: a group whose fan-out erasure is still
     /// running, a group with no erasure, a group whose newest erasure completed before this closure began (a person admitted
@@ -230,7 +246,34 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         var removal = new RecordingAccountRemoval();
         var admission = Admission();
 
-        var result = await kit.Owner(removal: removal).FinalizeAsync(admission, world.Closure);
+        var owner = kit.Owner(removal: removal);
+        var inspect = TestPlatformAdmissions.ClosureBlockers(world.Closure, ticket: "CHG-101",
+            correlationId: "blockers-" + Guid.NewGuid().ToString("N"));
+        var inspection = await owner.ReadBlockersAsync(inspect, world.Closure);
+        inspection.Outcome.Should().Be(ClosureBlockerOutcome.Found);
+        inspection.Blockers.Should().Equal(new ClosureBlocker(TenantB, null,
+            variant switch { "running" => "erasure_pending", "snapshot_short" => "erasure_scope_short", _ => "erasure_required" },
+            variant is "running" or "snapshot_short" ? world.Erasures[TenantWideB] : null));
+        var inspectionRows = await kit.AuditAsync(inspect.Operator.CorrelationId!);
+        inspectionRows.Should().HaveCount(2);
+        var entry = inspectionRows.Single(row => row.Operation == PlatformAdminScope.EnterOperation);
+        (entry.Class, entry.Type).Should().Be(("Must", "SecurityEvent"));
+        JsonNode.Parse(entry.Metadata)!["target"].Should().BeNull();
+        var row = inspectionRows.Single(row => row.Operation == "platform.data_request.inspect");
+        (row.Operation, row.Class, row.Type).Should().Be(("platform.data_request.inspect", "Must", "ReadSensitive"));
+        row.Metadata.Should().Contain("CHG-101").And.NotContain(world.Person.ToString("D"));
+        var target = JsonNode.Parse(row.Metadata)!["target"]!;
+        target["method"]!.GetValue<string>().Should().Be("GET");
+        target["route"]!.GetValue<string>().Should().Be(PlatformAdmission.ClosureBlockersRoute);
+        target["request_id"]!.GetValue<string>().Should().Be(world.Closure.ToString("D"));
+        var wrongTarget = () => owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.Closure), world.SecondClosure);
+        await wrongTarget.Should().ThrowAsync<ArgumentException>();
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.SecondClosure), world.SecondClosure))
+            .Outcome.Should().Be(ClosureBlockerOutcome.NotBegun);
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.Erasures[TenantWideA]), world.Erasures[TenantWideA]))
+            .Outcome.Should().Be(ClosureBlockerOutcome.NotFound);
+
+        var result = await owner.FinalizeAsync(admission, world.Closure);
 
         result.Outcome.Should().Be(ClosureFinalizeOutcome.GroupsPending, variant);
         result.Status.Should().Be("fulfilling");

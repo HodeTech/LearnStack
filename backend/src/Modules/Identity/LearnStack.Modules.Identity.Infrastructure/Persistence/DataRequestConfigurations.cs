@@ -44,7 +44,7 @@ internal sealed class DataSubjectRequestConfiguration : IEntityTypeConfiguration
             table.HasCheckConstraint("ck_data_subject_requests_requester",
                 "((origin = 'self' AND requester_user_id = subject_user_id) OR (origin = 'administrator' AND requester_user_id IS NOT NULL AND requester_user_id <> subject_user_id) OR (origin = 'closure_fanout' AND requester_user_id IS NULL)) IS TRUE");
             table.HasCheckConstraint("ck_data_subject_requests_status", """
-                ((kind = 'export' AND status IN ('requested','fulfilling','completed','failed','cancelled'))
+                ((kind = 'export' AND status IN ('requested','fulfilling','completed','blocked','failed','cancelled'))
                 OR (kind = 'erasure' AND status IN ('scheduled','fulfilling','awaiting_privileged_step','completed','blocked','failed','cancelled'))
                 OR (kind = 'closure' AND status IN ('scheduled','fulfilling','completed','cancelled'))) IS TRUE
                 """);
@@ -79,7 +79,8 @@ internal sealed class DataSubjectRequestConfiguration : IEntityTypeConfiguration
                     AND (last_refusal IS NULL OR last_refusal IN ('blocked_window','blocked_hold','blocked_last_administrator')
                         OR (last_refusal = 'blocked_membership_current' AND status = 'blocked'
                             AND kind = 'erasure' AND origin = 'administrator'))
-                    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator','blocked_membership_current'))) IS TRUE
+                    AND (status <> 'blocked' OR last_refusal IN ('blocked_hold','blocked_last_administrator','blocked_membership_current'))
+                    AND (kind <> 'export' OR status <> 'blocked' OR last_refusal = 'blocked_hold')) IS TRUE
                 """);
             table.HasCheckConstraint("ck_data_subject_requests_times",
                 "(isfinite(created_at) AND (updated_at IS NULL OR (isfinite(updated_at) AND updated_at >= created_at)) AND (execute_at IS NULL OR isfinite(execute_at))) IS TRUE");

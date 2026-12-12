@@ -37,6 +37,10 @@ public sealed partial class GlobalIdentitySchemaTests
         AND NULLIF(current_setting('app.identity_subject_key',true),'') IS NULL
         AND current_setting('transaction_read_only') = 'on'
         """;
+    private const string ExpectedExportOwnerUsing = """
+        CASE WHEN current_user = 'learnstack_migration' AND session_user = 'learnstack_app'
+            THEN audit_export_private.membership_allowed(tenant_id,user_id) ELSE false END
+        """;
     private const string ExpectedMemberCheck = """
         tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid
         AND ((organization_id IS NULL AND NULLIF(current_setting('app.organization_id',true),'') IS NULL)
@@ -85,7 +89,7 @@ public sealed partial class GlobalIdentitySchemaTests
         try
         {
             await using (var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.MigrationConnectionString))
-                await ExecuteAsync(owner, null, $"ALTER POLICY memberships_isolation ON public.memberships USING (({ExpectedMemberAppUsing}) OR ({ExpectedProviderOwnerUsing}) OR ({ownerArm}) OR ({ExpectedDataRequestOwnerUsing}))");
+                await ExecuteAsync(owner, null, $"ALTER POLICY memberships_isolation ON public.memberships USING (({ExpectedMemberAppUsing}) OR ({ExpectedProviderOwnerUsing}) OR ({ownerArm}) OR ({ExpectedDataRequestOwnerUsing}) OR ({ExpectedExportOwnerUsing}))");
 
             // The inspector and behavioral readers open independent physical
             // connections after the ALTER POLICY has committed.
@@ -149,7 +153,7 @@ public sealed partial class GlobalIdentitySchemaTests
             CREATE TEMP TABLE entry_policy_expected (
                 tenant_id uuid,organization_id uuid,user_id uuid,status text,deleted_at timestamptz,deleted_by uuid);
             CREATE POLICY entry_policy_expected ON entry_policy_expected
-                USING (({ExpectedMemberAppUsing}) OR ({ExpectedProviderOwnerUsing}) OR ({expectedOwner}) OR ({ExpectedDataRequestOwnerUsing}))
+                USING (({ExpectedMemberAppUsing}) OR ({ExpectedProviderOwnerUsing}) OR ({expectedOwner}) OR ({ExpectedDataRequestOwnerUsing}) OR ({ExpectedExportOwnerUsing}))
                 WITH CHECK ({ExpectedMemberCheck});
             """);
         var expected = await ReadMemberPolicySnapshotAsync(owner, "pg_temp.entry_policy_expected", "entry_policy_expected");

@@ -563,3 +563,10 @@ It grants no tenant source, permission or exception to actual-work retirement.
 ### Amendment 5 — Brokered entry and federation alias (2026-11-13)
 
 Brokered sign-in creates no Keycloak account and no LearnStack binding. A brokered person enters through the existing global-self path, under the same opt-in and budgets as a first local entry. The native self response gains a nullable `federationAlias` field for the host tenant, read in the same authenticated call that publication already makes. Refresh performs no anonymous alias read. The statement that no Admin API adapter exists describes the state before [ADR-0099](../decisions/0099-confined-tenant-federation.md), which adds a confined one.
+
+### Amendment 6 — Interactive retained re-entry (2026-12-12)
+
+[ADR-0110](0110-bounded-export-download-and-retained-continuation.md) adds one
+closed BFF-only continuation for retained consent and data requests. Fresh
+interactive evidence and a new retained owner are required. The normal
+session publication and five-minute pre-entry boundaries retain their authority.

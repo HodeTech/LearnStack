@@ -284,6 +284,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/data-request-entry/scope-label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Only the display name of the exact retained organization, or null for the tenant-wide group or an unavailable name. MUST sensitive read audit. */
+        get: operations["ReadRetainedDataRequestScopeLabel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/data-request-entry/requests": {
         parameters: {
             query?: never;
@@ -414,6 +431,23 @@ export interface paths {
         put?: never;
         /** @description Reads one decrypted chunk through a ticket presented in the body, never the URL, with the retained-entry credential that minted it. Serving the final chunk consumes the ticket. Every refusal is the same not_found. Not keyed. MUST read-sensitive audited per read; refused when the row cannot be written. */
         post: operations["ReadRetainedDataExportChunk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/data-request-entry/chunk-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reads one to eight consecutive chunks with the same credential and ticket. The final batch may be shorter and consumes the ticket only after all chunks authenticate. A refusal discloses no bytes. Body only, no key or precondition. One MUST sensitive read audit per batch. */
+        post: operations["ReadRetainedDataExportChunkBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -567,6 +601,23 @@ export interface paths {
         put?: never;
         /** @description Reads one decrypted chunk through a ticket presented in the body, never the URL, in the session that minted it. Any index below count may be read while the ticket is unconsumed and unexpired; serving the final chunk (count - 1) consumes it, and a resumed download mints a new ticket. Every refusal is the same not_found. Not keyed. MUST read-sensitive audited per read; refused when the row cannot be written. */
         post: operations["ReadOwnDataExportChunk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/me/data-requests/{id}/artifact/chunk-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reads one to eight consecutive chunks with the same credential and ticket. The final batch may be shorter and consumes the ticket only after all chunks authenticate. A refusal discloses no bytes. Body only, no key or precondition. One MUST sensitive read audit per batch. */
+        post: operations["ReadOwnDataExportChunkBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1061,6 +1112,23 @@ export interface paths {
         };
         /** @description Current live scoped read. No request body; only the declared query fields are accepted. Protected configuration and other-person reads commit their MUST read audit before disclosure. Own context/capability/profile navigation is Off. No-store; capability flags are advisory and never authorization. */
         get: operations["GetMembershipDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/memberships/{id}/erasure-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Current live scoped read. No request body; only the declared query fields are accepted. Protected configuration and other-person reads commit their MUST read audit before disclosure. Own context/capability/profile navigation is Off. No-store; capability flags are advisory and never authorization. */
+        get: operations["ReadRevokedMembershipForErasure"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1792,6 +1860,23 @@ export interface components {
             version: string;
             readable: boolean;
         };
+        DataExportChunkBatchInput: {
+            /** @description Sensitive opaque download ticket: canonical unpadded base64url of 32 bytes. Body only; never a route, query or log. */
+            ticket: string;
+            /** Format: int32 */
+            startIndex: number;
+            /** Format: int32 */
+            count: number;
+        };
+        DataExportChunkBatchResponse: {
+            /** Format: int32 */
+            startIndex: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            chunkCount: number;
+            bytes: string;
+        };
         DataExportChunkInput: {
             /** @description Sensitive opaque download ticket: canonical unpadded base64url of 32 bytes. Body only; never a route, query or log. */
             ticket: string;
@@ -2441,6 +2526,16 @@ export interface components {
             foreground: string;
             muted: string;
         };
+        RetainedDataExportChunkBatchInput: {
+            /** Format: uuid */
+            requestId: string;
+            /** @description Sensitive opaque download ticket: canonical unpadded base64url of 32 bytes. Body only; never a route, query or log. */
+            ticket: string;
+            /** Format: int32 */
+            startIndex: number;
+            /** Format: int32 */
+            count: number;
+        };
         RetainedDataExportChunkInput: {
             /** Format: uuid */
             requestId: string;
@@ -2448,6 +2543,9 @@ export interface components {
             ticket: string;
             /** Format: int32 */
             index: number;
+        };
+        RetainedDataRequestScopeLabelResponse: {
+            displayName: null | string;
         };
         RetainedDataRequestScopePageResponse: {
             items: components["schemas"]["RetainedDataRequestScopeResponse"][];
@@ -2462,6 +2560,14 @@ export interface components {
         RetainedDataRequestTargetInput: {
             /** Format: uuid */
             requestId: string;
+        };
+        RevokedMembershipErasureTarget: {
+            /** Format: uuid */
+            membershipId: string;
+            /** @enum {string} */
+            status: "Revoked";
+            /** Format: date-time */
+            revokedAt: string;
         };
         RoleDetailResponse: {
             /** Format: uuid */
@@ -5353,6 +5459,124 @@ export interface operations {
             };
         };
     };
+    ReadRetainedDataRequestScopeLabel: {
+        parameters: {
+            query: {
+                /** @description The one retained group the operation acts in: tenant for the real host's tenant-wide group, or the organization's canonical UUIDv7. On an organization host only that organization. A group the subject does not retain is not_found. */
+                group: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only the display name of the exact retained organization, or null for the tenant-wide group or an unavailable name. MUST sensitive read audit. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetainedDataRequestScopeLabelResponse"];
+                };
+            };
+            /** @description validation_failed for malformed or noncanonical input, a missing or extra group, extra or repeated query, an unexpected body, a tenant or organization selector header, an invalid key or precondition, or a key or precondition on an operation that takes none. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description unauthorized for present invalid, expired or undecidable credentials, a missing or invalid native session source, or a binding that is not Active; bare Bearer challenge. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "WWW-Authenticate": "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description forbidden when the request carries no retained-entry credential a ticket can bind, or its witness closed. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. */
+            404: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description method_not_allowed after earlier host, credential and scope gates. */
+            405: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    Allow: "GET";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description payload_too_large; request bodies are at most 4 KiB. */
+            413: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description rate_limited by the existing visitor/subject admission. */
+            429: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description internal_error without provider, query, identity, ticket or submitted-value diagnostics. */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListRetainedDataRequests: {
         parameters: {
             query: {
@@ -6231,7 +6455,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint's 409). */
+            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
             404: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -6252,7 +6476,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description business_rule_violation. errors.artifact carries data_export_unavailable when the request has no available, unexpired artifact or the key it was sealed under is no longer in the export key ring: the artifact is gone and only a new export helps. It carries data_export_ticket_limit when a ticket bound is reached: this session already holds 3 unconsumed, unexpired tickets over the artifact (wait until one is consumed by its final chunk or expires, 15 minutes after it was minted; a ticket of an earlier, refreshed credential does not count), or 20 tickets have been minted over the artifact in all, which is final: file a new export. */
+            /** @description business_rule_violation. errors.artifact carries data_export_unavailable when the artifact is unavailable, its key has left the ring or 20 tickets have been minted over it. File a new export. For data_export_ticket_limit this session holds 3 unconsumed, unexpired tickets. Retry when one is consumed or expires 15 minutes after minting. */
             409: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -6363,7 +6587,129 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint's 409). */
+            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
+            404: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description method_not_allowed after earlier host, credential and scope gates. */
+            405: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    Allow: "POST";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description payload_too_large; request bodies are at most 4 KiB. */
+            413: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description rate_limited by the existing visitor/subject admission. */
+            429: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description internal_error without provider, query, identity, ticket or submitted-value diagnostics. */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReadRetainedDataExportChunkBatch: {
+        parameters: {
+            query: {
+                /** @description The one retained group the operation acts in: tenant for the real host's tenant-wide group, or the organization's canonical UUIDv7. On an organization host only that organization. A group the subject does not retain is not_found. */
+                group: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetainedDataExportChunkBatchInput"];
+            };
+        };
+        responses: {
+            /** @description The startIndex, actual count, artifact chunkCount and one Base64 encoding of the consecutive plaintext bytes. At most 1 MiB of plaintext and 1.5 MiB of JSON. Decoding every chunk's bytes and concatenating them in index order yields the bundle: one UTF-8 JSON document, served as application/json; charset=utf-8, whose top-level member schema_version names its format. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportChunkBatchResponse"];
+                };
+            };
+            /** @description validation_failed for malformed or noncanonical input, a missing or extra group, extra or repeated query, an unexpected body, a tenant or organization selector header, an invalid key or precondition, or a key or precondition on an operation that takes none. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description unauthorized for present invalid, expired or undecidable credentials, a missing or invalid native session source, or a binding that is not Active; bare Bearer challenge. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "WWW-Authenticate": "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description forbidden when the request carries no retained-entry credential a ticket can bind, or its witness closed. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description not_found for a group the subject does not retain on this host, a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
             404: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -7421,7 +7767,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint's 409). */
+            /** @description not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
             404: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -7442,7 +7788,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description business_rule_violation. errors.artifact carries data_export_unavailable when the request has no available, unexpired artifact or the key it was sealed under is no longer in the export key ring: the artifact is gone and only a new export helps. It carries data_export_ticket_limit when a ticket bound is reached: this session already holds 3 unconsumed, unexpired tickets over the artifact (wait until one is consumed by its final chunk or expires, 15 minutes after it was minted; a ticket of an earlier, refreshed credential does not count), or 20 tickets have been minted over the artifact in all, which is final: file a new export. */
+            /** @description business_rule_violation. errors.artifact carries data_export_unavailable when the artifact is unavailable, its key has left the ring or 20 tickets have been minted over it. File a new export. For data_export_ticket_limit this session holds 3 unconsumed, unexpired tickets. Retry when one is consumed or expires 15 minutes after minting. */
             409: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -7553,7 +7899,129 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it, so a not_found during a download may only mean the session credential changed (a refresh or a new sign-in): mint a new ticket and resume from the index that failed. If that mint answers 409 with data_export_unavailable, the artifact is gone (revoked, expired, purged, or sealed under a key the export key ring no longer holds) and only a new export helps; with data_export_ticket_limit, a ticket bound is reached (see the mint's 409). */
+            /** @description not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
+            404: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description method_not_allowed after earlier host, credential and scope gates. */
+            405: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    Allow: "POST";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description payload_too_large; request bodies are at most 16 KiB. */
+            413: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description rate_limited by the existing visitor/subject admission. */
+            429: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description internal_error without provider, query, identity, ticket or submitted-value diagnostics. */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReadOwnDataExportChunkBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lowercase RFC UUIDv7 of a request of the context's group. Another group's request is absent. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataExportChunkBatchInput"];
+            };
+        };
+        responses: {
+            /** @description The startIndex, actual count, artifact chunkCount and one Base64 encoding of the consecutive plaintext bytes. At most 1 MiB of plaintext and 1.5 MiB of JSON. Decoding every chunk's bytes and concatenating them in index order yields the bundle: one UTF-8 JSON document, served as application/json; charset=utf-8, whose top-level member schema_version names its format. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportChunkBatchResponse"];
+                };
+            };
+            /** @description validation_failed for malformed or noncanonical input, extra or repeated query, an unexpected body, an invalid key or precondition, or a key or precondition on a ticket operation. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description unauthorized for present invalid, expired or undecidable credentials; bare Bearer challenge. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "WWW-Authenticate": "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description forbidden when the request carries no live session the ticket can bind. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description not_found without an Active Membership in exactly the context's group, for a request about another person or of another group, and for every ticket or chunk refusal alike. A ticket is bound to the credential that minted it. After reauthentication restart with a new ticket. For data_export_unavailable file a new export. For data_export_ticket_limit wait until an open ticket expires or is consumed. */
             404: {
                 headers: {
                     "Cache-Control": "no-store";
@@ -11664,6 +12132,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipDetailResponse"];
+                };
+            };
+            /** @description validation_failed for malformed/noncanonical input, extra/repeated query, unexpected body or invalid key/precondition. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description unauthorized for present invalid/expired or undecidable credentials; bare Bearer challenge. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "WWW-Authenticate": "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description forbidden for live coverage without current operation or target disclosure capability. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description not_found for missing credentials, noncoverage or absent/foreign targets; tenant_mismatch for trusted scope/assertion disagreement. */
+            404: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description method_not_allowed after earlier host, credential and scope gates. */
+            405: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    Allow: "GET";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description payload_too_large; administration bodies are at most 16 KiB, including undeclared/chunked bodies. */
+            413: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description rate_limited by the existing visitor/subject admission. */
+            429: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description internal_error without provider, query, identity or submitted-value diagnostics. */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description dependency_unavailable or audit_unavailable; no successful payload is disclosed on unconfirmed storage, cleanup or MUST audit. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReadRevokedMembershipForErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical lowercase nonreserved RFC UUIDv7. Another scope never supplies target authority. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful current projection or retained committed receipt. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedMembershipErasureTarget"];
                 };
             };
             /** @description validation_failed for malformed/noncanonical input, extra/repeated query, unexpected body or invalid key/precondition. */

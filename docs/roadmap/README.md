@@ -95,8 +95,9 @@ work eligible under its own entry conditions.
   — **complete and merged — 2026-10-25**. Its Status block owns packet state and
   links the merge closeout and individual exit evidence.
 - [Phase 03: Identity Domain, Authorization, and Admin Foundation](phase-03-identity-admin.md)
-  — its Status block owns current packet state; its packet plan and decision
-  register define dependencies and first-writer boundaries.
+  — its Status block owns current packet state. Its packet plan and decision
+  register define dependencies and first-writer boundaries. The
+  [exit evidence](phase-03-exit-evidence.md) maps each condition to its proof.
 - [Phase 04: Headless CMS, Page Builder, and Media Library](phase-04-cms-media-pages.md)
   — its Status block owns packet state; its decision register holds the gates each
   packet opens with.

@@ -309,8 +309,7 @@ analyzer references or suppress these diagnostics with `NoWarn`.
 - `LS0002` (`LearnStackException-SensitiveExceptionMessage`) covers bounded
   sensitive-name exception expressions in every production C# project. It is
   not data-flow analysis and covers no JavaScript/TypeScript.
-- Both remain Warning, including CI, in `WarningsNotAsErrors` rather than
-  `NoWarn`. Phase 03 exit promotes them to Error and removes that exemption.
+- Use the severity and suppression rules in the linked catalogue.
 
 [ADR-0032 Amendment 6](../../../docs/decisions/0032-exception-handling-logging-and-observability.md#amendment-6--sensitive-exception-message-diagnostic-2026-10-25)
 and the [catalogue](../../../docs/standards/21-architecture-tests-catalogue.md#learnstackexception-sensitiveexceptionmessage-roslyn-analyzer)

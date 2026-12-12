@@ -12,7 +12,7 @@ internal static class AsyncStoreInventoryDocument
         "External diagnostics and local error files", "Database, WAL and backups", "Native BFF session custody",
         "SMTP server, recipient mailbox and provider backups",
     ];
-    private static readonly Regex TableIdentifier = new(@"^`[a-z_][a-z_0-9]*`$", RegexOptions.CultureInvariant);
+    private static readonly Regex TableIdentifier = new(@"^`(?:(?:pg_temp|audit_export_private)\.)?[a-z_][a-z_0-9]*`$", RegexOptions.CultureInvariant);
     private static readonly Regex Separator = new(@"^:?-{3,}:?$", RegexOptions.CultureInvariant);
 
     internal static string[] Check(string document, IReadOnlyList<MigrationOperation> platform,

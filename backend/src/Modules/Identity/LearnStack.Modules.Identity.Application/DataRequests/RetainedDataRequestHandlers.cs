@@ -1,4 +1,5 @@
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
+using LearnStack.Modules.Tenancy.Application.Contracts.DataRequests;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
@@ -35,9 +36,10 @@ public sealed class RetainedDataRequestAdmission(IOperationInvocationContext inv
 {
     internal OwnDataRequestScopeWitness? For(object request, params OwnDataRequestPurpose[] purposes)
     {
-        if (request is not (ListRetainedDataRequestScopesQuery or ListRetainedDataRequestsQuery or CreateRetainedDataExportCommand
+        if (request is not (ListRetainedDataRequestScopesQuery or ReadRetainedDataRequestScopeLabelQuery or ListRetainedDataRequestsQuery or CreateRetainedDataExportCommand
                 or CreateRetainedDataErasureCommand or CreateRetainedAccountClosureCommand or CancelRetainedDataRequestCommand
-                or RevokeRetainedDataExportCommand or MintRetainedDataExportTicketCommand or ReadRetainedDataExportChunkCommand or ReadRetainedDataRequestReceiptQuery)
+                or RevokeRetainedDataExportCommand or MintRetainedDataExportTicketCommand or ReadRetainedDataExportChunkCommand
+                or ReadRetainedDataExportChunkBatchCommand or ReadRetainedDataRequestReceiptQuery)
             || invocations.CurrentInvocation is not { IsActive: true, EntryKind: OperationEntryKind.Application, TrustedSource: null } invocation
             || !ReferenceEquals(invocation.Operation, request) || !ReferenceEquals(invocation.Context, context)
             || !catalog.TryGet(request.GetType(), out var policy) || !ReferenceEquals(policy, invocation.Policy)
@@ -206,6 +208,38 @@ public sealed class ReadRetainedDataExportChunkCommandHandler(RetainedDataReques
         var caller = admission.Admit(request, request.OrganizationId, OwnDataRequestPurpose.Chunk);
         return caller.IsFailure ? Result<DataExportChunkView>.Fail(caller.Error)
             : await service.ReadChunkAsync(caller.Value, request.RequestId, request.Ticket, request.Index, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+public sealed class ReadRetainedDataExportChunkBatchCommandHandler(RetainedDataRequestAdmission admission, DataExportDownloadService service)
+    : IRequestHandler<ReadRetainedDataExportChunkBatchCommand, Result<DataExportChunkBatchView>>
+{
+    public async Task<Result<DataExportChunkBatchView>> Handle(ReadRetainedDataExportChunkBatchCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var caller = admission.Admit(request, request.OrganizationId, OwnDataRequestPurpose.Chunk);
+        return caller.IsFailure ? Result<DataExportChunkBatchView>.Fail(caller.Error)
+            : await service.ReadChunkBatchAsync(caller.Value, request.RequestId, request.Ticket, request.StartIndex, request.Count, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Only an exact retained group can ask Tenancy for its own label (ADR-0110).</summary>
+public sealed class ReadRetainedDataRequestScopeLabelQueryHandler(RetainedDataRequestAdmission admission,
+    IRetainedOrganizationLabelReader reader)
+    : IRequestHandler<ReadRetainedDataRequestScopeLabelQuery, Result<RetainedDataRequestScopeLabel>>
+{
+    public async Task<Result<RetainedDataRequestScopeLabel>> Handle(ReadRetainedDataRequestScopeLabelQuery request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var witness = admission.For(request, OwnDataRequestPurpose.ScopeLabel);
+        if (witness?.Group is not { } group || group.OrganizationId != request.OrganizationId)
+            return DataRequestRules.Fail<RetainedDataRequestScopeLabel>("lockey_forbidden");
+
+        var name = group.OrganizationId is null ? null : await reader.ReadAsync(witness, cancellationToken).ConfigureAwait(false);
+        return ReferenceEquals(witness, admission.For(request, OwnDataRequestPurpose.ScopeLabel))
+            ? Result.Ok(new RetainedDataRequestScopeLabel(name))
+            : DataRequestRules.Fail<RetainedDataRequestScopeLabel>("lockey_forbidden");
     }
 }
 

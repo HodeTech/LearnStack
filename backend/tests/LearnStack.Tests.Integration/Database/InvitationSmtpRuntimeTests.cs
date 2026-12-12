@@ -266,7 +266,7 @@ public sealed partial class InvitationSmtpRuntimeTests(SchemaFixture fixture)
         if (configure is not null) builder.ConfigureTestServices(configure);
     });
 
-    private async Task<(BackgroundJobId Job, Guid Invitation)> SeedAsync(Guid? organization = null, bool mismatchedInvitationScope = false, Guid? tenant = null)
+    private async Task<(BackgroundJobId Job, Guid Invitation)> SeedAsync(Guid? organization = null, bool mismatchedInvitationScope = false, Guid? tenant = null, DateTimeOffset? created = null)
     {
         var tenantId = tenant ?? SchemaFixture.TenantA;
         var invitation = Guid.CreateVersion7(); var generation = Guid.CreateVersion7(); var spool = Guid.CreateVersion7();
@@ -282,7 +282,7 @@ public sealed partial class InvitationSmtpRuntimeTests(SchemaFixture fixture)
         await using var transaction = await app.BeginTransactionAsync();
         await IdentityMembershipFixture.ScopeAsync(app, transaction, tenantId, mismatchedInvitationScope ? null : organization);
         await IdentityMembershipFixture.LockAsync(app, transaction, tenantId, null, false);
-        await InvitationSchemaSeed.InsertAsync(app, transaction, invitation, tenantId, mismatchedInvitationScope ? null : organization, generation: generation, job: job.Value);
+        await InvitationSchemaSeed.InsertAsync(app, transaction, invitation, tenantId, mismatchedInvitationScope ? null : organization, created: created, generation: generation, job: job.Value);
         if (mismatchedInvitationScope) await IdentityMembershipFixture.ScopeAsync(app, transaction, tenantId, organization);
         await SchemaQueries.ExecuteAsync(app, transaction, """
             INSERT INTO public.invitation_email_envelopes(id,tenant_id,organization_id,invitation_id,generation_id,job_id,format_version,key_version,nonce,ciphertext,tag)

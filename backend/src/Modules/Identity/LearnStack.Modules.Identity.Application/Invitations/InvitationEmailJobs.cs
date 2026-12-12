@@ -4,6 +4,7 @@ using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Jobs;
+using LearnStack.SharedKernel.Localization;
 using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Tenancy;
@@ -23,6 +24,8 @@ public interface IInvitationEmailJobStore : IAggregateWriteStore<Invitation, Inv
 {
     BackgroundJobId RequireCurrentJob();
     Task<Invitation?> FindLockedAsync(InvitationId invitationId, CancellationToken cancellationToken);
+    /// <summary>Only Prepare may check the locked offer and its expiry at database time. A missing observation aborts the attempt.</summary>
+    Task<bool> IsPrepareAllowedAsync(Invitation invitation, CancellationToken cancellationToken);
 }
 
 /// <summary>Four scope-specific roots share business mechanics, never their scope classification.</summary>
@@ -54,11 +57,21 @@ public sealed class InvitationEmailJobHandlers(IInvitationEmailJobStore store, I
     private async Task<Result<InvitationEmailPlan>> PrepareAsync(InvitationEmailParameters parameters, CancellationToken token)
     {
         var invitation = await ReadAsync(parameters, token).ConfigureAwait(false);
-        if (invitation is null || invitation.Status != InvitationStatus.Pending || invitation.IsExpired(clock.UtcNow)
+        if (invitation is null || invitation.Status != InvitationStatus.Pending
             || invitation.GenerationId.Value != parameters.GenerationId || invitation.CurrentDeliveryJobId != store.RequireCurrentJob())
-            return Result<InvitationEmailPlan>.Fail(IdentityFailures.Refused());
+            return ObsoletePlan();
+
+        // Begin needs the tenant fence exclusively. Read the inviter after both waits, while the offer is stable.
+        if (!await store.IsPrepareAllowedAsync(invitation, token).ConfigureAwait(false))
+            return ObsoletePlan();
         return Result<InvitationEmailPlan>.Ok(new(parameters.InvitationId, parameters.GenerationId, parameters.SpoolId));
     }
+
+    // A confirmed obsolete plan has no possible retry. An unavailable observation instead throws
+    // InfrastructureException, preserving the worker's bounded dependency retry path.
+    private static Result<InvitationEmailPlan> ObsoletePlan() =>
+        Result<InvitationEmailPlan>.Fail(new Error(LocalizedMessage.Of("lockey_business_rule_violation")));
+
     private async Task<Result<None>> FinalizeAsync(InvitationEmailParameters parameters,
         BackgroundJobFinalization<InvitationEmailPlan, InvitationEmailOutcome> finalization, CancellationToken token)
     {

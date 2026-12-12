@@ -25,6 +25,32 @@ public sealed class IdentityAdministrationReadTests(TenancyAdministrationFixture
             "CanWriteMemberProfiles", "CanWriteOwnProfile" };
 
     [Fact]
+    public async Task Erasure_target_reads_only_the_Revoked_Membership_of_the_exact_group_with_MUST_audit()
+    {
+        var target = await fixture.Membership.AddMemberAsync(SchemaFixture.OrgA1);
+        var query = new ReadRevokedMembershipForErasureQuery(target.Membership);
+        Assert.Equal("not_found", (await fixture.SendAsync(query, "erasure-target-active", organization: SchemaFixture.OrgA1)).Error!.Code);
+        Assert.True((await fixture.SendAsync(new ChangeMembershipStatusCommand(target.Membership, 0, ManagedMembershipStatus.Suspended),
+            "erasure-target-suspend", organization: SchemaFixture.OrgA1)).IsSuccess);
+        Assert.Equal("not_found", (await fixture.SendAsync(query, "erasure-target-suspended", organization: SchemaFixture.OrgA1)).Error!.Code);
+        Assert.True((await fixture.SendAsync(new ChangeMembershipStatusCommand(target.Membership, 1, ManagedMembershipStatus.Revoked),
+            "erasure-target-revoke", organization: SchemaFixture.OrgA1)).IsSuccess);
+
+        var result = await fixture.SendAsync(query, "erasure-target-revoked", organization: SchemaFixture.OrgA1);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(target.Membership, result.Value.MembershipId);
+        Assert.Equal("Revoked", result.Value.Status);
+        Assert.NotEqual(default, result.Value.RevokedAt);
+        using var row = JsonDocument.Parse(Assert.Single(await fixture.Membership.AuditAsync("erasure-target-revoked",
+            IdentityOperationPolicySource.RevokedMembershipErasureTargetOperation, SchemaFixture.OrgA1)));
+        Assert.Equal("Must", row.RootElement.GetProperty("class").GetString());
+        Assert.Equal(target.Membership.ToString("D"), row.RootElement.GetProperty("id").GetString());
+        Assert.Equal("not_found", (await fixture.SendAsync(query, "erasure-target-another-group", organization: SchemaFixture.OrgA2)).Error!.Code);
+        Assert.Equal("not_found", (await fixture.SendAsync(query, "erasure-target-orgless")).Error!.Code);
+        Assert.Equal("forbidden", (await fixture.SendAsync(query, "erasure-target-learner", PersonA, SchemaFixture.OrgA1)).Error!.Code);
+    }
+
+    [Fact]
     public async Task Branch_directory_accepts_Tenant_or_exact_Organization_capability_without_a_read_hatch()
     {
         var orgAdmin = await fixture.Membership.AddMemberAsync(SchemaFixture.OrgA1, BuiltInRoleKey.OrgAdmin);

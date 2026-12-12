@@ -19,7 +19,7 @@ import {
   DATA_REQUEST_VOCABULARY,
   dataRequestCancellable,
   dataRequestHistorySource,
-  dataRequestResultCurrent,
+  findDataRequestReceipt,
   dataRequestState,
   renderDataRequestDocument,
 } from './data-request-html';
@@ -349,6 +349,15 @@ describe('accessible native data-request documents', () => {
       ['export', base({ status: 'failed' })],
       ['export', base({ status: 'completed', artifact: artifact(false) })],
       ['export', base({ kind: 'erasure', status: 'scheduled', executeAt: '2026-11-24T10:00:00Z' })],
+      [
+        'erasure',
+        base({
+          kind: 'erasure',
+          origin: 'closure_fanout',
+          status: 'scheduled',
+          executeAt: '2026-11-24T10:00:00Z',
+        }),
+      ],
       ['cancelled', base({ status: 'requested' })],
       ['revoked', base({ status: 'completed', artifact: artifact(true) })],
       ['revoked', base({ status: 'completed', artifact: artifact(false) })],
@@ -356,22 +365,24 @@ describe('accessible native data-request documents', () => {
     ];
     for (const [result, item] of stale) {
       expect(
-        dataRequestResultCurrent(result, [item], at, item.id),
+        findDataRequestReceipt(result, [item], at, item.id),
         result + ' ' + item.status,
-      ).toBe(false);
+      ).toBeUndefined();
       expect(
         render({ result, resultRequestId: item.id, ...listed([item]) }).querySelector(
           '[role="status"]',
         ),
       ).toBeNull();
     }
-    expect(dataRequestResultCurrent('revoked', [current.revoked], at, 'another-request')).toBe(
-      false,
-    );
+    expect(
+      findDataRequestReceipt('revoked', [current.revoked], at, 'another-request'),
+    ).toBeUndefined();
     // One matching request among others is enough, and nothing is ever current over no requests.
-    expect(dataRequestResultCurrent('closure', [stale[2]![1], current.closure], at)).toBe(true);
+    expect(findDataRequestReceipt('closure', [stale[2]![1], current.closure], at)).toBe(
+      current.closure,
+    );
     for (const result of Object.keys(current) as (keyof typeof current)[])
-      expect(dataRequestResultCurrent(result, [], at)).toBe(false);
+      expect(findDataRequestReceipt(result, [], at)).toBeUndefined();
   });
 
   it('offers no new request on an older page, which cannot see what is already waiting', () => {
@@ -611,6 +622,58 @@ const leaves = (catalogue: object, prefix = ''): [string, string][] =>
   );
 
 describe('truthful next steps on the person’s requests', () => {
+  it.each([
+    [
+      'en',
+      en,
+      'sent or accepted',
+      'across the institution',
+      /limited details.*creation of your account/,
+      'no total',
+    ],
+    [
+      'tr',
+      tr,
+      'gönderdikleriniz veya kabul ettikleriniz',
+      'kurum genelinde',
+      /Hesabınızın oluşturulması.*sınırlı bilgi/,
+      'sayısı gösterilmez',
+    ],
+  ] as const)(
+    'explains personal export coverage and limits on %s receipts even without counts',
+    (locale, copy, invitations, reach, creation, omitted) => {
+      const initial = render({}, locale).querySelector('section[aria-labelledby="export-title"]')!;
+      for (const phrase of [invitations, reach]) expect(initial.textContent).toContain(phrase);
+      expect(initial.textContent).toMatch(creation);
+
+      const available = everyState()[1]!;
+      const personal = { ...available, artifact: { ...available.artifact!, truncations: [] } };
+      const administered = { ...available, origin: 'administrator' as const };
+      // Older pages have no request form. The download still needs guidance when no total is available.
+      const document = render(listed([personal, administered], { olderPage: true }), locale);
+      const download = articles(document)[0]!.querySelector('form[action$="download"]')!;
+      for (const phrase of ['audit_scope', 'schema_version 1', 'membership_limit', omitted])
+        expect(download.textContent).toContain(phrase);
+      expect(articleText(document, 0)).not.toContain(copy.artifact.part_total);
+      expect(articleText(document, 1)).toContain(copy.artifact.audit_scope);
+      expect(articleText(document, 1)).toContain(copy.artifact.part_total);
+      expect(articleText(document, 1)).not.toContain('membership_limit');
+    },
+  );
+
+  it.each(['en', 'tr'] as const)('explains an export stopped by a hold (%s)', (locale) => {
+    const copy = locale === 'tr' ? tr : en;
+    const stopped = base({
+      status: 'blocked',
+      lastRefusal: 'blocked_hold',
+      updatedAt: '2026-11-19T10:00:00Z',
+    });
+    const text = articleText(render(listed([stopped]), locale), 0);
+    expect(text).toContain(copy.next.export_blocked);
+    expect(text).toContain(copy.blocked_reason.blocked_hold);
+    expect(text).not.toContain(copy.next.blocked);
+  });
+
   it('names why an erasure stopped and what the person can do', () => {
     const blocked = (lastRefusal: OwnDataRequest['lastRefusal']) =>
       base({ kind: 'erasure', status: 'blocked', lastRefusal, updatedAt: '2026-11-19T10:00:00Z' });
@@ -736,24 +799,35 @@ describe('the retained entry’s documents', () => {
     render({ mode: 'entry', scope: null, group: 'tenant', ...value });
 
   it('introduces the chooser for every membership status and names its own title', () => {
-    const document = entry({
-      group: null,
-      requests: null,
-      scopes: {
-        items: [
-          { tenantId: '019a154b-0000-7000-8000-0000000000a0', organizationId: null },
-          {
-            tenantId: '019a154b-0000-7000-8000-0000000000a0',
-            organizationId: '019a154b-0000-7000-8000-0000000000a1',
-          },
+    const document = documentOf({
+      kind: 'page',
+      scopeLabels: new Map([
+        [
+          '019a154b-0000-7000-8000-0000000000a1',
+          { reference: '1234-ABCD-5678', displayName: null },
         ],
-        pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
-      },
+      ]),
+      page: page({
+        mode: 'entry',
+        scope: null,
+        group: null,
+        requests: null,
+        scopes: {
+          items: [
+            { tenantId: '019a154b-0000-7000-8000-0000000000a0', organizationId: null },
+            {
+              tenantId: '019a154b-0000-7000-8000-0000000000a0',
+              organizationId: '019a154b-0000-7000-8000-0000000000a1',
+            },
+          ],
+          pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+        },
+      }),
     });
     expect(document.body.textContent).toContain(en.scope.entry_intro);
     expect(en.scope.entry_intro).not.toMatch(/^Your membership here is/);
     expect(document.title).toBe(en.scope.entry_choose + ' – ' + en.common.title);
-    // Each button is named by its own text and the place it opens; the numbering restarts per page.
+    // Each button is named by its own text and the place it opens; the code follows the selection.
     const buttons = [...document.querySelectorAll('section button')];
     expect(
       buttons.map((button) =>
@@ -765,11 +839,96 @@ describe('the retained entry’s documents', () => {
       ),
     ).toEqual([
       en.scope.view + ' ' + en.scope.entry_tenant,
-      en.scope.view + ' ' + en.scope.entry_organization + ' 1',
+      en.scope.view +
+        ' ' +
+        en.scope.entry_organization +
+        ' 1234-ABCD-5678 — ' +
+        en.scope.entry_names,
     ]);
     expect(document.body.textContent).toContain(en.scope.entry_names);
   });
 
+  it('escapes names for the exact retained branch and uses the localized fallback with an entry-specific code', () => {
+    const id = '019a154b-0000-7000-8000-000000000011';
+    const other = '019a154b-0000-7000-8000-000000000012';
+    const tenantId = '019a154b-0000-7000-8000-000000000013';
+    const scopeLabels = new Map([
+      [tenantId, { reference: '0000-0000-0000', displayName: 'Unrelated' }],
+      [id, { reference: 'AABB-CCDD-EEFF', displayName: '<img src=x>' }],
+      [other, { reference: '9999-8888-7777', displayName: ' ' }],
+      ['tenant', { reference: '1111-2222-3333', displayName: 'Never used' }],
+    ]);
+    const chooser = documentOf(
+      {
+        kind: 'page',
+        scopeLabels,
+        page: page({
+          mode: 'entry',
+          scope: null,
+          group: null,
+          requests: null,
+          scopes: {
+            items: [
+              { tenantId, organizationId: null },
+              { tenantId, organizationId: id },
+              { tenantId, organizationId: other },
+            ],
+            pageInfo: page().requests!.pageInfo,
+          },
+        }),
+      },
+      'tr',
+    );
+    expect(chooser.querySelector('img')).toBeNull();
+    expect(chooser.body.textContent).toContain(tr.scope.entry_tenant);
+    expect(chooser.body.textContent).toContain(
+      tr.scope.entry_organization + ' AABB-CCDD-EEFF — <img src=x>',
+    );
+    expect(chooser.body.textContent).toContain(
+      tr.scope.entry_organization + ' 9999-8888-7777 — ' + tr.scope.entry_names,
+    );
+    expect(chooser.querySelector('bdi')?.textContent).toBe('<img src=x>');
+    expect(chooser.body.textContent).not.toMatch(/Unrelated|Never used/);
+    const selected = documentOf({
+      kind: 'page',
+      scopeLabels,
+      page: page({ mode: 'entry', scope: null, group: id }),
+    });
+    expect(selected.querySelector('bdi')?.textContent).toBe('<img src=x>');
+    expect(selected.querySelector('img')).toBeNull();
+    expect(selected.querySelector('code')?.textContent).toBe('AABB-CCDD-EEFF');
+    for (const reference of [undefined, '<script>', id]) {
+      expect(() =>
+        documentOf({
+          kind: 'page',
+          page: page({ mode: 'entry', scope: null, group: id }),
+          scopeLabels: reference
+            ? new Map([[id, { reference, displayName: 'Only one' }]])
+            : new Map(),
+        }),
+      ).toThrow('Data request response unavailable');
+    }
+  });
+
+  it('keeps a late confirmation available without copying it into continuation', () => {
+    const document = entry({ step: 'closure', entryExpiresAt: '2026-11-23T12:01:12.500Z' });
+    const continuation = document.querySelector<HTMLFormElement>(
+      'form[action="/api/auth/entry/continue"]',
+    )!;
+    expect(continuation.method).toBe('post');
+    expect([...new FormData(continuation)]).toEqual([
+      ['csrfToken', proof],
+      ['activity', 'data'],
+    ]);
+    expect(document.getElementById('entry-warning')?.textContent).toBe(en.activity.warning);
+    expect(document.getElementById('entry-warning')?.getAttribute('aria-live')).toBe('polite');
+    expect(document.querySelector('form[action="/api/auth/signout"]')).not.toBeNull();
+    expect(document.querySelector('a[href="/account/activity"]')).not.toBeNull();
+    expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+    expect(document.body.textContent).toContain(en.activity.noscript);
+    expect(document.querySelectorAll('script')).toHaveLength(1);
+    expect(render().querySelector('form[action="/api/auth/entry/continue"]')).toBeNull();
+  });
   it('states the entry’s limit, when it ends and the time that was left', () => {
     const at = (entryExpiresAt: string) =>
       entry({ entryExpiresAt }).querySelector('main > .notice:not([role])')!;

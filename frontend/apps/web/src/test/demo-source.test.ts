@@ -212,7 +212,8 @@ describe('observational CI demo source checkpoints', () => {
         writeFileSync(
           join(f.root, '.env'),
           'KEYCLOAK_ADMIN=source-control-admin\nKEYCLOAK_ADMIN_PASSWORD=source-control-private\nKEYCLOAK_WEB_CLIENT_SECRET=source-control-web-private\n' +
-            `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}\n`,
+            `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}\n` +
+            `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}\n`,
           { mode: 0o600 },
         );
       }

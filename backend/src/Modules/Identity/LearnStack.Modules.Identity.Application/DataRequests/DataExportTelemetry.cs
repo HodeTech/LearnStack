@@ -16,6 +16,12 @@ public enum DataExportOutcome
 
     /// <summary>The attempt threw; its transaction rolls back and the runtime retries or quarantines it.</summary>
     Failed = 4,
+
+    /// <summary>The fenced hold check blocked export before any artifact write.</summary>
+    BlockedHold = 5,
+
+    /// <summary>A committed closure prevented publication and the job cancelled the request.</summary>
+    Cancelled = 6,
 }
 
 /// <summary>How one purge job run ended, the closed label set of the purge counter.</summary>
@@ -53,7 +59,7 @@ public enum DataExportDownloadOutcome
     /// <summary>Refused for any reason but the two below: absent, unreadable, foreign, unbound or invalid.</summary>
     Refused = 2,
 
-    /// <summary>A mint refused by a ticket bound (<c>data_export_ticket_limit</c>).</summary>
+    /// <summary>A mint refused by either the binding or the artifact ticket bound.</summary>
     Limit = 3,
 
     /// <summary>The artifact's key is no longer in the ring, or a stored chunk could not be opened.</summary>
@@ -81,7 +87,7 @@ public static class DataExportTelemetry
     /// <summary>The meter name; covered by the host's <c>learnstack.*</c> subscription.</summary>
     public const string MeterName = "learnstack.data_export";
 
-    /// <summary>Export job runs by <c>outcome</c> (<c>completed</c>, <c>failed_too_large</c>, <c>noop</c>, <c>failed</c>).</summary>
+    /// <summary>Export job runs by their closed outcome.</summary>
     public const string ExportCounterName = "learnstack_data_export_total";
 
     /// <summary>The plaintext size of each stored bundle (no label).</summary>
@@ -127,6 +133,8 @@ public static class DataExportTelemetry
     {
         DataExportOutcome.Completed => "completed",
         DataExportOutcome.FailedTooLarge => "failed_too_large",
+        DataExportOutcome.BlockedHold => "blocked_hold",
+        DataExportOutcome.Cancelled => "cancelled",
         DataExportOutcome.NoOp => "noop",
         _ => "failed",
     };

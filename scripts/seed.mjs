@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { composeProcessEnvironment, composeSelection, composeSelectionFailure, repositoryRoot } from './compose.mjs';
+import { composeProcessEnvironment, composeSelection, composeSelectionFailure, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
-import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment } from './demo-database.mjs';
+import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
 import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
@@ -20,6 +20,9 @@ async function selectedConfiguration(selected) {
   const source = await readRealmEnvironmentFile(selected.file);
   const values = parseEnv(source);
   if (!values.ConnectionStrings__Default) refuse('preflight', 'configuration');
+  const webSource = readLocalWebProjection(selected.file, selected.cwd);
+  try { auditWitnessEnvironment(source, values, process.env, webSource); }
+  catch { refuse('preflight', 'configuration'); }
   // Reuse migration's measured Npgsql alias/quoted-value parser. The credential
   // reaches only stdin, never argv, logs or the parser's environment.
   let role;
@@ -72,6 +75,7 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     await run('make', ['migrate'], {
       cwd: repositoryRoot,
       env: { ...selectedPrerequisites, ConnectionStrings__Migration: values.ConnectionStrings__Migration,
+        DataExport__AuditWitnessKey: values.DataExport__AuditWitnessKey,
         Identity__AuthorityId: values.Identity__AuthorityId,
         Authentication__Tenant__Issuer: values.Authentication__Tenant__Issuer },
       label: 'Selected migrations', timeout: 300000,

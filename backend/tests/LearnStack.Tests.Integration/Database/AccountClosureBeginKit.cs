@@ -122,19 +122,8 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
         return id;
     }
 
-    internal async Task BackdateAsync(Guid request, Guid tenant, Guid? organization)
-    {
-        await using var owner = await OpenAsync(Database.MigrationConnectionString);
-        await using var transaction = await owner.BeginTransactionAsync();
-        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests DISABLE TRIGGER tg_data_subject_requests_mutation_guard");
-        await ScopeAsync(owner, transaction, tenant, organization);
-        await ExecuteAsync(owner, transaction, """
-            UPDATE public.data_subject_requests SET created_at=created_at - interval '25 hours',
-                execute_at=execute_at - interval '25 hours' WHERE id=@id
-            """, ("id", request));
-        await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests ENABLE TRIGGER tg_data_subject_requests_mutation_guard");
-        await transaction.CommitAsync();
-    }
+    internal Task BackdateAsync(Guid request, Guid tenant, Guid? organization) =>
+        BackdateClosureAsync(Database.MigrationConnectionString, request, tenant, organization);
 
     /// <summary>A request of another kind or status for the person, written with the guards paused.</summary>
     internal async Task<Guid> RequestRowAsync(Guid tenant, Guid person, string kind, string status)
@@ -210,14 +199,14 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
 
     internal sealed record AuditRow(
         Guid Tenant, string Module, string Operation, string? Reason, Guid? Actor, string? EntityType, string? EntityId,
-        string Before, string After, string Metadata);
+        string Before, string After, string Metadata, string Class, string Type);
 
     internal async Task<List<AuditRow>> AuditAsync(string correlation)
     {
         await using var platform = await OpenAsync(Database.PlatformConnectionString);
         await using var command = new NpgsqlCommand("""
             SELECT tenant_id, module, operation, reason, actor_user_id, entity_type, entity_id, before_state::text,
-                after_state::text, metadata::text
+                after_state::text, metadata::text, operation_class, operation_type
             FROM audit_log WHERE correlation_id = @c ORDER BY timestamp, id
             """, platform);
         command.Parameters.AddWithValue("c", correlation);
@@ -229,7 +218,8 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
                 reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetGuid(4), reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? string.Empty : reader.GetString(7),
-                reader.IsDBNull(8) ? string.Empty : reader.GetString(8), reader.IsDBNull(9) ? string.Empty : reader.GetString(9)));
+                reader.IsDBNull(8) ? string.Empty : reader.GetString(8), reader.IsDBNull(9) ? string.Empty : reader.GetString(9),
+                reader.GetString(10), reader.GetString(11)));
         }
 
         return rows;

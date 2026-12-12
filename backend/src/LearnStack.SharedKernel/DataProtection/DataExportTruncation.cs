@@ -7,9 +7,8 @@ namespace LearnStack.SharedKernel.DataProtection;
 /// holds and how many there were (<see href="../../../../docs/decisions/0107-data-request-fulfillment-and-account-closure.md">ADR-0107 § 3</see>).
 /// </summary>
 /// <remarks>
-/// The bundle states it under <c>truncated</c> and the artifact's receipt keeps the same statement, so a
-/// capped audit section is disclosed both to the person who reads the bundle and to anyone who reads the
-/// receipt. It names a collection and two counts, never a value or an identifier.
+/// The bundle states it under <c>truncated</c> and the artifact's receipt keeps the same statement.
+/// Administrators see only group-scoped counts. The subject sees all counts.
 /// </remarks>
 public sealed record DataExportTruncation
 {

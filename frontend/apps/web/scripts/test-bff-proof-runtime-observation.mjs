@@ -61,6 +61,22 @@ try {
     writeFileSync(output, result.outputText);
   };
   // Only the fixture copy is written. Its dependencies are the current source, not workstation build output.
+  // The production transport reads the batch ceiling from the SDK at runtime.
+  // Compile the SDK sources into the private copy so this proof also runs from a cold checkout.
+  const sdk = resolve(web, '../../packages/sdk/src');
+  const sdkCopy = join(root, 'node_modules/@learnstack/sdk');
+  mkdirSync(sdkCopy, { recursive: true });
+  writeFileSync(
+    join(sdkCopy, 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      exports: { './administration-server': './administration-server.js' },
+    }),
+  );
+  for (const name of readdirSync(sdk)) {
+    if (!name.endsWith('.ts') || /\.(?:test|spec|d)\.ts$/.test(name)) continue;
+    compile(join(sdk, name), join(sdkCopy, name.replace(/\.ts$/, '.js')));
+  }
   for (const directory of ['', 'auth']) {
     const input = join(web, 'src/server', directory);
     for (const name of readdirSync(input)) {

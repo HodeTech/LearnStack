@@ -7,6 +7,8 @@ using LearnStack.Infrastructure.Jobs;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.SharedKernel.DataProtection;
+using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Time;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +25,143 @@ namespace LearnStack.Tests.Integration.Database;
 /// </summary>
 public sealed partial class DataExportExecutionTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_hold_at_either_check_blocks_export_and_preserves_the_previous_artifact(bool alreadyHeld)
+    {
+        await using var database = await OpenDatabaseAsync();
+        var gate = new GateParticipant();
+        var hold = new ExportHold { Active = alreadyHeld };
+        await using var host = Host(services =>
+        {
+            services.AddSingleton<IDataRequestHoldSource>(hold);
+            services.AddSingleton<IUserDataParticipant>(gate);
+        });
+        var request = await FileExportAsync(SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        var earlier = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
+        var run = RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
+        try
+        {
+            var observed = await Task.WhenAny(gate.Entered.Task, run).WaitAsync(TimeSpan.FromSeconds(60));
+            if (alreadyHeld)
+            {
+                observed.Should().BeSameAs(run, "the early hold must avoid collecting a bundle");
+            }
+            else
+            {
+                observed.Should().BeSameAs(gate.Entered.Task);
+                hold.Active = true;
+            }
+        }
+        finally
+        {
+            gate.Release.TrySetResult();
+        }
+
+        var result = await run;
+        result.CommitAcknowledged.Should().BeTrue("disposition {0}, code {1}", result.Decision.Disposition, result.Decision.ErrorCode);
+        var receipt = await RequestAsync(SchemaFixture.TenantA, null, request);
+        receipt.Status.Should().Be("blocked");
+        receipt.Refusal.Should().Be("blocked_hold");
+        receipt.Failure.Should().BeNull();
+        (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(earlier);
+        (await AuditAsync(SchemaFixture.TenantA, null, "identity.data_request.fulfill_export", request.ToString("D")))
+            .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_final_hold_read_and_publish_serialize_with_the_user_fence()
+    {
+        await using var database = await OpenDatabaseAsync();
+        var hold = new ExportHold(gateFinalRead: true);
+        await using var host = Host(services => services.AddSingleton<IDataRequestHoldSource>(hold));
+        var request = await FileExportAsync(SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        var run = RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
+        await using var app = await OpenAppAsync();
+        await using var writer = await app.BeginTransactionAsync();
+        var key = IdentityAdvisoryLockKey.ForUser(UserId.From(PersonA));
+        const string Lock = "SELECT pg_try_advisory_xact_lock(@key)";
+        try
+        {
+            await hold.FinalRead.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            (await ScalarAsync<bool>(app, writer, Lock, ("key", key))).Should().BeFalse(
+                "a hold writer cannot obtain the User fence between the final read and publication");
+        }
+        finally
+        {
+            hold.Release.TrySetResult();
+        }
+
+        (await run).CommitAcknowledged.Should().BeTrue();
+        (await ScalarAsync<bool>(app, writer, Lock, ("key", key))).Should().BeTrue(
+            "the same writer can take the fence after export commits");
+        (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("completed");
+        await writer.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task A_cleared_early_hold_rolls_back_and_the_next_attempt_collects_normally()
+    {
+        await using var database = await OpenDatabaseAsync();
+        var hold = new ExportHold(gateFinalRead: true) { Active = true };
+        var participant = new GateParticipant();
+        participant.Release.TrySetResult();
+        await using var host = Host(services =>
+        {
+            services.AddSingleton<IDataRequestHoldSource>(hold);
+            services.AddSingleton<IUserDataParticipant>(participant);
+        });
+        var request = await FileExportAsync(SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        var earlier = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
+        var job = await SubmitAsync(SchemaFixture.TenantA, null, request);
+        var run = RunAsync(host.Services, job);
+        try
+        {
+            await hold.FinalRead.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            hold.Active = false;
+        }
+        finally
+        {
+            hold.Release.TrySetResult();
+        }
+
+        var decision = await run;
+        decision.CommitAcknowledged.Should().BeFalse();
+        decision.Decision.Disposition.Should().Be(BackgroundJobFailureDisposition.Retry);
+        participant.Entered.Task.IsCompleted.Should().BeFalse();
+        var untouched = await RequestAsync(SchemaFixture.TenantA, null, request);
+        untouched.Status.Should().Be("requested");
+        untouched.Refusal.Should().BeNull();
+        (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(earlier);
+
+        var retry = await RetryAfterKnownRollbackAsync(host.Services, database, job, decision);
+        retry.CommitAcknowledged.Should().BeTrue();
+        retry.Receipt.NormalAttemptOrdinal.Should().Be(2);
+        participant.Entered.Task.IsCompletedSuccessfully.Should().BeTrue();
+        (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("completed");
+    }
+
+    private sealed class ExportHold(bool gateFinalRead = false) : IDataRequestHoldSource
+    {
+        private int calls;
+        public volatile bool Active;
+        public TaskCompletionSource FinalRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<bool> HasHoldAsync(DataRequestHoldQuery query, CancellationToken cancellationToken)
+        {
+            query.Kind.Should().Be(DataRequestKind.Export);
+            if (gateFinalRead && Interlocked.Increment(ref calls) == 2)
+            {
+                FinalRead.TrySetResult();
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
+            }
+
+            return Active;
+        }
+    }
+
     /// <summary>
     /// While a participant is still building the bundle, another transaction takes the Identity tenant fence
     /// exclusively within the two-second lock timeout every fenced operation runs under: the job holds no fence yet.

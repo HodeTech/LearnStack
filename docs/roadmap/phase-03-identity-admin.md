@@ -1,45 +1,39 @@
 # Phase 03: Identity Domain, Authorization, and Admin Foundation
 
-> **Status (2026-11-22).** P03-0 through P03-9 implementation delivery is complete;
-> Phase 03 remains in progress. Packet closeouts below own the delivered scope.
-> P03-3/P03-4 final-head B/original-archive follow-ups and P03-6/P03-7 opposite-layout
-> A/pair qualification remain open before phase exit; merge waives none (P03-7 merged in
-> [PR #44](https://github.com/HodeTech/LearnStack/pull/44) with final-head layout B only). P03-4 has final-source
-> A only; earlier-source pairs do not close these gaps. P03-5 has verified
-> final-head `b96c2f65` A/B (27/27 each) and fifty originals.
-> P03-3 [manual accessibility evidence](phase-03-delivery-log.md#p03-3-maintainer-approved-manual-deferral-and-step-10-continuation-2026-10-30)
-> remains maintainer-deferred/unexecuted. P03-4 [manual acceptance](phase-03-delivery-log.md#p03-4-maintainer-manual-accessibility-acceptance-2026-11-05)
-> covers `0fcc486a`; later label/form-error/landing fixes lack a recheck. P03-5
-> acceptance covers earlier UI, with later fixes also lacking fresh human evidence.
-> P03-6/P03-7 add no new manual UI gate. Earlier intermittent CI causes remain
-> unlocalized except where the dated records establish a specific correction.
-> P03-8 is merged in [PR #45](https://github.com/HodeTech/LearnStack/pull/45) under Accepted
-> [ADR-0099](../decisions/0099-confined-tenant-federation.md) and [ADR-0100](../decisions/0100-p038-federation-contract-transition.md)
-> with final-head layout A only; B/pair qualification stays open before P03-11 exit, manual
-> accessibility was not performed and G12 is closed as Accepted.
-> P03-9 is merged in [PR #46](https://github.com/HodeTech/LearnStack/pull/46) under Accepted
-> [ADR-0101](../decisions/0101-platform-operator-authority.md) to
-> [ADR-0104](../decisions/0104-controlled-issuer-rebind.md), ADR-0099 Amendments 10–13 and
-> ADR-0044 Amendment 18, with final-head layout A only. The layout-B filter ceiling it met is
-> [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), merged in
-> [PR #47](https://github.com/HodeTech/LearnStack/pull/47) and [qualified in both layouts](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)
-> on its own source; the P03-9 B/pair gap stays open before P03-11 exit. No manual UI evidence is owed. G13 and G14 are closed as Accepted; G20
-> stays Open. P03-10's decisions are Accepted and its implementation is in progress; P03-11 remains unstarted.
+> **Status (2026-12-12).** P03-0 through P03-10 are complete. P03-11 implementation,
+> both review rounds per step and [integrated qualification](phase-03-exit-evidence.md#hosted-qualification)
+> are complete on the tested source in [PR #49](https://github.com/HodeTech/LearnStack/pull/49).
+> Phase 03 remains in progress until review, including database-owner review,
+> and merge. Phase 04 has not started implementation.
+>
+> The [evidence index](phase-03-exit-evidence.md) traces D01–D16, C01–C21 and
+> the 76 P03-10 items. The maintainer confirmed the [integrated human check in Brave](phase-03-exit-evidence.md#human-accessibility-record).
+> G17 credits current production subjects and controls on one verified A/B pair.
+> The [earlier records](phase-03-exit-evidence.md#source-and-execution-record)
+> retain missing B at P03-3/4/8/9/10 and missing A at P03-6/7, together with
+> earlier manual and archive gaps. P03-5 has its own verified pair and fifty originals.
+> [PR #47](https://github.com/HodeTech/LearnStack/pull/47) qualified the
+> [selector limit change](../decisions/0105-ci-selector-filter-and-argument-bounds.md)
+> on its own source. None of these historical runs supplies a current attempt.
+>
+> G12–G18 are Accepted. G20 remains open before the first assignable permission
+> or grant-union change. The [earlier handoffs](phase-03-exit-evidence.md#earlier-federation-and-operator-dispositions)
+> distinguish that transition from the production realm and operations work in Phase 11.
 >
 > | Packet | Title | State |
 > |---|---|---|
 > | P03-0 | Entry preparation | Complete — [reconciliation](phase-03-delivery-log.md#entry-preparation-2026-10-25) |
 > | P03-1 | Identity authority and membership foundation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-1-merge-and-closeout-2026-10-27) |
 > | P03-2 | Live membership and authorization | Complete and merged — [closeout](phase-03-delivery-log.md#p03-2-merge-and-closeout-2026-10-28) |
-> | P03-3 | Protected Studio and membership administration | Complete and merged — [closeout](phase-03-delivery-log.md#p03-3-merge-and-delivery-closeout-2026-11-04); evidence follow-ups remain open |
-> | P03-4 | Invitations and bounded delivery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-4-merge-and-delivery-closeout-2026-11-06); evidence follow-ups remain open |
-> | P03-5 | Custom fields and privacy classification | Complete and merged — [closeout](phase-03-delivery-log.md#p03-5-merge-and-delivery-closeout-2026-11-11); final-head A/B and all original archives verified; manual-evidence boundary retained |
-> | P03-6 | Provider event ingress and audit mirror | Complete and merged — [closeout](phase-03-delivery-log.md#p03-6-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
-> | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
-> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification and manual accessibility evidence remain open; the contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
-> | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21); final-head opposite-layout/pair qualification remains open (the layout-B filter ceiling was raised by [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), [qualified](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)); the maintainer items, the P03-10 and Phase 11 constraint and the tooling note are owned in the closeout |
-> | P03-10 | DSAR and global account closure | In progress — G15 and the G16 workflow Accepted ([package](phase-03-delivery-log.md#p03-10-decision-package-and-acceptance-2026-11-22)); Steps 1 (request core and export) and 2 (tenant erasure and privileged audit redaction) delivered and twice reviewed ([Step 1](phase-03-delivery-log.md#p03-10-step-1--verification-and-closeout-2026-11-22), [Step 2](phase-03-delivery-log.md#p03-10-step-2--verification-and-closeout-2026-11-23)); Steps 3 (global account closure) and 4 (web surface) delivered and twice reviewed ([Step 3](phase-03-delivery-log.md#p03-10-step-3--global-account-closure-2026-11-23), [Step 4](phase-03-delivery-log.md#p03-10-step-4--the-web-surface-2026-11-23), [round 2](phase-03-delivery-log.md#p03-10-steps-3-and-4--review-round-2-completed-and-its-fixes-2026-11-26)); the suites and the defect they found are in the [closeout](phase-03-delivery-log.md#p03-10-steps-3-and-4--verification-and-closeout-2026-11-23) |
-> | P03-11 | Exit enforcement | Not started |
+> | P03-3 | Protected Studio and membership administration | Complete and merged — [closeout](phase-03-delivery-log.md#p03-3-merge-and-delivery-closeout-2026-11-04). G17 covers the integrated Studio journey. |
+> | P03-4 | Invitations and bounded delivery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-4-merge-and-delivery-closeout-2026-11-06). G17 covers invitation delivery and acceptance. |
+> | P03-5 | Custom fields and privacy classification | Complete and merged — [closeout](phase-03-delivery-log.md#p03-5-merge-and-delivery-closeout-2026-11-11). Both layouts and original archives verified on that source. |
+> | P03-6 | Provider event ingress and audit mirror | Complete and merged — [closeout](phase-03-delivery-log.md#p03-6-merge-and-delivery-closeout-2026-11-12). Historical B only. |
+> | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12). Historical B only. |
+> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19). Historical A only. The integrated review includes federation. |
+> | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21). Historical A only. No new UI. |
+> | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). Historical A only. See the [decision register](phase-03-exit-evidence.md#p03-10-decision-register). |
+> | P03-11 | Exit enforcement | Implementation qualified — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). [PR #49](https://github.com/HodeTech/LearnStack/pull/49) awaits review and merge |
 
 ## Goal
 
@@ -154,10 +148,10 @@ named part, and the register links each explicit acceptance and vehicle.
 | G14 | Which dashboard/replay/job-recovery transitions and grants are allowed? | Separate producer reset from targeted subscriber replay; exact permission, reason, stale fences, MUST result audit and runbook; immutable facts and uncertain external reservations survive; dated ADR-0015 disclosure before dashboard admission | P03-9 operational writer | ADR-0046/0047 recovery contract; ADR-0015 disclosure and bounded migrations | Accepted — 2026-11-19, [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) with the [record](phase-03-delivery-log.md#p03-9-package-review-dispositions-and-acceptance-2026-11-19); no dashboard is admitted; implementation delivered and merged by P03-9 Step 4 ([closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21)) |
 | G15 | Who may request which person's data in which tenant/org scope and for which recipient/purpose? | Separate self/admin/delegate authority, subject predicates and org boundaries; category is not disclosure authority; resolve third-party data, holds, eligibility and post-erasure status access | P03-10 request writer | Data Protection/Identity request contract and module matrices | Accepted — 2026-11-22, [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) and the [package](phase-03-delivery-log.md#p03-10-decision-package-and-acceptance-2026-11-22); no delegate authority exists (decided absent) and no assignable key is added; implementation is P03-10 Steps 1 to 4 |
 | G16 | How do exports, closure and privileged redaction finish durably? | Decide artifact delivery/reauthorization/expiry, job/storage prerequisites, participant inventory/write fence, last-membership case and provider finalization; exact erasure grants/order/immutable references, user-reference locators and result-audit/inbox reconciliation | P03-1 only for shared closure-fence invariants; P03-10 workflow | Data Protection and ADR-0044/0046 privileged contract; migrations, module participation and phase package | Accepted shared fence; workflow Accepted — 2026-11-22, [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) and [ADR-0108](../decisions/0108-privileged-audit-redaction.md) with the [package](phase-03-delivery-log.md#p03-10-decision-package-and-acceptance-2026-11-22); implementation is P03-10 Steps 1 to 4 |
-| G17 | Which real production subjects and product journeys prove complete phase exit? | All deliverables/criteria, inherited catalogue clauses, no skips/empty censuses, real provider/native/app-role paths, manual accessibility and complete source-bound CI; analyzer escalation stays at exit | P03-11; packets retain their own proof | Phase package, evidence index, catalogue and existing test owners | Open |
-| G18 | Which gateway scaffold corrections ship without activating the gateway? | Apply Architecture 30 Rules 1–3: explicit version paths/priorities and separated credentials; retain disabled OIDC; reviewed per-public-read allowlist, lint and activation stay Phase 11 | P03-11 config writer | Phase package and Architecture 30; ADR-0035 trigger unchanged | Open |
+| G17 | Which real production subjects and product journeys prove complete phase exit? | All deliverables/criteria, inherited catalogue clauses, no skips/empty censuses, real provider/native/app-role paths, manual accessibility and complete source-bound CI; analyzer escalation stays at exit | P03-11; packets retain their own proof | Phase package, evidence index, catalogue and existing test owners | Accepted — 2026-12-12, [decision package](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12) |
+| G18 | Which gateway scaffold corrections ship without activating the gateway? | Apply Architecture 30 Rules 1–3: explicit version paths/priorities and separated credentials; retain disabled OIDC; reviewed per-public-read allowlist, lint and activation stay Phase 11 | P03-11 config writer | Phase package and Architecture 30; ADR-0035 trigger unchanged | Accepted — 2026-12-12, [decision package](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12) |
 | G19 | How is personal-data classification and diagnostic redaction established before the first identity writer? | Census current PII-bearing subjects and missing-annotation control; distinguish snapshot markers from logs/errors; fixed descriptors and value canaries, including arbitrary nested values; custom-field history remains G9 | P03-1 first personal-data writer; P03-5 extends it | Data Protection, ADR-0044/0057 boundaries and module PII/audit specs | Accepted; current/global/contextual model classification and actual Identity diagnostic sink controls implemented and reviewed; custom-field history remains G9 |
-| G20 | How does the closed administration grant contract grow after P03-8, when the pinned OpenAPI gate refuses every further assignable permission key? | [ADR-0100](../decisions/0100-p038-federation-contract-transition.md) measures the candidates: a transition record per release, a standing registry-growth rule enforced by the gate, or an open-key grant contract. Appending new union branches removes the positional companion findings under any of them and needs a registry-release contract the OpenAPI document builder does not have today. It also decides whether review of the carrier, decision and gate files becomes mechanical, for example with an owners rule | The first packet after P03-8 that adds an assignable permission key or alters the grant unions' bytes; P03-10 earliest, because P03-9 adds only non-assignable Platform keys | Maintainer decision: an ADR and, where it changes the gate, its controls | Open |
+| G20 | How does the closed administration grant contract grow after P03-8, when the pinned OpenAPI gate refuses every further assignable permission key? | [ADR-0100](../decisions/0100-p038-federation-contract-transition.md) measures the candidates: a transition record per release, a standing registry-growth rule enforced by the gate, or an open-key grant contract. Appending new union branches removes the positional companion findings under any of them and needs a registry-release contract the OpenAPI document builder does not have today. It also decides whether review of the carrier, decision and gate files becomes mechanical, for example with an owners rule | The first packet that adds an assignable permission key or alters the grant unions' bytes. P03-9 and P03-10 retain the existing assignable-key set | Maintainer decision: an ADR and, where it changes the gate, its controls | Open |
 
 ### Entry and activation boundaries
 
@@ -592,14 +586,12 @@ autocommit bypass. An admitted scope's entry row is not evidence of a denied att
 ### Gateway Configuration Corrections
 
 G18 applies [API Gateway Rules 1–3](../architecture/30-api-gateway.md#4-route-table)
-to the committed `infra/apisix/apisix.yaml` scaffold. The architecture example
-already declares explicit priorities and removes the historical Hub-secret
-reference. The scaffold has priorities and no such reference, but still uses the
-version-wildcard spelling Rule 1 rejects. Its OIDC block remains disabled.
+to the committed `infra/apisix/apisix.yaml` scaffold. It uses explicit v1
+prefixes and priority bands with route-level OIDC disabled.
 
 - Use explicit version paths and method sets, retain explicit priorities and keep
-  the gateway independent of the Hub HMAC secret. The bearer-only target needs no
-  substitute code-exchange client secret under Architecture Rule 3.
+  the gateway independent of the Hub HMAC secret. Phase 11 qualifies the
+  gateway's separate OIDC configuration against the pinned plugin schema.
 - Do not claim HMAC possession alone defeats the internal chain: compromising
   that secret permits forged body signatures; accepted mTLS and service JWT
   checks remain independent requirements under
@@ -779,8 +771,9 @@ remain their respective authorities.
   [ADR-0032](../decisions/0032-exception-handling-logging-and-observability.md).
   Reconcile each rule's scoped call sites and obtain a clean solution build
   before this exit gate. `LS0001` retains its Domain/Application scope;
-  `LS0002` covers all production C# projects under `backend/src`. Both remain
-  Warnings until this gate; neither belongs in `NoWarn`.
+  `LS0002` covers all production C# projects under `backend/src`. Each
+  compiler rejects an unsuppressed violation. Scope and severity precede
+  the final hosted phase-exit qualification.
 - **Inherited documentation CI trigger.** When a second active contributor gains
   write access, add XML-documentation target-existence and changed-prose
   88-column checks to CI under
@@ -840,7 +833,7 @@ Test-only endpoints, fake grants or empty scans do not establish shipped behavio
 | C14 | A real operator with the specific Platform permission succeeds only on its admitted surface; tenant/wrong-purpose credentials fail before bypass acquisition. Human/service/executor/subject attribution, reason and correlation survive. A retained raw connection cannot execute autocommit after scope completion/abandonment. The chosen no-Hub baseline works without a Development bypass. Production first-admin setup/recovery and controlled issuer rebind have positive/denied, partial-commit and identity-continuity proof; seed authority is insufficient. | P03-9 |
 | C15 | Dashboard/recovery remain absent until admitted. Positive and denied routes, stale fences, producer-versus-subscriber replay, unchanged sibling inboxes and job quiescence/reservations prove only the accepted transition/grants; MUST result audit and runbooks are usable. | P03-9 |
 | C16 | Tenant-admin organization create/read/update/archive succeeds under Tenancy contracts; foreign tenant/org, inactive/archived org and default/last-org controls match G3/G5. No cross-module Organization FK/join or write-hatch shortcut exists. The identity-backed settings slice exposes only its named supported commands/fields. | P03-3 |
-| C17 | A subject export excludes another person in the same tenant as well as foreign tenants/orgs and disallowed notes. Org-admin cannot request another branch; self-service works without admin rights. Eligibility/holds, purpose/recipient and post-erasure status access match G15. | P03-10 |
+| C17 | Every export excludes other people, foreign-tenant rows and disallowed notes. An administrator export is limited to the exact group, and an organization administrator cannot request another branch. A self export needs no administrator right and may include only the subject-bound tenant-wide audit and independently matched sentinel envelope defined in [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md). Prove allowed cross-organization subject rows alongside denied foreign actor/entity, tenant and administrator-group cases. Eligibility, holds, recipient and post-erasure status follow the Accepted authority. | P03-10, P03-11 |
 | C18 | Export reaches a usable authorized artifact with decided expiry/revocation/cleanup. Tenant erasure removes authorized memberships/profiles and transforms behavior per Data Protection while the other tenant's real login works. Global closure cannot be resurrected by pending invites/new memberships/delayed mirrors. A re-run after the platform commit finds the existing result audit (one platform transaction, no inbox); immutable facts, replay floors and uncertain reservations survive with truthful retained-copy status. | P03-10 |
 | C19 | MUST mutations/results commit with business state; forced audit failure rolls back success or refuses otherwise-successful sensitive disclosure. Real HTTP/application denials have exactly their decided evidence and preserve 403/404 on audit fault. Trusted actor/membership/role/source/platform/operator/route context cannot be forged. Applicable locators are registered; no Identity-owned audit table exists. | P03-2, P03-6, P03-9–10 |
 | C20 | New screens demonstrate enabled locales, safe tenant themes, keyboard/focus/form/error/reflow/contrast, empty/loading/conflict and expiry/outage/429/503 recovery. Scope and destructive effect are clear; no internal token/secret/identifier debugging enters product copy. | Each UI packet |

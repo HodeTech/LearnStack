@@ -138,6 +138,23 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
 
         builder.Property(x => x.UserAgent).HasMaxLength(512);
 
+        // RLS keeps the non-leakproof JSON extraction behind the row policy. A generated column lets the
+        // signed selector seek by equality, including for rows that predate this projection.
+        const string creationKey = "IdentityCreationSubjectKey";
+        builder.Property<string?>(creationKey).HasComputedColumnSql(
+            "CASE WHEN tenant_id = '00000000-0000-7000-8000-000000000002'::uuid AND operation = 'identity.user.create' "
+            + "THEN metadata ->> 'identity_subject_key' END", stored: true);
+        builder.DeclarePersonalData(PersonalDataCategory.Audit,
+            "Derived subject key for the signed global creation selector.", creationKey);
+        builder.HasIndex(creationKey, nameof(AuditEntry.Timestamp), nameof(AuditEntry.Id))
+            .HasDatabaseName("ix_audit_log_subject_creation")
+            .HasFilter("identity_creation_subject_key IS NOT NULL")
+            .IsDescending(false, true, true);
+        builder.HasIndex(x => new { x.TenantId, x.ActorUserId, x.Timestamp, x.Id })
+            .HasDatabaseName("ix_audit_log_subject_actor")
+            .HasFilter("actor_user_id IS NOT NULL")
+            .IsDescending(false, false, true, true);
+
         builder.DeclarePersonalData(PersonalDataCategory.Identity,
             "Actor identity and originating address retained as audit evidence.",
             nameof(AuditEntry.ActorUserId), nameof(AuditEntry.ActorEmail), nameof(AuditEntry.IpAddress));

@@ -65,6 +65,7 @@ public sealed partial class DataExportExecutionTests
     {
         public List<DateTimeOffset> Issued { get; } = [];
         public long RemainingBytes => long.MaxValue;
+        public long ReserveSectionTail(int bytes) => throw new NotSupportedException();
 
         public async ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,
             CancellationToken cancellationToken)
@@ -118,6 +119,10 @@ public sealed partial class DataExportExecutionTests
         using var bundle = await DecryptAsync(host.Services, SchemaFixture.TenantA, null, stored.Id);
         var text = bundle.RootElement.GetRawText();
         var identity = bundle.RootElement.GetProperty("sections").GetProperty("identity");
+        bundle.RootElement.GetProperty("schema_version").GetInt32().Should().Be(2);
+        var invitationScope = identity.GetProperty("invitation_scope").EnumerateArray().Single();
+        invitationScope.GetProperty("recipients").GetString().Should().Be("confirmed_acceptor");
+        invitationScope.GetProperty("excluded_category").GetString().Should().Be("unaccepted_email_only_offers");
 
         // Issued: the invitee's address is another person's data and never leaves; the acceptor is a party.
         var issued = identity.GetProperty("invitations_issued").EnumerateArray().ToList();
@@ -247,6 +252,19 @@ public sealed partial class DataExportExecutionTests
                     row_version=row_version+1,updated_at=clock_timestamp(),updated_by=@acceptor WHERE id=@id
                 """, ("acceptor", acceptor), ("member", membership), ("id", id));
         }
+
+        // A different issuer can address another offer to the same mailbox after acceptance. Address reuse supplies no
+        // person binding. The two exact real collections above must remain unchanged by the pending offer's presence.
+        var addressOnly = Guid.CreateVersion7();
+        await ExecuteAsync(app, transaction, """
+            INSERT INTO public.invitations(id,tenant_id,recipient_email,inviter_user_id,role_id,pinned_role_version,
+                status,generation_id,generation,generation_created_at,expires_at,verifier_digest,entry_origin,entry_locale,
+                current_delivery_job_id,submission_status,created_at,created_by)
+            VALUES(@id,@tenant,@email,@issuer,@role,0,'Pending',@generation,1,now(),now()+interval '14 days',@digest,
+                'https://manage.invitation.invalid','en',@job,'Queued',now(),@issuer)
+            """, ("id", addressOnly), ("tenant", SchemaFixture.TenantA), ("email", seeded.SelfAddress), ("issuer", AdminA),
+            ("role", RoleId(SchemaFixture.TenantA, BuiltInRoleKey.Learner, PermissionScope.Tenant)),
+            ("generation", Guid.CreateVersion7()), ("job", Guid.CreateVersion7()), ("digest", InvitationSchemaSeed.Digest(addressOnly)));
 
         // A Sensitive revision with its consent: granted, the value stored under it, then withdrawn; AdminA's own grant,
         // and PersonA's grant in an organization, which a tenant-wide export must not show.

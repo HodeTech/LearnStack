@@ -55,7 +55,7 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
     public async Task The_platform_session_moves_a_User_only_by_the_two_transitions_under_every_participant_fence()
     {
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
-        await ArrangeAsync(database);
+        var arranged = await ArrangeAsync(database);
         var before = await UserStateAsync(database, PersonA);
 
         // Each fence removed alone, or held shared: the User key, the tenant key of a live Membership's tenant, and the
@@ -104,6 +104,11 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
                 (refusal.SqlState, refusal.MessageText).Should().Be(("23514", "User closure transition refused."), because);
             }
 
+            var unwitnessed = await DataExportTestKit.RefuseAsync(transaction,
+                () => ExecuteAsync(platform, transaction, Closed, ("user", PersonA)));
+            (unwitnessed.SqlState, unwitnessed.MessageText).Should().Be(("23514", "User closure request witness refused."),
+                "even the person's own scheduled closures cannot witness Finalize");
+            await FulfillClosureAsync(platform, transaction, arranged.DueClosureA);
             await ExecuteAsync(platform, transaction, Closed, ("user", PersonA));
             foreach (var (sql, because) in new[]
             {
@@ -148,7 +153,8 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
 
         // Admitted, committed, and stamped by the trigger: the version steps once per transition, the update is the
         // system actor's, and the key, the authority and the creation evidence stay as the tombstone.
-        await MoveAsync(database, PersonA, Close, (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
+        await MoveAsync(database, PersonA, Close, arranged.DueClosureA,
+            (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
         var closing = await UserStateAsync(database, PersonA);
         closing.UpdatedAt.Should().NotBeNull();
         closing.Should().Be(before with { Status = "Closing", Version = before.Version + 1, UpdatedBy = SystemActor, UpdatedAt = closing.UpdatedAt },
@@ -273,6 +279,29 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
         (await UserStateAsync(database, lonely)).Status.Should().Be("Active");
     }
 
+    [Fact]
+    public async Task A_pending_closure_and_another_persons_due_closure_do_not_witness_Begin()
+    {
+        await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
+        var arranged = await ArrangeAsync(database);
+        // Person A has a pending closure in A1. Remove only their due witness while keeping person B's due closure.
+        await using (var owner = await OpenAsync(database.MigrationConnectionString))
+        await using (var transaction = await owner.BeginTransactionAsync())
+        {
+            await ScopeAsync(owner, transaction, SchemaFixture.TenantA);
+            await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests DISABLE TRIGGER tg_data_subject_requests_mutation_guard");
+            await ExecuteAsync(owner, transaction, """
+                UPDATE public.data_subject_requests SET created_at=now(), execute_at=now() + interval '24 hours' WHERE id=@id
+                """, ("id", arranged.DueClosureA));
+            await ExecuteAsync(owner, transaction, "ALTER TABLE public.data_subject_requests ENABLE TRIGGER tg_data_subject_requests_mutation_guard");
+            await transaction.CommitAsync();
+        }
+
+        var refusal = await PlatformRefusedAsync(database, FullFencesOfPersonA, Close, ("user", PersonA));
+        (refusal.SqlState, refusal.MessageText).Should().Be(("23514", "User closure request witness refused."));
+        (await UserStateAsync(database, PersonA)).Status.Should().Be("Active");
+    }
+
     /// <summary>Person A's tombstone in tenant B, and the three closures, two of them past their window.</summary>
     private static async Task<Arranged> ArrangeAsync(DisposableSchemaDatabase database, bool pendingDue = false)
     {
@@ -370,12 +399,21 @@ public sealed partial class AccountClosureStorageTests(SchemaFixture schema)
     }
 
     /// <summary>Commits one User statement on the platform role under the subject's User key and the given tenant keys.</summary>
-    private static async Task MoveAsync(DisposableSchemaDatabase database, Guid user, string sql, params (Guid Tenant, Mode Mode)[] tenants)
+    private static Task MoveAsync(DisposableSchemaDatabase database, Guid user, string sql, params (Guid Tenant, Mode Mode)[] tenants) =>
+        MoveAsync(database, user, sql, null, tenants);
+
+    private static async Task MoveAsync(DisposableSchemaDatabase database, Guid user, string sql, Guid? beginClosure,
+        params (Guid Tenant, Mode Mode)[] tenants)
     {
         await using var platform = await OpenAsync(database.PlatformConnectionString);
         await using var transaction = await platform.BeginTransactionAsync();
         await ClosureFencesAsync(platform, transaction, user, Mode.Exclusive, tenants);
         await ExecuteAsync(platform, transaction, sql, ("user", user));
+        if (beginClosure is { } closure)
+        {
+            await FulfillClosureAsync(platform, transaction, closure);
+        }
+
         await transaction.CommitAsync();
     }
 

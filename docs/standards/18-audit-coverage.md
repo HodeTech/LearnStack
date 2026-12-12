@@ -38,6 +38,12 @@ The separate fixed-origin completion purpose derives from
 Invitation grant, policy and automatic submission additions derive from
 [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md);
 its new consumers remain planned until implemented.
+The P03-11 additions derive from
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md) and
+[ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).
+Exact closure blocker inspection, revoked Membership target and retained
+organization label use MUST sensitive-read evidence. Export blocked by a
+hold commits its existing execution result in the same transaction.
 
 This standard defines **which operations must be audited**, **what an audit entry
 contains**, **how long entries are retained**, and how each module signs up for its
@@ -251,8 +257,12 @@ will raise them — which this standard requires it to do.
   and carry no ticket and no tenant-authored text. The operator data-request
   operations of [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md)
   § 8 and [ADR-0108](../decisions/0108-privileged-audit-redaction.md) are `(off-path)`
-  too: `platform.data_request.inspect` is audited by the platform scope's entry row,
-  and `audit.redaction.apply` writes one result row under the request's real tenant,
+  too. The platform scope records its security entry for every inspection. An
+  exact closure blocker read also requires a `platform.data_request.inspect`
+  sensitive-read row in the same transaction before disclosure, with the target
+  method, route template and request ID
+  ([ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)).
+  `audit.redaction.apply` writes one result row under the request's real tenant,
   with no actor, no ticket and the operator attribution in `metadata`, on the
   transaction that redacts the audit rows and completes the request. A global account
   closure's acts are `(off-path)` in the same way, and their rows name the platform

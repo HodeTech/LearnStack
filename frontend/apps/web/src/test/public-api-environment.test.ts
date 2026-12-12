@@ -635,7 +635,7 @@ describe('selected invitation email API environment', () => {
     ).not.toThrow();
   });
 
-  it('selects the export key ring and ceiling for the API alone and refuses conflicts and blanks', () => {
+  it('selects the export ring, witness key and ceiling for the API alone and refuses conflicts and blanks', () => {
     const root = temporary();
     const dataExport = {
       DataExport__KeyRing: JSON.stringify({
@@ -643,11 +643,28 @@ describe('selected invitation email API environment', () => {
         keys: { owned: randomBytes(32).toString('base64') },
       }),
       DataExport__MaxBytes: '16777216',
+      DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
     };
     writeEnvironment(root, '.env', { ...apiIdentity, ...dataExport });
     expect(loadLocalEnvironment(root, {}, { apiAuthentication: true })).toMatchObject(dataExport);
     for (const key of Object.keys(dataExport))
       expect(loadLocalEnvironment(root, {})).not.toHaveProperty(key);
+    const settings = { ...selected(), ...dataExport, ...apiIdentity };
+    for (const environment of [
+      publicWebEnvironment(settings, root, settings),
+      publicSeederEnvironment(undefined, settings),
+      developmentSeederRuntimeEnvironment(settings, settings),
+      publicApiEnvironment(selected(), configuration, settings),
+    ])
+      expect(environment).not.toHaveProperty('DataExport__AuditWitnessKey');
+    expect(publicDemoApiEnvironment(settings, configuration, root, {})).toMatchObject(dataExport);
+    expect(() =>
+      loadLocalEnvironment(
+        root,
+        { DataExport__AuditWitnessKey: 'conflict' },
+        { apiAuthentication: true },
+      ),
+    ).toThrow(/^Conflicting API data export configuration$/);
     expect(() =>
       loadLocalEnvironment(root, { DataExport__MaxBytes: '1048576' }, { apiAuthentication: true }),
     ).toThrow(/^Conflicting API data export configuration$/);

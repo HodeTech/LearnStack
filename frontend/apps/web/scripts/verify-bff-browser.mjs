@@ -14,6 +14,12 @@ import {
   verifyCustomFieldBrowser,
   verifyCustomFieldNoScript,
 } from './bff-custom-fields-browser.mjs';
+import {
+  verifyStudioDataRequests,
+  verifyRetainedActivity,
+  verifyRetainedNoScript,
+  verifyPublicPreparationNoScript,
+} from './bff-data-requests-browser.mjs';
 import { startBffProof } from './bff-proof-host.mjs';
 import {
   assertBffCookieAttributes,
@@ -55,6 +61,8 @@ let counterOperation = 'none';
 let counterPage;
 let counterPageResponse;
 let administrationPages = 0;
+let dataRequestHosts = 0;
+let retainedActivityHosts = 0;
 let noScriptHosts = 0;
 let disabledPreferenceChoices = 0;
 let authStatus = 0;
@@ -581,6 +589,11 @@ try {
         assert.equal(await specific.inputValue(), 'Fixture member');
       }
     }
+    if (!counter && !pageCounter) {
+      stage = 'browser-data-requests';
+      await verifyStudioDataRequests(page, site, host);
+      ++dataRequestHosts;
+    }
     if (!counter && !pageCounter && site === input.sites[0]) {
       await verifyCustomFieldBrowser({
         page,
@@ -721,21 +734,33 @@ try {
   assert.equal(await otherPage.locator('[data-bff-protected]').count(), 0);
   counterOperation = 'none';
   stage = 'browser-no-script';
-  const noScript = await browser.newContext({ javaScriptEnabled: false });
-  observeContext(noScript);
-  authorizingContext = noScript;
   for (const site of input.sites) {
     currentSite = site;
+    const noScript = await browser.newContext({
+      javaScriptEnabled: false,
+      locale: site.locale,
+      extraHTTPHeaders: { 'Accept-Language': site.locale },
+    });
+    observeContext(noScript);
+    authorizingContext = noScript;
     const nativePage = await noScript.newPage();
     stage = 'browser-no-script-anonymous';
     const anonymousNoScript = await nativePage.goto(origin(site) + '/api/auth/session');
     assert.equal((await anonymousNoScript.json()).state, 'anonymous');
+    if (!counter && !pageCounter) {
+      stage = 'browser-retained-activity';
+      await verifyPublicPreparationNoScript(nativePage, site);
+    }
     stage = 'browser-no-script-signin';
     await nativePage.goto(origin(site) + '/api/auth/signin?returnTo=%2Fportal%2Fprofile');
     await nativePage.getByRole('button').click();
     await nativePage.waitForURL(origin(site) + '/api/auth/entry');
     stage = 'browser-no-script-confirm';
     await nativePage.getByText(bffProofCopy(site.locale, 'entry.confirm')).waitFor();
+    if (!counter && !pageCounter) {
+      stage = 'browser-retained-activity';
+      await verifyRetainedNoScript(nativePage, site);
+    }
     stage = 'browser-no-script-select';
     await nativePage.locator('form[action="/api/auth/entry/select"] button').click();
     await nativePage.waitForURL(origin(site) + '/portal/profile');
@@ -890,16 +915,32 @@ try {
     );
     ++noScriptHosts;
     await nativePage.close();
+    await noScript.close();
   }
-  await noScript.close();
+  stage = 'browser-retained-activity';
+  // A separate clock and cookie jar per host keep the deadline exercise out of the live-session journeys.
+  for (const site of input.sites) {
+    currentSite = site;
+    const retained = await browser.newContext({
+      locale: site.locale,
+      viewport: { width: 320, height: 720 },
+    });
+    observeContext(retained);
+    authorizingContext = retained;
+    const retainedPage = await retained.newPage();
+    await verifyRetainedActivity(retainedPage, site, host);
+    assert.ok((await Promise.all(headerChecks)).every(Boolean));
+    await retained.close();
+    ++retainedActivityHosts;
+  }
   authorizingContext = context;
   stage = 'browser-headers';
   assert.equal(restoresVeiled, true, 'naturally restored protected documents are already veiled');
   assert.equal(routeFailed, false, 'fake authorization control completed');
   assert.equal(
     authorizeCalls,
-    input.sites.length * 2,
-    'both hosts with and without JavaScript fetch the owned HTTPS authorization endpoint',
+    input.sites.length * 4,
+    'each host fetches authorization for normal, no-script, no-script continuation and timed activity journeys',
   );
   assert.ok(headerChecks.length > 0 && (await Promise.all(headerChecks)).every(Boolean));
   stage = 'cleanup';
@@ -915,6 +956,8 @@ try {
       outcome: 'passed',
       hosts: 2,
       administrationPages,
+      dataRequestHosts,
+      retainedActivityHosts,
       noScriptHosts,
       disabledPreferenceChoices,
       version,

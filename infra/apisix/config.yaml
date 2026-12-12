@@ -25,11 +25,7 @@ nginx_config:
 # Plugin chain available to routes. The actual per-route chain is declared
 # in apisix.yaml; this list is the universe routes may pick from.
 #
-# NOTE: mTLS is NOT a route-level plugin in APISIX — it is configured on
-# the SSL/SNI object (`client.ca` / `client.depth`) per the upstream docs.
-# The Phase-02c `/api/internal/*` surface enforces mTLS via the SSL object
-# + `ip-restriction` on the route; the plugin universe below intentionally
-# omits any `mtls` entry.
+# Hub internal traffic uses the separate backend mTLS listener.
 plugins:
   - real-ip
   - cors

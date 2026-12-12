@@ -104,10 +104,15 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
         (await CountAsync(connection, AuditFunctionQuery)).Should().Be(2L);
         (await CountAsync(connection, EducationFunctionQuery)).Should().Be(3L);
         (await CountAsync(connection, InboxFunctionQuery)).Should().Be(1L);
-        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(34L,
+        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(39L,
             "current Identity also installs three provider definers, one target transition guard, the federation connection guard, the operator subject resolver, the authority key guard, "
             + "the four data-request guards with their chunk and completed-export completeness checks, the retained own data-request scope definer, "
-            + "the request guard's User status witness and the delayed provider mirror's subject status");
+            + "the request guard's User status witness, the delayed provider mirror's subject status, the Role creation capture and verification functions "
+            + "the confined Identity request verifier for Audit self exports and both delayed job eligibility projections");
+        (await CountAsync(connection, "SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='fn_jobs_verify_subject_export_attempt'"))
+            .Should().Be(1L);
+        (await CountAsync(connection, "SELECT count(*) FROM pg_proc WHERE pronamespace='audit_export_private'::regnamespace"))
+            .Should().Be(3L);
         await _fixture.AssertCurrentHeadsRefuseReversalAsync();
         await EducationSchemaSeed.SeedAsync(_fixture.Postgres.AppConnectionString);
         await using var app = await PostgresFixture.OpenAsync(_fixture.Postgres.AppConnectionString);
@@ -192,11 +197,22 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
     private const string TenancyReversibleHead = "20261017210806_grant_job_lifecycle_projection";
     private const string PlatformReversibleHead = "20261017231821_index_background_job_control_quarantines";
     private const string IdentityReversibleHead = "20261028155736_add_identity_self_entry";
-    private const string IdentityClosureReceiptHead = "20261211234500_force_closure_receipt_row_security";
     private const string CustomizationReversibleHead = "20260906100809_create_customization_schema";
 
     public async Task AssertCurrentHeadsRefuseReversalAsync()
     {
+        // The same Audit Down that worked for the historical Identity prefix above must now preserve
+        // the derived key and both indexes used by the installed self-export projection.
+        await using (var audit = CreateAudit())
+        {
+            var before = await SchemaStateAsync();
+            Func<Task> reverse = () => audit.GetService<IMigrator>().MigrateAsync("20261122074947_index_audit_log_data_request_selection");
+            var refusal = (await reverse.Should().ThrowAsync<PostgresException>()).Which;
+            refusal.SqlState.Should().Be(PostgresErrorCodes.RaiseException);
+            refusal.MessageText.Should().Be("The installed subject export projection requires its Audit indexes and derived key.");
+            (await SchemaStateAsync()).Should().Be(before);
+        }
+
         await using var tenancy = CreateTenancy();
         await using var platform = CreatePlatform();
         await using var identity = CreateIdentity();
@@ -251,15 +267,25 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
             .block_readmitted_administrator_erasure().DownOperations;
         readmittedErasure.Should().Throw<NotSupportedException>()
             .WithMessage("Blocked administrator erasure receipts require a reviewed forward migration.");
+        Action exportHold = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.admit_export_hold_refusal().DownOperations;
+        exportHold.Should().Throw<NotSupportedException>().WithMessage("Blocked export receipts require a reviewed forward migration.");
+        Action identityEpoch = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.bind_identity_role_creation_transaction().DownOperations;
+        identityEpoch.Should().Throw<NotSupportedException>().WithMessage("Identity transaction witnesses require a reviewed forward migration.");
+        Action tenancyEpoch = () => _ = new LearnStack.Modules.Tenancy.Infrastructure.Persistence.Migrations.bind_tenant_creation_transaction().DownOperations;
+        tenancyEpoch.Should().Throw<NotSupportedException>().WithMessage("Tenancy transaction witnesses require a reviewed forward migration.");
+        Action closureWitness = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.require_account_closure_witness().DownOperations;
+        closureWitness.Should().Throw<NotSupportedException>().WithMessage("User closure witnesses require a reviewed forward migration.");
+        Action subjectExport = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.bind_subject_export_projection().DownOperations;
+        subjectExport.Should().Throw<NotSupportedException>().WithMessage("The subject export projection requires a reviewed forward migration.");
 
         foreach (var (context, immediate, historical, head, reason) in new (DbContext, string, string, string, string)[]
         {
-            (tenancy, "20261029112940_guard_retained_tenancy_defaults", TenancyReversibleHead,
-                "20261109230237_membership_field_consent_evidence", "Retained consent evidence requires a reviewed forward migration."),
-            (platform, "20261120120000_grant_platform_delivery_inspection", PlatformReversibleHead,
-                "20261122160000_add_data_request_protected_receipts", "Retained data request receipts require a reviewed forward migration."),
-            (identity, IdentityClosureReceiptHead, IdentityReversibleHead,
-                "20261212004700_use_elapsed_time_for_export_expiry", "Export expiry requires a reviewed forward migration."),
+            (tenancy, "20261109230237_membership_field_consent_evidence", TenancyReversibleHead,
+                "20261212080110_bind_tenant_creation_transaction", "Tenancy transaction witnesses require a reviewed forward migration."),
+            (platform, "20261122160000_add_data_request_protected_receipts", PlatformReversibleHead,
+                "20261212110100_verify_subject_export_attempt", "The subject export attempt verifier requires a reviewed forward migration."),
+            (identity, "20261212110200_bind_subject_export_projection", IdentityReversibleHead,
+                "20261212160000_order_delayed_jobs_with_closure", "Closure job eligibility requires a reviewed forward migration."),
             (customization, CustomizationReversibleHead, CustomizationReversibleHead,
                 "20261109230218_membership_custom_field_definitions", "Retained custom field definitions require a reviewed forward migration."),
         })
@@ -280,20 +306,20 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
         await using var connection = (NpgsqlConnection)await PostgresFixture.OpenAsync(Postgres.MigrationConnectionString);
         await using var command = new NpgsqlCommand("""
             SELECT jsonb_build_object(
-                'relations',(SELECT jsonb_agg(jsonb_build_array(c.relname,c.relkind,c.relowner,c.relacl,c.relrowsecurity,c.relforcerowsecurity) ORDER BY c.relname)
-                    FROM pg_class c WHERE c.relnamespace='public'::regnamespace),
-                'columns',(SELECT jsonb_agg(jsonb_build_array(c.relname,a.attnum,a.attname,a.atttypid,a.atttypmod,a.attnotnull,a.attidentity,
-                        pg_get_expr(d.adbin,d.adrelid)) ORDER BY c.relname,a.attnum)
+                'relations',(SELECT jsonb_agg(jsonb_build_array(c.relnamespace,c.relname,c.relkind,c.relowner,c.relacl,c.relrowsecurity,c.relforcerowsecurity) ORDER BY c.relnamespace,c.relname)
+                    FROM pg_class c WHERE c.relnamespace IN ('public'::regnamespace,'audit_export_private'::regnamespace)),
+                'columns',(SELECT jsonb_agg(jsonb_build_array(c.relnamespace,c.relname,a.attnum,a.attname,a.atttypid,a.atttypmod,a.attnotnull,a.attidentity,a.attacl,
+                        pg_get_expr(d.adbin,d.adrelid)) ORDER BY c.relnamespace,c.relname,a.attnum)
                     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
-                    WHERE c.relnamespace='public'::regnamespace AND a.attnum>0 AND NOT a.attisdropped),
+                    WHERE c.relnamespace IN ('public'::regnamespace,'audit_export_private'::regnamespace) AND a.attnum>0 AND NOT a.attisdropped),
                 'constraints',(SELECT jsonb_agg(jsonb_build_array(c.conname,c.conrelid,pg_get_constraintdef(c.oid)) ORDER BY c.conrelid,c.conname)
-                    FROM pg_constraint c WHERE c.connamespace='public'::regnamespace),
-                'indexes',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.indexname) FROM pg_indexes i WHERE i.schemaname='public'),
+                    FROM pg_constraint c WHERE c.connamespace IN ('public'::regnamespace,'audit_export_private'::regnamespace)),
+                'indexes',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.schemaname,i.indexname) FROM pg_indexes i WHERE i.schemaname IN ('public','audit_export_private')),
                 'functions',(SELECT jsonb_agg(jsonb_build_array(p.oid,p.proowner,p.proacl,pg_get_functiondef(p.oid)) ORDER BY p.oid)
-                    FROM pg_proc p WHERE p.pronamespace='public'::regnamespace),
+                    FROM pg_proc p WHERE p.pronamespace IN ('public'::regnamespace,'audit_export_private'::regnamespace)),
                 'triggers',(SELECT jsonb_agg(jsonb_build_array(t.tgrelid,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) ORDER BY t.tgrelid,t.tgname)
-                    FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal),
-                'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.tablename,p.policyname) FROM pg_policies p WHERE p.schemaname='public'))::text
+                    FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace IN ('public'::regnamespace,'audit_export_private'::regnamespace) AND NOT t.tgisinternal),
+                'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.schemaname,p.tablename,p.policyname) FROM pg_policies p WHERE p.schemaname IN ('public','audit_export_private')))::text
             """, connection);
         var state = new List<string> { (string)(await command.ExecuteScalarAsync())! };
         foreach (var history in MigrationChains.HistoryTables)

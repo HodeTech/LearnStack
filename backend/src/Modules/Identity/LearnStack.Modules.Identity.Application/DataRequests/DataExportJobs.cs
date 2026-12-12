@@ -28,19 +28,20 @@ public sealed record PurgeOrganizationDataExportCommand(DataExportPurgeParameter
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Read first, then fence and write.</b> The run reads the request without a lock and, for a requested export,
+/// <b>Read first, then fence and write.</b> The run reads the request and probes eligibility and holds without a lock.
+/// For a requested export that passes the probe, it
 /// builds the bundle and counts the retained references with no fence held: those are reads under READ COMMITTED,
 /// driven by the request's subject, group and frozen Membership snapshot, which the request guard keeps immutable.
 /// Only then does it take the subject's User fence and the shared Identity tenant fence, which the request guard requires of every request
 /// write, and re-read the request locked: it writes only while the request is still <c>requested</c> at the version
 /// it read. So an operation that takes the tenant fence exclusively (a suspension, a role-grant change, ADR-0107
 /// § 5's tenant erasure) never waits behind a bundle build, and an export cancelled or ended meanwhile is a recorded
-/// no-op whose built bundle is discarded; an erasure that cancels a requested export first (§ 5) therefore never
-/// meets an artifact stored over it.
+/// no-op whose built bundle is discarded. The locked decision cancels the request directly if the subject is
+/// Closing or Closed (ADR-0111). Only Active subjects proceed to the final hold check.
 /// </para>
 /// <para>
-/// <b>One transaction.</b> The transactional runtime owns exactly one transaction per root, so the export takes
-/// <c>requested → fulfilling</c> and then <c>fulfilling → completed</c> (or <c>failed</c>) as separate UPDATEs of
+/// <b>One transaction.</b> The transactional runtime owns exactly one transaction per root, so an Active subject's export takes
+/// <c>requested → fulfilling</c> and then a terminal transition as separate UPDATEs of
 /// that one transaction, each one arrow and one row-version step as the request guard requires. A failure rolls
 /// every write back, the request is <c>requested</c> again and the runtime's retry re-runs the whole export, so a
 /// retried or resumed job never stores twice; a commit stores the request, its artifact, every chunk and the
@@ -63,7 +64,7 @@ public sealed record PurgeOrganizationDataExportCommand(DataExportPurgeParameter
 /// </para>
 /// </remarks>
 public sealed partial class DataExportJobHandlers(IDataRequestStore store, IDataRequestReader reader, IIdentityMutationLocks locks,
-    ITenantContext tenant, IAuditSubject audit, IClock clock, IGuidFactory ids, IDataExportBundleBuilder bundles,
+    IDataRequestHoldSource holds, ITenantContext tenant, IAuditSubject audit, IClock clock, IGuidFactory ids, IDataExportBundleBuilder bundles,
     IUserDataParticipantRegistry participants, IDataExportArtifactStore artifacts, IDataRequestFulfillmentScheduler scheduler,
     ILogger<DataExportJobHandlers> logger)
     : IRequestHandler<RunTenantDataExportCommand, Result<None>>,
@@ -110,6 +111,12 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
                 break;
             case DataExportOutcome.FailedTooLarge:
                 LogExportTooLarge(logger, parameters.RequestId, ExportKind, duration.TotalMilliseconds);
+                break;
+            case DataExportOutcome.BlockedHold:
+                LogExportBlocked(logger, parameters.RequestId, duration.TotalMilliseconds);
+                break;
+            case DataExportOutcome.Cancelled:
+                LogExportCancelled(logger, parameters.RequestId, duration.TotalMilliseconds);
                 break;
             default:
                 LogExportNoOp(logger, parameters.RequestId, ExportKind, run.NoOpReason ?? "unknown", duration.TotalMilliseconds);
@@ -165,6 +172,14 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
             return ExportRun.NoOp("not_requested");
         }
 
+        var allowed = await store.ExportPublishAllowedAsync(observed.Id, cancellationToken).ConfigureAwait(false);
+        var hold = new DataRequestHoldQuery(observed.Kind, observed.SubjectUserId, observed.Group);
+        if (allowed != true || await holds.HasHoldAsync(hold, cancellationToken).ConfigureAwait(false))
+        {
+            var probe = allowed switch { true => ExportProbe.Held, false => ExportProbe.Inactive, null => ExportProbe.Unknown };
+            return await WriteAsync(observed, hold, null, [], probe, cancellationToken).ConfigureAwait(false);
+        }
+
         // The bundle and the retained counts are read with no fence held (see the remarks); the bundle is disposed on
         // every path below, a no-op and a failure included.
         var subject = new UserDataSubject(observed.Id.Value, observed.Kind, observed.Origin, observed.SubjectUserId,
@@ -176,16 +191,17 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
             ? []
             : await ParticipateAsync(() => DescribeRetainedAsync(subject, cancellationToken), cancellationToken).ConfigureAwait(false);
 
-        return await WriteAsync(observed, bundle, retained, cancellationToken).ConfigureAwait(false);
+        return await WriteAsync(observed, hold, bundle, retained, ExportProbe.Collect, cancellationToken).ConfigureAwait(false);
     }
+
+    private enum ExportProbe { Unknown, Inactive, Held, Collect }
 
     /// <summary>
     /// Takes the User and shared tenant fences, re-reads the request locked and stores the outcome of the bundle built before:
-    /// <c>failed</c> with <c>export_too_large</c> when <paramref name="bundle"/> is <see langword="null"/>, otherwise
-    /// the artifact and <c>completed</c>; a request no longer <c>requested</c> is a recorded no-op.
+    /// a cancellation, terminal hold, size refusal or completed artifact. A changed request is a recorded no-op.
     /// </summary>
-    private async Task<ExportRun> WriteAsync(DataSubjectRequest observed, IDataExportBundle? bundle,
-        IReadOnlyCollection<RetainedReferenceCount> retained, CancellationToken cancellationToken)
+    private async Task<ExportRun> WriteAsync(DataSubjectRequest observed, DataRequestHoldQuery hold, IDataExportBundle? bundle,
+        IReadOnlyCollection<RetainedReferenceCount> retained, ExportProbe probe, CancellationToken cancellationToken)
     {
         await locks.AcquireAsync(new IdentityMutationLockPlan([observed.SubjectUserId], tenant.TenantId, IdentityTenantLockMode.Shared), cancellationToken)
             .ConfigureAwait(false);
@@ -196,6 +212,11 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
         }
 
         audit.Designate(request);
+        if (request.Kind != DataRequestKind.Export)
+        {
+            return ExportRun.NoOp("not_export");
+        }
+
         if (request.Status != DataRequestStatus.Requested)
         {
             return ExportRun.NoOp("not_requested");
@@ -208,10 +229,37 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
             throw new InvalidOperationException("A requested export changed between its read and its write.");
         }
 
+        var allowed = await store.ExportPublishAllowedAsync(request.Id, cancellationToken).ConfigureAwait(false);
+        if (probe == ExportProbe.Unknown || allowed is null || (probe == ExportProbe.Inactive && allowed.Value))
+        {
+            throw new InfrastructureException("The export subject's eligibility could not be confirmed.");
+        }
+
         var actor = tenant.UserId ?? UserId.SystemActor;
+        if (!allowed.Value)
+        {
+            Require(request.Cancel(DataRequestTransitionTime.Of(clock, request), actor));
+            await store.SaveAsync(request, cancellationToken).ConfigureAwait(false);
+            return new ExportRun(DataExportOutcome.Cancelled, null, null, 0, null);
+        }
+
+        var blocked = await holds.HasHoldAsync(hold, cancellationToken).ConfigureAwait(false);
+        if (probe == ExportProbe.Held && !blocked)
+        {
+            // Retry with the ordinary unlocked collection. The first observation did not build a bundle.
+            throw new InfrastructureException("The export hold changed before the final eligibility check.");
+        }
+
         var at = DataRequestTransitionTime.Of(clock, request);
         Require(request.StartFulfilling(at, actor));
         await store.SaveAsync(request, cancellationToken).ConfigureAwait(false);
+        if (blocked)
+        {
+            Require(request.Block(DataRequestRefusal.BlockedHold, at, actor));
+            await store.SaveAsync(request, cancellationToken).ConfigureAwait(false);
+            return new ExportRun(DataExportOutcome.BlockedHold, null, null, 0, null);
+        }
+
         if (bundle is null)
         {
             Require(request.Fail(DataRequestFailureReason.ExportTooLarge, at, actor));
@@ -431,6 +479,14 @@ public sealed partial class DataExportJobHandlers(IDataRequestStore store, IData
     [LoggerMessage(EventId = 7507, Level = LogLevel.Warning,
         Message = "Data export artifact {ArtifactId} purge attempt failed ({FailureType}) after {DurationMilliseconds} ms; its transaction rolls back for the runtime's retry.")]
     private static partial void LogPurgeFailed(ILogger logger, Guid artifactId, string failureType, double durationMilliseconds);
+
+    [LoggerMessage(EventId = 7508, Level = LogLevel.Information,
+        Message = "Data export {RequestId} was blocked by a hold before publication after {DurationMilliseconds} ms.")]
+    private static partial void LogExportBlocked(ILogger logger, Guid requestId, double durationMilliseconds);
+
+    [LoggerMessage(EventId = 7509, Level = LogLevel.Information,
+        Message = "Data export {RequestId} was cancelled before publication after {DurationMilliseconds} ms.")]
+    private static partial void LogExportCancelled(ILogger logger, Guid requestId, double durationMilliseconds);
 
     /// <summary>What one export run reached: the outcome, and for a stored bundle its size, chunks and truncations.</summary>
     private sealed record ExportRun(DataExportOutcome Outcome, long? ByteCount, int? ChunkCount, int TruncatedCollections, string? NoOpReason)

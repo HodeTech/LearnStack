@@ -40,6 +40,7 @@ internal sealed class DisposableSchemaDatabase : IAsyncDisposable
 
         try
         {
+            await postgres.InstallAuditExportOwnerAsync(database._database);
             if (applyMigrations)
             {
                 await MigrationChains.ApplyAllAsync(database.MigrationConnectionString);

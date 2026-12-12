@@ -54,22 +54,25 @@ const escape = (value: string) =>
 
 const hidden = (name: string, value: string) =>
   `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`;
+function activityLink(copy: AuthCopy) {
+  return `<p><a href="/account/activity">${escape(copy('entry.activity'))}</a></p>`;
+}
 function entryContent(page: Extract<BffPage, { kind: 'entry' }>, copy: AuthCopy): string {
   const entry = page.entry;
   if (!entry)
-    return `<p>${escape(copy('entry.no_session'))}</p><a href="/api/auth/signin">${escape(copy('shell.signin'))}</a>`;
+    return `<p>${escape(copy('entry.no_session'))}</p><a href="/api/auth/signin">${escape(copy('shell.signin'))}</a>${activityLink(copy)}`;
   const proof = hidden('csrfToken', entry.csrfToken);
   const signout = `<p>${escape(copy('shell.signout_scope'))}</p><form action="/api/auth/signout" method="post">${proof}<button type="submit">${escape(copy('entry.signout'))}</button></form>`;
   if (entry.displayLabel === null)
     return `<p>${escape(copy('entry.reauthenticate'))}</p>${signout}`;
   const label = `<p>${escape(copy('entry.account'))}: <strong>${escape(entry.displayLabel)}</strong></p><p>${escape(copy('entry.confirm'))}</p>`;
-  const retry = `<p><a href="/api/auth/entry">${escape(copy('entry.retry'))}</a></p><p><a href="/account/consents">${escape(copy('consents.title'))}</a></p>`;
-  // A person with no account holds no data here, and the data-request routes refuse an unknown binding as signed out.
-  const dataRequests = `<p><a href="/account/data">${escape(copy('entry.data_requests'))}</a></p>`;
+  const retry = `<p><a href="/api/auth/entry">${escape(copy('entry.retry'))}</a></p>`;
+  // Both personal routes require an existing account. Public instructions carry no personal information.
+  const personal = `${activityLink(copy)}<p><a href="/account/consents">${escape(copy('consents.title'))}</a></p><p><a href="/account/data">${escape(copy('entry.data_requests'))}</a></p>`;
   if (entry.identityState === 'missing')
     return `${label}<p>${escape(copy('entry.missing'))}</p><form action="/api/auth/entry/create" method="post">${proof}<button type="submit">${escape(copy('entry.create'))}</button></form>${retry}${signout}`;
   if (!entry.contexts)
-    return `${label}<p>${escape(copy('entry.unavailable'))}</p>${retry}${dataRequests}${signout}`;
+    return `${label}<p>${escape(copy('entry.unavailable'))}</p>${retry}${personal}${signout}`;
   const choices = entry.contexts.items
     .map(
       (item) =>
@@ -80,7 +83,7 @@ function entryContent(page: Extract<BffPage, { kind: 'entry' }>, copy: AuthCopy)
     entry.contexts.hasNextPage && entry.contexts.endCursor !== null
       ? `<p><a href="/api/auth/entry?cursor=${encodeURIComponent(entry.contexts.endCursor)}">${escape(copy('entry.next'))}</a></p>`
       : '';
-  return `${label}${choices ? `<ul>${choices}</ul>` : `<p>${escape(copy('entry.empty'))}</p>`}${next}${retry}${dataRequests}${signout}`;
+  return `${label}${choices ? `<ul>${choices}</ul>` : `<p>${escape(copy('entry.empty'))}</p>`}${next}${retry}${personal}${signout}`;
 }
 function entryFailureContent(
   page: Extract<BffPage, { kind: 'entry_error' }>,
@@ -407,7 +410,7 @@ export function renderBffDocument(
             : page.kind === 'mutation_error'
               ? mutationContent(page, copy, ui.locale, site)
               : page.kind === 'signin'
-                ? `<p>${escape(site.displayName)}</p><p>${escape(copy('signin.description'))}</p>
+                ? `<p>${escape(site.displayName)}</p><p>${escape(copy('signin.description'))}</p>${activityLink(copy)}
       <form action="/api/auth/signin/keycloak" method="post">
       <input type="hidden" name="csrfToken" value="${escape(page.csrfToken)}">
       <input type="hidden" name="returnTo" value="${escape(page.returnPath)}">

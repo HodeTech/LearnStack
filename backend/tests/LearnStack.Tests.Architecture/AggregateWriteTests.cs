@@ -10,6 +10,7 @@ using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.Modules.Identity.Application.Invitations;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.Modules.Identity.Infrastructure.Invitations;
+using LearnStack.Modules.Tenancy.Application.Contracts.DataRequests;
 using LearnStack.Modules.Tenancy.Application.Settings;
 using MediatR;
 using Xunit;
@@ -249,8 +250,8 @@ public sealed class AggregateWriteTests
             handler.GetConstructors().Single().GetParameters().Select(parameter => parameter.ParameterType).ToList();
         var live = handlers.Where(handler => ParameterTypes(handler).Contains(typeof(LiveDataRequestAdmission))).ToList();
         var retained = handlers.Where(handler => ParameterTypes(handler).Contains(typeof(RetainedDataRequestAdmission))).ToList();
-        live.Should().HaveCount(17, "the seventeen live-session data-request operations each have one thin handler");
-        retained.Should().HaveCount(10, "the ten retained-entry data-request operations each have one thin handler");
+        live.Should().HaveCount(18, "the eighteen live-session data-request operations each have one thin handler");
+        retained.Should().HaveCount(12, "the twelve retained-entry data-request operations each have one thin handler");
         handlers.Should().BeEquivalentTo(live.Concat(retained),
             "every data-request handler is admitted by exactly one of the two admissions");
         foreach (var handler in live)
@@ -265,6 +266,11 @@ public sealed class AggregateWriteTests
         {
             var parameters = ParameterTypes(handler);
             parameters.Should().ContainSingle(type => type == typeof(RetainedDataRequestAdmission), handler.Name);
+            if (handler == typeof(ReadRetainedDataRequestScopeLabelQueryHandler))
+            {
+                parameters.Should().Equal(typeof(RetainedDataRequestAdmission), typeof(IRetainedOrganizationLabelReader));
+                continue;
+            }
             parameters.Count(type => type == typeof(DataRequestService) || type == typeof(DataExportDownloadService))
                 .Should().BeLessThanOrEqualTo(1, $"{handler.Name} delegates to at most one countable single-root executor");
             parameters.Should().OnlyContain(type => type == typeof(RetainedDataRequestAdmission)

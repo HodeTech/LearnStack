@@ -166,8 +166,10 @@ public sealed class PlatformAdminScope(
             //    connection. A failure here throws out of EnterAsync and the catch below
             //    disposes the connection: an unrecordable entry is a refused entry.
             var entry = ComposeEntry(admission, declaredEntry, callerMember, callerFile, callerLine);
+            var closureEntry = admission.ClosureBlockersTarget is null ? null
+                : ComposeEntry(admission, declaredResult, callerMember, callerFile, callerLine);
 
-            await RecordAsync(entry, connection, cancellationToken);
+            await RecordAsync(entry, closureEntry, connection, cancellationToken);
 
             // 4. Only now the transaction the caller works in. A row whose entry then failed
             //    to begin one records a permitted, recorded entry that handed nothing out —
@@ -239,15 +241,16 @@ public sealed class PlatformAdminScope(
     /// is begun only after this returns.
     /// </remarks>
     private async Task RecordAsync(
-        AuditEntryDraft entry, NpgsqlConnection connection, CancellationToken cancellationToken)
+        AuditEntryDraft entry, AuditEntryDraft? additionalEntry, NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var recording = await connection.BeginTransactionAsync(cancellationToken);
 
         await using (var services = _scopeFactory.CreateAsyncScope())
         {
-            await services.ServiceProvider
-                .GetRequiredService<IAuditStore>()
-                .WritePlatformScopeAsync(entry, connection, recording, cancellationToken);
+            var auditStore = services.ServiceProvider.GetRequiredService<IAuditStore>();
+            await auditStore.WritePlatformScopeAsync(entry, connection, recording, cancellationToken);
+            if (additionalEntry is not null)
+                await auditStore.WritePlatformScopeAsync(additionalEntry, connection, recording, cancellationToken);
         }
 
         await recording.CommitAsync(cancellationToken);
@@ -452,15 +455,22 @@ public sealed class PlatformAdminScope(
             IpAddress = null,
             UserAgent = null,
             Timestamp = _clock.UtcNow,
-            Metadata = OperatorMetadata(admission, includeTicket: true, Provenance(callerMember, callerFile, callerLine)),
+            Metadata = OperatorMetadata(admission, includeTicket: true, Provenance(callerMember, callerFile, callerLine),
+                declared.Operation == EnterOperation ? null : ClosureBlockersProvenance(admission)),
         };
 
-    private static string OperatorMetadata(PlatformAdmission admission, bool includeTicket, string? provenance) =>
+    private static string OperatorMetadata(PlatformAdmission admission, bool includeTicket, string? provenance, string? target = null) =>
         "{"
         + (provenance is null ? string.Empty : "\"caller\":" + provenance + ",")
+        + (target is null ? string.Empty : "\"target\":" + target + ",")
         + "\"operator\":"
         + PlatformOperatorAttribution.From(admission).ToOperatorJson(includeTicket ? admission.Ticket : null)
         + "}";
+
+    private static string? ClosureBlockersProvenance(PlatformAdmission admission) => admission.ClosureBlockersTarget is { } id
+        ? "{\"method\":\"GET\",\"route\":" + AuditJson.Quote(PlatformAdmission.ClosureBlockersRoute)
+            + ",\"request_id\":" + AuditJson.Quote(id.ToString("D", CultureInfo.InvariantCulture)) + "}"
+        : null;
 
     private static string Provenance(string? callerMember, string? callerFile, int callerLine) =>
         "{"

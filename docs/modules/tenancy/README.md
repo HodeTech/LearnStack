@@ -373,6 +373,13 @@ owner. [Identity's own-navigation boundary](../identity/README.md#bounded-entry-
 owns its invocation-bound coverage, cursor and branch derivation; it grants no
 general Organization enumeration or additional context setter.
 
+Under [ADR-0110](../../decisions/0110-bounded-export-download-and-retained-continuation.md),
+`IRetainedOrganizationLabelReader` accepts only the active retained label
+witness for the announced tenant and organization. Its query projects the
+display name of that exact organization. [Identity](../identity/permissions.md#subject-data-request-bindings)
+owns admission and the [MUST audit](../identity/audit.md#data-request-bindings)
+on the same transaction.
+
 ### Warm seed and administration origins
 
 **Accepted contract.** Ordinary warm seed

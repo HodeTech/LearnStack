@@ -9,6 +9,7 @@ import type {
   FederationConnection,
   OwnDataRequestPage,
   RetainedDataRequestScopePage,
+  RevokedMembershipErasureTarget,
   SubjectDataRequest,
 } from '@learnstack/sdk/administration-server';
 
@@ -229,12 +230,9 @@ export type PageView =
       preparedAt: string;
     }>
   | Readonly<{
-      /**
-       * ADR-0106 § 3: the erasure filing for a Revoked Membership, which has no member page. Nothing about the
-       * Membership is read (the API refuses a Revoked target's detail); `null` when the page was opened without one.
-       */
       kind: 'data_request_erasure';
-      membershipId: string | null;
+      /** Only the exact-group revoked Membership read admits a filing. A bare GET offers a lookup. */
+      target: RevokedMembershipErasureTarget | null;
     }>
   | Readonly<{ kind: 'invitation_policy'; policy: PageInvitationPolicy }>
   | Readonly<{ kind: 'custom_fields'; definitions: CustomFieldPage; limit: number }>

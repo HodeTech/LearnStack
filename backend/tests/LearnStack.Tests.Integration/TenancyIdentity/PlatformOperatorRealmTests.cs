@@ -1,14 +1,20 @@
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using LearnStack.Api.Authentication;
+using LearnStack.Infrastructure.MultiTenancy;
 using LearnStack.Infrastructure.PlatformOperator;
 using LearnStack.SharedKernel.Hosting;
 using LearnStack.Tests.Integration.Database;
 using LearnStack.SharedKernel.Platform;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Npgsql;
 using Xunit;
 
 namespace LearnStack.Tests.Integration.TenancyIdentity;
@@ -22,7 +28,8 @@ namespace LearnStack.Tests.Integration.TenancyIdentity;
 /// A controlled issuer isolates protocol refusals in <see cref="PlatformOperatorHttpTests"/>; this
 /// is the other half: the realm export, as shipped, emits an audience, a client, an <c>acr</c>
 /// that shows the second factor, an <c>auth_time</c> and a lifetime inside the cap. A realm that
-/// stopped doing any of these would pass every controlled-token case and fail here.
+/// stopped doing any of these would pass every controlled-token case and fail here. The inspection
+/// case also follows a real login through the API to the platform scope's persisted entry.
 /// </para>
 /// <para>
 /// The shipped demo user must set up OTP at its first login, which a headless fixture cannot do,
@@ -84,6 +91,65 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
         PlatformOperatorTokenProfile.TryRead(token, settings, DateTimeOffset.UtcNow, PlatformOperatorSettings.Executor, null, out var witness, out _)
             .Should().BeTrue("the token the realm issues is the token the scheme accepts");
         witness!.SubjectDigest.Should().Be(PlatformOperatorSubject.Digest(_keycloak.IssuerFor("learnstack-hub"), token.Subject));
+    }
+
+    [Fact]
+    public async Task The_Realm_Operator_With_Delivery_Read_Inspects_The_Outbox_And_Is_Named_In_The_Scope_Entry()
+    {
+        await using var database = new PublicReadFixture();
+        await database.InitializeAsync();
+        var issuer = _keycloak.IssuerFor("learnstack-hub");
+        using var client = database.ClientFor("localhost", services =>
+        {
+            // Trust the fixture CA for discovery and keys. The API owns validation, admission and inspection.
+            services.Replace(ServiceDescriptor.Singleton(_ =>
+                new PlatformOperatorBackchannel(KeycloakHttp.CreateHandler(_keycloak.RootCertificate))));
+        }, builder =>
+        {
+            builder.UseSetting(TenantAuthenticationOptions.IssuerConfigurationKey, _keycloak.Issuer);
+            builder.UseSetting("PlatformOperator:Issuer", issuer);
+            builder.UseSetting("PlatformOperator:Grants:0:Subject", PlatformOperatorGrantOptions.DemoOperatorSubject);
+            builder.UseSetting("PlatformOperator:Grants:0:Permissions:0", PlatformPermissions.DeliveryRead.Key);
+        });
+
+        var token = await OperatorTokenAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            "/api/platform/v1/asynchronous-work/outbox-messages?limit=1&ticket=CHG-103");
+        request.Headers.Authorization = new("Bearer", token.EncodedToken);
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>();
+        page.GetProperty("items").GetArrayLength().Should().Be(0, "the seed has no dead letters");
+        page.GetProperty("pageInfo").GetProperty("hasNext").GetBoolean().Should().BeFalse();
+
+        // Same real operator and session. Delivery inspection does not admit personal-data inspection.
+        using var other = new HttpRequestMessage(HttpMethod.Get, "/api/platform/v1/data-requests?limit=1&ticket=CHG-104");
+        other.Headers.Authorization = new("Bearer", token.EncodedToken);
+        using var refused = await client.SendAsync(other);
+        refused.StatusCode.Should().Be(System.Net.HttpStatusCode.Forbidden);
+
+        // The entry is the durable evidence of a read, even when the page is empty.
+        await using var connection = await PostgresFixture.OpenAsync(database.PlatformConnectionString);
+        await using var command = new NpgsqlCommand("""
+            SELECT reason, correlation_id, metadata->'operator'
+            FROM audit_log WHERE operation = @entry
+            """, (NpgsqlConnection)connection);
+        command.Parameters.AddWithValue("entry", PlatformAdminScope.EnterOperation);
+        await using var row = await command.ExecuteReaderAsync();
+        (await row.ReadAsync()).Should().BeTrue();
+        row.GetString(0).Should().Be(PlatformOperations.DeliveryInspect.ReasonSlug);
+        row.GetString(1).Should().NotBeNullOrWhiteSpace()
+            .And.Be(TenantAuthenticationReconciliationTests.Correlation(response));
+        using var metadata = JsonDocument.Parse(row.GetString(2));
+        var actor = metadata.RootElement;
+        actor.GetProperty("issuer").GetString().Should().Be(issuer);
+        actor.GetProperty("subjectDigest").GetString().Should().Be(PlatformOperatorSubject.Digest(issuer, token.Subject));
+        actor.GetProperty("kind").GetString().Should().Be("human");
+        actor.GetProperty("acr").GetString().Should().Be("mfa");
+        actor.GetProperty("executor").GetString().Should().Be(PlatformOperatorSettings.Executor);
+        actor.GetProperty("ticket").GetString().Should().Be("CHG-103");
+        (await row.ReadAsync()).Should().BeFalse("only the authorized inspection enters platform scope");
     }
 
     [Fact]

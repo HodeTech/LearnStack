@@ -119,8 +119,9 @@ public sealed partial class BoundedAdministrationHttpTests
             Assert.Equal("success", Assert.Single(await proof.AuditAsync(response, Tenant)).Outcome);
         }
         var foreign = SeedData.IdentityMemberships.Single(member => member.Identity.UserId == YogaAdmin).MembershipId;
-        using (var response = await SendAsync(client, admin, "/api/v1/identity/memberships/" + foreign.ToString("D")))
-            await ProblemAsync(response, HttpStatusCode.NotFound, "not_found");
+        foreach (var guessedId in new[] { foreign, YogaAdmin.Value })
+            using (var response = await SendAsync(client, admin, "/api/v1/identity/memberships/" + guessedId.ToString("D")))
+                await ProblemAsync(response, HttpStatusCode.NotFound, "not_found");
         using (var badQuery = await SendAsync(client, admin, "/api/v1/identity/roles?tenantId=foreign"))
             await ProblemAsync(badQuery, HttpStatusCode.BadRequest, "validation_failed");
         using (var bodyOnRead = await SendAsync(client, admin, "/api/v1/identity/roles", body: "{}"))

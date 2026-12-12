@@ -69,6 +69,7 @@ internal sealed class PlatformOperatorDocumentTransformer(string documentName) :
                 if (method == HttpMethod.Get)
                 {
                     DescribeInspectionParameters(operation);
+                    if (operation.OperationId == "PlatformClosureBlockers") DescribeClosureBlockers(operation);
                 }
 
                 // An inspection is a read and carries no body.
@@ -86,6 +87,52 @@ internal sealed class PlatformOperatorDocumentTransformer(string documentName) :
                 }
             }
         }
+    }
+
+    private static void DescribeClosureBlockers(OpenApiOperation operation)
+    {
+        var responses = operation.Responses!;
+        ((OpenApiResponse)responses["404"]).Description = "The request is missing, completed, cancelled or of another kind.";
+        ((OpenApiResponse)responses["409"]).Description = "The closure is scheduled. Begin it before inspecting readiness.";
+        var success = (OpenApiResponse)responses["200"];
+        success.Content!["application/json"].Schema = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            AdditionalPropertiesAllowed = false,
+            Required = new HashSet<string>(StringComparer.Ordinal) { "blockers" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["blockers"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Array,
+                    MaxItems = SharedKernel.DataProtection.ClosureLimits.MaximumParticipantGroups,
+                    Items = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.Object,
+                        AdditionalPropertiesAllowed = false,
+                        Required = new HashSet<string>(StringComparer.Ordinal) { "tenantId", "organizationId", "reason", "erasureRequestId" },
+                        Properties = new Dictionary<string, IOpenApiSchema>
+                        {
+                            ["tenantId"] = Uuid(nullable: false),
+                            ["organizationId"] = Uuid(nullable: true),
+                            ["erasureRequestId"] = Uuid(nullable: true),
+                            ["reason"] = new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.String,
+                                Enum = [JsonValue.Create("erasure_required"), JsonValue.Create("erasure_pending"),
+                                    JsonValue.Create("erasure_scope_short"), JsonValue.Create("export_outstanding")],
+                            },
+                        },
+                    },
+                },
+            },
+        };
+
+        static OpenApiSchema Uuid(bool nullable) => new()
+        {
+            Type = JsonSchemaType.String | (nullable ? JsonSchemaType.Null : 0),
+            Format = "uuid",
+        };
     }
 
     /// <summary>The request body each operation reads, by the name its endpoint declares.</summary>
@@ -176,8 +223,8 @@ internal sealed class PlatformOperatorDocumentTransformer(string documentName) :
         operation.Responses ??= [];
         foreach (var (status, description) in Statuses)
         {
-            // A read has no body to refuse and no row to find: 404, 413 and 415 belong to the acts.
-            if (isRead && status is "404" or "413" or "415")
+            // Reads have no request body. Only reads targeting a named resource declare 404.
+            if (isRead && (status is "413" or "415" || (status == "404" && !operation.Responses.ContainsKey("404"))))
             {
                 continue;
             }

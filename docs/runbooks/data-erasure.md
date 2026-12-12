@@ -55,9 +55,9 @@ That is the step left to you.
   a `closure` request or on a closure's fan-out erasure: the completion refuses the
   latter, which only its closure's Finalize completes. A person's own erasure that a
   closure adopted can still be completed here; the closure's Finalize completes it with
-  the others if it still awaits its privileged step. The two delayed jobs that do not
-  read a closing person's status are listed in that runbook's
-  [What is not here](account-closure.md#what-is-not-here).
+  the others if it still awaits its privileged step. [Account closure](account-closure.md#what-is-not-here)
+  explains why an earlier invitation plan may still reach SMTP and how
+  Begin stops later preparation and export publication.
 - **Cancelling or failing a request.** The person, or the administrator who filed it,
   cancels within the window. A request `blocked`, `failed` or `cancelled` is terminal;
   the person files a new one.
@@ -221,6 +221,16 @@ same way, and a deadlock between them answers `503` too: repeat it.
 
 ## Reading the result
 
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+keeps the initial erasure and participant reports in one business
+transaction. A failed attempt rolls back all of them. Inspection cannot
+release a dead job's slot. Refiling rechecks the old job under lock.
+At completion final group counts replace preliminary Audit counts.
+A missing count for transport, execution, idempotency, invitation envelopes
+or external copies says nothing about physical removal. Consult the
+[retention schedule](../standards/18-audit-coverage.md#retention)
+for each class. Phase 11 owns physical purge.
+
 The response, and the result row's `after_state`, hold closed counts and never a person
 identifier: `rows_selected`, `redacted` per column (`ip_address`, `user_agent`,
 `actor_email`, `before_state`, `after_state`, `changes`) and `retained` per kind. The
@@ -303,22 +313,25 @@ A Membership has a page in Studio only while it is Active or Suspended, so an
 administrator files an erasure in two acts: they revoke the Membership on the member's
 page, which is recorded as its own `identity.membership.change_status` row, and Studio
 then opens the erasure page `/studio/data-requests/erasure?membership=<MembershipId>`.
-That page reads nothing about the Membership; it files the erasure after the
-administrator confirms a statement of what is erased, what is kept, the 24-hour window,
+Before confirming, verify the Membership identifier, Revoked status and revocation
+time. Studio shows only those fields for an exact match in the administrator's group.
+It files the erasure after the administrator confirms what is erased, what is kept,
+the 24-hour window,
 that the person may cancel in it, and that an Active or Suspended Membership
 blocks the erasure when the job starts
 ([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)).
 The API refuses it while the person still holds an Active or Suspended Membership of the
-group. For a Membership revoked earlier, the same address takes its identifier: give the
-administrator the `entity_id` of the revocation's `identity.membership.change_status`
-row. Studio does not list Revoked members. The request's page in `/studio/data-requests`
+group. For an earlier revocation use the lookup on the Studio data requests page.
+Enter the Membership ID from the revocation's `identity.membership.change_status`
+record. If verification fails, check the exact organization and identifier before
+retrying. Studio does not list Revoked members. The request's page in `/studio/data-requests`
 then shows `Scheduled` and the end of the window, with a cancel form for the
 administrator who filed it; `Starting soon` once the window has passed and the job has
 not run; `Waiting for an operator` while it waits for you; and `Completed` with the
 retained counts after your completion. A blocked erasure says why (a hold, a current
-Membership in the group, or the person is the last administrator). Studio never reads a Revoked Membership, so the list names
-the person of an administrator's erasure, and of an erasure that has run, as a revoked
-member, without a link. A closure is never listed; a closure's fan-out erasure is, filed
+Membership in the group, or the person is the last administrator). The request
+list identifies a revoked member without a profile link. Only the erasure lookup
+reads the limited revocation details. A closure is never listed; a closure's fan-out erasure is, filed
 by the person's account closure and with no cancel form. If an administrator asks why an
 erasure is not complete, the status on that page is what they see; answer as in
 [When a person asks](#when-a-person-asks).

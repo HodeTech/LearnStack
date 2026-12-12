@@ -346,20 +346,23 @@ expired (seven days); a ticket is refused with `data_export_unavailable` while t
 lacks an artifact's key. The [data export runbook](../../runbooks/data-export.md) owns
 rotation, key loss, stuck requests, unpurged artifacts and dump handling. The bundle
 ceiling `DataExport:MaxBytes` is an optional whole number of bytes from 1 MiB to 64 MiB,
-16 MiB when absent; any other value refuses composition. The paired launcher selects
-both keys for the API alone, with the same single-line, 8 KiB bound.
+16 MiB when absent. Any other value refuses composition.
+The API also resolves `DataExport:AuditWitnessKey` through `ISecretProvider`
+at startup. The [provisioning runbook](../../runbooks/data-export.md#provision-the-audit-witness-key)
+owns the independent signing key shared with the migration installer.
 
 The paired local API launcher selects the seven email configuration keys above and
-the two data export keys, and no other provider setting, from matching
-private-file/process sources. Values are compact single-line
-strings of at most 8 KiB in UTF-8; SMTP credentials may be empty for explicit
+all three data export settings from matching private-file and process sources.
+Values are compact single-line strings of at most 8 KiB in UTF-8.
+SMTP credentials may be empty for explicit
 Development plaintext. The API owns key-ring, address, TLS and credential tuple
 validation. API file selection uses one no-follow handle and requires a regular,
 single-link, current-user-owned source with owner-only permissions, valid UTF-8
 and at most 256 KiB. Ordinary web and Seeder child environments receive none of
 these settings. CI public-demo construction uses disposable synthetic settings and
-does not qualify SMTP delivery; local operator configuration has no generated
-fallback key or sender.
+does not qualify SMTP delivery. For a fresh local file, `make .env` generates
+the Audit witness key once. Operators supply the encryption rings and sender
+and retain the witness key across deployments.
 
 For the paired launcher's value-free `Local public configuration or launch
 failed` diagnostic, check the selected source's file properties, UTF-8/size and

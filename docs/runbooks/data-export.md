@@ -16,15 +16,71 @@ request, artifact and download model is in the
   four distinct keys. Labels are 1 to 32 characters of `A-Z a-z 0-9 _ -`.
 - `DataExport:MaxBytes` (optional), the bundle ceiling in bytes, 1 MiB to 64 MiB, 16 MiB
   when absent.
+- `DataExport:AuditWitnessKey` (environment `DataExport__AuditWitnessKey`), the
+  [self-export signing key](#provision-the-audit-witness-key).
 
 The API refuses to start when the ring is absent or malformed. The refusal names the
 setting and never its value; supply the setting and restart. A secret provider that
 fails to answer is reported as its own failure, not as a bad ring. A missing ring is not
 replaced with a generated key.
 
-Both settings are read once per process. A change takes effect on a host only when that
-host restarts, so restart every API host after changing either one; until then, hosts
-answer by their old values.
+Each API host reads these settings once at startup. Restart every host after changing
+configuration.
+
+## Provision the Audit witness key
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+binds an Audit read to one live self-export attempt. The API signs each page
+with a deployment-specific HMAC key. PostgreSQL verifies it inside the job's
+transaction.
+
+1. Have the database administrator apply the
+   [PostgreSQL bootstrap scripts](../../infra/compose/README.md#audit-export-bootstrap)
+   in order, including `03-audit-export.sql` on existing volumes. Apply the
+   [diagnostic privacy settings](../standards/05-database.md#database-diagnostic-privacy-qualification)
+   before deployment. Compose sets them for both development and CI.
+   Plan a maintenance window for `index_subject_export_projection`.
+   PostgreSQL rewrites `audit_log` to materialize the creation key for
+   existing rows and builds two indexes. Account for the table lock, free
+   disk and WAL. Run Audit before Identity using the shipped migration
+   order. Confirm both subject indexes and the stored generated column
+   before enabling workers. Once the projection is installed, recovery
+   requires a coordinated forward migration.
+2. Generate 32 random bytes once and store their canonical padded base64
+   encoding in the deployment secret store. Keep this key independent of
+   every encryption key. For local development, `make .env` fills the blank
+   template field on first creation. Add the key explicitly to an existing
+   private root file (mode `0600`) and retain it across runs. When the ring
+   is available, `make migrate`, `make seed` and `make demo` check the witness
+   against the active and every retained encryption key before deployment.
+   With the default local `.env`, these checks include the optional private
+   `frontend/apps/web/.env.local` projection. Repeated settings must agree
+   across both files and the process environment. An explicitly selected
+   deployment file or complete ambient migration uses no local projection.
+   The migration child never receives the ring. If the encryption ring is in
+   separate custody, have its owner verify key separation privately before
+   running migrations. A first installation persists the witness key in
+   PostgreSQL before any API startup check can refuse reuse.
+3. Supply `DataExport__AuditWitnessKey` with the
+   [migration connection and authority pair](../modules/identity/README.md#global-implementation-and-deployment)
+   from one source. Run `make migrate` without putting secrets on the command
+   line. After all schema changes succeed, the deployment child checks the
+   actual migration role and server logging settings. It installs or verifies
+   version 1 in `audit_export_private.signing_keys` in the same transaction as
+   the authority registration. A mismatch rolls back that transaction.
+   Schema-only migration leaves both registrations untouched.
+4. Give every API host the same value through `ISecretProvider`. Startup refuses
+   a missing or malformed witness key or one reused from the encryption ring.
+   A valid but different key fails verification on self export. Stop rollout on a mismatch, restore
+   the original secret from protected custody, rerun `make migrate` and restart
+   affected hosts. Never overwrite the row or substitute a new key on a rerun.
+
+The encryption ring rotation below leaves the signing key unchanged. Only
+version 1 is supported. If the signing key is lost or exposed, stop self-export
+processing and escalate for coordinated database and API recovery. Keep key
+material and signed parameters out of logs, traces, support archives and export
+bundles. Exclude signing-key rows from logical exports. Protect physical backups
+and WAL as secrets because they can contain the private table.
 
 ## What the person sees
 
@@ -32,15 +88,27 @@ The person files and downloads on `/account/data`
 ([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)):
 through a live session for that session's group, or through the retained entry for any
 group where they hold or held a Membership, of any status. Each request shows its status
-and next step; an available export shows when it stops being available, its size, any
-part that was shortened at a cap, and a download and a delete button. The download
-arrives as one `data-export.json` file, relayed by the BFF chunk by chunk; how it
-resumes, pauses and gives up is owned by
-[Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests),
-and [Capacity](#capacity) lists what that means for operations. A download that fails
-after it began ends as a failed browser download, never as a short file shown complete;
-the person downloads again. A `409 data_export_ticket_limit` tells the person to wait
-15 minutes or ask for a new copy, and `data_export_unavailable` to ask for a new copy.
+and next step. An available export shows its expiry, size, counts for collections
+shortened by a byte cap, and buttons to download or delete the file.
+
+The download is one `data-export.json` file. Direct the person to
+`sections.audit.audit_scope[0]` for coverage. In version 2 a personal request
+can include the person's activity across the institution and limited details of
+account creation and attempts. Other sections stay in the selected group,
+including invitations the person sent or accepted. An administrator-filed
+export stays in the group throughout. Version 1 files keep their original scope.
+
+In version 2 check `complete` and, if false, `truncated.reason` in that scope
+record. For `section_bytes`, the person sees the included and total counts.
+For `membership_limit`, all activity records are omitted and no total is
+available. A receipt without a count therefore cannot confirm complete coverage.
+
+The BFF relays up to eight stored chunks per read. See
+[Frontend Architecture](../standards/07-frontend-architecture.md#subject-data-requests)
+for failure recovery and [Capacity](#capacity) for the request budget.
+If a transfer fails after it starts, restart from the beginning. A temporary
+partial file may remain on the device. Reauthentication starts a new owner.
+It cannot resume a previous attachment or consume one of its tickets.
 
 ## What an administrator sees
 
@@ -65,9 +133,9 @@ while it still can be cancelled, and offers no way to delete its file.
 |---|---|
 | Start refused: `the setting DataExport:KeyRing (environment DataExport__KeyRing) is absent or malformed` | The host has no usable ring. |
 | Critical log `DataExportChunkCustodyRefused` (event 3193) with tenant, artifact, chunk index and key label | A stored chunk could not be opened: its key left the ring, or the ciphertext was altered. The subject saw `404 not_found`. Logged critical the first time an artifact is refused under a key label in the process; every repeat (the other chunks, retries) is the same event at warning. One download repeats it for the same chunk: the BFF resumes twice on a refused chunk, and with an altered chunk both resumes reach it again. A restart reports it critical again. |
-| `409 data_export_unavailable` on a ticket mint for an artifact the receipt shows `available` and `readable` | The ring no longer holds the artifact's key. Only a new export helps. |
-| `409 data_export_ticket_limit` on a ticket mint | A ticket bound is reached: the session already holds the most open tickets (it frees when one is consumed or expires), or the artifact has had its last ticket, which is final. One download can spend three tickets (the first and two resumes), so a download that failed over an altered chunk leaves its session at the bound until they expire. The numbers are in the [Identity module](../modules/identity/README.md). |
-| `learnstack_data_export_total{outcome}` | Export job runs: `completed`, `failed_too_large`, `noop`, `failed`. A steady `failed` rate means attempts keep rolling back; see [A stuck or dead export request](#a-stuck-or-dead-export-request). |
+| `409 data_export_unavailable` on a mint for an available file | The key has left the ring or the file exhausted its lifetime ticket allowance. Request a new export. |
+| `409 data_export_ticket_limit` on a ticket mint | The binding holds three open tickets. Wait for consumption or expiry (up to fifteen minutes). A failed download can have used the initial ticket and both retries. See [Identity](../modules/identity/README.md) for limits. |
+| `learnstack_data_export_total{outcome}` | Export job outcomes include `completed`, `blocked_hold`, `cancelled`, `failed_too_large`, `noop` and `failed`. `blocked_hold` and `cancelled` (confirmed account closure before publication) end this request without replacing a previous file. A steady `failed` rate means attempts keep rolling back. See [A stuck or dead export request](#a-stuck-or-dead-export-request). |
 | `learnstack_data_export_duration_seconds{outcome}`, `learnstack_data_export_bundle_bytes` | Run time and stored bundle size. Bundles near `DataExport:MaxBytes` precede `failed_too_large`. |
 | `learnstack_data_export_truncations_total` | Collections stored bundles state as truncated at their cap. Not an error; a rising rate means more people reach a section cap. |
 | `learnstack_data_export_purges_total{outcome}` | Purge job runs: `purged`, `noop`, `not_due`, `failed`. Alert on any sustained `failed`: expired ciphertext is staying in storage. `not_due` is a purge that ran before the database clock reached the expiry; the runtime retries it. |
@@ -90,21 +158,18 @@ builds its bundle and takes the shared tenant fence only for its writes, so it d
 hold up administration in its tenant; it does hold its worker for up to the job
 runtime's stage budget. Add API hosts to add export throughput.
 
-Downloads are paced by the API's admission budget, not by the export hosts: each chunk
-of 128 KiB is one API request, under the person's 60-a-minute visitor budget and the
-BFF node's 600-a-minute peer budget
-([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)
-owns how the relay pauses for them).
+Each native read carries up to eight 128 KiB chunks in a single API
+call. A 16 MiB file needs 16 reads and a 64 MiB file needs 64. Add
+one call per ticket mint, plus any retries, discovery and page requests.
+The shared limits remain 60 requests per minute per visitor and 600
+per physical peer. Older single-chunk clients spend one permit per chunk.
+See [Frontend Architecture](../standards/07-frontend-architecture.md#subject-data-requests)
+for backpressure and retry behavior.
 
-- A download moves at most about 7.5 MiB a minute: about two minutes at the default
-  16 MiB ceiling, about nine at 64 MiB. Raising `DataExport:MaxBytes` lengthens every
-  large download accordingly. A ticket lasts fifteen minutes, and the download renews
-  it before it ends (at most twice), so a download that shares its visitor address's
-  budget with others can still finish after the first ticket's end; it never outlives
-  the person's session.
-- The retained entry lives five minutes from the start of its sign-in and is never
-  extended, so a bundle above about 30 MiB rarely finishes through it; the page states
-  when the entry ends, and the person signs in again and starts the download at once.
+- A maximum file crosses at least one visitor budget window. A quiet
+  client can finish inside the five-minute entry if throughput permits.
+  Shared traffic, a slow link or a shorter credential lifetime can
+  still interrupt it. Sign in and start a new download promptly.
 - People behind one address share one visitor budget, and every person on a BFF node
   shares its peer budget: about ten concurrent large downloads on one node spend it,
   and the node's other requests get `429` for the rest of that minute.
@@ -116,6 +181,12 @@ owns how the relay pauses for them).
   [Phase 11](../roadmap/phase-11-production-hardening.md) owns distributed capacity.
 
 ## Deploying
+
+Apply Identity through `20261212160000_order_delayed_jobs_with_closure`
+before starting new workers. Follow the [account closure rollout](account-closure.md)
+to drain older workers and retain the forward migration on rollback.
+The job keys stayed at v1. Registration alone cannot establish the check
+that prevents publication after closure begins.
 
 Every API host must run a build that registers the export and purge definitions
 (`identity.data_export_*`) before anyone files an export. An older host that claims one
@@ -202,12 +273,15 @@ sealed under it to whoever also holds the ciphertext.
 
 ## A stuck or dead export request
 
-An export runs as one transactional job: it builds the bundle and counts the retained
-references with no fence held, then takes the shared tenant fence, re-reads the request
-and either commits it `completed` with its artifact or rolls back to `requested` for the
-runtime's retry (six attempts in all, the last over an hour after the first). The
-request row carries no job identity, and the job row carries the request only in its
-parameters.
+The job checks eligibility and holds before collection. It collects the
+bundle and counts with no business fence held. It takes the exclusive
+User fence, shared Tenant fence and request lock in that order, then
+rechecks before publication. Only a completed export stores a file.
+A confirmed inactive subject ends a pending request as `cancelled`. A
+hold ends it as `blocked` and the size limit can end it as `failed`.
+A retryable failure rolls the attempt back. The runtime allows six
+attempts, the last over an hour after the first. The request row has
+no job identity. The job carries the request ID in its parameters.
 
 - While the job is retrying, the receipt shows `requested`. The quarantined-jobs
   inspection of [Operator recovery](operator-recovery.md) lists only jobs in the
@@ -253,6 +327,13 @@ parameters.
 
 ## A download that lost its last chunk
 
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+keeps the relay in order. While the ticket is still usable, the server
+allows a repeated or different valid index or range. Access remains
+bound to the current caller. If closure Begin commits before publication,
+the current export is cancelled, including an administrator's request.
+A previous artifact follows the existing withdrawal path.
+
 Serving the final chunk consumes the ticket on the same transaction. A client that
 never received that response (a dropped connection) finds the ticket consumed: it mints
 a new ticket and reads the final index again. Each such mint counts against the ticket
@@ -283,8 +364,8 @@ retention sweep is Phase 11's (ADR-0107 § 6).
 ## Process and crash dumps
 
 The API processes hold decrypted export chunks, request bodies with download tickets,
-the export key ring and session material in memory. Clearing the buffers the code owns
-is best effort; managed strings, serializer internals and the runtime keep copies.
+the export key ring, Audit witness key and session material in memory. Clearing
+buffers is best effort. Managed strings, serializer internals and the runtime keep copies.
 
 - Do not collect process dumps or crash dumps from production by default.
 - A dump that is taken is personal data and a secret: store it access-controlled, never

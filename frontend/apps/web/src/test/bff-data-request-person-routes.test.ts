@@ -50,8 +50,13 @@ const ticketBody = () =>
     chunkCount: 2,
     byteCount: 131073,
   });
-const chunkBody = (index: number, shown = index) =>
-  json({ index: shown, count: 2, bytes: chunkBytes(index).toString('base64') });
+const batchBody = (startIndex = 0) =>
+  json({
+    startIndex,
+    count: 2,
+    chunkCount: startIndex + 2,
+    bytes: Buffer.concat([chunkBytes(0), chunkBytes(1)]).toString('base64'),
+  });
 
 /** A fake API: each "METHOD path" answers one response factory, and anything else is recorded and refused. */
 function api() {
@@ -235,11 +240,10 @@ describe('the person’s page in a live session reads and files through the real
     expect(wire.headers.has('location')).toBe(false);
   });
 
-  it('streams a two-chunk bundle: ticket, then chunk 0 and chunk 1 in order, as one attachment', async () => {
+  it('streams a two-chunk bundle: ticket, then one two-chunk batch, as one attachment', async () => {
     const fake = api();
     fake.on('POST', own + '/' + id + '/artifact/tickets', ticketBody);
-    let index = 0;
-    fake.on('POST', own + '/' + id + '/artifact/chunks', () => chunkBody(index++));
+    fake.on('POST', own + '/' + id + '/artifact/chunk-batches', () => batchBody());
     const f = await fixture('session', [], { transport: fake.transport });
     const wire = new DownloadWire();
     await f.run(
@@ -259,14 +263,12 @@ describe('the person’s page in a live session reads and files through the real
     expect(JSON.stringify([...wire.headers])).not.toContain(ticket);
     expect(paths(fake.transport)).toEqual([
       'POST ' + own + '/' + id + '/artifact/tickets',
-      'POST ' + own + '/' + id + '/artifact/chunks',
-      'POST ' + own + '/' + id + '/artifact/chunks',
+      'POST ' + own + '/' + id + '/artifact/chunk-batches',
     ]);
-    // The ticket is a body value of the chunk reads only; neither read carries a key or a precondition.
+    // Only the batch body carries the ticket. Neither request is keyed or conditional.
     expect(sent(fake.transport, 0).body).toEqual({});
-    expect(sent(fake.transport, 1).body).toEqual({ ticket, index: 0 });
-    expect(sent(fake.transport, 2).body).toEqual({ ticket, index: 1 });
-    for (const call of [0, 1, 2]) {
+    expect(sent(fake.transport, 1).body).toEqual({ ticket, startIndex: 0, count: 2 });
+    for (const call of [0, 1]) {
       expect(sent(fake.transport, call).headers.has('Idempotency-Key')).toBe(false);
       expect(sent(fake.transport, call).headers.has('If-Match')).toBe(false);
       expect(sent(fake.transport, call).path).not.toContain(ticket);
@@ -274,11 +276,11 @@ describe('the person’s page in a live session reads and files through the real
     expect(fake.unexpected).toEqual([]);
   });
 
-  it('refuses a chunk that names another position before any byte reaches the browser', async () => {
+  it('refuses a batch that names another position before any byte reaches the browser', async () => {
     const fake = api();
     fake.on('POST', own + '/' + id + '/artifact/tickets', ticketBody);
-    // The SDK takes a well-formed chunk of any position; the relay owns the order.
-    fake.on('POST', own + '/' + id + '/artifact/chunks', () => chunkBody(0, 1));
+    // The SDK takes a well-formed batch at another position; the relay owns the order.
+    fake.on('POST', own + '/' + id + '/artifact/chunk-batches', () => batchBody(1));
     const f = await fixture('session', [], { transport: fake.transport });
     const wire = new DownloadWire();
     const response = await f.run(
@@ -292,6 +294,7 @@ describe('the person’s page in a live session reads and files through the real
     expect(wire.bytes).toHaveLength(0);
     expect(response.html).toContain(shown(en.error.download));
     expect(response.html).not.toContain(ticket);
+    expect(fake.unexpected).toEqual([]);
   });
 
   it('answers a ticket the API refuses with that sentence and reads no chunk', async () => {
@@ -336,6 +339,7 @@ describe('the retained entry reads and files through the real SDK, selector-free
         pageInfo,
       }),
     );
+    fake.on('GET', entry + '/scope-label', () => json({ displayName: 'West\nCampus' }));
     fake.on('GET', entry + '/requests', () => json({ items: [request()], pageInfo }));
     const f = await fixture('entry', [], { transport: fake.transport });
     expect((await f.run('GET', '/account/data')).html).toContain(
@@ -349,10 +353,12 @@ describe('the retained entry reads and files through the real SDK, selector-free
         ([url]) => new URL(String(url)).pathname + new URL(String(url)).search,
       ),
     ).toEqual([
-      entry + '/scopes?limit=20',
+      entry + '/scopes?limit=5',
+      entry + '/scope-label?group=' + organization,
       entry + '/requests?group=' + organization + '&limit=20',
+      entry + '/scope-label?group=' + organization,
     ]);
-    for (const call of [0, 1]) {
+    for (const call of [0, 1, 2, 3]) {
       const headers = sent(fake.transport, call).headers;
       expect(headers.has('X-LearnStack-Native-Tenant-Id')).toBe(false);
       expect(headers.has('X-LearnStack-Native-Organization-Id')).toBe(false);
@@ -434,8 +440,7 @@ describe('the retained entry reads and files through the real SDK, selector-free
   it('streams a two-chunk retained bundle with the group in every query', async () => {
     const fake = api();
     fake.on('POST', entry + '/tickets', ticketBody);
-    let index = 0;
-    fake.on('POST', entry + '/chunks', () => chunkBody(index++));
+    fake.on('POST', entry + '/chunk-batches', () => batchBody());
     const f = await fixture('entry', [], { transport: fake.transport });
     const wire = new DownloadWire();
     await f.run(
@@ -451,12 +456,15 @@ describe('the retained entry reads and files through the real SDK, selector-free
     expect(wire.writableEnded).toBe(true);
     expect(paths(fake.transport)).toEqual([
       'POST ' + entry + '/tickets?group=' + organization,
-      'POST ' + entry + '/chunks?group=' + organization,
-      'POST ' + entry + '/chunks?group=' + organization,
+      'POST ' + entry + '/chunk-batches?group=' + organization,
     ]);
     expect(sent(fake.transport, 0).body).toEqual({ requestId: id });
-    expect(sent(fake.transport, 1).body).toEqual({ requestId: id, ticket, index: 0 });
-    expect(sent(fake.transport, 2).body).toEqual({ requestId: id, ticket, index: 1 });
+    expect(sent(fake.transport, 1).body).toEqual({
+      requestId: id,
+      ticket,
+      startIndex: 0,
+      count: 2,
+    });
     expect(fake.unexpected).toEqual([]);
   });
 });

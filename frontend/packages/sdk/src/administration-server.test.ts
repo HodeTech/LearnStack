@@ -139,6 +139,7 @@ describe('closed administration server SDK', () => {
       'listMemberships',
       'listOrganizationMemberships',
       'getMembership',
+      'getRevokedMembershipErasureTarget',
       'getOwnProfile',
       'getOwnContexts',
       'getOwnCapabilities',
@@ -166,6 +167,8 @@ describe('closed administration server SDK', () => {
       'revokeOwnDataExport',
       'mintOwnDataExportTicket',
       'readOwnDataExportChunk',
+      'readOwnDataExportChunkBatch',
+      'readRetainedDataRequestScopeLabel',
       'listRetainedDataRequestScopes',
       'listRetainedDataRequests',
       'createRetainedDataExport',
@@ -175,6 +178,7 @@ describe('closed administration server SDK', () => {
       'revokeRetainedDataExport',
       'mintRetainedDataExportTicket',
       'readRetainedDataExportChunk',
+      'readRetainedDataExportChunkBatch',
       'listDataRequests',
       'getDataRequest',
       'createDataExportForSubject',
@@ -532,6 +536,38 @@ describe('closed administration server SDK', () => {
       await sdk.getOwnContexts(),
     ])
       expect(result.kind).toBe('success');
+  });
+
+  it('validates the exact revoked Membership erasure target before disclosure', async () => {
+    const projection = {
+      membershipId: member,
+      status: 'Revoked',
+      revokedAt: '2026-12-12T08:20:00+00:00',
+    };
+    let body: unknown = projection;
+    const transport = vi.fn<AdministrationFetch>(async () => json(body));
+    const sdk = createAdministrationServerSdk(transport);
+
+    expect((await sdk.getRevokedMembershipErasureTarget(member)).kind).toBe('success');
+    expect(transport).toHaveBeenCalledWith(
+      `/api/v1/identity/memberships/${member}/erasure-target`,
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    for (const rejected of [
+      { ...projection, membershipId: organization },
+      { ...projection, status: 'Active' },
+      { ...projection, revokedAt: '2026-02-31T08:20:00Z' },
+      { ...projection, displayName: 'private-canary' },
+    ]) {
+      body = rejected;
+      expect((await sdk.getRevokedMembershipErasureTarget(member)).kind).toBe('invalid-response');
+    }
+
+    transport.mockClear();
+    expect((await sdk.getRevokedMembershipErasureTarget('../account/site')).kind).toBe(
+      'invalid-request',
+    );
+    expect(transport).not.toHaveBeenCalled();
   });
 
   it('rejects nested internal data, invalid page coherence and foreign entry origins', async () => {

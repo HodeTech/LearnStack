@@ -386,7 +386,7 @@ Enforcement:
 
 - The Roslyn analyzer `LearnStackException-DomainExceptionThrow` flags every
   `throw new DomainException(...)` outside aggregate invariant guards as a
-  Warning (Phase 02a) and as an Error after Phase 03 exit.
+  compiler Error in the Domain and Application projects.
 - Architecture test `Domain_Methods_Do_Not_Throw_For_Expected_Cases` walks
   `Result<T>`-returning methods and asserts the analyzer's report is empty.
 
@@ -401,9 +401,8 @@ defines `LS0002` (`LearnStackException-SensitiveExceptionMessage`): a bounded
 sensitive-name guard on directly thrown exception string arguments, across all
 production C# projects. The analyzer shares the runtime token matcher; it does
 not trace earlier values, inspect literal contents or cover JavaScript/TypeScript.
-Warning severity remains visible in CI until Phase 03 exit, when both `LS0001`
-and `LS0002` become Errors. A justified public-metadata false positive may be
-suppressed at that exact site; never silence the rule project-wide.
+Both `LS0001` and `LS0002` are Errors in local and CI builds. A
+justified public-metadata false positive may be suppressed at its exact site.
 
 ## Controller Mapping — `Result<T>` → `IActionResult`
 

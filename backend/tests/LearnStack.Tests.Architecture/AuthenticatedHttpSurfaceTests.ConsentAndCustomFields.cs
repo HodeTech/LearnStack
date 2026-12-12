@@ -46,6 +46,8 @@ public sealed partial class AuthenticatedHttpSurfaceTests
             || action.DeclaringType != controller || endpoint.Controller != controller.FullName
             || endpoint.Request != (action.Name switch
             {
+                "ScopeLabel" => typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadRetainedDataRequestScopeLabelQuery),
+                "ReadChunkBatch" => typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ReadRetainedDataExportChunkBatchCommand),
                 "Scopes" => typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ListRetainedDataRequestScopesQuery),
                 "Requests" => typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.ListRetainedDataRequestsQuery),
                 "CreateExport" => typeof(LearnStack.Modules.Identity.Application.Contracts.DataRequests.CreateRetainedDataExportCommand),

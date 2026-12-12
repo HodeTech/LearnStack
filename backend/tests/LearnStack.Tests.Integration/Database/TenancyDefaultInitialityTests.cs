@@ -78,17 +78,64 @@ public sealed class TenancyDefaultInitialityTests(SchemaFixture schema)
         {
             await AnnounceAsync(app, transaction, graph.Tenant);
             await InsertGraphAsync(app, transaction, graph, edited: false);
+            Assert.True(await IdentityMembershipFixture.ScalarAsync<bool>(app, transaction,
+                "SELECT public.fn_tenancy_tenant_created_in_xact(@id)", ("id", graph.Tenant)));
             // No preliminary UPDATE or advisory acquisition: this is the actual INSERT-first shape.
             await AssignDefaultAsync(app, transaction, graph);
             await ExecuteAsync(app, transaction, "SET CONSTRAINTS ALL IMMEDIATE");
             await transaction.CommitAsync();
         }
 
+        Assert.True(await IdentityMembershipFixture.ScalarAsync<bool>(app, null,
+            "SELECT to_regclass('pg_temp.ls_tenant_creations') IS NULL AND NOT public.fn_tenancy_tenant_created_in_xact(@id)",
+            ("id", graph.Tenant)));
         var after = await ReadAsync(database, graph);
         Assert.Equal(graph.First, after.DefaultOrganizationId);
         Assert.Equal(1L, after.Version);
         Assert.Equal("Active", after.FirstOrganizationStatus);
         Assert.Equal(2L, after.ActiveOrganizations);
+    }
+
+    [Fact]
+    public async Task Upgrading_a_populated_database_does_not_grant_fresh_creation_authority_to_retained_rows()
+    {
+        await using var database = await DisposableSchemaDatabase.CreateAsync(schema.Postgres, applyMigrations: false);
+        await MigrationChains.ApplyBeforeCreationWitnessesAsync(database.MigrationConnectionString);
+        var graph = await CreateRetainedGraphAsync(database, edited: false);
+        var role = Guid.CreateVersion7();
+        await using var app = await OpenAppAsync(database);
+        await using (var initial = await app.BeginTransactionAsync())
+        {
+            await AnnounceAsync(app, initial, graph.Tenant);
+            await LockTenantAsync(app, initial, graph.Tenant);
+            await ExecuteAsync(app, initial, """
+                INSERT INTO public.roles(id,tenant_id,built_in_key,permission_scope,created_at,created_by)
+                VALUES(@role,@tenant,'Instructor','Tenant',clock_timestamp(),@actor)
+                """, ("role", role), ("tenant", graph.Tenant), ("actor", UserId.SystemActor.Value));
+            await initial.CommitAsync();
+        }
+
+        await MigrationChains.ApplyAllAsync(database.MigrationConnectionString);
+        await using var transaction = await app.BeginTransactionAsync();
+        await AnnounceAsync(app, transaction, graph.Tenant);
+        Assert.True(await IdentityMembershipFixture.ScalarAsync<bool>(app, transaction, """
+            SELECT NOT public.fn_tenancy_tenant_created_in_xact(@tenant)
+               AND NOT public.fn_identity_role_created_in_xact(@role)
+               AND EXISTS (SELECT 1 FROM public.roles WHERE id=@role)
+            """, ("tenant", graph.Tenant), ("role", role)));
+        await transaction.SaveAsync("before_grant");
+        await LockTenantAsync(app, transaction, graph.Tenant);
+        var grant = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(app, transaction, """
+            INSERT INTO public.role_permission_grants(tenant_id,role_id,permission_scope,permission_key)
+            VALUES(@tenant,@role,'Tenant',@key)
+            """, ("tenant", graph.Tenant), ("role", role),
+            ("key", LearnStack.Modules.Identity.Domain.IdentityFoundationManifest.ProfileWrite)));
+        Assert.Equal("P0304", grant.SqlState);
+        await transaction.RollbackAsync("before_grant");
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => AssignDefaultAsync(app, transaction, graph));
+        Assert.Equal("P0311", refused.SqlState);
+        await transaction.RollbackAsync();
+        Assert.Null((await ReadAsync(database, graph)).DefaultOrganizationId);
     }
 
     [Fact]

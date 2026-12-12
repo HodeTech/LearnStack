@@ -12,6 +12,7 @@ Decided in
 | Route | Does | Permission |
 |---|---|---|
 | `GET /api/platform/v1/data-requests` | Lists the requests that need an operator, closures included (the [inspection](data-erasure.md#inspect)) | `platform.data_request.read` |
+| `GET /api/platform/v1/data-requests/{requestId}/closure-blockers` | Returns the served groups that block one begun closure and their current open erasure IDs | `platform.data_request.read` |
 | `POST /api/platform/v1/data-requests/{requestId}/begin-closure` | Fences the person, judges the closure, makes the account Closing and fans the closure out (a **Begin**) | `platform.data_request.write` |
 | `POST /api/platform/v1/data-requests/{requestId}/finalize-closure` | Redacts the person's audit rows, deletes their identity-provider account, makes the account Closed and completes every request of the closure (a **Finalize**) | `platform.data_request.write` |
 
@@ -19,8 +20,18 @@ Authentication, the token profile and how a grant is given are in
 [Platform operator access](operator-access.md). The served operator document,
 `platform-v1`, is the contract for these routes, and it is the only client there is.
 
-Begin runs on `ConnectionStrings:PlatformAdmin` and needs the Identity migrations up to
-`20261123130000_harden_closure_request_guard` applied: without
+Begin runs on `ConnectionStrings:PlatformAdmin`. Before starting the new
+workers, apply the Identity migrations through
+`20261212160000_order_delayed_jobs_with_closure`. This includes
+`20261212080200_require_account_closure_witness` for Begin and Finalize.
+Hold Begin during the rollout. Drain every old API and job host before
+resuming it. Older hosts recognize the same jobs and can still prepare mail
+or publish after Begin. New hosts need both eligibility functions, and a
+missing function can exhaust retries. Keep the forward migration on
+rollback and use only workers that implement [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md),
+including for accounts already Closing or Closed.
+
+The User transition requires a due or fulfilling request of that person. Without
 `20261123100000_admit_account_closure` the platform role cannot read the person's
 Memberships, and the act fails with a permission error, a `500` named in the API's log.
 Its fan-out runs on the application role, as each group's own act, and needs
@@ -30,8 +41,7 @@ a `500` before it enters the platform scope, so nothing changes. Begin also asks
 person's identity-provider account: with no client secret configured, or for a provider
 identifier the client refuses, a Begin of a closure that has not begun is refused on
 `errors.provider` before anything changes (a repeat of a begun closure resumes and
-asks nothing). Finalize runs on the same credential and needs the Identity migrations
-through `20261211234500_force_closure_receipt_row_security`. It checks that receipt
+asks nothing). Finalize runs on the same platform credential. It checks that receipt
 storage has forced row security and that the platform role can read and insert
 receipts before it redacts audit rows or calls the account removal client.
 
@@ -70,13 +80,20 @@ admits no session, and no in-product status remains
   the lists are oldest due first and cannot be filtered by tenant or person.
 - **Restoring a deleted account.** Once Finalize's provider step deleted the person's
   identity-provider account, nothing here recreates it.
-- **Two delayed consumers that do not read the account's status.** Between a Begin and
-  the erasure job of a group, an invitation e-mail the person issued in that group may
-  still be sent (the job then revokes the invitation, and its acceptance is refused),
-  and an export the person filed before the Begin may still store its artifact (the job
-  then withdraws it). You need do nothing: the group's erasure job ends both. Closing
-  them needs a read of the person's account status in those two jobs, which
-  [Phase 03](../roadmap/phase-03-identity-admin.md) owns.
+- **Recall of prepared mail.** An invitation delivery plan committed
+  before Begin may still reach SMTP and record its outcome. Acceptance
+  requires current admission. [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+  stops new plans after Begin and cancels pending exports of the person
+  before publication. Existing artifacts retain their withdrawal path.
+  A failed check retries through the job runtime. Do not resend an
+  invitation or recreate a request to compensate.
+- **A tenant where the person never held a Membership.** A refused invitation
+  can leave an actor row there. Finalize covers Membership tenants and the
+  platform sentinel. The other tenant's row retains the actor reference,
+  IP address, user agent and any captured e-mail. Treat it as linkable data.
+  [Phase 11 Data Operations](../roadmap/phase-11-production-hardening.md)
+  owns its retention and purge under
+  [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
 - **Three records this closure leaves as they are.** An administrator who files an
   export or an erasure for a closed person's Revoked Membership is refused with `409`
   `lockey_subject_not_admitted`, and the refusal's row in that tenant names the
@@ -337,14 +354,24 @@ A required group is not ready while its newest erasure is still `scheduled` or
 `fulfilling`, failed or was cancelled, completed before the person's first closure began
 (the person was admitted to the group again since), or does not hold every Membership
 the person has in the group. Repeating Begin can start a new erasure or re-queue a
-dead job. If an open erasure's snapshot predates a re-admission, Begin reports its
-group as `waiting` until the existing erasure is completed. The Finalize `409` names
-no group, and the
-inspection cannot be filtered by person, so complete every due erasure of `origin`
-`self` or `administrator` listed under `awaiting_privileged_step` through the [erasure
-completion](data-erasure.md#complete-an-erasure), which is your routine duty anyway,
-then repeat Begin: its fan-out replaces a completed short erasure with a fan-out of the
-whole group.
+dead job. Use the closure's `closure-blockers` read after a Finalize `409` on
+`errors.groups`. It takes only the closure request ID and an optional `ticket`
+query field. The response carries each blocking tenant and organization, a
+reason, and the current open erasure ID when one exists. An empty list means
+the required groups are ready. A scheduled closure returns `409`. An absent
+request, a completed closure or a request of another kind returns `404`.
+
+| Reason | Operator action |
+|---|---|
+| `erasure_scope_short` | If the open self or administrator erasure has reached `awaiting_privileged_step`, complete that exact request through the [erasure completion](data-erasure.md#complete-an-erasure). Repeat Begin to cover the full group. |
+| `erasure_pending` | Check the current erasure's job. Repeat Begin if its fan-out needs to recover. |
+| `erasure_required` | Repeat Begin to start an erasure for this group. |
+| `export_outstanding` | Repeat Begin to resume the group's erasure and export withdrawal. Check the group's recorded request outcome before retrying Finalize. |
+
+The scope commits the general platform entry and the sensitive-read audit
+together before the query. The latter records the method, route template and
+closure request ID. Both carry the supplied ticket. If either write fails,
+neither row commits and no blocker data is returned.
 
 ## Finalize
 

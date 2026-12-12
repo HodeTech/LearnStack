@@ -18,6 +18,8 @@ public sealed partial class IdentityAuditConventionTests
     private const string BindingService = "LearnStack.Modules.Identity.Infrastructure.Bindings.GlobalIdentityBindingService";
     private const string InitialMigration = "LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.create_identity_schema";
     private const string Installer = "LearnStack.Infrastructure.Audit.IdentityCreationWitnessInstaller";
+    private const string ExportInstaller = "LearnStack.Infrastructure.Audit.SubjectExportInstaller";
+    private const string ExportMigration = "LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.bind_subject_export_projection";
     private const string RebindInstaller = "LearnStack.Infrastructure.Audit.IdentityRebindAuditInstaller";
     private const string RebindDdl = "LearnStack.Modules.Identity.Infrastructure.Persistence.IdentityAuthorityRebindDdl";
     private const string RebindRun = "LearnStack.Modules.Identity.Infrastructure.Bindings.IdentityIssuerRebind";
@@ -26,6 +28,8 @@ public sealed partial class IdentityAuditConventionTests
     private const string InvitationStager = "LearnStack.Modules.Identity.Infrastructure.Invitations.InvitationEmailStager";
     // ADR-0107 § 2: the data-request job store confirms its caller is one of the export or erasure roots, as the invitation job store does.
     private const string DataRequestJobStore = "LearnStack.Modules.Identity.Infrastructure.DataRequests.DataRequestStore";
+    private const string ExportAdmission = "LearnStack.Application.Jobs.BackgroundJobExecutionAdmission";
+    private const string ExportAttempt = "LearnStack.Application.Jobs.SubjectExportAttempt";
     private const string InvitationProducer = "LearnStack.Application.Messaging.ProducerExecution";
     private const string InvitationJobOrigin = InvitationProducer + "/JobOrigin";
     private const string InvitationRegistration = "LearnStack.Modules.Identity.Infrastructure.Invitations.InvitationEmailRegistration";
@@ -81,6 +85,16 @@ public sealed partial class IdentityAuditConventionTests
         Callers(Installer, "Remove").Should().Equal(InitialMigration + ".Down");
         // ADR-0104: the rebind role's audit_log grant and policy arm have one central owner and one caller.
         Callers(RebindInstaller, "Install").Should().Equal(RebindDdl + ".Add");
+        var export = module.GetType(ExportMigration);
+        export.Should().NotBeNull();
+        Il.MethodsNaming(export!, ExportInstaller).Should().Equal("Up");
+        Callers(ExportInstaller, "Install").Should().Equal(ExportMigration + ".Up");
+        var call = export.Methods.Single(method => method.Name == "Up").Body.Instructions
+            .Single(instruction => instruction.Operand is MethodReference target && target.DeclaringType.FullName == ExportInstaller);
+        var original = call.OpCode;
+        call.OpCode = OpCodes.Ldftn;
+        try { CoreEdgeViolations(export).Should().NotBeEmpty("the projection installer must not escape as a delegate"); }
+        finally { call.OpCode = original; }
         foreach (var owner in new[] { InvitationJobStore, InvitationStager, DataRequestJobStore })
         {
             var adapter = module.GetType(owner);
@@ -183,10 +197,24 @@ public sealed partial class IdentityAuditConventionTests
                 or "LearnStack.Application.Persistence.TransactionExecutionCoordinator/PreparedGlobalIdentityOwner"
                 || type.FullName == InitialMigration && reference.FullName == Installer
                 || type.FullName == RebindDdl && reference.FullName == RebindInstaller
+                || type.FullName == ExportMigration && reference.FullName == ExportInstaller
                 || type.FullName is InvitationJobStore or InvitationStager or DataRequestJobStore
                     && reference.FullName is InvitationProducer or InvitationJobOrigin
+                || type.FullName == DataRequestJobStore && reference.FullName is ExportAdmission or ExportAttempt
                 || type.FullName == InvitationRegistration && reference.FullName == FrameworkRequests;
             if (!allowed) yield return type.FullName + " -> " + reference.FullName;
+        }
+        if (type.FullName == ExportMigration)
+        {
+            var sites = Il.Methods(type).Where(method => method.Definition.HasBody)
+                .SelectMany(method => method.Definition.Body.Instructions.Select(instruction => (method.DeclaredAs, Instruction: instruction)))
+                .Where(site => site.Instruction.Operand is MethodReference reference && reference.DeclaringType.FullName == ExportInstaller)
+                .ToArray();
+            if (sites.Length != 1 || sites[0].DeclaredAs != "Up" || sites[0].Instruction.OpCode != OpCodes.Call
+                || sites[0].Instruction.Operand is not MethodReference { Name: "Install", HasThis: false } target
+                || target.Parameters.Count != 1 || target.Parameters[0].ParameterType.FullName != "Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder")
+                yield return "The subject export migration must invoke the exact Audit installer once";
+            yield break;
         }
         if (type.FullName == InvitationRegistration)
         {
@@ -211,6 +239,15 @@ public sealed partial class IdentityAuditConventionTests
                     && site.Target.Name == name && site.Instruction.OpCode == OpCodes.Callvirt) != 1)
                 yield return type.FullName + " requires its exact producer member " + name;
         foreach (var call in calls)
+        {
+            // ADR-0111: the projection can verify this export's attempt, never enter or change an owner.
+            if (type.FullName == DataRequestJobStore
+                && (call.DeclaredAs == "RequireExportAttempt" && call.Instruction.OpCode == OpCodes.Call
+                        && call.Target.DeclaringType.FullName == ExportAdmission && call.Target.Name == "RequireSubjectExport"
+                    || call.DeclaredAs == "ExportPublishAllowedAsync" && call.Target.DeclaringType.FullName == ExportAttempt
+                        && (call.Instruction.OpCode == OpCodes.Callvirt && call.Target.Name is "get_JobId" or "get_AttemptId" or "get_Parameters" or "get_Deadline"
+                            || call.Instruction.OpCode == OpCodes.Call && call.Target.Name == "op_Inequality")))
+                continue;
             if (call.DeclaredAs != owner || call.Instruction.OpCode != OpCodes.Callvirt
                 || !(call.Target.DeclaringType.FullName == InvitationProducer && call.Target.Name is "CaptureJobOrigin" or "RequireJobOrigin"
                     || call.Target.DeclaringType.FullName == InvitationProducer + "/JobOrigin"
@@ -218,6 +255,7 @@ public sealed partial class IdentityAuditConventionTests
                             : type.FullName == DataRequestJobStore ? call.Target.Name is "get_ParentJobId" or "get_OperationType" or "get_Announcement"
                             : call.Target.Name is "get_OperationType" or "get_Announcement")))
                 yield return type.FullName + " acquired an unapproved producer member or alias: " + call.Target.FullName;
+        }
     }
 
     private static string[] Callers(string typeName, string methodName) => ProductionAssemblies.All()

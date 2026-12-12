@@ -8,7 +8,7 @@ import type { IngressContext } from '../ingress.js';
 import type { PublicAdmissionHolder } from '../public-admission-runtime.js';
 import { PUBLIC_API_DEADLINE_MS, MAX_PUBLIC_RESPONSE_BYTES } from '../public-api-limits.js';
 import { BFF_COOKIES, bffCookies, bffCookie, clearBffCookie } from './cookies.js';
-import { bffForm, bffQuery, exactBffOrigin } from './http-input.js';
+import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-input.js';
 import type { BffHttpRequest } from './http-input.js';
 import { BffInputError } from './input-error.js';
 import type { InvitationResponseLease } from './invitation-session.js';
@@ -120,16 +120,7 @@ export function createNativeInvitationHandler(
     transport: typeof fetch;
   }>,
 ) {
-  const providerOrigin = new URL(input.providerOrigin).origin;
-  if (
-    providerOrigin !== input.providerOrigin ||
-    !(
-      providerOrigin.startsWith('https://') ||
-      (new URL(providerOrigin).protocol === 'http:' &&
-        ['localhost', '127.0.0.1', '[::1]'].includes(new URL(providerOrigin).hostname))
-    )
-  )
-    throw new Error('Invitation provider unavailable');
+  const providerOrigin = checkProviderOrigin(input.providerOrigin);
   return async (
     binding: IngressContext,
     request: IncomingMessage,

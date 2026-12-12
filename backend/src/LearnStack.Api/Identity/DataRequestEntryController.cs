@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace LearnStack.Api.Identity;
 
 /// <summary>
-/// The retained own-scope native entry of the subject's data requests (ADR-0106 § 9, ADR-0107 § 4, § 5, § 7): nine key-less
+/// The retained own-scope native entry of the subject's data requests (ADR-0106 § 9, ADR-0107 § 4, § 5, § 7): eleven key-less
 /// <c>OwnDataRequestEntry</c> operations reached only through the selector-free native session source, for a person
 /// whose Membership is Suspended, Revoked or gone. The request each action sends is the exact one the
 /// <see cref="OwnDataRequestSubjectSource"/> captured before authorization, never a fresh binding of the input, so the
@@ -33,6 +33,18 @@ public sealed class DataRequestEntryController(ISender sender, ITenantContext te
         return Ok(new RetainedDataRequestScopePageResponse(result.Value.Items.Select(group => new RetainedDataRequestScopeResponse(
                 group.TenantId.Value.ToString("D"), group.OrganizationId?.Value.ToString("D"))).ToArray(),
             new(result.Value.NextCursor, null, result.Value.NextCursor is not null, false)));
+    }
+
+    [HttpGet("scope-label", Name = "ReadRetainedDataRequestScopeLabel")]
+    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme,
+        Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.RetainedDataRequestScopeLabelOperation)]
+    [OperationPolicy(typeof(ReadRetainedDataRequestScopeLabelQuery))]
+    [ProducesResponseType<RetainedDataRequestScopeLabelResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ScopeLabel(CancellationToken cancellationToken)
+    {
+        if (HttpContext.Features.Get<OwnDataRequestEntryRequest>()?.Request is not ReadRetainedDataRequestScopeLabelQuery request) return AdministrationHttpInput.Invalid();
+        var result = await sender.Send(request, cancellationToken);
+        return result.IsFailure ? result.ToActionResult() : Ok(new RetainedDataRequestScopeLabelResponse(result.Value.DisplayName));
     }
 
     [HttpGet("requests", Name = "ListRetainedDataRequests")]
@@ -131,5 +143,17 @@ public sealed class DataRequestEntryController(ISender sender, ITenantContext te
         if (HttpContext.Features.Get<OwnDataRequestEntryRequest>()?.Request is not ReadRetainedDataExportChunkCommand request) return AdministrationHttpInput.Invalid();
         var result = await sender.Send(request, cancellationToken);
         return result.IsFailure ? result.ToActionResult() : new DataExportChunkResult(result.Value);
+    }
+
+    [HttpPost("chunk-batches", Name = "ReadRetainedDataExportChunkBatch")]
+    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme,
+        Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.RetainedDataExportChunkBatchOperation)]
+    [OperationPolicy(typeof(ReadRetainedDataExportChunkBatchCommand))]
+    [ProducesResponseType<DataExportChunkBatchResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReadChunkBatch(CancellationToken cancellationToken)
+    {
+        if (HttpContext.Features.Get<OwnDataRequestEntryRequest>()?.Request is not ReadRetainedDataExportChunkBatchCommand request) return AdministrationHttpInput.Invalid();
+        var result = await sender.Send(request, cancellationToken);
+        return result.IsFailure ? result.ToActionResult() : new DataExportChunkBatchResult(result.Value);
     }
 }

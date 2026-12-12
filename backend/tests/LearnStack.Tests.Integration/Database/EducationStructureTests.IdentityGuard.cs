@@ -87,7 +87,7 @@ public sealed partial class EducationStructureTests
                 ELSE
                     IF TG_OP = 'UPDATE' THEN RAISE EXCEPTION 'identity graph is invalid' USING ERRCODE = 'P0304'; END IF;
                     target_role := CASE WHEN TG_OP = 'DELETE' THEN OLD.role_id ELSE NEW.role_id END;
-                    SELECT role.permission_scope, role.built_in_key, role.xmin = pg_current_xact_id()::text::xid
+                    SELECT role.permission_scope, role.built_in_key, public.fn_identity_role_created_in_xact(role.id)
                         INTO role_scope, role_key, parent_fresh FROM public.roles AS role
                         WHERE role.tenant_id = target_tenant AND role.id = target_role FOR KEY SHARE;
                     IF NOT FOUND OR role_scope IS DISTINCT FROM (CASE WHEN TG_OP = 'DELETE' THEN OLD.permission_scope ELSE NEW.permission_scope END)

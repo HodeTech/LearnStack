@@ -879,6 +879,7 @@ describe('ADR-0053 production public boundaries', () => {
       'native-consent-http',
       'native-data-request-http',
       'data-request-html',
+      'retained-activity-html',
       'data-request-copy',
       'data-export-download',
       'native-contract',

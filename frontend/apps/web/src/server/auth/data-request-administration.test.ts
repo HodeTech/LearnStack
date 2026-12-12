@@ -514,7 +514,7 @@ describe('administrator data-request pages: native preparation (ADR-0106 §§ 3,
     expect(isNativeReturnPath('/studio/data-requests/' + requestId + '?result=export')).toBe(false);
   });
 
-  it('admits the erasure page with only one canonical Membership and reads nothing about it', async () => {
+  it('admits a canonical candidate only through the exact-group revoked Membership read', async () => {
     expect(nativeDocumentPlan(erasurePage, false)).toEqual({
       target: '/studio/data-requests/erasure',
       kind: 'data_request_erasure',
@@ -542,10 +542,35 @@ describe('administrator data-request pages: native preparation (ADR-0106 §§ 3,
       '/studio/data-requests/' + requestId + '?membership=' + memberId,
     ])
       expect(() => nativeDocumentPlan(target, false), target).toThrow();
-    const test = fixture({});
+    const target = { membershipId: memberId, status: 'Revoked', revokedAt: '2026-11-23T12:00:00Z' };
+    const test = fixture({
+      getRevokedMembershipErasureTarget: success({ ...target, displayName: 'not-for-the-page' }),
+    });
     const view = ready(await test.load(erasurePage), 'data_request_erasure');
-    expect(view).toEqual({ kind: 'data_request_erasure', membershipId: memberId });
-    expect(test.operations()).toEqual([{ kind: 'getOwnCapabilities' }, { kind: 'getOwnProfile' }]);
+    expect(view).toEqual({ kind: 'data_request_erasure', target });
+    expect(test.operations()).toEqual([
+      { kind: 'getOwnCapabilities' },
+      { kind: 'getOwnProfile' },
+      { kind: 'getRevokedMembershipErasureTarget', id: memberId },
+    ]);
+    const bare = fixture({});
+    expect(
+      ready(await bare.load('/studio/data-requests/erasure'), 'data_request_erasure').target,
+    ).toBeNull();
+    expect(bare.operations()).toEqual([{ kind: 'getOwnCapabilities' }, { kind: 'getOwnProfile' }]);
+    for (const [reply, status] of [
+      [refused(404), 404],
+      [refused(403), 403],
+      [refused(429), 429],
+      [success({ ...target, membershipId: otherMember }), 503],
+      [success({ ...target, status: 'Active' }), 503],
+      [success({ ...target, revokedAt: 'unknown' }), 503],
+    ] as const) {
+      const denied = fixture({ getRevokedMembershipErasureTarget: reply });
+      const response = await denied.load(erasurePage);
+      expect(response.outcome).toMatchObject({ kind: 'failure', status });
+      expect(JSON.stringify(response)).not.toContain(memberId);
+    }
     // The erasure page is the one recovery and redirect target that carries a query; queries never return authority.
     expect(dataRequestErasureTarget(memberId)).toBe(erasurePage);
     expect(() => dataRequestErasureTarget(memberId.toUpperCase())).toThrow();

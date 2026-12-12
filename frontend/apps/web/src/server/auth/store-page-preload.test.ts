@@ -485,10 +485,24 @@ describe('Store page preparation through the actual private native port', () => 
     expect(f.administration).toHaveBeenCalledTimes(calls);
   });
 
-  it("prepares a Revoked Membership's erasure page with its one query and no member read (ADR-0106 § 3)", async () => {
+  it('prepares erasure with only the exact revoked Membership read (ADR-0109)', async () => {
     const f = fixture();
     const active = await f.login();
     const membershipId = '019a154b-0000-7000-8000-000000000011';
+    const target = { membershipId, status: 'Revoked' as const, revokedAt: '2026-11-23T12:00:00Z' };
+    const original = f.administration.getMockImplementation()!;
+    f.administration.mockImplementation(async (...args) =>
+      args[2].kind === 'getRevokedMembershipErasureTarget'
+        ? {
+            kind: 'success',
+            status: 200,
+            etag: null,
+            location: null,
+            replayed: false,
+            data: target,
+          }
+        : original(...args),
+    );
     const prepared = page(
       await document(f, active.binding, {
         target: '/studio/data-requests/erasure?membership=' + membershipId,
@@ -497,12 +511,13 @@ describe('Store page preparation through the actual private native port', () => 
     expect(prepared.target).toBe('/studio/data-requests/erasure');
     expect(prepared.outcome).toEqual({
       kind: 'ready',
-      view: { kind: 'data_request_erasure', membershipId },
+      view: { kind: 'data_request_erasure', target },
     });
     expect(prepared.formKeys).toHaveLength(32);
     expect(f.administration.mock.calls.map((call) => call[2].kind)).toEqual([
       'getOwnCapabilities',
       'getOwnProfile',
+      'getRevokedMembershipErasureTarget',
     ]);
     const calls = f.administration.mock.calls.length;
     for (const target of [

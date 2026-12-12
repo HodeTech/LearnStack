@@ -136,6 +136,7 @@ public sealed partial class OperationPermissionConventionTests
             (typeof(ReadRoleReceiptQuery), false, [new([roleAdmin])]),
             (typeof(ReadMembershipReceiptQuery), false, [new([membershipAdmin]), new([organizationAdmin])]),
             (typeof(ReadMemberProfileReceiptQuery), false, [new([membershipAdmin]), new([organizationAdmin])]),
+            (typeof(ReadRevokedMembershipForErasureQuery), false, [new([membershipAdmin]), new([organizationAdmin])]),
             (typeof(GetMembershipDetailQuery), false,
                 [new([membershipAdmin], OperationReadScope.Tenant), new([organizationAdmin])]),
             (typeof(SetMembershipProfileCommand), false,

@@ -80,9 +80,15 @@ public sealed partial class ClosureFanOutTests : IAsyncLifetime
                 RoleId(SchemaFixture.TenantA, BuiltInRoleKey.Learner, PermissionScope.Tenant));
             await admission.CommitAsync();
         }
-        await CloseAsync(PersonA);
+        await FileAsync(TenantWideA, PersonA, [LearnerMembershipA, readmitted], "export");
+        var closure = await CloseAsync(PersonA);
         await using var host = Host(new Grants(true));
         await using var services = host.Services.CreateAsyncScope();
+        var recovery = services.ServiceProvider.GetRequiredService<IAccountClosureOperatorOperations>();
+
+        var pending = await recovery.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(closure), closure);
+        pending.Blockers.Single(blocker => blocker.TenantId == SchemaFixture.TenantA && blocker.OrganizationId is null)
+            .Should().Be(new ClosureBlocker(SchemaFixture.TenantA, null, "erasure_scope_short", old));
 
         (await FanOutAsync(host, [TenantWideA])).Should().Equal([new ClosureGroupReport(TenantWideA, ClosureGroupOutcome.Waiting)]);
         (await RequestsAsync(TenantWideA)).Should().ContainSingle(row => row.Id == old && row.Status == "awaiting_privileged_step");
@@ -95,6 +101,9 @@ public sealed partial class ClosureFanOutTests : IAsyncLifetime
         fresh.Snapshot.Should().Be(Snapshot([LearnerMembershipA, readmitted]));
         (await RunJobAsync(host, TenantWideA, fresh.Id)).Committed();
         (await MembershipAsync(TenantWideA, readmitted)).Status.Should().Be("Revoked");
+        var recovered = await recovery.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(closure), closure);
+        recovered.Blockers.Should().NotContain(blocker => blocker.TenantId == SchemaFixture.TenantA && blocker.OrganizationId == null,
+            "settling the exact short erasure unlocks fan-out and withdrawal of the pending export");
     }
 
     [Theory]

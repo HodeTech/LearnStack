@@ -8,7 +8,21 @@ public static class TenancyRetainedDefaultDdl
     public static void Install(MigrationBuilder migration)
     {
         ArgumentNullException.ThrowIfNull(migration);
-        migration.Sql("""
+        migration.Sql(Installation);
+    }
+
+    internal static void BindTenantCreation(MigrationBuilder migration)
+    {
+        var start = Installation.IndexOf("CREATE OR REPLACE FUNCTION public.fn_tenancy_administration_guard()", StringComparison.Ordinal);
+        const string original = "tenant.xmin=pg_current_xact_id()::text::xid";
+        var guard = Installation[start..];
+        if (guard.Split(original, StringSplitOptions.None).Length != 2)
+            throw new InvalidOperationException("Expected a single initial Tenant predicate.");
+        migration.Sql(guard.Replace(original, "public.fn_tenancy_tenant_created_in_xact(tenant.id)", StringComparison.Ordinal)
+            .Replace("-- xmin proves tuple creation only after", "-- The creation receipt is read only after", StringComparison.Ordinal));
+    }
+
+    private const string Installation = """
             -- The migration owner is itself subject to FORCE RLS. These DDL locks
             -- exclude concurrent table use until this transaction restores RLS and
             -- commits; no runtime connection observes an unprotected relation.
@@ -120,6 +134,5 @@ public static class TenancyRetainedDefaultDdl
             $guard$;
             REVOKE ALL ON FUNCTION public.fn_tenancy_administration_guard()
                 FROM PUBLIC, learnstack_app, learnstack_platform, learnstack_outbox_admin;
-            """);
-    }
+            """;
 }

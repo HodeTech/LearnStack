@@ -322,10 +322,9 @@ cannot enqueue. P02b-3 delivers production acceptance and subscriber execution w
 ADR-0006 Amendment 1, ADR-0010 and the glossary all specify, with a 200 ms poll no job
 schedule expresses. This phase hosts it in `LearnStack.Api`, the only web host.
 `LearnStack.Tools.Seeder` is a separate one-shot executable, not a worker host.
-P02b-2 Step 3 registers the mandatory hosted processor. The corpus's gateway
-route table puts `/admin/hangfire*` on that
-host ([API Gateway](../architecture/30-api-gateway.md), route id 3, upstream
-`learnstack-api`), and the production image is
+P02b-2 Step 3 registers the mandatory hosted processor.
+[ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) assigns
+operator recovery to the application API. The production image is
 [Phase 11](phase-11-production-hardening.md)'s. A second worker host is not a
 configuration change — a second process consuming an integration event is ADR-0035's
 Dapr trigger verbatim — so it stays with Phase 11.
@@ -922,14 +921,15 @@ zero skips, per assembly.
   calls the table per-module. Four carriers will contradict this phase the day it lands
   and are corrected with it: [Phase 03](phase-03-identity-admin.md), which still owns
   the BFF session, the host-and-claim cross-check and logout, and acquires instead the
-  Hangfire dashboard route behind the Platform-scope permission with its ADR-0015
-  amendment, the operator recovery surface, and this phase's stale in-code messages;
+  operator recovery surface and this phase's stale in-code messages.
+  [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) later selects
+  the Platform-scoped recovery API and keeps the Hangfire dashboard unmapped;
   [Phase 11 § Data Operations](phase-11-production-hardening.md#data-operations), which
   owns purge decisions against the actual per-store grants and immutable-fact
   boundaries, including G9's absent recurring-maintenance principal;
   [Phase 08a](phase-08a-assessment-notifications.md), which credits
   `OutboxFlushBehavior` to Phase 02a and books the queue two ways; and
-  `infra/apisix/README.md`, which dates the dashboard's gateway gating to Phase 08a. Two
+  `infra/apisix/README.md`, whose gateway ownership is now reconciled under G18. Two
   more sentences go stale on landing: the post-commit-seam comment that names this
   phase's outbox dispatch as its obligation, since a polling dispatcher needs no such
   seam; and

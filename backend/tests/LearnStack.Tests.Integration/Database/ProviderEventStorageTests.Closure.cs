@@ -20,34 +20,48 @@ public sealed partial class ProviderEventStorageTests
     {
         // A person of this case alone, so the shared fixture's people are untouched.
         var person = Guid.CreateVersion7();
+        var membership = Guid.CreateVersion7();
         await IdentityMembershipFixture.InsertUserAsync(fixture.Postgres.AppConnectionString, person);
+        var earlier = Guid.CreateVersion7();
+        var withoutMembership = await AcceptAsync(earlier, "LOGIN", SubjectKey(person));
+        (withoutMembership.Accepted, withoutMembership.Disposition, withoutMembership.Count)
+            .Should().Be((true, "no_recipient", 0), "the Active User has no Membership yet");
+
         await using (var app = await OpenAsync(fixture.Postgres.AppConnectionString))
         await using (var transaction = await app.BeginTransactionAsync())
         {
             await IdentityMembershipFixture.ScopeAsync(app, transaction, SchemaFixture.TenantA);
             await IdentityMembershipFixture.LockAsync(app, transaction, SchemaFixture.TenantA, person, false);
-            await IdentityMembershipFixture.InsertMemberAsync(app, transaction, SchemaFixture.TenantA, null, Guid.CreateVersion7(), person,
+            await IdentityMembershipFixture.InsertMemberAsync(app, transaction, SchemaFixture.TenantA, null, membership, person,
                 IdentityMembershipFixture.RoleId(SchemaFixture.TenantA, BuiltInRoleKey.Learner, PermissionScope.Tenant));
             await IdentityMembershipFixture.ExecuteAsync(app, transaction, "SET CONSTRAINTS ALL IMMEDIATE");
             await transaction.CommitAsync();
         }
 
+        (await AcceptAsync(earlier, "LOGIN", SubjectKey(person), withoutMembership.At)).Should().Be(withoutMembership,
+            "a duplicate cannot acquire the newly added recipient");
         var active = await AcceptAsync(Guid.CreateVersion7(), "LOGIN", SubjectKey(person));
         (active.Accepted, active.Disposition, active.Count).Should().Be((true, "routed", 1), "the Active person's fact reaches the tenant");
 
         // The closure's transitions, on the platform role under the User key and the person's one participant tenant key.
-        foreach (var sql in status == "Closed"
-                     ? new[] { "UPDATE public.users SET status='Closing' WHERE id=@user",
-                         "UPDATE public.users SET status='Closed', provider_subject=NULL WHERE id=@user" }
-                     : ["UPDATE public.users SET status='Closing' WHERE id=@user"])
+        var closure = await DataRequestSchemaSeed.InsertDueClosureAsync(fixture.Postgres.AppConnectionString,
+            fixture.Postgres.MigrationConnectionString, SchemaFixture.TenantA, null, person, membership);
+        await using (var platform = await OpenAsync(fixture.Postgres.PlatformConnectionString))
+        await using (var transaction = await platform.BeginTransactionAsync())
         {
-            await using var platform = await OpenAsync(fixture.Postgres.PlatformConnectionString);
-            await using var transaction = await platform.BeginTransactionAsync();
             await IdentityMembershipFixture.ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
                 ("key", IdentityAdvisoryLockKey.ForUser(UserId.From(person))));
             await IdentityMembershipFixture.ExecuteAsync(platform, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@key)",
                 ("key", IdentityAdvisoryLockKey.ForTenant(TenantId.From(SchemaFixture.TenantA))));
-            await IdentityMembershipFixture.ExecuteAsync(platform, transaction, sql, ("user", person));
+            await IdentityMembershipFixture.ExecuteAsync(platform, transaction,
+                "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", person));
+            await DataRequestSchemaSeed.FulfillClosureAsync(platform, transaction, closure);
+            if (status == "Closed")
+            {
+                await IdentityMembershipFixture.ExecuteAsync(platform, transaction,
+                    "UPDATE public.users SET status='Closed', provider_subject=NULL WHERE id=@user", ("user", person));
+            }
+
             await transaction.CommitAsync();
         }
 

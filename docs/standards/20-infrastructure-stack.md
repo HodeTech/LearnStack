@@ -540,18 +540,13 @@ rotation and leak response.
   `LearnStack.Api` pods is blocked at the network level.
 - Plugin chain order, per route:
   1. `cors` (preflight separated from authenticated cross-origin)
-  2. `jwt-auth` (Keycloak `learnstack` realm token verification — defense-in-depth; the
-     API re-verifies internally)
+  2. Phase 11 `openid-connect` validation (the API verifies independently)
   3. `limit-req` / `limit-count` (rate limit, per-tenant)
   4. `proxy-rewrite` / `request-id` (correlation id injection)
   5. `prometheus` (metrics export)
-- Hub-facing internal routes (`/api/internal/*`) live under a **separate APISIX
-  instance** (or a separate route set bound to a dedicated SSL object that pins
-  `client.ca` to the LearnStack-internal CA — mTLS in APISIX is SSL-object config,
-  not a route plugin) plus a route-level `ip-restriction` for the Hub egress range;
-  the client certificate must be signed by that CA per
-  [ADR-0019](../decisions/0019-learnstack-hub.md). The commented `/api/internal/*`
-  stub in `infra/apisix/apisix.yaml` documents the canonical shape.
+- Hub-facing internal routes (`/api/internal/*`) use the separate backend mTLS
+  listener and independent checks under
+  [Security Standards](11-security.md#hub-contract-surface).
 - Gateway config lives in `infra/apisix/` as version-controlled YAML. Hot-reload via
   `apisix reload` after a config change; no in-place edit of running configs.
 

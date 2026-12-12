@@ -713,8 +713,10 @@ Before either combined entry, set both `Identity__AuthorityId` and
 `Authentication__Tenant__Issuer` in the selected private environment. The
 [environment example](../../.env.example) gives an explicit local pair. Retain
 the same stable ID and exact issuer across reruns; an installed conflicting
-registration is never overwritten. Direct `make migrate` can still apply schema
-only when both values are absent; combined identity seeding requires them.
+registration is never overwritten. Combined seeding also requires the
+[Audit witness key](../../docs/runbooks/data-export.md#provision-the-audit-witness-key)
+for the migration installer. Direct [schema-only migration](../../docs/modules/identity/README.md#global-implementation-and-deployment)
+omits both settings and the witness key.
 
 Both content and identity-foundation Seeder children qualify the installed
 authority before application dispatch. The seed/demo runtime environment helper

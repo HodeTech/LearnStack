@@ -19,14 +19,14 @@ export type ProviderIdentity = Readonly<{
   idp: string | null;
   /**
    * ADR-0099 Amendment 7: the ID token's `auth_time` (seconds since the epoch) when present. The federation_test
-   * callback requires it at or after the test window's start; nothing else reads it.
+   * and ADR-0110 continuation callbacks each check against their own challenge start.
    */
   authTime?: number;
 }>;
 
 export { FEDERATION_ALIAS, FEDERATION_TEST_SCOPE };
 /**
- * The closed authorization purposes (ADR-0070 Amendments 11 and 12): `verify_email`, `federation_signin` and
+ * ADR-0110 adds local interactive re-entry to the ADR-0070 purposes `verify_email`, `federation_signin` and
  * `federation_test`. `federation_signin` is an ordinary sign-in that starts at the host tenant's Active broker (the
  * alias as `kc_idp_hint`, no forced login, the ordinary publication rules); `federation_test` is the administrator's
  * test (`prompt=login`, `max_age=0` and the test-record scope), whose callback publishes nothing. Every alias comes
@@ -34,6 +34,7 @@ export { FEDERATION_ALIAS, FEDERATION_TEST_SCOPE };
  */
 export type ProviderPurpose =
   | 'verify_email'
+  | 'retained_continuation'
   | Readonly<{ kind: 'federation_signin'; alias: string }>
   | Readonly<{ kind: 'federation_test'; alias: string }>;
 
@@ -300,6 +301,7 @@ export function createTenantProvider(input: ProviderInput, transport: typeof fet
       if (
         purpose !== undefined &&
         purpose !== 'verify_email' &&
+        purpose !== 'retained_continuation' &&
         (typeof purpose !== 'object' ||
           purpose === null ||
           (purpose.kind !== 'federation_signin' && purpose.kind !== 'federation_test') ||
@@ -326,7 +328,9 @@ export function createTenantProvider(input: ProviderInput, transport: typeof fet
               : 'openid profile email',
           ...(purpose === 'verify_email' ? { kc_action: 'VERIFY_EMAIL' } : {}),
           ...(federation ? { kc_idp_hint: federation.alias } : {}),
-          ...(federation?.kind === 'federation_test' ? { prompt: 'login', max_age: '0' } : {}),
+          ...(federation?.kind === 'federation_test' || purpose === 'retained_continuation'
+            ? { prompt: 'login', max_age: '0' }
+            : {}),
           code_challenge_method: 'S256',
           code_challenge: await oidc.calculatePKCECodeChallenge(transaction.verifier),
           state: transaction.state,

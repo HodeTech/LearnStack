@@ -325,10 +325,8 @@ public sealed class CrossCuttingFoundationTests
         // Result.Fail(business_rule_violation, …) — and DomainException is for programmer
         // errors. The LS0001 analyzer flags every `throw new DomainException(...)` in the
         // projects it is wired into, and a genuine aggregate-invariant throw is the rare site
-        // that suppresses it with justification. What the build cannot do is fail on the rest:
-        // LS0001 sits in WarningsNotAsErrors until the Phase 03 escalation, so this test is
-        // the gate, and it reads suppressed reports too — a pragma inside a Result-returning
-        // method silences the question rather than answering it.
+        // that suppresses it with justification. This source check also reads suppressed
+        // reports and refuses a pragma inside a Result-returning member.
         var runs = new List<AnalyzerReport.Run>();
 
         foreach (var project in AnalyzerReport.Projects())
@@ -340,7 +338,8 @@ public sealed class CrossCuttingFoundationTests
             wiring.DomainRule.Should().BeTrue("the evaluated compiler scope must enable LS0001");
             wiring.VisibleScope.Should().BeTrue("the compiler must expose the evaluated rule scope");
 
-            runs.Add(await AnalyzerReport.RunAsync(project));
+            runs.Add(await AnalyzerReport.RunAsync(project, "Debug"));
+            runs.Add(await AnalyzerReport.RunAsync(project, "Release"));
         }
 
         runs.Sum(run => run.ResultMembers).Should().BePositive(
@@ -352,16 +351,14 @@ public sealed class CrossCuttingFoundationTests
                 .Select(finding => $"{run.Project}: {finding}"))
             .Should().BeEmpty(
                 "a method with a Result channel returns the expected case instead of throwing "
-                + "it, and an unsuppressed LS0001 is a Warning nobody has justified");
+                + "it, and an unsuppressed LS0001 fails the build");
     }
 
     [Fact]
     public async Task The_Domain_Exception_Report_Can_Actually_Fail()
     {
-        // No module throws DomainException at all, so the rule above passes whether the
-        // analyzer ran, the pragma was read, or the Result-returning walk worked. Four planted
-        // methods, one per case — and the invariant guard must NOT be reported, or the rule
-        // would refuse the one use ADR-0032 sanctions.
+        // Force both syntax and semantic paths to report, including a Release-only
+        // suppression. The invariant guard is observed but permitted.
         const string Planted = """
             namespace LearnStack.Modules.Tenancy.Application.Planted;
 
@@ -393,6 +390,15 @@ public sealed class CrossCuttingFoundationTests
                 public static LearnStack.SharedKernel.Results.Result<int> Conditional() =>
                     throw new LearnStack.SharedKernel.Errors.DomainException("compiled, and it was invisible");
             #endif
+
+            #if RELEASE
+                public static LearnStack.SharedKernel.Results.Result<int> ReleaseOnly()
+                {
+            #pragma warning disable LS0001
+                    throw new LearnStack.SharedKernel.Errors.DomainException("a suppressed Release violation");
+            #pragma warning restore LS0001
+                }
+            #endif
             }
 
             internal static class Aliased
@@ -412,10 +418,11 @@ public sealed class CrossCuttingFoundationTests
             using Outcome = LearnStack.SharedKernel.Results.Result<int>;
             """;
 
-        var run = await AnalyzerReport.RunAsync(
-            AnalyzerReport.Projects().Single(project =>
-                project.EndsWith("LearnStack.Modules.Tenancy.Application.csproj", StringComparison.Ordinal)),
-            Alias + Planted);
+        var project = AnalyzerReport.Projects().Single(path =>
+            path.EndsWith("LearnStack.Modules.Tenancy.Application.csproj", StringComparison.Ordinal));
+        var debug = await AnalyzerReport.RunAsync(project, "Debug", Alias + Planted);
+        debug.Findings.Should().NotContain(finding => finding.Member == "ReleaseOnly");
+        var run = await AnalyzerReport.RunAsync(project, "Release", Alias + Planted);
 
         // Only the planted file: the rest of the project is the rule's subject, not this
         // companion's, and a justified invariant throw landing there later must not break it.
@@ -424,13 +431,13 @@ public sealed class CrossCuttingFoundationTests
             .ToList();
 
         planted.Select(finding => finding.Member).Should().BeEquivalentTo(
-            ["Returned", "Silenced", "Guard", "Loud", "Conditional", "Value"],
+            ["Returned", "Silenced", "Guard", "Loud", "Conditional", "ReleaseOnly", "Value"],
             "the analyzer sees every one of them, suppressed or not — including the member "
             + "inside `#if NETCOREAPP`, which the build compiles");
 
         planted.Where(AnalyzerReport.Violates).Select(finding => finding.Member)
             .Should().BeEquivalentTo(
-                ["Returned", "Silenced", "Loud", "Conditional", "Value"],
+                ["Returned", "Silenced", "Loud", "Conditional", "ReleaseOnly", "Value"],
                 "the invariant guard is the sanctioned suppression, and it is the only one — an "
                 + "aliased Result returns through the same channel as one spelled out");
 

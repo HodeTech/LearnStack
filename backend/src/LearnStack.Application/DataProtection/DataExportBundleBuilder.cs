@@ -13,7 +13,7 @@ namespace LearnStack.Application.DataProtection;
 /// <remarks>
 /// <para>The document is, in this order:</para>
 /// <code>
-/// { "schema_version": 1,
+/// { "schema_version": 2,
 ///   "request": { "id", "kind", "origin", "scope" },
 ///   "generated_at": "…Z",
 ///   "sections": { "&lt;participant&gt;": { "&lt;collection&gt;": [ record, … ], … }, … },
@@ -44,7 +44,7 @@ namespace LearnStack.Application.DataProtection;
 public sealed class DataExportBundleBuilder(IUserDataParticipantRegistry registry, DataExportOptions options) : IDataExportBundleBuilder
 {
     /// <summary>The bundle schema version; a change to the document's shape is a new version.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     private const string InstantFormat = "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffff'Z'";
 
@@ -196,13 +196,27 @@ public sealed class DataExportBundleBuilder(IUserDataParticipantRegistry registr
         private readonly HashSet<string> _declared = new(StringComparer.Ordinal);
         private string? _current;
         private long _sectionBytes;
+        private int _tailReserve;
         private long _collectionBytes;
         private bool _closed;
 
         /// <summary>What the section may still append, before the open collection's own cap.</summary>
         public long RemainingBytes => _closed || state.TooLarge
             ? 0
-            : Math.Max(0, Math.Min(cap - _sectionBytes, state.PayloadLimit - state.Written));
+            : Math.Max(0, Math.Min(cap - _sectionBytes - _tailReserve, state.PayloadLimit - state.Written));
+
+        public long ReserveSectionTail(int bytes)
+        {
+            RequireOpen();
+            ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+            if (bytes > cap - _sectionBytes)
+            {
+                throw new InvalidOperationException("The closing record must fit inside the section cap.");
+            }
+
+            _tailReserve = bytes;
+            return cap;
+        }
 
         public ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,
             CancellationToken cancellationToken)
@@ -270,7 +284,7 @@ public sealed class DataExportBundleBuilder(IUserDataParticipantRegistry registr
             // the previous collection's closing bracket, a comma, the quoted name, the colon and the bracket.
             var cost = record.Length + 1L + (opening ? collection.Length + 6L : 0L);
             var collectionBytes = opening ? 0L : _collectionBytes;
-            if (_sectionBytes + cost > cap
+            if (_sectionBytes + cost > cap - _tailReserve
                 || collectionCaps.TryGetValue(collection, out var collectionCap) && collectionBytes + cost > collectionCap)
             {
                 return UserDataExportAppend.SectionCapReached;

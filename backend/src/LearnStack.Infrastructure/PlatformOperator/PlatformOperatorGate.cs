@@ -30,11 +30,19 @@ public sealed partial class PlatformOperatorGate(
     private readonly ILogger<PlatformOperatorGate> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     /// <inheritdoc />
-    public async ValueTask<PlatformAdmissionResult> AdmitAsync(
+    public ValueTask<PlatformAdmissionResult> AdmitAsync(
         PlatformOperatorWitness operatorWitness,
         PlatformOperation operation,
         string? ticket,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AdmitCoreAsync(operatorWitness, operation, ticket, null, cancellationToken);
+
+    public ValueTask<PlatformAdmissionResult> AdmitClosureBlockersAsync(PlatformOperatorWitness operatorWitness,
+        Guid requestId, string? ticket, CancellationToken cancellationToken = default) =>
+        AdmitCoreAsync(operatorWitness, PlatformOperations.DataRequestInspect, ticket, requestId, cancellationToken);
+
+    private async ValueTask<PlatformAdmissionResult> AdmitCoreAsync(PlatformOperatorWitness operatorWitness,
+        PlatformOperation operation, string? ticket, Guid? closureBlockersTarget, CancellationToken cancellationToken)
     {
         if (operatorWitness is null)
         {
@@ -60,7 +68,7 @@ public sealed partial class PlatformOperatorGate(
         }
 
         PlatformOperatorMetrics.Admitted(operation);
-        return PlatformAdmissionResult.Admit(Mint(operatorWitness, operation, ticket, _clock.UtcNow));
+        return PlatformAdmissionResult.Admit(Mint(operatorWitness, operation, ticket, _clock.UtcNow, closureBlockersTarget));
     }
 
     private PlatformAdmissionResult Refuse(

@@ -9,20 +9,17 @@ using static LearnStack.Tests.Integration.Database.IdentityMembershipFixture;
 namespace LearnStack.Tests.Integration.Database;
 
 /// <summary>
-/// ADR-0107 § 3 and ADR-0108 § 4 against the database: the audit participant's subject predicate and who-asked
+/// ADR-0107 § 6 and ADR-0109 against the database: the audit participant's subject predicate and who-asked
 /// reach, as <c>learnstack_app</c> in an organization group of the seeded schema. Every case rolls back.
 /// </summary>
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
 [Collection(SharedSchema.Name)]
 public sealed partial class DataExportParticipantTests(SchemaFixture schema)
 {
-    private static readonly string[] SelfReach = ["own_tenant_wide", "own_branch", "admin_on_membership", "about_the_user"];
     private static readonly string[] AdministratorReach = ["own_branch", "admin_on_membership"];
 
-    [Theory]
-    [InlineData("self")]
-    [InlineData("administrator")]
-    public async Task The_audit_section_selects_the_subjects_rows_and_its_reach_follows_who_asked(string origin)
+    [Fact]
+    public async Task An_administrator_exports_only_the_subjects_rows_in_the_group_and_retained_counts_keep_their_reach()
     {
         await using var scope = await DataExportTestKit.OpenAsync(schema.Postgres.AppConnectionString, SchemaFixture.TenantA, SchemaFixture.OrgA1);
         var foreignMembership = Guid.CreateVersion7();
@@ -51,20 +48,20 @@ public sealed partial class DataExportParticipantTests(SchemaFixture schema)
         await ScopeAsync(scope.Connection, scope.Transaction, SchemaFixture.TenantA, SchemaFixture.OrgA1);
         var participant = new AuditUserDataParticipant(scope.Unit, scope.Context);
         var subject = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export,
-            origin == "self" ? DataRequestOrigin.Self : DataRequestOrigin.Administrator, UserId.From(PersonA),
+            DataRequestOrigin.Administrator, UserId.From(PersonA),
             new DataRequestScopeGroup(TenantId.From(SchemaFixture.TenantA), OrganizationId.From(SchemaFixture.OrgA1)), [BranchMembershipA1]);
         var writer = new CollectingWriter();
 
         await participant.ExportAsync(subject, writer, CancellationToken.None);
 
-        writer.All[0].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection);
-        JsonDocument.Parse(writer.All[0].Record).RootElement.GetProperty("reach").GetString().Should().Be(origin == "self"
-            ? AuditUserDataParticipant.ReachOrganizationAndTenantLevel : AuditUserDataParticipant.ReachOrganizationOnly);
+        writer.All[^1].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection);
+        using var summary = JsonDocument.Parse(writer.All[^1].Record);
+        summary.RootElement.GetProperty("reach").GetString().Should().Be(AuditUserDataParticipant.ReachOrganizationOnly);
+        summary.RootElement.GetProperty("complete").GetBoolean().Should().BeTrue();
         var exported = writer.Records.Select(record => JsonDocument.Parse(record).RootElement)
             .Where(record => record.GetProperty("operation").GetString()!.StartsWith("fixture.", StringComparison.Ordinal))
             .ToDictionary(record => record.GetProperty("operation").GetString()!["fixture.".Length..]);
-        exported.Keys.Should().BeEquivalentTo(origin == "self" ? SelfReach : AdministratorReach,
-            "a self request reaches every visible row of the tenant, an administrator's only the group's organization");
+        exported.Keys.Should().BeEquivalentTo(AdministratorReach);
         exported["own_branch"].GetProperty("actor").GetString().Should().Be("self");
         exported["own_branch"].GetProperty("ip_address").GetString().Should().Be("198.51.100.4");
         exported["own_branch"].TryGetProperty("payload", out _).Should().BeFalse("an invitation row is not the subject's own entity");
@@ -76,10 +73,18 @@ public sealed partial class DataExportParticipantTests(SchemaFixture schema)
         writer.Records.Should().OnlyContain(record => !record.Contains(PersonB.ToString("D"), StringComparison.OrdinalIgnoreCase)
             && !record.Contains(AdminA.ToString("D"), StringComparison.OrdinalIgnoreCase));
 
-        var retained = (await participant.DescribeRetainedAsync(subject, CancellationToken.None)).ToDictionary(item => item.Kind, item => item.Count);
-        retained[RetainedReferenceKind.AuditActorReference].Should().BeGreaterThanOrEqualTo(origin == "self" ? 2 : 1);
-        retained[RetainedReferenceKind.AuditEntityReference].Should().BeGreaterThanOrEqualTo(origin == "self" ? 2 : 1);
-        retained.Should().ContainKey(RetainedReferenceKind.AuditMetadataReference);
+        foreach (var origin in new[] { DataRequestOrigin.Self, DataRequestOrigin.Administrator })
+        {
+            var erasure = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Erasure, origin, subject.SubjectUserId,
+                subject.Group, subject.MembershipIds);
+            var retained = (await participant.DescribeRetainedAsync(erasure, CancellationToken.None))
+                .ToDictionary(item => item.Kind, item => item.Count);
+            var expected = origin == DataRequestOrigin.Self ? 2 : 1;
+            retained[RetainedReferenceKind.AuditActorReference].Should().BeGreaterThanOrEqualTo(expected);
+            retained[RetainedReferenceKind.AuditEntityReference].Should().BeGreaterThanOrEqualTo(expected);
+            retained.Should().ContainKey(RetainedReferenceKind.AuditMetadataReference);
+        }
+
         await scope.Frame.FailAsync();
     }
 
@@ -100,12 +105,16 @@ public sealed partial class DataExportParticipantTests(SchemaFixture schema)
         participant.ExportSectionCapBytes.Should().Be(DataRequestLimits.AuditSectionBytes);
         var writer = new CollectingWriter(admit: 2);
 
-        await participant.ExportAsync(new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, DataRequestOrigin.Self,
+        await participant.ExportAsync(new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, DataRequestOrigin.Administrator,
             UserId.From(PersonA), new DataRequestScopeGroup(TenantId.From(SchemaFixture.TenantA), null), [LearnerMembershipA]),
             writer, CancellationToken.None);
 
         writer.Records.Should().HaveCount(2);
-        writer.All[0].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection, "the reach is stated before the entries");
+        writer.All[^1].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection);
+        using var summary = JsonDocument.Parse(writer.All[^1].Record);
+        summary.RootElement.GetProperty("complete").GetBoolean().Should().BeFalse();
+        summary.RootElement.GetProperty("truncated").GetProperty("reason").GetString().Should().Be("section_bytes");
+        summary.RootElement.GetProperty("truncated").GetProperty("limit").GetInt64().Should().Be(DataRequestLimits.AuditSectionBytes);
         writer.Truncated.Should().ContainSingle();
         writer.Truncated[0].Collection.Should().Be("entries");
         writer.Truncated[0].Included.Should().Be(2);
@@ -125,6 +134,7 @@ public sealed partial class DataExportParticipantTests(SchemaFixture schema)
         public List<(string Collection, long Included, long Total)> Truncated { get; } = [];
 
         public long RemainingBytes => long.MaxValue;
+        public long ReserveSectionTail(int bytes) => DataRequestLimits.AuditSectionBytes;
 
         public ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,
             CancellationToken cancellationToken)

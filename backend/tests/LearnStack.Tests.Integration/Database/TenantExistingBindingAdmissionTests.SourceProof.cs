@@ -23,6 +23,7 @@ public sealed partial class TenantExistingBindingAdmissionTests
             // The identifier comes only from our disposable database generator.
             name.Should().MatchRegex("^scope_proof_[0-9a-f]{32}$");
             await otherCluster.ExecuteAsSuperuserAsync($"CREATE DATABASE {name} OWNER learnstack_migration");
+            await otherCluster.InstallAuditExportOwnerAsync(name);
             var otherApp = SameNamedDatabase(otherCluster.AppConnectionString, name);
             var otherMigration = SameNamedDatabase(otherCluster.MigrationConnectionString, name);
             await MigrationChains.ApplyAllAsync(otherMigration);

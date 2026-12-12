@@ -5,6 +5,7 @@ using LearnStack.Api.Common;
 using LearnStack.Api.Idempotency;
 using LearnStack.Modules.Identity.Application;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
+using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Tenancy;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -171,10 +172,41 @@ public sealed class OwnDataExportChunksController(ISender sender) : ApiControlle
         var result = await sender.Send(new ReadOwnDataExportChunkCommand(target, ticket!, position), cancellationToken);
         return result.IsFailure ? result.ToActionResult() : new DataExportChunkResult(result.Value);
     }
+
+    [HttpPost("{id}/artifact/chunk-batches", Name = "ReadOwnDataExportChunkBatch")]
+    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme,
+        Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.OwnDataExportChunkBatchOperation)]
+    [OperationPolicy(typeof(ReadOwnDataExportChunkBatchCommand))]
+    [ProducesResponseType<DataExportChunkBatchResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReadChunkBatch(string id, CancellationToken cancellationToken)
+    {
+        using var body = await AdministrationHttpInput.ReadSensitiveObjectAsync(HttpContext, "ticket", "startIndex", "count");
+        if (body is null || !AdministrationHttpInput.TryId(id, out var target) || DataExportDownloadInput.HasPrecondition(Request)
+            || Request.Headers.ContainsKey("If-Modified-Since") || Request.Headers.ContainsKey("If-Unmodified-Since")
+            || !DataExportDownloadInput.TryBatch(body.RootElement, out var ticket, out var start, out var count))
+            return AdministrationHttpInput.Invalid();
+        var result = await sender.Send(new ReadOwnDataExportChunkBatchCommand(target, ticket!, start, count), cancellationToken);
+        return result.IsFailure ? result.ToActionResult() : new DataExportChunkBatchResult(result.Value);
+    }
 }
 
 internal static class DataExportDownloadInput
 {
+    internal static bool TryBatch(JsonElement body, out string? ticket, out int start, out int count)
+    {
+        start = count = 0;
+        return AdministrationHttpInput.TryText(body, "ticket", false, 43, out ticket) && ticket is { Length: 43 }
+            && CanonicalInt(body.GetProperty("startIndex"), out start) && start is >= 0 and < DataRequestLimits.MaximumChunkCount
+            && CanonicalInt(body.GetProperty("count"), out count) && count is >= 1 and <= DataRequestLimits.MaximumBatchChunks;
+    }
+
+    private static bool CanonicalInt(JsonElement element, out int value)
+    {
+        value = 0;
+        return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value)
+            && element.GetRawText() == value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>The ticket operations are not conditional and not keyed: a precondition or key on them is a client error.</summary>
     internal static bool HasPrecondition(HttpRequest request) =>
         request.Headers.IfMatch.Count != 0 || request.Headers.IfNoneMatch.Count != 0

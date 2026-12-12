@@ -2,6 +2,12 @@ import type { OwnDataRequest } from '@learnstack/sdk/administration-server';
 
 import type { DataRequestCopy, DataRequestKey } from './data-request-copy.js';
 import type { NativeDataRequestSnapshot } from './page-contract.js';
+import {
+  activityLink,
+  retainedDeadline,
+  skipStyles,
+  warningStyles,
+} from './retained-activity-html.js';
 
 const uuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -24,7 +30,15 @@ export const DATA_REQUEST_HISTORY_SOURCE = dataRequestHistorySource();
 export type DataRequestPage = Extract<NativeDataRequestSnapshot, { kind: 'data_requests' }>;
 /** The closed document set: a page, a sign-in prompt, or one refusal sentence with a fixed way back. */
 export type DataRequestDocument =
-  | Readonly<{ kind: 'page'; page: DataRequestPage }>
+  | Readonly<{
+      kind: 'page';
+      page: DataRequestPage;
+      scopeLabels?: ReadonlyMap<
+        string,
+        Readonly<{ reference: string; displayName: string | null }>
+      >;
+      entryRemainingMs?: number;
+    }>
   | Readonly<{ kind: 'signin' }>
   | Readonly<{
       kind: 'error';
@@ -49,7 +63,7 @@ const hidden = (name: string, value: string) =>
   '<input type="hidden" name="' + name + '" value="' + escape(value) + '">';
 const proof = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 
-const css = `*{box-sizing:border-box}html{color:#152238;background:#fff}body{margin:0;font:1rem/1.6 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:2rem auto;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25}a{color:#114499;text-underline-offset:.15em}a.action{display:inline-flex;align-items:center;min-height:44px;padding-block:.25rem}button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;max-width:100%;padding:.5rem 1rem;font:inherit;white-space:normal;color:#152238;background:#fff;border:2px solid currentColor;border-radius:.25rem;cursor:pointer}button.danger{color:#8a1c1c}section,article{margin-block:1.5rem}section>h2{border-top:1px solid #8a94a6;padding-top:1rem}ul.requests{list-style:none;padding:0}ul.requests>li{border:1px solid #8a94a6;border-radius:.5rem;padding:0 1rem;margin-block:1rem}dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:700}dd{margin:0}.status{display:flex;gap:.5rem;align-items:center;font-weight:700}.status svg{flex:none;width:1.25rem;height:1.25rem}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}fieldset{border:2px solid currentColor;border-radius:.5rem;margin-block:1rem;padding:.5rem 1rem}legend{font-weight:700;padding-inline:.25rem}label.check{display:flex;gap:.75rem;align-items:flex-start;min-height:44px;padding-block:.5rem;cursor:pointer}label.check input{flex:none;width:1.5rem;height:1.5rem;margin:.1rem 0 0}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}main:focus{outline:none}.skip{position:absolute;left:1rem;top:-10rem;background:#fff;padding:.75rem;z-index:1}.skip:focus{top:1rem}@media (max-width:30rem){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:.5rem}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}`;
+const css = `*{box-sizing:border-box}html{color:#152238;background:#fff}body{margin:0;font:1rem/1.6 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:2rem auto;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25}a{color:#114499;text-underline-offset:.15em}a.action{display:inline-flex;align-items:center;min-height:44px;padding-block:.25rem}button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;max-width:100%;padding:.5rem 1rem;font:inherit;white-space:normal;color:#152238;background:#fff;border:2px solid currentColor;border-radius:.25rem;cursor:pointer}button.danger{color:#8a1c1c}section,article{margin-block:1.5rem}section>h2{border-top:1px solid #8a94a6;padding-top:1rem}ul.requests{list-style:none;padding:0}ul.requests>li{border:1px solid #8a94a6;border-radius:.5rem;padding:0 1rem;margin-block:1rem}dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:700}dd{margin:0}.status{display:flex;gap:.5rem;align-items:center;font-weight:700}.status svg{flex:none;width:1.25rem;height:1.25rem}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}fieldset{border:2px solid currentColor;border-radius:.5rem;margin-block:1rem;padding:.5rem 1rem}legend{font-weight:700;padding-inline:.25rem}label.check{display:flex;gap:.75rem;align-items:flex-start;min-height:44px;padding-block:.5rem;cursor:pointer}label.check input{flex:none;width:1.5rem;height:1.5rem;margin:.1rem 0 0}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}${skipStyles}@media (max-width:30rem){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:.5rem}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}`;
 
 /** Inline, presentational glyphs; the status text beside each one carries the meaning. */
 const icons = {
@@ -94,20 +108,16 @@ export function dataRequestUnavailableSince(
     ? artifact.purgedAt
     : artifact.expiresAt;
 }
-/**
- * Whether a closed result the page was redirected with still describes the list as prepared. The Studio drops its notice
- * by the same rule (`dataRequestResultCurrent` in the administrator labels), so a request that moved on, or was never
- * there, is not announced as "recorded". A closure is announced only while it is still waiting for its operator.
- */
-export function dataRequestResultCurrent(
+/** Resolve the navigation hint to a current receipt. Only the API list supplies facts for the notice. */
+export function findDataRequestReceipt(
   result: NonNullable<DataRequestPage['result']>,
   items: readonly OwnDataRequest[],
   preparedAt: string,
   resultRequestId?: string,
-): boolean {
+): OwnDataRequest | undefined {
   switch (result) {
     case 'export':
-      return items.some(
+      return items.find(
         (item) =>
           item.kind === 'export' &&
           (item.status === 'requested' ||
@@ -115,15 +125,15 @@ export function dataRequestResultCurrent(
             (item.status === 'completed' && item.artifact?.readable === true)),
       );
     case 'erasure':
-      return items.some(
-        (item) => item.kind === 'erasure' && dataRequestState(item, preparedAt) === 'scheduled',
+      return items.find(
+        (item) => item.kind === 'erasure' && dataRequestCancellable(item, preparedAt),
       );
     case 'closure':
-      return items.some((item) => item.kind === 'closure' && item.status === 'scheduled');
+      return items.find((item) => item.kind === 'closure' && item.status === 'scheduled');
     case 'cancelled':
-      return items.some((item) => item.status === 'cancelled');
+      return items.find((item) => item.status === 'cancelled');
     case 'revoked':
-      return items.some(
+      return items.find(
         (item) =>
           item.id === resultRequestId &&
           item.kind === 'export' &&
@@ -288,6 +298,7 @@ export function renderDataRequestDocument(
   let title = phrase('common.title');
   let body: string;
   let view: string;
+  let deadline: ReturnType<typeof retainedDeadline> | undefined;
   // Only a retained group's page keeps its group in the address the history guard restores.
   let historyGroup: string | null = null;
   if (document.kind === 'signin') {
@@ -355,7 +366,7 @@ export function renderDataRequestDocument(
       (group === null ? '' : hidden('group', group));
     const items = page.requests?.items ?? [];
     // The retained entry is never extended: a download or a confirmation still running when it ends is cut off. The
-    // page-level notice (`entryTimeLimit`) states when; beside these two actions the page says what that means.
+    // page-level notice states when; beside these two actions the page says what that means.
     const entryDeadline = (purpose: 'download' | 'step') =>
       entry && page.entryExpiresAt !== null
         ? '<p>' +
@@ -366,54 +377,50 @@ export function renderDataRequestDocument(
     historyGroup = group;
     // The notice is a statement about the list on the page: it is printed only while the list still shows what it says
     // (a reload, a restored or a shared address keeps the query, and a script-free browser never rewrites it).
-    const shownResult =
-      page.result !== null &&
-      dataRequestResultCurrent(page.result, items, page.preparedAt, page.resultRequestId)
-        ? page.result
-        : null;
+    const navigation = page.result;
+    const receipt =
+      navigation === null
+        ? undefined
+        : findDataRequestReceipt(navigation, items, page.preparedAt, page.resultRequestId);
+    const shownResult = receipt ? navigation : null;
     const result =
-      shownResult === null
+      shownResult === null || !receipt
         ? ''
         : '<div class="notice" role="status"><h2>' +
           text('result.title') +
           '</h2><p>' +
           sentence(RESULTS[shownResult]) +
+          '</p><p>' +
+          sentence(KINDS[receipt.kind]) +
+          ' (' +
+          time(receipt.createdAt) +
+          ') — ' +
+          sentence(STATUSES[dataRequestState(receipt, page.preparedAt)]) +
           '</p></div>';
     // The result notice and its title prefix appear together, only on the documents that show the notice.
     const resultTitle = (base: string) =>
       shownResult === null ? base : phrase('result.title') + ' – ' + base;
-    /**
-     * The retained entry's owner lives at most five minutes from the start of sign-in and is never extended, so every
-     * retained document says so, with the instant it ends and the time that was left when the page was prepared. The
-     * one helper for every retained notice of that limit.
-     */
-    const entryTimeLimit = () => {
-      if (!entry || page.entryExpiresAt === null) return '';
+    if (entry && page.entryExpiresAt !== null) {
       const ends = Date.parse(page.entryExpiresAt);
-      const prepared = Date.parse(page.preparedAt);
-      if (!Number.isFinite(ends) || !Number.isFinite(prepared))
+      deadline = retainedDeadline(
+        input,
+        'data',
+        page.csrfToken,
+        ends,
+        document.entryRemainingMs ?? ends - Date.parse(page.preparedAt),
+      );
+    }
+    const branchLabel = (id: string) => {
+      const label = document.scopeLabels?.get(id);
+      if (!label || !/^[0-9A-F]{4}(?:-[0-9A-F]{4}){2}$/.test(label.reference))
         throw new Error('Data request response unavailable');
-      const minutes = Math.floor(Math.max(0, ends - prepared) / 60_000);
+      const name = label.displayName?.trim();
       return (
-        '<div class="notice"><p>' +
-        text('scope.entry_time_limit') +
-        '</p><dl><dt>' +
-        text('scope.entry_time_until') +
-        '</dt><dd>' +
-        time(page.entryExpiresAt) +
-        '</dd><dt>' +
-        text('scope.entry_time_left') +
-        '</dt><dd>' +
-        (minutes < 1
-          ? text('scope.entry_time_under_minute')
-          : escape(
-              new Intl.NumberFormat(locale, {
-                style: 'unit',
-                unit: 'minute',
-                unitDisplay: 'long',
-              }).format(minutes),
-            )) +
-        '</dd></dl></div>'
+        text('scope.entry_organization') +
+        ' <code dir="ltr">' +
+        label.reference +
+        '</code> — ' +
+        (name ? '<bdi>' + escape(name) + '</bdi>' : text('scope.entry_names'))
       );
     };
     const scopeText = entry
@@ -425,11 +432,15 @@ export function renderDataRequestDocument(
           : '<p><strong>' +
             (group === 'tenant'
               ? text('scope.entry_selected_tenant')
-              : text('scope.entry_selected_organization')) +
+              : text('scope.entry_selected_organization') + ' — ' + branchLabel(group)) +
             '</strong></p><p><a class="action" href="/account/data">' +
             text('scope.change') +
             '</a></p>') +
-        entryTimeLimit()
+        (group !== 'tenant' &&
+        (group !== null || page.scopes?.items.some((item) => item.organizationId !== null))
+          ? '<p>' + text('scope.entry_reference') + '</p>'
+          : '') +
+        (deadline?.panel ?? '')
       : '<p>' +
         (page.scope === 'organization'
           ? text('scope.session_organization')
@@ -443,7 +454,6 @@ export function renderDataRequestDocument(
       const scopes = page.scopes;
       if (!scopes) throw new Error('Data request response unavailable');
       title = resultTitle(phrase('scope.entry_choose') + ' – ' + title);
-      let branch = 0;
       body =
         result +
         '<p>' +
@@ -455,17 +465,12 @@ export function renderDataRequestDocument(
         '</h2>' +
         (scopes.items.length === 0
           ? '<p>' + text('scope.entry_empty') + '</p>'
-          : (scopes.items.some((item) => item.organizationId !== null)
-              ? '<p>' + text('scope.entry_names') + '</p>'
-              : '') +
-            '<ul>' +
+          : '<ul>' +
             scopes.items
               .map((item, index) => {
                 const value = item.organizationId ?? 'tenant';
                 const label =
-                  item.organizationId === null
-                    ? text('scope.entry_tenant')
-                    : text('scope.entry_organization') + ' ' + String(++branch);
+                  item.organizationId === null ? text('scope.entry_tenant') : branchLabel(value);
                 // Each "Show requests" button is named by its own text and the place it opens.
                 const labelId = 'scope-' + String(index + 1);
                 return (
@@ -640,7 +645,9 @@ export function renderDataRequestDocument(
               : item.status === 'failed'
                 ? 'next.failed'
                 : item.status === 'blocked'
-                  ? 'next.blocked'
+                  ? item.kind === 'export'
+                    ? 'next.export_blocked'
+                    : 'next.blocked'
                   : item.kind === 'export'
                     ? item.status === 'completed'
                       ? artifact?.readable
@@ -766,7 +773,10 @@ export function renderDataRequestDocument(
                 hidden('requestId', item.id) +
                 '<p>' +
                 text('artifact.download_hint') +
+                '</p><p>' +
+                text('artifact.audit_scope') +
                 '</p>' +
+                (item.origin === 'self' ? '<p>' + text('artifact.membership_limit') + '</p>' : '') +
                 entryDeadline('download') +
                 '<button type="submit"' +
                 named('download') +
@@ -911,18 +921,25 @@ export function renderDataRequestDocument(
     nonce +
     '">' +
     dataRequestHistorySource(historyGroup) +
-    '</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
+    (deadline?.source ?? '') +
+    '</script>' +
+    (deadline?.noscript ?? '') +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
     escape(title) +
     '</title><style>' +
     css +
+    (deadline ? warningStyles : '') +
     '</style></head><body><a class="skip" href="#main">' +
     text('common.skip') +
     '</a><main id="main" tabindex="-1" data-data-request-view="' +
     view +
-    '"><h1>' +
+    '">' +
+    (deadline?.reminder ?? '') +
+    '<h1>' +
     text('common.title') +
     '</h1>' +
     body +
+    (document.kind !== 'page' ? activityLink(phrase) : '') +
     '<noscript><p>' +
     text('common.script_note') +
     '</p></noscript></main></body></html>'

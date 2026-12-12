@@ -161,12 +161,16 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
         return Result<None>.Ok(None.Value);
     }
 
-    /// <summary><c>fulfilling → blocked</c>: an erasure failed its re-check at execution (ADR-0106 § 7).</summary>
+    /// <summary><c>fulfilling → blocked</c>: the request failed its execution recheck.</summary>
     public Result<None> Block(DataRequestRefusal refusal, DateTimeOffset at, UserId actor)
     {
-        var admitted = Kind == DataRequestKind.Erasure && Status == DataRequestStatus.Fulfilling
-            && (refusal is DataRequestRefusal.BlockedHold or DataRequestRefusal.BlockedLastAdministrator
-                || (refusal == DataRequestRefusal.BlockedMembershipCurrent && Origin == DataRequestOrigin.Administrator));
+        var admitted = Status == DataRequestStatus.Fulfilling && (Kind switch
+        {
+            DataRequestKind.Export => refusal == DataRequestRefusal.BlockedHold,
+            DataRequestKind.Erasure => refusal is DataRequestRefusal.BlockedHold or DataRequestRefusal.BlockedLastAdministrator
+                || (refusal == DataRequestRefusal.BlockedMembershipCurrent && Origin == DataRequestOrigin.Administrator),
+            _ => false,
+        });
         if (!ValidChange(admitted, at, actor))
         {
             return IdentityFailures.BusinessRule();

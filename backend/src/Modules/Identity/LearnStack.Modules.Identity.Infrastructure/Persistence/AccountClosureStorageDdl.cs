@@ -74,6 +74,34 @@ internal static class AccountClosureStorageDdl
         migration.Sql(RequestGuard);
     }
 
+    internal static void AdmitExportHoldRefusal(MigrationBuilder migration) =>
+        migration.Sql(ReplaceOnce(HardenedRequestGuard,
+            "(OLD.status = 'fulfilling' AND NEW.status IN ('completed','failed'))))",
+            "(OLD.status = 'fulfilling' AND NEW.status IN ('completed','failed','blocked'))))"));
+
+    internal static void RequireClosureWitness(MigrationBuilder migration)
+    {
+        const string stamp = "NEW.updated_at := GREATEST(clock_timestamp(), COALESCE(OLD.updated_at, OLD.created_at));";
+        const string witness = """
+            IF NOT EXISTS (
+                    SELECT 1 FROM public.data_subject_requests AS closure
+                    WHERE closure.subject_user_id = OLD.id AND closure.kind = 'closure'
+                    AND ((OLD.status = 'Active' AND closure.status = 'scheduled' AND closure.execute_at <= clock_timestamp())
+                         OR (OLD.status = 'Closing' AND closure.status = 'fulfilling'))
+                ) THEN
+                    RAISE EXCEPTION 'User closure request witness refused.' USING ERRCODE='23514';
+                END IF;
+            """;
+        migration.Sql(ReplaceOnce(UserGuard, stamp, witness + "\n    " + stamp));
+    }
+
+    private static string ReplaceOnce(string definition, string before, string after)
+    {
+        if (definition.Split(before, StringSplitOptions.None).Length != 2)
+            throw new InvalidOperationException("Expected a single predicate in the compiled data request guard.");
+        return definition.Replace(before, after, StringComparison.Ordinal);
+    }
+
     /// <summary>ADR-0107 § 8, exactly. Column grants are read from the attribute ACLs.</summary>
     private const string Grants = """
         GRANT SELECT (id, status, provider_subject, subject_key) ON public.users TO learnstack_platform;

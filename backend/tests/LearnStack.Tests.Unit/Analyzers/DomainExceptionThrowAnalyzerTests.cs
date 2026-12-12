@@ -52,7 +52,7 @@ public sealed class DomainExceptionThrowAnalyzerTests
 
         // The key assertion: a real diagnostic with the valid id is produced —
         // NOT an AD0001 analyzer crash.
-        diagnostics.Should().ContainSingle(d => d.Id == "LS0001");
+        diagnostics.Should().ContainSingle(d => d.Id == "LS0001").Which.Severity.Should().Be(DiagnosticSeverity.Error);
         diagnostics.Should().NotContain(d => d.Id == "AD0001");
     }
 

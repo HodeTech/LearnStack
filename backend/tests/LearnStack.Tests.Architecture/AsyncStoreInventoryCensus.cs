@@ -32,6 +32,40 @@ internal static class AsyncStoreInventoryCensus
         + "INCLUDE \\(id\\) WHERE statename IS NOT NULL)$",
         RegexOptions.CultureInvariant);
 
+    // Count each qualified relation at its reviewed migration and statement.
+    // Keep scanning the rest of the body. Other schemas and TEMP declarations
+    // still require an explicit inventory decision.
+    private const string Projection = "IdentityDbContext/20261212110200_bind_subject_export_projection";
+    private static readonly (string Origin, string? Body, string Name, SqlToken[] Statement)[] ScopedTables =
+    [
+        ("TenancyDbContext/20261212080110_bind_tenant_creation_transaction", "$guard$", "pg_temp.ls_tenant_creations", Tokenize("""
+            CREATE TEMP TABLE pg_temp.ls_tenant_creations
+                (id uuid PRIMARY KEY, xact_id xid8 NOT NULL) ON COMMIT DROP;
+            """)),
+        ("IdentityDbContext/20261212080110_bind_identity_role_creation_transaction", "$guard$", "pg_temp.ls_role_creations", Tokenize("""
+            CREATE TEMP TABLE pg_temp.ls_role_creations
+                (id uuid PRIMARY KEY, xact_id xid8 NOT NULL) ON COMMIT DROP;
+            """)),
+        (Projection, null, "audit_export_private.membership_receipt", Tokenize("""
+            CREATE TABLE audit_export_private.membership_receipt (
+                pid integer PRIMARY KEY, xid xid8 NOT NULL, tenant uuid NOT NULL, subject uuid NOT NULL);
+            """)),
+        (Projection, null, "audit_export_private.signing_keys", Tokenize("""
+            CREATE TABLE audit_export_private.signing_keys (
+                key_version integer PRIMARY KEY CHECK (key_version=1),
+                key_bytes bytea NOT NULL CHECK (octet_length(key_bytes)=32));
+            """)),
+        (Projection, "$page$", "pg_temp.ls_audit_export_sequence", Tokenize("""
+            CREATE TEMP TABLE pg_temp.ls_audit_export_sequence (
+                pid integer PRIMARY KEY, xid xid8 NOT NULL, job uuid NOT NULL, attempt uuid NOT NULL,
+                request uuid NOT NULL, tenant uuid NOT NULL, org uuid, nonce uuid NOT NULL, person uuid NOT NULL,
+                binding text NOT NULL, authority uuid NOT NULL, members text[] NOT NULL, capped boolean NOT NULL,
+                ordinal integer NOT NULL DEFAULT 0, last_at timestamptz, last_id uuid,
+                seen bigint NOT NULL DEFAULT 0, exhausted boolean NOT NULL DEFAULT false,
+                active boolean NOT NULL DEFAULT false) ON COMMIT DROP;
+            """)),
+    ];
+
     internal static MigrationOperation[] Operations(DbContext context)
     {
         var assembly = context.GetService<IMigrationsAssembly>();
@@ -68,7 +102,7 @@ internal static class AsyncStoreInventoryCensus
                         Create(Name(rename.NewSchema ?? rename.Schema, rename.NewName ?? rename.Name), false);
                         break;
                     case SqlOperation sql:
-                        ReadSql(sql.Sql);
+                        ReadSql(sql.Sql, sql["InventoryOrigin"] as string);
                         break;
                 }
             }
@@ -92,7 +126,7 @@ internal static class AsyncStoreInventoryCensus
                 throw new FormatException($"Dropped table is absent from the census: {name}");
         }
 
-        void ReadSql(string sql)
+        void ReadSql(string sql, string? origin)
         {
             var tokens = Tokenize(sql.TrimStart('\uFEFF'));
             string? dollarBody = null;
@@ -212,6 +246,13 @@ internal static class AsyncStoreInventoryCensus
                             throw new FormatException("Non-dollar procedural bodies require an explicit census reader decision.");
                         continue;
                     }
+                    var scoped = ScopedTables.FirstOrDefault(item => item.Origin == origin && item.Body == dollarBody
+                        && tokens.AsSpan(index).StartsWith(item.Statement));
+                    if (scoped.Name is not null)
+                    {
+                        Create(scoped.Name, false);
+                        continue;
+                    }
                     if (Is(cursor, "TEMP") || Is(cursor, "TEMPORARY") || Is(cursor, "UNLOGGED")
                         || Is(cursor, "FOREIGN") || Is(cursor, "GLOBAL") || Is(cursor, "LOCAL"))
                         throw new FormatException("Unsupported table persistence declaration.");
@@ -309,7 +350,7 @@ internal static class AsyncStoreInventoryCensus
             string TableName(ref int cursor)
             {
                 var first = Identifier(ref cursor);
-                if (At(cursor).Text != ".") return first;
+                if (At(cursor).Text != ".") return Name(null, first);
                 cursor++;
                 return Name(first, Identifier(ref cursor));
             }
@@ -359,8 +400,14 @@ internal static class AsyncStoreInventoryCensus
         return tokens.ToArray();
     }
 
-    private static string Name(string? schema, string table) => schema is null or "public" ? table
-        : throw new FormatException("Non-public table storage requires an explicit census reader decision.");
+    private static string Name(string? schema, string table)
+    {
+        if (schema is not (null or "public"))
+            throw new FormatException("Non-public table storage requires an explicit census reader decision.");
+        if (table.Contains('.', StringComparison.Ordinal))
+            throw new FormatException("A public identifier cannot stand in for a qualified inventory name.");
+        return table;
+    }
 
     private readonly record struct SqlToken(string Text, bool Word, bool Quoted, bool Literal, bool Dollar);
 }

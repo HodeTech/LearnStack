@@ -1,4 +1,7 @@
+using LearnStack.Application.Jobs;
 using LearnStack.Application.Messaging;
+using LearnStack.Infrastructure.Jobs;
+using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.Modules.Identity.Infrastructure.Persistence;
@@ -54,6 +57,47 @@ public sealed class DataRequestStore(IdentityDbContext db, IUnitOfWork unit, Pro
 
         producer.RequireJobOrigin(origin, unit);
         return job;
+    }
+
+    private SubjectExportAttempt RequireExportAttempt(DataRequestScopeGroup group) =>
+        BackgroundJobExecutionAdmission.RequireSubjectExport(unit,
+            group.IsTenantWide ? typeof(RunTenantDataExportCommand) : typeof(RunOrganizationDataExportCommand),
+            DataExportJobKeys.ExportFor(group).Value, group);
+
+    public async Task<bool?> ExportPublishAllowedAsync(DataSubjectRequestId requestId, CancellationToken cancellationToken)
+    {
+        RequireOwner();
+        var group = new DataRequestScopeGroup(tenant.TenantId, tenant.OrganizationId);
+        var attempt = RequireExportAttempt(group);
+        if (attempt.JobId != RequireCurrentJob() || attempt.Parameters != BackgroundJobPayloadContract.Serialize(
+                new DataExportJobParameters(requestId.Value), typeof(DataExportJobParameters), BackgroundJobPayloadKind.Parameters))
+        {
+            throw new InvalidOperationException("The export request does not belong to the running job.");
+        }
+
+        // No job row means lost ownership. SQL NULL means the request or its subject could not be established.
+        await using var command = Command("""
+            SELECT public.fn_identity_export_publish_allowed(@request)
+            FROM public.background_jobs
+            WHERE id = @job AND tenant_id = @tenant AND organization_id IS NOT DISTINCT FROM @organization
+              AND definition_key = @definition AND profile = 'transactional' AND parameters = @parameters
+              AND current_attempt_id = @attempt AND attempt_deadline = @deadline
+              AND phase = 'executing' AND ownership_kind = 'execution'
+              AND ownership_until > clock_timestamp() AND attempt_deadline > clock_timestamp()
+            """);
+        command.Parameters.AddWithValue("request", requestId.Value);
+        command.Parameters.AddWithValue("job", attempt.JobId.Value);
+        command.Parameters.AddWithValue("definition", DataExportJobKeys.ExportFor(group).Value);
+        command.Parameters.AddWithValue("parameters", attempt.Parameters);
+        command.Parameters.AddWithValue("attempt", attempt.AttemptId.Value);
+        command.Parameters.AddWithValue("deadline", attempt.Deadline);
+        var answer = await ExecuteAsync(token => command.ExecuteScalarAsync(token), cancellationToken).ConfigureAwait(false);
+        if (RequireExportAttempt(group) != attempt || answer is not (bool or DBNull))
+        {
+            throw new InfrastructureException("The running export attempt could not be confirmed.");
+        }
+
+        return answer as bool?;
     }
 
     /// <remarks>

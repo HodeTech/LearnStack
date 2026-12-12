@@ -2,11 +2,14 @@ using FluentAssertions;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using LearnStack.Infrastructure.DataProtection;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.Modules.Identity.Infrastructure.Persistence;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Persistence;
 using Microsoft.EntityFrameworkCore;
+using LearnStack.SharedKernel.Tenancy;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -76,9 +79,24 @@ public sealed class GlobalIdentityModelTests
                 "membership_role_assignments", "roles", "role_permission_grants", "invitations", "identity_provider_event_targets",
                 "federation_connections", "data_subject_requests", "data_export_artifacts", "data_export_tickets"]);
         var user = context.Model.FindEntityType(typeof(User))!;
+        UnexpectedUserMappings(user).Should().BeEmpty();
         user.GetProperties().Should().HaveCount(14);
-        user.FindProperty("TenantId").Should().BeNull();
-        user.FindProperty("OrganizationId").Should().BeNull();
+
+        // A correctly classified shadow column can still violate global ownership.
+        using var changed = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+            .UseNpgsql("Host=model-only;Database=model-only;Username=model-only")
+            .ReplaceService<IModelCustomizer, TenantProfileCustomizer>().Options,
+            StaticTenantContextAccessor.Unresolved, EmptyIdentityScope.Instance);
+        var dirty = changed.GetService<IDesignTimeModel>().Model;
+        PersonalDataModelCensus.Inspect(dirty).Should().BeEmpty();
+        UnexpectedUserMappings(dirty.FindEntityType(typeof(User))!).Should().Equal("TenantDisplayName:tenant_display_name");
+
+        // EF requires a CLR member for a complex property. Use a real mapped
+        // control whose only direct scalar is the allowed Id column.
+        var profile = dirty.FindEntityType(typeof(ProfileControl))!;
+        profile.GetProperties().Should().ContainSingle();
+        UnexpectedUserMappings(profile).Should().Equal("complex:TenantProfile");
+
         typeof(ITenantOwned).IsAssignableFrom(typeof(User)).Should().BeFalse();
         typeof(User).GetCustomAttributes(typeof(TenantOwnedAttribute), false).Should().BeEmpty();
         user.GetDeclaredQueryFilters().Should().ContainSingle();
@@ -86,6 +104,53 @@ public sealed class GlobalIdentityModelTests
         Modules.Mapped.Count(module => module.Domain == typeof(User).Assembly).Should().Be(1);
         Modules.Scoped.Should().Contain(module => module.Domain == typeof(User).Assembly,
             "Identity's contextual roots and contained children require the same tenant/org sweep");
+    }
+
+    private static IEnumerable<string> UnexpectedUserMappings(IReadOnlyEntityType user)
+    {
+        foreach (var property in user.GetProperties())
+        {
+            var mapping = property.Name + ":" + property.GetColumnName();
+            if (mapping is not ("Id:id" or "AuthorityId:authority_id" or "CreatedAt:created_at" or "CreatedBy:created_by"
+                or "CreationAuditId:creation_audit_id" or "CreationAuditTimestamp:creation_audit_timestamp"
+                or "DeletedAt:deleted_at" or "DeletedBy:deleted_by" or "ProviderSubject:provider_subject"
+                or "Status:status" or "SubjectKey:subject_key" or "UpdatedAt:updated_at" or "UpdatedBy:updated_by"
+                or "Version:row_version"))
+                yield return mapping;
+        }
+
+        // EF enumerates complex properties separately, even for leaves stored in users.
+        foreach (var complex in user.GetComplexProperties())
+            yield return "complex:" + complex.Name;
+    }
+
+    private sealed class ProfileControl
+    {
+        public Guid Id { get; set; }
+        public TenantProfile TenantProfile { get; set; } = new();
+    }
+
+    private sealed class TenantProfile
+    {
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    public sealed class TenantProfileCustomizer(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
+    {
+        public override void Customize(ModelBuilder modelBuilder, DbContext context)
+        {
+            base.Customize(modelBuilder, context);
+            modelBuilder.Entity<User>().Property<string>("TenantDisplayName").HasColumnName("tenant_display_name")
+                .HasPersonalData(PersonalDataCategory.Identity, "A tenant-authored name belongs on the membership profile.");
+            var control = modelBuilder.Entity<ProfileControl>();
+            control.HasKey(value => value.Id);
+            control.Property(value => value.Id).HasColumnName("id")
+                .HasPersonalData(PersonalDataCategory.Identity, "The global user identifier.");
+            var profile = control.ComplexProperty(value => value.TenantProfile).IsRequired();
+            profile.Property(value => value.DisplayName).HasColumnName("tenant_profile_name")
+                .HasAnnotation(PersonalDataClassificationExtensions.CategoryAnnotation, PersonalDataCategory.Identity)
+                .HasAnnotation(PersonalDataClassificationExtensions.PurposeAnnotation, "A tenant-authored profile is scoped.");
+        }
     }
 
     [Fact]

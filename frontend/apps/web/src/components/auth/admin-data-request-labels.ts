@@ -129,7 +129,10 @@ export function dataRequestNextStep(
 ): string {
   if (item.status === 'cancelled') return dataRequest('next.cancelled');
   if (item.status === 'failed') return dataRequest('next.failed');
-  if (item.status === 'blocked') return dataRequest('next.blocked');
+  if (item.status === 'blocked')
+    return item.kind === 'export'
+      ? dataRequest('next.export_blocked')
+      : dataRequest('next.blocked');
   if (item.kind === 'export')
     return item.status === 'completed'
       ? item.artifact?.readable

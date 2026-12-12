@@ -20,13 +20,14 @@ public sealed class DataSubjectRequestDomainTests
 
     public enum Action { StartFulfilling, AwaitPrivilegedStep, Complete, Fail, Block, Cancel }
 
-    /// <summary>ADR-0106 § 8, row by row: the only arrows each kind has.</summary>
+    /// <summary>ADR-0106 § 8 and ADR-0109, row by row: the only arrows each kind has.</summary>
     private static readonly Dictionary<(DataRequestKind, DataRequestStatus, Action), DataRequestStatus> Arrows = new()
     {
         [(DataRequestKind.Export, DataRequestStatus.Requested, Action.StartFulfilling)] = DataRequestStatus.Fulfilling,
         [(DataRequestKind.Export, DataRequestStatus.Requested, Action.Cancel)] = DataRequestStatus.Cancelled,
         [(DataRequestKind.Export, DataRequestStatus.Fulfilling, Action.Complete)] = DataRequestStatus.Completed,
         [(DataRequestKind.Export, DataRequestStatus.Fulfilling, Action.Fail)] = DataRequestStatus.Failed,
+        [(DataRequestKind.Export, DataRequestStatus.Fulfilling, Action.Block)] = DataRequestStatus.Blocked,
         [(DataRequestKind.Erasure, DataRequestStatus.Scheduled, Action.StartFulfilling)] = DataRequestStatus.Fulfilling,
         [(DataRequestKind.Erasure, DataRequestStatus.Scheduled, Action.Cancel)] = DataRequestStatus.Cancelled,
         [(DataRequestKind.Erasure, DataRequestStatus.Fulfilling, Action.AwaitPrivilegedStep)] = DataRequestStatus.AwaitingPrivilegedStep,
@@ -41,7 +42,7 @@ public sealed class DataSubjectRequestDomainTests
     private static readonly Dictionary<DataRequestKind, DataRequestStatus[]> Reachable = new()
     {
         [DataRequestKind.Export] = [DataRequestStatus.Requested, DataRequestStatus.Fulfilling, DataRequestStatus.Completed,
-            DataRequestStatus.Failed, DataRequestStatus.Cancelled],
+            DataRequestStatus.Blocked, DataRequestStatus.Failed, DataRequestStatus.Cancelled],
         [DataRequestKind.Erasure] = [DataRequestStatus.Scheduled, DataRequestStatus.Fulfilling, DataRequestStatus.AwaitingPrivilegedStep,
             DataRequestStatus.Completed, DataRequestStatus.Blocked, DataRequestStatus.Failed, DataRequestStatus.Cancelled],
         [DataRequestKind.Closure] = [DataRequestStatus.Scheduled, DataRequestStatus.Fulfilling, DataRequestStatus.Completed,
@@ -84,9 +85,9 @@ public sealed class DataSubjectRequestDomainTests
     }
 
     [Fact]
-    public void The_arrow_table_covers_ADR_0106_section_8_and_nothing_else()
+    public void The_arrow_table_matches_ADR_0106_section_8_as_amended_by_ADR_0109()
     {
-        Arrows.Should().HaveCount(13);
+        Arrows.Should().HaveCount(14);
         Arrows.Keys.Select(key => key.Item1).Distinct().Should().BeEquivalentTo(Enum.GetValues<DataRequestKind>());
         Arrows.Values.Should().NotContain(DataRequestStatus.Requested).And.NotContain(DataRequestStatus.Scheduled,
             "no arrow re-enters an initial status");
@@ -184,6 +185,18 @@ public sealed class DataSubjectRequestDomainTests
         var request = Reach(DataRequestKind.Erasure, DataRequestStatus.Fulfilling);
         request.Block(refusal, ActionTime(request, Action.Block), UserId.SystemActor).IsSuccess.Should().Be(admitted);
         if (admitted) request.LastRefusal.Should().Be(refusal);
+    }
+
+    [Theory]
+    [InlineData(DataRequestRefusal.BlockedHold, true)]
+    [InlineData(DataRequestRefusal.BlockedLastAdministrator, false)]
+    [InlineData(DataRequestRefusal.BlockedWindow, false)]
+    [InlineData(DataRequestRefusal.BlockedMembershipCurrent, false)]
+    public void An_export_blocks_only_for_a_hold(DataRequestRefusal refusal, bool admitted)
+    {
+        var request = Reach(DataRequestKind.Export, DataRequestStatus.Fulfilling);
+        request.Block(refusal, ActionTime(request, Action.Block), UserId.SystemActor).IsSuccess.Should().Be(admitted);
+        request.LastRefusal.Should().Be(admitted ? refusal : null);
     }
 
     [Fact]

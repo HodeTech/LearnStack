@@ -33,6 +33,7 @@ function holder(): BffSessionHolder {
       'retainInvitation',
       'invitationEntry',
       'start',
+      'continueEntry',
       'complete',
       'entry',
       'create',

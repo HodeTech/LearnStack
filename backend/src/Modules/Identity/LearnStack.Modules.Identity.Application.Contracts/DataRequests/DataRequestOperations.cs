@@ -85,6 +85,12 @@ public sealed record DataExportChunkView
     public override string ToString() => nameof(DataExportChunkView);
 }
 
+/// <summary>One contiguous batch. Count is the actual number read, ChunkCount the entire artifact.</summary>
+public sealed record DataExportChunkBatchView(int StartIndex, int Count, int ChunkCount, [property: PiiSensitive] byte[] Bytes)
+{
+    public override string ToString() => nameof(DataExportChunkBatchView);
+}
+
 // ---- The subject, through a live session (OperationPolicyKind.OwnDataRequest) ----
 
 /// <summary>The person files an export of their own data in the session's group (ADR-0106 § 3).</summary>
@@ -143,6 +149,12 @@ public sealed record ReadOwnDataExportChunkCommand : IRequest<Result<DataExportC
     public override string ToString() => nameof(ReadOwnDataExportChunkCommand);
 }
 
+public sealed record ReadOwnDataExportChunkBatchCommand(Guid RequestId, [property: PiiSensitive] string Ticket, int StartIndex, int Count)
+    : IRequest<Result<DataExportChunkBatchView>>
+{
+    public override string ToString() => nameof(ReadOwnDataExportChunkBatchCommand);
+}
+
 /// <summary>Authorizes only disclosure of a stored receipt for the subject's own original request.</summary>
 public sealed record ReadOwnDataRequestReceiptQuery(Guid RequestId) : IRequest<Result<None>>, IIdempotencyReceiptRead;
 
@@ -181,6 +193,7 @@ public sealed record RevokeDataExportCommand(Guid RequestId, long ExpectedArtifa
 public sealed record ReadDataRequestReceiptQuery(Guid RequestId) : IRequest<Result<None>>, IIdempotencyReceiptRead;
 
 // ---- The subject, through the retained own scope (OperationPolicyKind.OwnDataRequestEntry, ADR-0106 § 9) ----
+
 // Each type acts in exactly the group the subject's own retained-scope witness proved, never in a Membership's
 // context: a Suspended person, a person whose Membership was revoked and a group where only a request survives are
 // all served. The group a type names is a selection the witness must agree with, never authority of its own.
@@ -191,6 +204,14 @@ public sealed record RetainedDataRequestScopePage(IReadOnlyList<DataRequestScope
 
 /// <summary>Discovers the groups on the real host where the subject holds or held a Membership or has a request.</summary>
 public sealed record ListRetainedDataRequestScopesQuery(string? Cursor = null, int Limit = 20) : IRequest<Result<RetainedDataRequestScopePage>>;
+
+public sealed record ReadRetainedDataRequestScopeLabelQuery(OrganizationId? OrganizationId)
+    : IRequest<Result<RetainedDataRequestScopeLabel>>;
+
+public sealed record RetainedDataRequestScopeLabel([property: PiiSensitive] string? DisplayName)
+{
+    public override string ToString() => nameof(RetainedDataRequestScopeLabel);
+}
 
 /// <summary>The subject's own requests in one retained group, newest first.</summary>
 /// <param name="OrganizationId">The selected group's organization, or <see langword="null"/> for the tenant-wide group.</param>
@@ -251,6 +272,12 @@ public sealed record ReadRetainedDataExportChunkCommand : IRequest<Result<DataEx
     public int Index { get; }
 
     public override string ToString() => nameof(ReadRetainedDataExportChunkCommand);
+}
+
+public sealed record ReadRetainedDataExportChunkBatchCommand(OrganizationId? OrganizationId, Guid RequestId,
+    [property: PiiSensitive] string Ticket, int StartIndex, int Count) : IRequest<Result<DataExportChunkBatchView>>
+{
+    public override string ToString() => nameof(ReadRetainedDataExportChunkBatchCommand);
 }
 
 /// <summary>Authorizes only disclosure of a stored receipt for the subject's own original retained-entry request.</summary>

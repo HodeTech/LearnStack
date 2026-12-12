@@ -144,9 +144,9 @@ Vault client; the swap happens once at the composition root.
 
 **APISIX edge gateway** — *trigger: a non-dev deployment needs edge rate limiting, host
 routing or JWT pre-validation.* Standalone file-driven configuration promoted to a
-reviewed production artefact: the route allow-list, plugin ordering, the mTLS guard on
-`/api/internal/*`, the CORS and rate-limit plugins, and the route-priority ordering that
-keeps a public route from falling through to the authenticated catch-all. Until this
+reviewed production artefact: the route allow-list, plugin ordering, CORS and
+rate-limit plugins, and the priorities that keep public routes above the
+authenticated catch-all. Exercise the separate Hub mTLS listener independently. Until this
 lands, the equivalent controls run as ASP.NET middleware in the application itself. See
 [ADR-0015](../decisions/0015-api-gateway-apisix.md) and
 [30-api-gateway.md](../architecture/30-api-gateway.md).
@@ -312,9 +312,9 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
   gateway activation. Phase 03 corrects the route table; it does not activate
   the gateway. Adopt that corrected file rather than the older architecture
   sketch.
-- Gate `/admin/hangfire*` at APISIX in addition to Phase 03's application
-  Platform-scope permission and dated ADR-0015 disclosure. Prove both denied
-  layers; a realm role alone grants no application authority.
+- Qualify the operator API boundary under
+  [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) and prove
+  the unmapped Hangfire dashboard stays unavailable at the gateway and backend.
 - Secure headers (HSTS, CSP with nonces, COOP/CORP, Permissions-Policy).
 - CORS policy enforced at APISIX (`cors` plugin) + per-handler ASP.NET layer.
 - CSRF strategy for non-Action mutating routes.
@@ -410,7 +410,8 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
   `IHubTenantSync` — asserted by `Hub_NeverStores_TenantData` and
   `Hub_Client_Referenced_Only_By_Named_Adapters`.
 - **APISIX standalone config review**: route allow-list, plugin order, route-priority
-  ordering, mTLS guard on `/api/internal/*`.
+  ordering and absence of the Hub internal route. Independently qualify the
+  backend mTLS listener for `/api/internal/*`.
 - **Dependency automation and locked restores** — the three
   [Security Standards § Dependency Hygiene](../standards/11-security.md) rules the backend
   does not meet yet: an update bot (Renovate or Dependabot) opening version PRs, NuGet lock
@@ -644,8 +645,7 @@ counters continue during suppression; their volume and retention need sizing too
 - **Dapr-component health dashboards** (`dapr_component_pubsub_*`,
   `dapr_component_state_*`, `dapr_component_secretstores_*`) alongside LearnStack
   metrics, once the Dapr adapter lands.
-- **APISIX gateway metrics** (route hit rate, plugin latency, mTLS handshake
-  failures).
+- **APISIX gateway metrics** (route hit rate, plugin latency and errors).
 - **Hub-side metrics** (entitlement projection push lag, license-verify success
   rate, custom-domain pipeline state), consumed from the same backend the Hub exports to.
 - **Outbox lag** (`learnstack_outbox_pending_count`) alerts above threshold per

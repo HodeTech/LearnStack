@@ -63,13 +63,13 @@ public sealed class SensitiveExceptionMessageAnalyzerTests
     [InlineData("public void Run(string accessToken) => throw new ProviderFailure((dynamic)\"provider\", accessToken);")]
     [InlineData("public void Run(string accessToken) => throw new ProviderFailure(accessToken, \"fixed\");")]
     [InlineData("public void Run(string accessToken) => throw new ProviderFailure(accessToken, $\"{ClientSecret}\");")]
-    public async Task Reports_One_Fixed_Warning_At_The_Thrown_Creation(string member)
+    public async Task Reports_One_Fixed_Error_At_The_Thrown_Creation(string member)
     {
         var source = Preamble + member + "\n}";
         var diagnostics = await AnalyzerCompilation.RunAsync(source, new SensitiveExceptionMessageAnalyzer());
         var diagnostic = diagnostics.Should().ContainSingle().Subject;
         diagnostic.Id.Should().Be("LS0002");
-        diagnostic.Severity.Should().Be(DiagnosticSeverity.Warning);
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
         diagnostic.Descriptor.Category.Should().Be("Security");
         diagnostic.Descriptor.IsEnabledByDefault.Should().BeTrue();
         diagnostic.Descriptor.Title.ToString(CultureInfo.InvariantCulture)
@@ -114,7 +114,7 @@ public sealed class SensitiveExceptionMessageAnalyzerTests
         var analyzer = new SensitiveExceptionMessageAnalyzer();
         var descriptor = analyzer.SupportedDiagnostics.Should().ContainSingle().Subject;
         descriptor.Id.Should().Be("LS0002");
-        descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Warning);
+        descriptor.DefaultSeverity.Should().Be(DiagnosticSeverity.Error);
         descriptor.IsEnabledByDefault.Should().BeTrue();
         descriptor.Category.Should().Be("Security");
         descriptor.MessageFormat.ToString(CultureInfo.InvariantCulture).Should().Be(FixedMessage);
@@ -215,7 +215,7 @@ public sealed class SensitiveExceptionMessageAnalyzerTests
             var diagnostic = (await AnalyzerCompilation.RunAsync(source, new SensitiveExceptionMessageAnalyzer()))
                 .Should().ContainSingle("the loaded analyzer must recognize runtime token '{0}'", token).Subject;
             diagnostic.Id.Should().Be("LS0002");
-            diagnostic.Severity.Should().Be(DiagnosticSeverity.Warning);
+            diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
             diagnostic.GetMessage(CultureInfo.InvariantCulture).Should().Be(FixedMessage);
         }
     }

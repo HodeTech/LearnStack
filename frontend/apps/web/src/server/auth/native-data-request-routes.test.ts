@@ -197,15 +197,13 @@ describe('every filing and action route files exactly its own operation (ADR-010
       if (mode === 'session') {
         expect(operations(f)).toEqual([
           { kind: 'mintOwnDataExportTicket', id },
-          { kind: 'readOwnDataExportChunk', id, ticket, index: 0 },
-          { kind: 'readOwnDataExportChunk', id, ticket, index: 1 },
+          { kind: 'readOwnDataExportChunkBatch', id, ticket, startIndex: 0, count: 2 },
         ]);
         expect(f.retained).not.toHaveBeenCalled();
       } else {
         expect(retainedOperations(f)).toEqual([
           { kind: 'mintRetainedDataExportTicket', group, id },
-          { kind: 'readRetainedDataExportChunk', group, id, ticket, index: 0 },
-          { kind: 'readRetainedDataExportChunk', group, id, ticket, index: 1 },
+          { kind: 'readRetainedDataExportChunkBatch', group, id, ticket, startIndex: 0, count: 2 },
         ]);
         expect(f.own).not.toHaveBeenCalled();
       }
@@ -336,7 +334,9 @@ describe('the retained pages reached after a redirect (ADR-0106 § 9)', () => {
         en.result.title +
         '</h2><p>' +
         shown(en.result.erasure) +
-        '</p></div>',
+        '</p><p>' +
+        shown(en.kind.erasure) +
+        ' (<time',
     );
     expect(page.html).toContain('<title>' + en.result.title + ' – ' + en.common.title);
     // Every retained form of the page names the group the page was opened for, and no other.
@@ -348,6 +348,7 @@ describe('the retained pages reached after a redirect (ADR-0106 § 9)', () => {
     );
     expect(retainedOperations(f)).toEqual([
       { kind: 'listRetainedDataRequests', group: organization, limit: 20 },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
     ]);
     expect(f.administration).not.toHaveBeenCalled();
     expect(f.own).not.toHaveBeenCalled();
@@ -447,6 +448,7 @@ describe('the retained pages reached after a redirect (ADR-0106 § 9)', () => {
         limit: 20,
         cursor: 'raw-group-cursor',
       },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
     ]);
     f.retained.mockImplementationOnce(async () =>
       ok({ items: [], pageInfo: { ...pageInfo, nextCursor: 'raw-scope-cursor', hasNext: true } }),
@@ -459,7 +461,8 @@ describe('the retained pages reached after a redirect (ADR-0106 § 9)', () => {
     f.retained.mockClear();
     expect((await f.run('GET', '/account/data?scopeCursor=' + scopeNext)).statusCode).toBe(200);
     expect(retainedOperations(f)).toEqual([
-      { kind: 'listRetainedDataRequestScopes', limit: 20, cursor: 'raw-scope-cursor' },
+      { kind: 'listRetainedDataRequestScopes', limit: 5, cursor: 'raw-scope-cursor' },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
     ]);
   });
 });
@@ -478,7 +481,10 @@ describe('one browser holding both an entry and a session (ADR-0106 § 9)', () =
     const wire = await f.run('GET', '/account/data');
     expect(wire.statusCode).toBe(200);
     expect(view(wire.html)).toBe('entry_scopes');
-    expect(retainedOperations(f)).toEqual([{ kind: 'listRetainedDataRequestScopes', limit: 20 }]);
+    expect(retainedOperations(f)).toEqual([
+      { kind: 'listRetainedDataRequestScopes', limit: 5 },
+      { kind: 'readRetainedDataRequestScopeLabel', group: organization },
+    ]);
     expect(f.own).not.toHaveBeenCalled();
     expect(f.administration).not.toHaveBeenCalled();
     const group = await f.run('GET', '/account/data?group=tenant');

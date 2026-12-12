@@ -7,6 +7,7 @@ import { Socket } from 'node:net';
 export class SnapshotWire extends EventEmitter {
   destroyed = false;
   writableEnded = false;
+  deferFinish = false;
   headersSent = false;
   statusCode = 200;
   readonly chunks: string[] = [];
@@ -39,8 +40,14 @@ export class SnapshotWire extends EventEmitter {
   end(...args: unknown[]) {
     this.flushHeaders();
     if (typeof args[0] === 'string') this.chunks.push(args[0]);
-    this.remember(args);
     this.writableEnded = true;
+    if (this.deferFinish) {
+      // Native end callbacks depend on finish. A close before finish never delivers them.
+      const callback = args[args.length - 1];
+      if (typeof callback === 'function') this.once('finish', callback as () => void);
+      return this;
+    }
+    this.remember(args);
     this.emit('finish');
     return this;
   }

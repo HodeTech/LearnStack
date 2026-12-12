@@ -1,5 +1,7 @@
 using FluentAssertions;
 using LearnStack.Infrastructure.Email;
+using LearnStack.Infrastructure.Persistence;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
 
@@ -38,6 +40,16 @@ public sealed class InvitationDatabasePrivacyTests
         }
         // Positive control: bind logging remains disabled, yet failing-row DETAIL leaks both values.
         (await fixture.Postgres.ServerLogContainsSyntheticCanaryAsync(dirtyCanary)).Should().BeTrue();
+
+        await using var source = ApplicationDataSource.Build(fresh.ConnectionString);
+        await using var unit = new NpgsqlUnitOfWork(source, NullLogger<NpgsqlUnitOfWork>.Instance);
+        await using var frame = await unit.BeginTransactionAsync();
+        var qualify = () => new InvitationEmailDatabasePrivacy(unit).RequireForSubjectExportAsync(CancellationToken.None);
+        var refusal = (await qualify.Should().ThrowAsync<InvalidOperationException>()).Which;
+        refusal.Message.Should().Be("Audit export database privacy qualification refused.");
+        refusal.InnerException.Should().BeNull();
+        unit.IsRollbackOnly.Should().BeTrue();
+        await frame.FailAsync();
     }
 
     private static async Task CauseFailuresAsync(NpgsqlConnection app, string canary)

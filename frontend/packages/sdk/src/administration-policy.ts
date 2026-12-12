@@ -2,6 +2,7 @@
 export type AdministrationShape =
   | 'members'
   | 'member'
+  | 'erasureTarget'
   | 'profile'
   | 'roles'
   | 'role'
@@ -377,6 +378,13 @@ export function isAdministrationSuccess(shape: AdministrationShape, value: unkno
       return page(value, (item) => member(item, false));
     case 'member':
       return member(value, true);
+    case 'erasureTarget':
+      return (
+        fields(value, ['membershipId', 'status', 'revokedAt']) &&
+        identifier(value.membershipId) &&
+        value.status === 'Revoked' &&
+        utcInstant(value.revokedAt)
+      );
     case 'profile':
       return (
         fields(value, ['displayName', 'preferredLocale', 'version']) &&

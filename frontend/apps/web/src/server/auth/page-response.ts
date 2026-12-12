@@ -12,10 +12,12 @@ export function protectPageResponse(
   const write = response.write;
   const end = response.end;
   let refusing = false;
+  let terminal = false;
   const refuse = () => {
-    if (refusing || response.destroyed || response.writableEnded) return;
+    if (refusing || terminal || response.destroyed || response.closed) return;
     refusing = true;
-    if (response.headersSent) {
+    // end(body) may still be blocked on the transport until the actual finish event.
+    if (response.headersSent || response.writableEnded) {
       response.destroy();
       return;
     }
@@ -83,10 +85,12 @@ export function protectPageResponse(
       }
     };
     const endFinished = () => {
+      terminal = true;
       finished = true;
       response.removeListener('close', endClosed);
     };
     const endClosed = () => {
+      terminal = true;
       // Native end's callback observes successful finish; a TLS error can close
       // the actual response without that event, even with writableFinished=true.
       // Only this failed end observation retires here. Issued write callbacks and
@@ -97,8 +101,10 @@ export function protectPageResponse(
       }
     };
     if (ending) {
-      response.once('finish', endFinished);
-      response.once('close', endClosed);
+      // Public and request owners invalidate the lease from their own terminal listeners.
+      // Observe the event first so that normal completion never destroys the connection.
+      response.prependOnceListener('finish', endFinished);
+      response.prependOnceListener('close', endClosed);
     }
     args.push(completed);
     try {

@@ -30,7 +30,8 @@ internal static class AdministrationHttpSurface
             ("tenancy", "settings", 6) => parts[5].Equals("invitation-policy", StringComparison.OrdinalIgnoreCase),
             ("identity", "organization-memberships" or "permissions" or "roles", 5) => true,
             ("identity", "memberships" or "roles", 6) => true,
-            ("identity", "memberships", 7) => parts[6].ToLowerInvariant() is "profile" or "role-assignments" or "status" or "custom-fields",
+            ("identity", "memberships", 7) => parts[6].ToLowerInvariant() is "profile" or "role-assignments" or "status" or "custom-fields"
+                or "erasure-target",
             ("identity", "roles", 7) => parts[6].ToLowerInvariant() is "grants" or "manifest-adoptions",
             ("identity", "me", 6) => parts[5].ToLowerInvariant() is "profile" or "contexts" or "capabilities" or "custom-fields" or "data-requests",
             // ADR-0106, ADR-0107 § 4: the subject's own data requests, their artifact and its ticketed download.

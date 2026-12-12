@@ -31,7 +31,8 @@ public sealed partial class AccountClosureStorageTests
     {
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
         var arranged = await ArrangeAsync(database);
-        await MoveAsync(database, PersonA, Close, (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
+        await MoveAsync(database, PersonA, Close, arranged.DueClosureA,
+            (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
         await using var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString);
 
         await using (var transaction = await app.BeginTransactionAsync())
@@ -170,7 +171,9 @@ public sealed partial class AccountClosureStorageTests
         }
 
         await ExpectAsync("Active", origin => origin != "closure_fanout");
-        await MoveAsync(database, PersonA, Close, (SchemaFixture.TenantA, Mode.Exclusive));
+        var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
+            SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        await MoveAsync(database, PersonA, Close, closure, (SchemaFixture.TenantA, Mode.Exclusive));
         await ExpectAsync("Closing", origin => origin == "closure_fanout");
         await MoveAsync(database, PersonA, Closed, (SchemaFixture.TenantA, Mode.Exclusive));
         await ExpectAsync("Closed", _ => false);
@@ -185,6 +188,8 @@ public sealed partial class AccountClosureStorageTests
     public async Task A_filing_that_waited_on_the_User_fence_behind_a_Begin_reads_the_committed_status_and_inserts_nothing()
     {
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
+        var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
+            SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
         await using var platform = await OpenAsync(database.PlatformConnectionString);
         await using var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString);
         await using var observer = await OpenAsync(database.MigrationConnectionString);
@@ -192,6 +197,7 @@ public sealed partial class AccountClosureStorageTests
         await using var begin = await platform.BeginTransactionAsync();
         await ClosureFencesAsync(platform, begin, PersonA, Mode.Exclusive, (SchemaFixture.TenantA, Mode.Exclusive));
         await ExecuteAsync(platform, begin, Close, ("user", PersonA));
+        await FulfillClosureAsync(platform, begin, closure);
 
         await using var filing = await app.BeginTransactionAsync();
         var filed = Task.Run(async () =>
@@ -226,8 +232,9 @@ public sealed partial class AccountClosureStorageTests
     public async Task The_status_witness_answers_only_inside_a_trigger_under_the_subject_s_exclusive_User_fence()
     {
         await using var database = await DataExportTestKit.CreateSeededDatabaseAsync(schema.Postgres);
-        await ArrangeAsync(database);
-        await MoveAsync(database, PersonA, Close, (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
+        var arranged = await ArrangeAsync(database);
+        await MoveAsync(database, PersonA, Close, arranged.DueClosureA,
+            (SchemaFixture.TenantA, Mode.Exclusive), (SchemaFixture.TenantB, Mode.Exclusive));
         const string Direct = "SELECT COALESCE(public.fn_identity_user_status(@user), 'none')";
 
         await using (var app = await DataExportTestKit.OpenAppAsync(database.AppConnectionString))

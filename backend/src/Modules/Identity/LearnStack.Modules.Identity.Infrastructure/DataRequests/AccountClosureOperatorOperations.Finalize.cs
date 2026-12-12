@@ -90,6 +90,11 @@ public sealed partial class AccountClosureOperatorOperations
 
     private const string ReadRecorded = "SELECT result::text FROM data_subject_requests WHERE id = @id";
 
+    private const string ReadBlockerRequest = """
+        SELECT subject_user_id, status, updated_at FROM public.data_subject_requests
+        WHERE id = @id AND kind = 'closure' AND status IN ('scheduled', 'fulfilling')
+        """;
+
     private const string ReceiptStorageReady = """
         SELECT COALESCE((SELECT relrowsecurity AND relforcerowsecurity
               AND pg_catalog.has_table_privilege(current_user, oid, 'SELECT')
@@ -203,6 +208,56 @@ public sealed partial class AccountClosureOperatorOperations
         """;
 
     /// <inheritdoc />
+    public async Task<ClosureBlockerInspection> ReadBlockersAsync(
+        PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default)
+    {
+        RequireOperation(admission, PlatformOperations.DataRequestInspect);
+        if (admission.ClosureBlockersTarget != closureRequestId)
+            throw new ArgumentException("The closure read requires its exact admitted request.", nameof(closureRequestId));
+        try
+        {
+            await using var handle = await scope.EnterAsync(admission, cancellationToken);
+            var id = new PlatformSqlParameter("id", closureRequestId);
+            var found = await handle.QueryAsync(ReadBlockerRequest, [id], ReadBlockerClosure, cancellationToken);
+            if (found.Count == 0)
+            {
+                return new(ClosureBlockerOutcome.NotFound, []);
+            }
+
+            var subject = found.Single().Subject;
+            var fences = await PlatformIdentityFences.AcquireUserAsync(handle, subject, cancellationToken);
+            var current = await handle.QueryAsync(ReadBlockerRequest, [id], ReadBlockerClosure, cancellationToken);
+            if (current.Count == 0)
+            {
+                return new(ClosureBlockerOutcome.NotFound, []);
+            }
+
+            var closure = current.Single();
+            if (closure.Status == DataRequestStatus.Scheduled)
+            {
+                return new(ClosureBlockerOutcome.NotBegun, []);
+            }
+
+            if (closure.Subject != subject || fences.Groups.Count > PlatformIdentityFences.MaximumGroups)
+            {
+                throw Defect("invalid_closure_blocker_subject_or_participants");
+            }
+
+            var began = closure.BegunAt ?? throw Defect("fulfilling_closure_without_begin_stamp");
+            var floor = await FloorAsync(handle, subject, began, cancellationToken);
+            var readiness = await ReadinessAsync(handle, subject, floor, fences.Groups, cancellationToken);
+            return new(ClosureBlockerOutcome.Found, readiness.Blockers);
+        }
+        catch (Exception failure) when (IsRetryable(failure, cancellationToken))
+        {
+            throw new OperatorRecoveryUnavailableException(cause: failure);
+        }
+    }
+
+    private static (UserId Subject, DataRequestStatus Status, DateTimeOffset? BegunAt) ReadBlockerClosure(DbDataReader row) =>
+        (UserId.From(row.GetGuid(0)), DataRequestCodes.Statuses.Parse(row.GetString(1)),
+            row.IsDBNull(2) ? null : row.GetFieldValue<DateTimeOffset>(2));
+
     public async Task<ClosureFinalizeResult> FinalizeAsync(
         PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default)
     {
@@ -544,12 +599,24 @@ public sealed partial class AccountClosureOperatorOperations
             && (erasure.Status == DataRequestStatus.AwaitingPrivilegedStep
                 || (erasure.Status == DataRequestStatus.Completed && erasure.CompletedDuringClosure));
         var required = groups.Where(served.Contains).ToList();
-        var ready = required.Count(Erased);
+        var blockers = required.Where(group => !Erased(group)).Select(group =>
+        {
+            var current = newest.TryGetValue(group, out var erasure) && erasure.Open ? erasure : null;
+            var reason = current switch
+            {
+                { Covers: false } => "erasure_scope_short",
+                _ when outstanding.Contains(group) => "export_outstanding",
+                null => "erasure_required",
+                _ => "erasure_pending",
+            };
+            return new ClosureBlocker(group.TenantId.Value, group.OrganizationId?.Value, reason, current?.Id);
+        }).ToList();
         var kept = groups.Where(group => !served.Contains(group) && !Erased(group)).ToList();
         var awaiting = groups.Where(group => newest.TryGetValue(group, out var erasure)
                 && erasure.Status == DataRequestStatus.AwaitingPrivilegedStep)
             .Select(group => newest[group]).ToList();
-        return new Readiness(new ClosureFinalizeTally(served.Count, ready, required.Count - ready, kept.Count), kept, awaiting);
+        return new Readiness(new ClosureFinalizeTally(served.Count, required.Count - blockers.Count, blockers.Count, kept.Count),
+            kept, awaiting, blockers);
     }
 
     /// <summary>
@@ -829,7 +896,8 @@ public sealed partial class AccountClosureOperatorOperations
 
     /// <summary>The tallies, the served groups and the participant erasures awaiting the privileged step.</summary>
     private sealed record Readiness(
-        ClosureFinalizeTally Tally, IReadOnlyList<ClosureParticipantGroup> Unserved, IReadOnlyList<GroupErasure> Awaiting)
+        ClosureFinalizeTally Tally, IReadOnlyList<ClosureParticipantGroup> Unserved, IReadOnlyList<GroupErasure> Awaiting,
+        IReadOnlyList<ClosureBlocker> Blockers)
     {
         public override string ToString() => nameof(Readiness);
     }

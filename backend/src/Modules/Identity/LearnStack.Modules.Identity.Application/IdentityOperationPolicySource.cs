@@ -27,6 +27,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
     public const string OwnMembershipContextsOperation = LearnStack.Modules.Tenancy.Application.Contracts.IdentityLifecycle.OwnTenantNavigationContract.Operation;
     public const string NativeSessionAdmissionOperation = "identity.membership.admit_session_scope";
     public const string MembershipDetailOperation = "identity.membership.read";
+    public const string RevokedMembershipErasureTargetOperation = "identity.membership.read_erasure_target";
     public const string OwnMembershipProfileReadOperation = "identity.membership_profile.read_own";
     public const string MembershipProfileWriteOperation = "identity.membership_profile.write";
     public const string OwnMembershipProfileWriteOperation = "identity.membership_profile.write_own";
@@ -54,6 +55,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
     public const string OwnDataExportRevokeOperation = "identity.data_request.revoke_own_export";
     public const string OwnDataExportTicketOperation = "identity.data_request.mint_export_ticket";
     public const string OwnDataExportChunkOperation = "identity.data_request.read_export_chunk";
+    public const string OwnDataExportChunkBatchOperation = "identity.data_request.read_export_chunk_batch";
     public const string OwnDataRequestReceiptOperation = "identity.data_request.read_own_receipt";
     public const string DataExportCreateOperation = "identity.data_request.create_export";
     public const string DataErasureCreateOperation = "identity.data_request.create_erasure";
@@ -65,6 +67,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
     // ADR-0106 § 9: the retained own-scope native entry (OwnDataRequestEntry). The same prefix and no key; each is
     // admitted only by the subject's own retained-scope witness, never by a Membership in the announced context.
     public const string RetainedDataRequestScopesOperation = "identity.data_request.list_retained_scopes";
+    public const string RetainedDataRequestScopeLabelOperation = "identity.data_request.read_retained_scope_label";
     public const string RetainedDataRequestListOperation = "identity.data_request.list_retained";
     public const string RetainedDataExportCreateOperation = "identity.data_request.create_retained_export";
     public const string RetainedDataErasureCreateOperation = "identity.data_request.create_retained_erasure";
@@ -73,6 +76,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
     public const string RetainedDataRequestCancelOperation = "identity.data_request.cancel_retained";
     public const string RetainedDataExportTicketOperation = "identity.data_request.mint_retained_export_ticket";
     public const string RetainedDataExportChunkOperation = "identity.data_request.read_retained_export_chunk";
+    public const string RetainedDataExportChunkBatchOperation = "identity.data_request.read_retained_export_chunk_batch";
     public const string RetainedDataRequestReceiptOperation = "identity.data_request.read_retained_receipt";
     public const string PublicSignInOperation = "identity.public_sign_in.read";
     /// <summary>Virtual Portal Public definition for the anonymous sign-in read; never a stored Role grant.</summary>
@@ -109,8 +113,10 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
         OperationPolicy.ForOwnDataRequest<RevokeOwnDataExportCommand>(OwnDataExportRevokeOperation),
         OperationPolicy.ForOwnDataRequest<MintOwnDataExportTicketCommand>(OwnDataExportTicketOperation),
         OperationPolicy.ForOwnDataRequest<ReadOwnDataExportChunkCommand>(OwnDataExportChunkOperation),
+        OperationPolicy.ForOwnDataRequest<ReadOwnDataExportChunkBatchCommand>(OwnDataExportChunkBatchOperation),
         OperationPolicy.ForOwnDataRequest<ReadOwnDataRequestReceiptQuery>(OwnDataRequestReceiptOperation),
         OperationPolicy.ForOwnDataRequestEntry<ListRetainedDataRequestScopesQuery>(RetainedDataRequestScopesOperation),
+        OperationPolicy.ForOwnDataRequestEntry<ReadRetainedDataRequestScopeLabelQuery>(RetainedDataRequestScopeLabelOperation),
         OperationPolicy.ForOwnDataRequestEntry<ListRetainedDataRequestsQuery>(RetainedDataRequestListOperation),
         OperationPolicy.ForOwnDataRequestEntry<CreateRetainedDataExportCommand>(RetainedDataExportCreateOperation),
         OperationPolicy.ForOwnDataRequestEntry<CreateRetainedDataErasureCommand>(RetainedDataErasureCreateOperation),
@@ -119,6 +125,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
         OperationPolicy.ForOwnDataRequestEntry<CancelRetainedDataRequestCommand>(RetainedDataRequestCancelOperation),
         OperationPolicy.ForOwnDataRequestEntry<MintRetainedDataExportTicketCommand>(RetainedDataExportTicketOperation),
         OperationPolicy.ForOwnDataRequestEntry<ReadRetainedDataExportChunkCommand>(RetainedDataExportChunkOperation),
+        OperationPolicy.ForOwnDataRequestEntry<ReadRetainedDataExportChunkBatchCommand>(RetainedDataExportChunkBatchOperation),
         OperationPolicy.ForOwnDataRequestEntry<ReadRetainedDataRequestReceiptQuery>(RetainedDataRequestReceiptOperation),
         OperationPolicy.ForProtected<CreateDataExportForSubjectCommand>(DataExportCreateOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<CreateDataErasureForSubjectCommand>(DataErasureCreateOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
@@ -145,6 +152,8 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
         OperationPolicy.ForOwnMembershipRead<GetOwnCapabilitiesQuery>(OwnCapabilitiesOperation),
         OperationPolicy.ForProtected<GetMembershipDetailQuery>(MembershipDetailOperation,
             [new([MembershipAdministration], OperationReadScope.Tenant), new([OrganizationMembershipAdministration])]),
+        OperationPolicy.ForProtected<ReadRevokedMembershipForErasureQuery>(RevokedMembershipErasureTargetOperation,
+            [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForOwnMembershipRead<GetOwnMembershipProfileQuery>(OwnMembershipProfileReadOperation),
         OperationPolicy.ForProtected<ReadMembershipReceiptQuery>("identity.membership.read_receipt",
             [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),

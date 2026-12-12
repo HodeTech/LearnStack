@@ -15,7 +15,9 @@ namespace LearnStack.SharedKernel.DataProtection;
 /// by eligibility at creation and at execution, and again at a closure's Begin (ADR-0107 § 7).
 /// </para>
 /// <para>
-/// A hold at creation is the refusal <c>blocked_hold</c> and writes no request.
+/// A hold at creation is the refusal <c>blocked_hold</c> and writes no request. The final
+/// execution read uses the owning READ COMMITTED transaction and its exclusive User fence.
+/// Hold writers take that same User fence before any Tenant fence and commit in this database.
 /// </para>
 /// <para>
 /// <b>A closure's query concerns the whole person.</b> A closure is global: its Begin asks once, with

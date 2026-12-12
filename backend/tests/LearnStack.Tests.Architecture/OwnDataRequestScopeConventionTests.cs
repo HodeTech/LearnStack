@@ -35,16 +35,16 @@ public sealed class OwnDataRequestScopeConventionTests
         var types = ProductionAssemblies.All().SelectMany(assembly => assembly.GetTypes()).ToArray();
         var policies = new IdentityOperationPolicySource().Policies;
         policies.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequestEntry).Select(policy => policy.RequestType)
-            .Should().BeEquivalentTo([typeof(ListRetainedDataRequestScopesQuery), typeof(ListRetainedDataRequestsQuery),
+            .Should().BeEquivalentTo([typeof(ListRetainedDataRequestScopesQuery), typeof(ReadRetainedDataRequestScopeLabelQuery), typeof(ListRetainedDataRequestsQuery),
                 typeof(CreateRetainedDataExportCommand), typeof(CreateRetainedDataErasureCommand), typeof(CreateRetainedAccountClosureCommand),
                 typeof(CancelRetainedDataRequestCommand), typeof(RevokeRetainedDataExportCommand), typeof(MintRetainedDataExportTicketCommand),
-                typeof(ReadRetainedDataExportChunkCommand), typeof(ReadRetainedDataRequestReceiptQuery)],
-                "the retained entry reaches exactly its nine operations and the receipt read of its five keyed ones");
+                typeof(ReadRetainedDataExportChunkCommand), typeof(ReadRetainedDataExportChunkBatchCommand), typeof(ReadRetainedDataRequestReceiptQuery)],
+                "the retained entry reaches exactly its eleven operations and the receipt read of its five keyed ones");
         policies.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequest).Select(policy => policy.RequestType)
             .Should().BeEquivalentTo([typeof(CreateOwnDataExportCommand), typeof(CreateOwnDataErasureCommand),
                 typeof(CreateOwnAccountClosureCommand), typeof(ListOwnDataRequestsQuery), typeof(GetOwnDataRequestQuery), typeof(CancelOwnDataRequestCommand), typeof(RevokeOwnDataExportCommand),
-                typeof(MintOwnDataExportTicketCommand), typeof(ReadOwnDataExportChunkCommand), typeof(ReadOwnDataRequestReceiptQuery)],
-                "the live kind is unchanged and never a retained type");
+                typeof(MintOwnDataExportTicketCommand), typeof(ReadOwnDataExportChunkCommand), typeof(ReadOwnDataExportChunkBatchCommand), typeof(ReadOwnDataRequestReceiptQuery)],
+                "the live kind never admits a retained type");
         policies.Where(policy => policy.Kind is OperationPolicyKind.OwnDataRequest or OperationPolicyKind.OwnDataRequestEntry)
             .Should().OnlyContain(policy => policy.Alternatives.IsEmpty && policy.RequiredPermission == null,
                 "neither kind carries an assignable key (ADR-0106 § 4)");
@@ -62,7 +62,7 @@ public sealed class OwnDataRequestScopeConventionTests
         typeof(OwnDataRequestScopeWitness).GetProperties().Should().OnlyContain(property => property.SetMethod == null);
         typeof(OwnDataRequestScopeWitness).GetProperty(nameof(OwnDataRequestScopeWitness.SubjectKey))!
             .GetCustomAttributes().Select(attribute => attribute.GetType().Name).Should().Contain("PiiSensitiveAttribute");
-        Enum.GetNames<OwnDataRequestPurpose>().Should().Equal("List", "Create", "Read", "Cancel", "Ticket", "Chunk", "Revoke");
+        Enum.GetNames<OwnDataRequestPurpose>().Should().Equal("List", "Create", "Read", "Cancel", "Ticket", "Chunk", "Revoke", "ScopeLabel");
         Enum.IsDefined(TenantContextOrigin.HostAndOwnDataRequestScope).Should().BeTrue();
         new[] { OperationPolicyKind.OwnDataRequest, OperationPolicyKind.OwnDataRequestEntry }
             .Select(kind => (int)kind).Should().Equal(10, 11);
@@ -99,6 +99,10 @@ public sealed class OwnDataRequestScopeConventionTests
                     "only the native retained-entry resolver builds this context");
             Callers("LearnStack.Modules.Identity.Application.Contracts.DataRequests.IOwnDataRequestScopeLookup", "LookupAsync")
                 .Should().Equal([Source + ".PrepareAsync"], "only the native retained-entry source observes the retained groups");
+
+            Callers("LearnStack.Modules.Tenancy.Application.Contracts.DataRequests.IRetainedOrganizationLabelReader", "ReadAsync")
+                .Should().Equal(["LearnStack.Modules.Identity.Application.DataRequests.ReadRetainedDataRequestScopeLabelQueryHandler.Handle"],
+                    "only the exact-group retained label query can ask Tenancy for a label");
 
             var module = modules.Single(item => item.Assembly.Name.Name == "LearnStack.SharedKernel");
             var witnessType = module.Types.SelectMany(Flatten).Single(type => type.FullName == Witness);

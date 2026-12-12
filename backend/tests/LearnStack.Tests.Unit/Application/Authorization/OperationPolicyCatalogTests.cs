@@ -37,11 +37,11 @@ public sealed class OperationPolicyCatalogTests
             && type.GetInterfaces().Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IRequest<>)))
             .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
         Assert.Equal(actual, catalog.All.Select(policy => policy.RequestType));
-        Assert.Equal(170, actual.Length);
+        Assert.Equal(174, actual.Length);
         Assert.Equal(5, catalog.All.Count(policy => policy.Kind == OperationPolicyKind.PublicRead));
         Assert.Single(catalog.All, policy => policy.Kind == OperationPolicyKind.AccountRead);
-        Assert.Equal(68, catalog.All.Count(policy => policy.Kind == OperationPolicyKind.Protected));
-        // ADR-0106 § 4, ADR-0107 § 7: ten own live-session data-request operations carry no key and no grant.
+        Assert.Equal(69, catalog.All.Count(policy => policy.Kind == OperationPolicyKind.Protected));
+        // ADR-0106 § 4, ADR-0107 § 7: eleven own live-session data-request operations carry no key and no grant.
         Assert.All(catalog.All.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequest), policy =>
         {
             Assert.StartsWith("identity.data_request.", policy.Id, StringComparison.Ordinal);
@@ -49,13 +49,14 @@ public sealed class OperationPolicyCatalogTests
             Assert.Empty(policy.Alternatives);
             Assert.Equal(OperationReadScope.Scoped, policy.ReadScope);
         });
-        Assert.Equal(10, catalog.All.Count(policy => policy.Kind == OperationPolicyKind.OwnDataRequest));
-        // ADR-0106 § 9, ADR-0107 § 7: the retained own-scope entry's nine operations and its keyed receipt read, key-less and grant-less too.
+        Assert.Equal(11, catalog.All.Count(policy => policy.Kind == OperationPolicyKind.OwnDataRequest));
+        // ADR-0106 § 9, ADR-0107 § 7: the retained own-scope entry's eleven operations and its keyed receipt read, key-less and grant-less too.
         var retained = catalog.All.Where(policy => policy.Kind == OperationPolicyKind.OwnDataRequestEntry).ToArray();
         Assert.Equal(new[] { typeof(ListRetainedDataRequestScopesQuery), typeof(ListRetainedDataRequestsQuery), typeof(CreateRetainedDataExportCommand),
                 typeof(CreateRetainedDataErasureCommand), typeof(CreateRetainedAccountClosureCommand), typeof(CancelRetainedDataRequestCommand),
                 typeof(RevokeRetainedDataExportCommand),
                 typeof(MintRetainedDataExportTicketCommand), typeof(ReadRetainedDataExportChunkCommand),
+                typeof(ReadRetainedDataRequestScopeLabelQuery), typeof(ReadRetainedDataExportChunkBatchCommand),
                 typeof(ReadRetainedDataRequestReceiptQuery) }.OrderBy(type => type.FullName, StringComparer.Ordinal),
             retained.Select(policy => policy.RequestType));
         Assert.All(retained, policy =>

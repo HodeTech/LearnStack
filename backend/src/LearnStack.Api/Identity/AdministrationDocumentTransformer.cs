@@ -24,6 +24,7 @@ internal sealed class AdministrationDocumentTransformer : IOpenApiDocumentTransf
     [
         new("identity/organization-memberships", HttpMethod.Get, "ListOrganizationMemberships", null, Paged: true),
         new("identity/memberships/{id}", HttpMethod.Get, "GetMembershipDetail", "MembershipDetailResponse", Versioned: true),
+        new("identity/memberships/{id}/erasure-target", HttpMethod.Get, "ReadRevokedMembershipForErasure", "RevokedMembershipErasureTarget"),
         new("identity/memberships/{id}/profile", HttpMethod.Put, "SetMembershipProfile", "AdministrationVersionReceipt", "MembershipProfileInput", true),
         new("identity/memberships/{id}/role-assignments", HttpMethod.Put, "ReplaceMembershipRoleAssignments", "AdministrationVersionReceipt", "MembershipRolesInput", true),
         new("identity/memberships/{id}/status", HttpMethod.Put, "ChangeMembershipStatus", "AdministrationVersionReceipt", "MembershipStatusInput", true),
@@ -211,6 +212,8 @@ internal sealed class AdministrationDocumentTransformer : IOpenApiDocumentTransf
         schemas["MembershipDetailResponse"] = Object(("membershipId", Uuid()), ("userId", Uuid()),
             ("organizationId", Uuid(true)), ("status", Enum("Active", "Suspended", "Revoked")),
             ("displayName", Text(true, 128)), ("preferredLocale", Text(true, 35)), ("roleIds", Array(Uuid(), 8, true)), ("version", Version()));
+        schemas["RevokedMembershipErasureTarget"] = Object(("membershipId", Uuid()), ("status", Enum("Revoked")),
+            ("revokedAt", new OpenApiSchema { Type = JsonSchemaType.String, Format = "date-time" }));
         schemas["OwnMembershipProfileResponse"] = Object(("displayName", Text(true, 128)), ("preferredLocale", Text(true, 35)), ("version", Version()));
         schemas["AdministrationGrantResponse"] = new OpenApiSchema
         {

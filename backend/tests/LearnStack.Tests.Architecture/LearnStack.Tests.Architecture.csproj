@@ -98,8 +98,7 @@
     <PackageReference Include="Mono.Cecil" />
     <!--
       Domain_Methods_Do_Not_Throw_For_Expected_Cases runs the LS0001 analyzer over each
-      module's Domain and Application sources. LS0001 is in WarningsNotAsErrors until the
-      Phase 03 escalation, so the build does not fail on it and this test is the gate.
+      module's Domain and Application sources, including exact-site suppressions.
     -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="coverlet.collector" />
