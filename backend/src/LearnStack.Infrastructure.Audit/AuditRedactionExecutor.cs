@@ -1,9 +1,11 @@
+using System.Collections.Immutable;
 using System.Data;
 using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Platform;
 using LearnStack.SharedKernel.Secrets;
@@ -71,8 +73,8 @@ namespace LearnStack.Infrastructure.Audit;
 /// decompressed payload in the reach plus one row's, and a single row larger than the budget is a batch of its own.
 /// </para>
 /// <para>
-/// <b>Redaction (ADR-0108 § 5).</b> On every selected row <c>ip_address</c>, <c>user_agent</c> and <c>actor_email</c>
-/// become NULL. In <c>before_state</c>, <c>after_state</c> and <c>changes</c> a string at a declared path becomes
+/// <b>Redaction (ADR-0108 § 5).</b> On selected rows whose actor is the subject, <c>ip_address</c>, <c>user_agent</c>
+/// and <c>actor_email</c> become NULL. In <c>before_state</c>, <c>after_state</c> and <c>changes</c> a string at a declared path becomes
 /// <see cref="SensitiveTokenCatalog.RedactedValue"/> only when it is the subject's <c>UserId</c> (a
 /// <see cref="UserReferenceKind.User"/> path) or one of the frozen Membership identifiers (a
 /// <see cref="UserReferenceKind.Membership"/> path), compared case-insensitively; another person's value at the same
@@ -358,7 +360,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
         "CASE WHEN a.actor_user_id = @subject OR a.entity_id = ANY(@identifiers) THEN true",
         "WHEN", Declarations, "? a.entity_type::text AND", mayHold, "THEN", Holds, "ELSE false END,",
         "COALESCE(a.actor_user_id = @subject, false), COALESCE(a.entity_id = ANY(@identifiers), false),",
-        NamesSubject,
+        NamesSubject, ", a.organization_id",
         "FROM public.audit_log AS a WHERE", Reach, "AND", Batch);
 
     // One batch's selection: the actor and the entity branches, index-served, and one pass over the batch's rows of the
@@ -385,7 +387,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
         "SELECT a.id, a.\"timestamp\", true,",
         "COALESCE(a.actor_user_id = @subject, false),",
         "COALESCE(a.entity_type = 'User' AND a.entity_id = @subject_text, false),",
-        "COALESCE(a.metadata ->> 'identity_subject_key' = @subject_key, false)",
+        "COALESCE(a.metadata ->> 'identity_subject_key' = @subject_key, false), a.organization_id",
         "FROM public.audit_log AS a WHERE a.tenant_id = @tenant AND", Batch,
         "AND (a.actor_user_id = @subject OR (a.entity_type = 'User' AND a.entity_id = @subject_text)",
         "OR a.metadata ->> 'identity_subject_key' = @subject_key)"));
@@ -519,12 +521,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
         var run = new Run(this, plan, platform, work);
         var found = await run.EnterAsync(cancellationToken).ConfigureAwait(false);
         var tally = await run.RedactBatchesAsync(cancellationToken).ConfigureAwait(false);
-        List<RetainedReferenceCount> retained =
-        [
-            new(RetainedReferenceKind.AuditActorReference, tally.Actor),
-            new(RetainedReferenceKind.AuditEntityReference, tally.Entity),
-            new(RetainedReferenceKind.AuditMetadataReference, tally.Metadata),
-        ];
+        var retained = tally.References.ToCounts().ToList();
         if (!plan.WholeTenant)
         {
             retained.Add(new(RetainedReferenceKind.UnscopedAuditRows,
@@ -532,7 +529,8 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
         }
 
         await run.RestoreAsync(found, cancellationToken).ConfigureAwait(false);
-        return new AuditRedactionReport(tally.Selected, tally.Redacted, retained);
+        return new AuditRedactionReport(tally.Selected, tally.Redacted, retained,
+            tally.Receipts.ToDictionary(pair => pair.Key, pair => pair.Value.ToCounts()));
     }
 
     /// <summary>
@@ -617,13 +615,34 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
     private readonly record struct SessionSettings(bool Jit, string PlanCacheMode);
 
     /// <summary>The counts one redaction accumulates over its batches.</summary>
-    private sealed class Tally
+    private sealed class Tally(IEnumerable<OrganizationId?> organizations)
     {
         public long Selected { get; set; }
-        public long Actor { get; set; }
-        public long Entity { get; set; }
-        public long Metadata { get; set; }
+        public ReferenceTally References { get; } = new();
+        public Dictionary<Guid, ReferenceTally> Receipts { get; } = organizations.ToDictionary(
+            organization => organization?.Value ?? Guid.Empty, _ => new ReferenceTally());
         public Dictionary<AuditRedactedColumn, long> Redacted { get; } = Enum.GetValues<AuditRedactedColumn>().ToDictionary(column => column, _ => 0L);
+    }
+
+    private sealed class ReferenceTally
+    {
+        private long _actor;
+        private long _entity;
+        private long _metadata;
+
+        public void Observe(bool actor, bool entity, bool metadata)
+        {
+            _actor += actor ? 1 : 0;
+            _entity += entity ? 1 : 0;
+            _metadata += metadata ? 1 : 0;
+        }
+
+        public ImmutableArray<RetainedReferenceCount> ToCounts() =>
+        [
+            new(RetainedReferenceKind.AuditActorReference, _actor),
+            new(RetainedReferenceKind.AuditEntityReference, _entity),
+            new(RetainedReferenceKind.AuditMetadataReference, _metadata),
+        ];
     }
 
     /// <summary>One redaction's statements, all on the caller's connection and transaction.</summary>
@@ -691,7 +710,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
 
         public async Task<Tally> RedactBatchesAsync(CancellationToken cancellationToken)
         {
-            var tally = new Tally();
+            var tally = new Tally(plan.ReceiptOrganizations);
             var upper = OpenUpper;
             while (true)
             {
@@ -734,16 +753,21 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                tally.Metadata += reader.GetBoolean(5) ? 1 : 0;
-                if (!reader.GetBoolean(2))
+                var selectedRow = reader.GetBoolean(2);
+                var actor = selectedRow && reader.GetBoolean(3);
+                var entity = selectedRow && reader.GetBoolean(4);
+                var metadata = reader.GetBoolean(5);
+                tally.References.Observe(actor, entity, metadata);
+                if (tally.Receipts.Count != 0 && tally.Receipts.TryGetValue(reader.IsDBNull(6) ? Guid.Empty : reader.GetGuid(6), out var receipt))
                 {
-                    continue;
+                    receipt.Observe(actor, entity, metadata);
                 }
 
-                selected.Add((reader.GetGuid(0), DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc)));
-                tally.Selected++;
-                tally.Actor += reader.GetBoolean(3) ? 1 : 0;
-                tally.Entity += reader.GetBoolean(4) ? 1 : 0;
+                if (selectedRow)
+                {
+                    selected.Add((reader.GetGuid(0), DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc)));
+                    tally.Selected++;
+                }
             }
 
             return selected;

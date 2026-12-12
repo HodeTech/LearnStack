@@ -131,7 +131,11 @@ describe('every filing and action route files exactly its own operation (ADR-010
         ...write.fields,
       });
       expect(wire.statusCode).toBe(303);
-      expect(wire.headers.get('location')).toBe('/account/data?result=' + write.result);
+      expect(wire.headers.get('location')).toBe(
+        '/account/data?result=' +
+          write.result +
+          (write.action === 'revoke' ? '&resultRequest=' + second : ''),
+      );
       expect(wire.html).toBe('');
       expect(operations(f)).toEqual([write.session(key)]);
       // A live session never reaches the retained caller.
@@ -152,7 +156,11 @@ describe('every filing and action route files exactly its own operation (ADR-010
       });
       expect(wire.statusCode).toBe(303);
       expect(wire.headers.get('location')).toBe(
-        '/account/data?group=' + group + '&result=' + write.result,
+        '/account/data?group=' +
+          group +
+          '&result=' +
+          write.result +
+          (write.action === 'revoke' ? '&resultRequest=' + second : ''),
       );
       expect(wire.html).toBe('');
       expect(retainedOperations(f)).toEqual([write.entry(key, group)]);
@@ -351,17 +359,23 @@ describe('the retained pages reached after a redirect (ADR-0106 § 9)', () => {
       cancelled: request({ status: 'cancelled' }),
       revoked: request({
         status: 'completed',
-        artifact: artifact({ readable: false, status: 'expired' }),
+        artifact: artifact({
+          readable: false,
+          status: 'revoked',
+          purgedAt: '2026-11-03T09:30:00Z',
+        }),
       }),
     } as const;
     for (const result of ['export', 'closure', 'cancelled', 'revoked'] as const) {
       listed.splice(0, listed.length);
-      const empty = (await f.run('GET', '/account/data?group=tenant&result=' + result)).html;
+      const resultPath =
+        '/account/data?group=tenant&result=' +
+        result +
+        (result === 'revoked' ? '&resultRequest=' + matching.revoked.id : '');
+      const empty = (await f.run('GET', resultPath)).html;
       expect(empty, result + ' over an empty list').not.toContain(shown(en.result[result]));
       listed.push(matching[result]);
-      expect((await f.run('GET', '/account/data?group=tenant&result=' + result)).html).toContain(
-        shown(en.result[result]),
-      );
+      expect((await f.run('GET', resultPath)).html).toContain(shown(en.result[result]));
     }
   });
 

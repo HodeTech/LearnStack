@@ -152,9 +152,15 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         + MembershipBranch + Below + """
         ))
         SELECT a.id, a."timestamp", a.module, a.operation, a.outcome, a.entity_type, a.entity_id, a.actor_user_id,
-               host(a.ip_address), a.user_agent, a.before_state, a.after_state, a.changes
+               CASE WHEN a.actor_user_id = @subject THEN host(a.ip_address) END,
+               CASE WHEN a.actor_user_id = @subject THEN a.user_agent END,
+               CASE WHEN disclosure.payload THEN a.before_state END,
+               CASE WHEN disclosure.payload THEN a.after_state END,
+               CASE WHEN disclosure.payload THEN a.changes END
         FROM page AS p
         JOIN public.audit_log AS a ON a.id = p.id AND a."timestamp" = p."timestamp"
+        CROSS JOIN LATERAL (SELECT (a.entity_type = 'Membership' AND lower(a.entity_id) = ANY(@memberships))
+            OR (a.entity_type = 'MembershipFieldConsent' AND a.actor_user_id = @subject) AS payload) AS disclosure
         ORDER BY a."timestamp" DESC, a.id DESC
         LIMIT @page
         """;
@@ -250,30 +256,19 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         (DateTime Timestamp, Guid Id)? cursor = null;
         while (true)
         {
-            var rows = await ReadPageAsync(subject, cursor, cancellationToken).ConfigureAwait(false);
-            foreach (var row in rows)
+            var page = await AppendPageAsync(subject, own, writer, cursor, cancellationToken).ConfigureAwait(false);
+            included += page.Appended;
+            if (page.Stop == UserDataExportAppend.SectionCapReached)
             {
-                var appended = await UserDataExportRecord.AppendAsync(writer, Collection, json => WriteRecord(json, row, subject, own),
-                    cancellationToken).ConfigureAwait(false);
-                switch (appended)
-                {
-                    case UserDataExportAppend.Appended:
-                        included++;
-                        break;
-                    case UserDataExportAppend.SectionCapReached:
-                        writer.DeclareTruncated(Collection, included, Math.Max(total, included));
-                        return;
-                    default:
-                        return;
-                }
+                writer.DeclareTruncated(Collection, included, Math.Max(total, checked(included + 1)));
             }
 
-            if (rows.Count < Page)
+            if (page.Stop != UserDataExportAppend.Appended || page.Appended < Page)
             {
                 return;
             }
 
-            cursor = (rows[^1].Timestamp, rows[^1].Id);
+            cursor = page.Cursor;
         }
     }
 
@@ -390,8 +385,9 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
     public static IReadOnlySet<Guid> Own(UserDataSubject subject) =>
         new HashSet<Guid>(subject.MembershipIds) { subject.SubjectUserId.Value };
 
-    private async Task<List<AuditRow>> ReadPageAsync(UserDataSubject subject, (DateTime Timestamp, Guid Id)? cursor,
-        CancellationToken cancellationToken)
+    private async Task<(int Appended, (DateTime Timestamp, Guid Id)? Cursor, UserDataExportAppend Stop)> AppendPageAsync(
+        UserDataSubject subject, IReadOnlySet<Guid> own, IUserDataExportWriter writer,
+        (DateTime Timestamp, Guid Id)? cursor, CancellationToken cancellationToken)
     {
         await using var command = Command(PageSql, subject);
         command.Parameters.AddWithValue("after_timestamp", NpgsqlDbType.TimestampTz, cursor?.Timestamp ?? FirstPageTimestamp);
@@ -399,17 +395,27 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         command.Parameters.AddWithValue("page", Page);
         return await ExecuteAsync(async token =>
         {
-            var rows = new List<AuditRow>(Page);
-            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            var appended = 0;
+            await using var reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, token)
+                .ConfigureAwait(false);
             while (await reader.ReadAsync(token).ConfigureAwait(false))
             {
-                rows.Add(new AuditRow(reader.GetGuid(0), DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
+                var row = new AuditRow(reader.GetGuid(0), DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
                     reader.GetString(2), reader.GetString(3), reader.GetString(4), Text(reader, 5), Text(reader, 6),
                     reader.IsDBNull(7) ? null : reader.GetGuid(7), Text(reader, 8), Text(reader, 9), Text(reader, 10),
-                    Text(reader, 11), Text(reader, 12)));
+                    Text(reader, 11), Text(reader, 12));
+                var outcome = await UserDataExportRecord.AppendAsync(writer, Collection, json => WriteRecord(json, row, subject, own),
+                    token).ConfigureAwait(false);
+                if (outcome != UserDataExportAppend.Appended)
+                {
+                    return (appended, cursor, outcome);
+                }
+
+                appended++;
+                cursor = (row.Timestamp, row.Id);
             }
 
-            return rows;
+            return (appended, cursor, UserDataExportAppend.Appended);
         }, cancellationToken).ConfigureAwait(false);
     }
 

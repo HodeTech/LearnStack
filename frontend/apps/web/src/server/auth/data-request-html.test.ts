@@ -257,7 +257,11 @@ describe('accessible native data-request documents', () => {
         readable: false,
       },
     });
-    const done = render({ result: 'revoked', ...listed([expired]) });
+    const removed = base({
+      ...expired,
+      artifact: { ...expired.artifact!, status: 'revoked', purgedAt: '2026-11-07T10:00:00Z' },
+    });
+    const done = render({ result: 'revoked', resultRequestId: removed.id, ...listed([removed]) });
     expect(done.querySelector('[role="status"]')?.textContent).toContain(en.result.revoked);
     expect(done.title.startsWith(en.result.title)).toBe(true);
     const failure = new DOMParser().parseFromString(
@@ -292,13 +296,16 @@ describe('accessible native data-request documents', () => {
       erasure: base({ kind: 'erasure', status: 'scheduled', executeAt: '2026-11-24T10:00:00Z' }),
       closure: base({ kind: 'closure', status: 'scheduled' }),
       cancelled: base({ status: 'cancelled' }),
-      revoked: base({ status: 'completed', artifact: artifact(false) }),
+      revoked: base({
+        status: 'completed',
+        artifact: { ...artifact(false), status: 'revoked', purgedAt: at },
+      }),
     } as const;
     for (const [result, item] of Object.entries(current) as [
       keyof typeof current,
       OwnDataRequest,
     ][]) {
-      const shown = render({ result, ...listed([item]) });
+      const shown = render({ result, resultRequestId: item.id, ...listed([item]) });
       expect(shown.querySelector('[role="status"]')?.textContent, result).toContain(
         en.result[result],
       );
@@ -344,12 +351,23 @@ describe('accessible native data-request documents', () => {
       ['export', base({ kind: 'erasure', status: 'scheduled', executeAt: '2026-11-24T10:00:00Z' })],
       ['cancelled', base({ status: 'requested' })],
       ['revoked', base({ status: 'completed', artifact: artifact(true) })],
+      ['revoked', base({ status: 'completed', artifact: artifact(false) })],
       ['revoked', base({ status: 'requested' })],
     ];
     for (const [result, item] of stale) {
-      expect(dataRequestResultCurrent(result, [item], at), result + ' ' + item.status).toBe(false);
-      expect(render({ result, ...listed([item]) }).querySelector('[role="status"]')).toBeNull();
+      expect(
+        dataRequestResultCurrent(result, [item], at, item.id),
+        result + ' ' + item.status,
+      ).toBe(false);
+      expect(
+        render({ result, resultRequestId: item.id, ...listed([item]) }).querySelector(
+          '[role="status"]',
+        ),
+      ).toBeNull();
     }
+    expect(dataRequestResultCurrent('revoked', [current.revoked], at, 'another-request')).toBe(
+      false,
+    );
     // One matching request among others is enough, and nothing is ever current over no requests.
     expect(dataRequestResultCurrent('closure', [stale[2]![1], current.closure], at)).toBe(true);
     for (const result of Object.keys(current) as (keyof typeof current)[])

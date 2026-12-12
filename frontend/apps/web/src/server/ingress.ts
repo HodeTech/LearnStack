@@ -460,6 +460,21 @@ export function loadLocalEnvironment(
       result[key] = value;
     }
   }
+  const removalKey = 'AccountRemoval__ClientSecret';
+  delete result[removalKey];
+  delete result.KEYCLOAK_ACCOUNT_REMOVAL_SECRET;
+  if (options.apiAuthentication) {
+    const values = [source[removalKey], projection[removalKey], environment[removalKey]].filter(
+      (value): value is string => value !== undefined && value !== '',
+    );
+    if (new Set(values).size > 1) throw new Error('Conflicting API account removal configuration');
+    const secret = values[0];
+    if (secret !== undefined) {
+      if (!secret.trim() || containsControl(secret) || Buffer.byteLength(secret) > 256)
+        throw new Error('Invalid API account removal configuration');
+      result[removalKey] = secret;
+    }
+  }
   // Only the API launcher selects this closed secret namespace. Invalid or
   // conflicting selected values remain invalid for the operation-local API
   // check instead of preventing unrelated routes from starting.

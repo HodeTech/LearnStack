@@ -160,7 +160,7 @@ internal sealed class DataExportArtifactConfiguration : IEntityTypeConfiguration
                 "byte_count BETWEEN 1 AND 67108864 AND chunk_count BETWEEN 1 AND 512 AND chunk_count = (byte_count + 131071) / 131072");
             table.HasCheckConstraint("ck_data_export_artifacts_key_version", "key_version COLLATE \"C\" ~ '^[A-Za-z0-9_-]{1,32}$'");
             table.HasCheckConstraint("ck_data_export_artifacts_times",
-                "(isfinite(created_at) AND expires_at = created_at + interval '7 days' AND (updated_at IS NULL OR (isfinite(updated_at) AND updated_at >= created_at))) IS TRUE");
+                "(isfinite(created_at) AND expires_at = created_at + interval '168 hours' AND (updated_at IS NULL OR (isfinite(updated_at) AND updated_at >= created_at))) IS TRUE");
             table.HasCheckConstraint("ck_data_export_artifacts_lifecycle",
                 "((status IN ('revoked','purged')) = (purged_at IS NOT NULL) AND (purged_at IS NULL OR (isfinite(purged_at) AND purged_at >= created_at))) IS TRUE");
             table.HasCheckConstraint("ck_data_export_artifacts_no_delete", "deleted_at IS NULL AND deleted_by IS NULL");

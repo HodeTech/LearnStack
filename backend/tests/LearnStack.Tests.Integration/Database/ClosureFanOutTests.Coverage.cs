@@ -1,6 +1,10 @@
 using FluentAssertions;
+using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Platform;
+using LearnStack.Tests.Fixtures;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static LearnStack.Tests.Integration.Database.DataRequestSchemaSeed;
 using static LearnStack.Tests.Integration.Database.IdentityMembershipFixture;
@@ -52,7 +56,51 @@ public sealed partial class ClosureFanOutTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Adoption_withdraws_exports_created_after_the_erasure_reached_its_privileged_step()
+    public async Task A_readmitted_group_waits_for_the_old_erasure_then_starts_a_fan_out_covering_both_memberships()
+    {
+        await ArrangeAsync();
+        var old = await AwaitingErasureAsync(TenantWideA, LearnerMembershipA, "self");
+        var readmitted = Guid.CreateVersion7();
+        await using var app = await DataExportTestKit.OpenAppAsync(_database!.AppConnectionString);
+        await using (var revocation = await app.BeginTransactionAsync())
+        {
+            await ScopeAsync(app, revocation, SchemaFixture.TenantA);
+            await LockAsync(app, revocation, SchemaFixture.TenantA, PersonA, false);
+            await ExecuteAsync(app, revocation, """
+                UPDATE public.memberships SET status='Revoked',deleted_at=now(),deleted_by=@system,
+                    updated_at=now(),updated_by=@system,row_version=row_version+1 WHERE id=@member
+                """, ("member", LearnerMembershipA), ("system", SystemActor));
+            await revocation.CommitAsync();
+        }
+        await using (var admission = await app.BeginTransactionAsync())
+        {
+            await ScopeAsync(app, admission, SchemaFixture.TenantA);
+            await LockAsync(app, admission, SchemaFixture.TenantA, PersonA, false);
+            await InsertMemberAsync(app, admission, SchemaFixture.TenantA, null, readmitted, PersonA,
+                RoleId(SchemaFixture.TenantA, BuiltInRoleKey.Learner, PermissionScope.Tenant));
+            await admission.CommitAsync();
+        }
+        await CloseAsync(PersonA);
+        await using var host = Host(new Grants(true));
+        await using var services = host.Services.CreateAsyncScope();
+
+        (await FanOutAsync(host, [TenantWideA])).Should().Equal([new ClosureGroupReport(TenantWideA, ClosureGroupOutcome.Waiting)]);
+        (await RequestsAsync(TenantWideA)).Should().ContainSingle(row => row.Id == old && row.Status == "awaiting_privileged_step");
+        var completed = await services.ServiceProvider.GetRequiredService<IDataRequestOperatorOperations>()
+            .CompleteErasureAsync(TestPlatformAdmissions.Admission(PlatformOperations.ErasureComplete), old);
+        completed.Outcome.Should().Be(ErasureCompletionOutcome.Completed);
+
+        (await FanOutAsync(host, [TenantWideA])).Should().Equal([new ClosureGroupReport(TenantWideA, ClosureGroupOutcome.Started)]);
+        var fresh = (await RequestsAsync(TenantWideA)).Single(row => row.Origin == "closure_fanout");
+        fresh.Snapshot.Should().Be(Snapshot([LearnerMembershipA, readmitted]));
+        (await RunJobAsync(host, TenantWideA, fresh.Id)).Committed();
+        (await MembershipAsync(TenantWideA, readmitted)).Status.Should().Be("Revoked");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Adoption_withdraws_late_exports_only_with_the_artifact_audit_record(bool failAudit)
     {
         await ArrangeAsync();
         await AwaitingErasureAsync(TenantWideA, LearnerMembershipA, "self");
@@ -78,20 +126,34 @@ public sealed partial class ClosureFanOutTests : IAsyncLifetime
         var pending = await FileAsync(TenantWideA, PersonA, [LearnerMembershipA], "export");
         await CloseAsync(PersonA);
         await using var host = Host(new Grants(true));
+        if (failAudit)
+        {
+            await fixture.Postgres.ExecuteAsSuperuserAsync("""
+                CREATE FUNCTION public.refuse_adoption_artifact_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'fixture refusal' USING ERRCODE='23514'; END $$;
+                CREATE TRIGGER refuse_adoption_artifact_audit BEFORE INSERT ON public.audit_log FOR EACH ROW
+                WHEN (NEW.operation = 'identity.data_export.revoke' AND NEW.outcome = 'success')
+                EXECUTE FUNCTION public.refuse_adoption_artifact_audit();
+                """, RebindProofSupport.DatabaseOf(_database!.MigrationConnectionString));
+        }
 
         (await FanOutAsync(host, [TenantWideA])).Should().Equal(
-            [new ClosureGroupReport(TenantWideA, ClosureGroupOutcome.Adopted)]);
+            [new ClosureGroupReport(TenantWideA, failAudit ? ClosureGroupOutcome.Failed : ClosureGroupOutcome.Adopted)]);
 
         await using var app = await DataExportTestKit.OpenAppAsync(_database.AppConnectionString);
         await using var transaction = await app.BeginTransactionAsync();
         await ScopeAsync(app, transaction, SchemaFixture.TenantA);
         (await ScalarAsync<string>(app, transaction, "SELECT status FROM data_subject_requests WHERE id=@id",
-            ("id", pending))).Should().Be("cancelled");
+            ("id", pending))).Should().Be(failAudit ? "requested" : "cancelled");
         var artifact = fresh.Artifact!.Value;
         (await ScalarAsync<string>(app, transaction, "SELECT status FROM data_export_artifacts WHERE id=@id",
-            ("id", artifact))).Should().Be("revoked");
+            ("id", artifact))).Should().Be(failAudit ? "available" : "revoked");
         (await ScalarAsync<long>(app, transaction, "SELECT count(*) FROM data_export_chunks WHERE artifact_id=@id",
-            ("id", artifact))).Should().Be(0);
+            ("id", artifact))).Should().Be(failAudit ? 1 : 0);
+        (await ScalarAsync<long>(app, transaction, """
+            SELECT count(*) FROM public.audit_log WHERE operation='identity.data_export.revoke' AND outcome='success'
+                AND entity_type='DataExportArtifact' AND entity_id=@artifact AND operation_class='Must'
+            """, ("artifact", artifact.ToString("D")))).Should().Be(failAudit ? 0 : 1);
     }
 
     /// <summary>

@@ -56,10 +56,13 @@ async function verifyDevelopmentDiagnostics({
   active,
   state,
 }) {
-  stage = 'dev-protected-document';
+  stage = 'dev-protected-document-request';
   const document = await get('/studio', active);
+  stage = 'dev-protected-document-status';
   assert.equal(document.status, 200);
+  stage = 'dev-protected-document-heading';
   assert.ok(document.body.includes('<h1>' + bffProofCopy('en', 'shell.studio') + '</h1>'));
+  stage = 'dev-protected-document-private-value';
   assert.equal(document.body.includes(marker), false);
   stage = 'dev-session';
   const session = await get('/api/auth/session', active);

@@ -117,12 +117,13 @@ public sealed record AuditRedactionPlan
         TenantId = subject.Group.TenantId;
         OrganizationId = subject.Group.OrganizationId;
         WholeTenant = subject.Origin != DataRequestOrigin.Administrator;
+        ReceiptOrganizations = [OrganizationId];
         SubjectUserId = subject.SubjectUserId;
         MembershipIds = subject.MembershipIds;
     }
 
     private AuditRedactionPlan(AuditRedactionPass pass, TenantId tenantId, UserId subjectUserId,
-        ImmutableArray<Guid> membershipIds, IdentitySubjectKey? subjectKey)
+        ImmutableArray<Guid> membershipIds, IdentitySubjectKey? subjectKey, ImmutableArray<OrganizationId?> receiptOrganizations)
     {
         Pass = pass;
         TenantId = tenantId;
@@ -131,6 +132,7 @@ public sealed record AuditRedactionPlan
         SubjectUserId = subjectUserId;
         MembershipIds = membershipIds;
         SubjectKey = subjectKey;
+        ReceiptOrganizations = receiptOrganizations;
     }
 
     /// <summary>
@@ -147,7 +149,8 @@ public sealed record AuditRedactionPlan
     /// so the pass's cost does not grow with them (about twice an erasure's pass, measured).
     /// </param>
     /// <exception cref="ArgumentException">An identifier is unassigned or a system one, or the Memberships are empty, duplicated or too many.</exception>
-    public static AuditRedactionPlan ForClosureTenant(TenantId tenantId, UserId subjectUserId, IEnumerable<Guid> membershipIds)
+    public static AuditRedactionPlan ForClosureTenant(TenantId tenantId, UserId subjectUserId, IEnumerable<Guid> membershipIds,
+        IEnumerable<OrganizationId?>? receiptOrganizations = null)
     {
         ArgumentNullException.ThrowIfNull(membershipIds);
         if (!StronglyTypedId.IsAssigned(tenantId) || tenantId == TenantId.PlatformSentinel)
@@ -163,7 +166,14 @@ public sealed record AuditRedactionPlan
             throw new ArgumentException("A closure's tenant pass names the person's bounded, distinct Memberships in the tenant.", nameof(membershipIds));
         }
 
-        return new AuditRedactionPlan(AuditRedactionPass.ClosureTenant, tenantId, subjectUserId, memberships, subjectKey: null);
+        var receiptGroups = receiptOrganizations?.Distinct().Take(ClosureLimits.MaximumParticipantGroups + 1).ToImmutableArray() ?? [];
+        if (receiptGroups.Length > ClosureLimits.MaximumParticipantGroups
+            || !receiptGroups.All(StronglyTypedId.IsAssignedWhenPresent))
+        {
+            throw new ArgumentException("A closure's pass has a bounded set of receipt groups.", nameof(receiptOrganizations));
+        }
+
+        return new AuditRedactionPlan(AuditRedactionPass.ClosureTenant, tenantId, subjectUserId, memberships, null, receiptGroups);
     }
 
     /// <summary>
@@ -177,7 +187,7 @@ public sealed record AuditRedactionPlan
     {
         ArgumentNullException.ThrowIfNull(subjectKey);
         RequirePerson(subjectUserId);
-        return new AuditRedactionPlan(AuditRedactionPass.ClosureSentinel, TenantId.PlatformSentinel, subjectUserId, [], subjectKey);
+        return new AuditRedactionPlan(AuditRedactionPass.ClosureSentinel, TenantId.PlatformSentinel, subjectUserId, [], subjectKey, []);
     }
 
     /// <summary>Which of the closed shapes this plan is, and so which operation may redact it.</summary>
@@ -208,6 +218,9 @@ public sealed record AuditRedactionPlan
 
     /// <summary>The person's subject key; set for the sentinel pass alone, which selects by it.</summary>
     public IdentitySubjectKey? SubjectKey { get; }
+
+    /// <summary>Exact groups whose retained audit counts may be used on an erasure receipt.</summary>
+    public ImmutableArray<OrganizationId?> ReceiptOrganizations { get; }
 
     /// <summary>Never prints the subject, the tenant, the Memberships or the key.</summary>
     public override string ToString() => nameof(AuditRedactionPlan);
@@ -253,11 +266,14 @@ public static class AuditRedactionCodes
 /// </remarks>
 public sealed record AuditRedactionReport
 {
+    private readonly FrozenDictionary<Guid, ImmutableArray<RetainedReferenceCount>> _receiptCounts;
+
     /// <exception cref="ArgumentOutOfRangeException">A count is negative or a column or kind is undefined.</exception>
     public AuditRedactionReport(
         long rowsSelected,
         IReadOnlyDictionary<AuditRedactedColumn, long> redacted,
-        IReadOnlyCollection<RetainedReferenceCount> retained)
+        IReadOnlyCollection<RetainedReferenceCount> retained,
+        IReadOnlyDictionary<Guid, ImmutableArray<RetainedReferenceCount>>? receiptCounts = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowsSelected);
         ArgumentNullException.ThrowIfNull(redacted);
@@ -272,6 +288,7 @@ public sealed record AuditRedactionReport
         Redacted = Enum.GetValues<AuditRedactedColumn>().ToFrozenDictionary(
             column => column, column => redacted.TryGetValue(column, out var count) ? count : 0L);
         Retained = [.. retained.OrderBy(entry => entry.Kind)];
+        _receiptCounts = receiptCounts?.ToFrozenDictionary() ?? FrozenDictionary<Guid, ImmutableArray<RetainedReferenceCount>>.Empty;
     }
 
     /// <summary>The rows the plan's selection matched.</summary>
@@ -282,6 +299,10 @@ public sealed record AuditRedactionReport
 
     /// <summary>The retained kinds and counts, ordered by kind.</summary>
     public ImmutableArray<RetainedReferenceCount> Retained { get; }
+
+    /// <summary>Retained counts for the exact organization, or the rows at tenant level when it is absent.</summary>
+    public ImmutableArray<RetainedReferenceCount> RetainedInGroup(OrganizationId? organization) =>
+        _receiptCounts.TryGetValue(organization?.Value ?? Guid.Empty, out var counts) ? counts : [];
 
     /// <summary>
     /// The closed JSON a result row's <c>after_state</c> holds:

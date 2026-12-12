@@ -252,6 +252,11 @@ restrictions; the provider choices shown above are ADR-0020's target. Modules ne
 the enum — `Modules_Do_Not_Reference_DeploymentMode` enforces that the composition root
 owns the selection.
 
+Every API host requires `DataExport:KeyRing` (`DataExport__KeyRing`) at startup.
+Hosts in the same deployment need the same active and retained keys to generate and
+read exports across replicas. See the [data export runbook](../runbooks/data-export.md)
+for the secret format and rotation procedure.
+
 ### Supported today versus prepared seam
 
 | Value | State | What that means concretely |

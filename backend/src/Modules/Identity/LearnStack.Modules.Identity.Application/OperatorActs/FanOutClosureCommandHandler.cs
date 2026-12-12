@@ -35,8 +35,9 @@ namespace LearnStack.Modules.Identity.Application.OperatorActs;
 /// and its job is enqueued on the same transaction (<see cref="ClosureGroupOutcome.Started"/>);</item>
 /// <item>a fan-out still <c>fulfilling</c>: adopted, and its job enqueued again unless one is still in flight, so a job that
 /// died is retried by repeating Begin (<see cref="ClosureGroupOutcome.Adopted"/>);</item>
-/// <item>any erasure awaiting the operator's privileged step: adopted after withdrawing exports created after its job
-/// (<see cref="ClosureGroupOutcome.Adopted"/>);</item>
+/// <item>an erasure awaiting the operator's privileged step with all the group's Memberships in its snapshot: adopted
+/// after withdrawing exports created after its job (<see cref="ClosureGroupOutcome.Adopted"/>). A short snapshot leaves
+/// the group <see cref="ClosureGroupOutcome.Waiting"/> for standalone completion;</item>
 /// <item>the person's or an administrator's erasure still in its window: cancelled by the system actor, then replaced by
 /// the fan-out in the same transaction, the cancellation saved first so the one-active index sees it
 /// (<see cref="ClosureGroupOutcome.Started"/>);</item>
@@ -113,6 +114,13 @@ internal sealed class FanOutClosureCommandHandler(
                     return await StartAsync(request, admission.Value, null, cancellationToken).ConfigureAwait(false);
                 case { Status: DataRequestStatus.AwaitingPrivilegedStep }:
                     audit.Designate(active);
+                    var memberships = await store.ReadSubjectMembershipsAsync(subject, cancellationToken).ConfigureAwait(false);
+                    var snapshot = active.SnapshotMembershipIds.ToHashSet();
+                    if (memberships.Any(membership => !snapshot.Contains(membership)))
+                    {
+                        guard.MarkReplayed();
+                        return Result.Ok(ClosureGroupOutcome.Waiting);
+                    }
                     if (!await erasure.WithdrawExportsAsync(subject, active.Group, UserId.SystemActor, cancellationToken)
                         .ConfigureAwait(false))
                         guard.MarkReplayed();

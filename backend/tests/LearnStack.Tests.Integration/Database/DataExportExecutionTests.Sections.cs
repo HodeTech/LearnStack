@@ -3,8 +3,11 @@ using System.Diagnostics.Metrics;
 using System.Text.Json;
 using FluentAssertions;
 using LearnStack.Modules.Identity.Application.DataRequests;
+using LearnStack.Modules.Identity.Infrastructure.DataRequests;
+using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
+using LearnStack.SharedKernel.Permissions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -19,6 +22,70 @@ namespace LearnStack.Tests.Integration.Database;
 /// </summary>
 public sealed partial class DataExportExecutionTests
 {
+    [Fact]
+    public async Task An_invitation_issued_between_pages_does_not_shift_or_duplicate_the_export()
+    {
+        await using var database = await OpenDatabaseAsync();
+        var first = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeSeconds());
+        await IssueAsync(first, 201);
+        await using var read = await DataExportTestKit.OpenAsync(database.AppConnectionString, SchemaFixture.TenantA, null, fenced: false);
+        // No fixture membership is exported. The reader is only used for that section and erasure is out of scope.
+        var participant = new IdentityUserDataParticipant(read.Db, read.Context, new MembershipFieldRevisionReader(null!), null!);
+        var subject = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, DataRequestOrigin.Self, UserId.From(PersonA),
+            new DataRequestScopeGroup(TenantId.From(SchemaFixture.TenantA), null), [Guid.CreateVersion7()]);
+        var writer = new InvitationPagingWriter(() => IssueAsync(first.AddDays(1), 1));
+
+        await participant.ExportAsync(subject, writer, CancellationToken.None);
+
+        writer.Issued.Should().Equal(Enumerable.Range(0, 201).Reverse().Select(offset => first.AddSeconds(offset)));
+
+        async Task IssueAsync(DateTimeOffset start, int count)
+        {
+            await using var app = await OpenAppAsync();
+            await using var transaction = await app.BeginTransactionAsync();
+            await ScopeAsync(app, transaction, SchemaFixture.TenantA);
+            await LockAsync(app, transaction, SchemaFixture.TenantA, PersonA, exclusive: true);
+            await ExecuteAsync(app, transaction, """
+                INSERT INTO public.invitations(id, tenant_id, recipient_email, inviter_user_id, role_id,
+                    pinned_role_version, status, generation_id, generation, generation_created_at, expires_at,
+                    verifier_digest, entry_origin, entry_locale, current_delivery_job_id, submission_status, created_at, created_by)
+                SELECT uuidv7(), @tenant, number::text || '-' || @suffix || '@example.invalid', @inviter, @role,
+                    0, 'Pending', uuidv7(), 1, issued.at, issued.at + interval '14 days', sha256(uuid_send(uuidv7())),
+                    'https://manage.invitation.invalid', 'en', uuidv7(), 'Queued', issued.at, @inviter
+                FROM generate_series(0, @count - 1) AS series(number)
+                CROSS JOIN LATERAL (SELECT @start::timestamptz + number * interval '1 second' AS at) AS issued
+                """, ("tenant", SchemaFixture.TenantA), ("inviter", PersonA), ("role", RoleId(SchemaFixture.TenantA,
+                    BuiltInRoleKey.Learner, PermissionScope.Tenant)),
+                ("count", count), ("start", start), ("suffix", Guid.NewGuid().ToString("N")));
+            await transaction.CommitAsync();
+        }
+    }
+
+    private sealed class InvitationPagingWriter(Func<Task> insert) : IUserDataExportWriter
+    {
+        public List<DateTimeOffset> Issued { get; } = [];
+        public long RemainingBytes => long.MaxValue;
+
+        public async ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,
+            CancellationToken cancellationToken)
+        {
+            if (collection == "invitations_issued")
+            {
+                using var record = JsonDocument.Parse(utf8JsonRecord);
+                Issued.Add(record.RootElement.GetProperty("created_at").GetDateTimeOffset());
+                if (Issued.Count == 200)
+                {
+                    await insert();
+                }
+            }
+
+            return UserDataExportAppend.Appended;
+        }
+
+        public void DeclareTruncated(string collection, long includedRecords, long totalRecords) =>
+            throw new InvalidOperationException("The fixture does not truncate invitations.");
+    }
+
     [Fact]
     public async Task The_identity_and_tenancy_sections_and_the_retained_report_follow_the_subject_predicate()
     {

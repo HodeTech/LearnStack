@@ -230,8 +230,9 @@
       "intro": "Requests about this member's data in your current access. You see their status, never the data.",
       "other_scope": "Data requests about this member are made in the member's own scope. Change account access to that scope to see or make them.",
       "none": "No data requests about this member have been made in this scope.",
+      "none_in_page": "No requests for this member were found in the recent results.",
       "unavailable": "This member's data requests could not be checked just now. The forms below still work, and every request is checked when it is made.",
-      "partial": "Only the 100 most recent requests of this scope were checked for this member. Older ones are on the data requests page.",
+      "partial": "This page checked the 20 most recent requests in this scope. Older requests are on the data requests page.",
       "all": "All data requests"
     },
     "export": {

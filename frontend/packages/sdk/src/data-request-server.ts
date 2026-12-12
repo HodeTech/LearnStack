@@ -38,6 +38,9 @@ const own = '/api/v1/identity/me/data-requests';
 const entry = '/api/v1/identity/data-request-entry';
 const administered = '/api/v1/identity/data-requests';
 const maximumBody = 256 * 1024;
+// The list contract admits 100 receipts. Each administrative receipt can carry
+// 256 UUIDs, 32 artifact truncations and the full retained-count vocabulary.
+const maximumReceiptPageBody = 2 * 1024 * 1024;
 
 class BodyLimit extends Error {
   constructor() {
@@ -50,7 +53,7 @@ class BodyLimit extends Error {
  * text and the parsed strings (the chunk's base64 included) cannot be cleared, so this is best effort. A failure to
  * decode or parse is a `SyntaxError`; a failure of the body stream itself propagates as it is.
  */
-async function read(response: Response, signal?: AbortSignal): Promise<unknown> {
+async function read(response: Response, bodyLimit: number, signal?: AbortSignal): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw new SyntaxError('Data request response refused');
   let cancelling: Promise<void> | undefined;
@@ -71,7 +74,7 @@ async function read(response: Response, signal?: AbortSignal): Promise<unknown> 
       }
       if (chunk.done) break;
       size += chunk.value.byteLength;
-      if (size > maximumBody) {
+      if (size > bodyLimit) {
         chunk.value.fill(0);
         cancel();
         throw new BodyLimit();
@@ -108,6 +111,7 @@ type Plan = Readonly<{
   version?: string;
   /** ETag rule of the success: the body's own `version`, or none. */
   etag: 'version' | 'none';
+  bodyLimit?: number;
   /** The exact Location of an own creation; every other success carries none. */
   location?: (value: Record<string, unknown>) => string;
 }>;
@@ -166,7 +170,11 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
     }
     let value: unknown;
     try {
-      value = await read(response, signal);
+      value = await read(
+        response,
+        response.status === expected ? (plan.bodyLimit ?? maximumBody) : maximumBody,
+        signal,
+      );
     } catch (error) {
       if (signal?.aborted) return { kind: 'cancelled' };
       if (error instanceof BodyLimit)
@@ -308,7 +316,12 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
   return Object.freeze({
     listOwnDataRequests: (options?: AdministrationPageOptions) =>
       request<OwnDataRequestPage>(
-        { path: page(own, options, 100, 1024), method: 'GET', etag: 'none' },
+        {
+          path: page(own, options, 100, 1024),
+          method: 'GET',
+          etag: 'none',
+          bodyLimit: maximumReceiptPageBody,
+        },
         (value) => ownDataRequestPage(value, 100),
         200,
         options,
@@ -410,7 +423,12 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
     /** The group's export and erasure requests, newest first: status and counts only (MUST read-sensitive). */
     listDataRequests: (options?: AdministrationPageOptions) =>
       request<SubjectDataRequestPage>(
-        { path: page(administered, options, 100, 1024), method: 'GET', etag: 'none' },
+        {
+          path: page(administered, options, 100, 1024),
+          method: 'GET',
+          etag: 'none',
+          bodyLimit: maximumReceiptPageBody,
+        },
         (value) => subjectDataRequestPage(value, 100),
         200,
         options,

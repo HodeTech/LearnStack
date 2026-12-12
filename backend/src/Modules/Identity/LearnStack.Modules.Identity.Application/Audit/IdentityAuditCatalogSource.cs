@@ -106,6 +106,7 @@ public sealed class IdentityAuditCatalogSource : IAuditCatalogSource
         // created or the erasure it adopted or waits for; a person's or administrator's erasure it cancelled and replaced
         // travels in that row's changes. A refused group writes the row with its refusal and no subject.
         builder.MustAudit<FanOutClosureCommand>(PlatformOperations.ClosureFanOut.AuditSlug, OperationType.SecurityEvent, typeof(DataSubjectRequest));
+        builder.MustAudit<FanOutClosureCommand>("identity.data_export.revoke", OperationType.Delete, typeof(DataExportArtifact));
         builder.Off<GetRoleSeedStateQuery>();
         builder.Off<GetMembershipSeedStateQuery>();
         builder.MustAudit<ListMembershipsQuery>(IdentityOperationPolicySource.MembershipDirectoryOperation, OperationType.ReadSensitive, typeof(Membership));

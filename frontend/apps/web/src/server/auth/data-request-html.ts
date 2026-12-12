@@ -103,6 +103,7 @@ export function dataRequestResultCurrent(
   result: NonNullable<DataRequestPage['result']>,
   items: readonly OwnDataRequest[],
   preparedAt: string,
+  resultRequestId?: string,
 ): boolean {
   switch (result) {
     case 'export':
@@ -123,7 +124,11 @@ export function dataRequestResultCurrent(
       return items.some((item) => item.status === 'cancelled');
     case 'revoked':
       return items.some(
-        (item) => item.kind === 'export' && item.artifact !== null && !item.artifact.readable,
+        (item) =>
+          item.id === resultRequestId &&
+          item.kind === 'export' &&
+          item.artifact?.status === 'revoked' &&
+          item.artifact.purgedAt !== null,
       );
   }
 }
@@ -362,7 +367,8 @@ export function renderDataRequestDocument(
     // The notice is a statement about the list on the page: it is printed only while the list still shows what it says
     // (a reload, a restored or a shared address keeps the query, and a script-free browser never rewrites it).
     const shownResult =
-      page.result !== null && dataRequestResultCurrent(page.result, items, page.preparedAt)
+      page.result !== null &&
+      dataRequestResultCurrent(page.result, items, page.preparedAt, page.resultRequestId)
         ? page.result
         : null;
     const result =

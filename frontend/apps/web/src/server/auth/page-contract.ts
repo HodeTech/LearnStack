@@ -362,6 +362,8 @@ export type NativeDataRequestSnapshot =
       olderPage: boolean;
       step: 'erasure' | 'closure' | null;
       result: DataRequestResult | null;
+      /** The export request a revoke notice describes, scoped to the current owner's list. */
+      resultRequestId?: string;
       /** The instant the document was prepared: an erasure past `executeAt` but still scheduled is due. */
       preparedAt: string;
       /**

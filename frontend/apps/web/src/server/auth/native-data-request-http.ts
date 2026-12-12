@@ -249,7 +249,7 @@ export function createNativeDataRequestHandler(
     try {
       const query = bffQuery(
         binding.target,
-        posted ? [] : ['cursor', 'group', 'scopeCursor', 'step', 'result'],
+        posted ? [] : ['cursor', 'group', 'scopeCursor', 'step', 'result', 'resultRequest'],
       );
       if (
         headers.has('authorization') ||
@@ -426,6 +426,7 @@ export function createNativeDataRequestHandler(
       let scopeCursor = query.get('scopeCursor');
       let step = query.get('step');
       const resultParameter = query.get('result');
+      const resultRequest = query.get('resultRequest');
       group = query.get('group');
       if (posted) {
         exactBffOrigin(http);
@@ -517,6 +518,7 @@ export function createNativeDataRequestHandler(
           const destination = new URLSearchParams({
             ...(currentMode === 'entry' ? { group: retainedGroup } : {}),
             result,
+            ...(action === 'revoke' && requestId !== null ? { resultRequest: requestId } : {}),
           });
           write(303, '', '/account/data?' + destination.toString());
           return;
@@ -533,6 +535,7 @@ export function createNativeDataRequestHandler(
         (step !== null && cursor !== null) ||
         (cursor !== null && !sealed(cursor)) ||
         (scopeCursor !== null && !sealed(scopeCursor)) ||
+        (resultRequest !== null && (resultParameter !== 'revoked' || !uuid(resultRequest))) ||
         (currentMode === 'session' && (group !== null || scopeCursor !== null)) ||
         (currentMode === 'entry' &&
           (group === null
@@ -579,6 +582,7 @@ export function createNativeDataRequestHandler(
         olderPage: cursor !== null,
         step: step as 'erasure' | 'closure' | null,
         result: posted ? null : (resultParameter as DataRequestResult | null),
+        ...(resultRequest === null ? {} : { resultRequestId: resultRequest }),
         preparedAt: new Date(now()).toISOString(),
         entryExpiresAt:
           retention.expiresAt === null ? null : new Date(retention.expiresAt).toISOString(),
