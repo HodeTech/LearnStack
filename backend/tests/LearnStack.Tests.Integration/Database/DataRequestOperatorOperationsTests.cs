@@ -230,7 +230,10 @@ public sealed class DataRequestOperatorOperationsTests(SchemaFixture schema)
             [
                 new(RetainedReferenceKind.AuditActorReference, 4), new(RetainedReferenceKind.AuditMetadataReference, 2),
                 new(RetainedReferenceKind.UnscopedAuditRows, 1),
-            ]);
+            ], new Dictionary<Guid, System.Collections.Immutable.ImmutableArray<RetainedReferenceCount>>
+            {
+                [Branch] = [new(RetainedReferenceKind.AuditActorReference, 4), new(RetainedReferenceKind.AuditMetadataReference, 2)],
+            });
         var redactor = new RecordingRedactor(report);
         var admission = Proof.Admission("INC-311", PlatformOperations.ErasureComplete);
 
@@ -245,7 +248,6 @@ public sealed class DataRequestOperatorOperationsTests(SchemaFixture schema)
             ["request_receipt"] = 1,
             ["audit_actor_reference"] = 4,
             ["audit_metadata_reference"] = 2,
-            ["unscoped_audit_rows"] = 1,
         };
         result.Retained.Should().BeEquivalentTo(expected, "the tenant side's kinds stay and the audit log's are set from the report");
 
@@ -452,17 +454,19 @@ public sealed class DataRequestOperatorOperationsTests(SchemaFixture schema)
     public async Task The_real_executor_redacts_through_the_scope_and_its_report_commits_with_the_request()
     {
         await using var proof = await Proof.CreateAsync(schema.Postgres);
-        var request = await proof.RequestAsync("erasure", "self", "awaiting_privileged_step", "now() - interval '3 days'");
-        Guid actor = Guid.CreateVersion7(), entity = Guid.CreateVersion7(), payload = Guid.CreateVersion7(),
+        var request = await proof.RequestAsync("erasure", "self", "awaiting_privileged_step", "now() - interval '3 days'", Branch);
+        Guid actor = Guid.CreateVersion7(), outsideActor = Guid.CreateVersion7(), entity = Guid.CreateVersion7(), payload = Guid.CreateVersion7(),
             unrelated = Guid.CreateVersion7(), foreign = Guid.CreateVersion7(), course = Guid.CreateVersion7();
         var other = Guid.CreateVersion7();
         await proof.SqlAsync($$"""
             INSERT INTO audit_log (id, "timestamp", tenant_id, organization_id, actor_user_id, actor_email, module, operation,
                 operation_type, operation_class, entity_type, entity_id, outcome, after_state, correlation_id, ip_address, user_agent)
             VALUES
-            ('{{actor}}', clock_timestamp(), '{{Tenant}}', NULL, '{{request.Subject}}', 'p@example.test', 'education', 'e2e.row',
+            ('{{outsideActor}}', clock_timestamp(), '{{Tenant}}', '{{SchemaFixture.OrgA2}}', '{{request.Subject}}', 'p@example.test', 'education', 'e2e.row',
+                'Update', 'Must', 'Course', '{{course}}', 'success', NULL, '00-{{outsideActor:N}}-01', '198.51.100.7', 'UA/1.0'),
+            ('{{actor}}', clock_timestamp(), '{{Tenant}}', '{{Branch}}', '{{request.Subject}}', 'p@example.test', 'education', 'e2e.row',
                 'Update', 'Must', 'Course', '{{course}}', 'success', NULL, '00-{{actor:N}}-01', '198.51.100.7', 'UA/1.0'),
-            ('{{entity}}', clock_timestamp(), '{{Tenant}}', NULL, '{{other}}', 'a@example.test', 'identity', 'e2e.row',
+            ('{{entity}}', clock_timestamp(), '{{Tenant}}', '{{Branch}}', '{{other}}', 'a@example.test', 'identity', 'e2e.row',
                 'Update', 'Must', 'Membership', '{{request.Membership}}', 'success', NULL, '00-{{entity:N}}-01', '198.51.100.7', 'UA/1.0'),
             ('{{payload}}', clock_timestamp(), '{{Tenant}}', '{{Branch}}', '{{other}}', 'a@example.test', 'education', 'e2e.row',
                 'Update', 'Must', 'Course', '{{course}}', 'success',
@@ -485,12 +489,14 @@ public sealed class DataRequestOperatorOperationsTests(SchemaFixture schema)
 
         result.Outcome.Should().Be(ErasureCompletionOutcome.Completed);
         var report = result.Report.Should().NotBeNull().And.Subject.As<AuditRedactionReport>();
-        report.RowsSelected.Should().Be(3, "the actor row, the Membership row and the payload row of a person's own request");
+        report.RowsSelected.Should().Be(4, "the person's request redacts across the tenant");
         (report.Redacted[AuditRedactedColumn.IpAddress], report.Redacted[AuditRedactedColumn.UserAgent],
             report.Redacted[AuditRedactedColumn.ActorEmail], report.Redacted[AuditRedactedColumn.AfterState])
-            .Should().Be((1L, 1L, 1L, 1L));
+            .Should().Be((2L, 2L, 2L, 1L));
         result.Retained.Should().Contain(new KeyValuePair<string, long>("audit_actor_reference", 1))
             .And.Contain(new KeyValuePair<string, long>("audit_entity_reference", 1));
+        report.Retained.Single(entry => entry.Kind == RetainedReferenceKind.AuditActorReference).Count.Should().Be(2);
+        (await proof.AuditColumnsAsync(outsideActor)).Should().Match<AuditColumns>(row => row.Address == null);
 
         (await proof.AuditColumnsAsync(actor)).Should().Match<AuditColumns>(
             row => row.Address == null && row.Agent == null && row.Email == null,

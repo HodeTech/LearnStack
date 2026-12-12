@@ -286,7 +286,11 @@ export function dataRequestResultCurrent(
     case 'cancelled':
       return item.status === 'cancelled';
     case 'revoked':
-      return item.kind === 'export' && item.artifact !== null && !item.artifact.readable;
+      return (
+        item.kind === 'export' &&
+        item.artifact?.status === 'revoked' &&
+        item.artifact.purgedAt !== null
+      );
   }
 }
 export function dataRequestResultSentence(

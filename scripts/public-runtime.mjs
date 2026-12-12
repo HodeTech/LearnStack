@@ -68,6 +68,17 @@ export function publicApiEnvironment(values, configuration, base = process.env) 
       throw new Error('Invalid API data export configuration');
     environment[key] = value;
   }
+  const accountRemoval = values.AccountRemoval__ClientSecret;
+  if (accountRemoval !== undefined && accountRemoval !== '') {
+    if (
+      typeof accountRemoval !== 'string' ||
+      !accountRemoval.trim() ||
+      /[\x00-\x1f\x7f]/.test(accountRemoval) ||
+      Buffer.byteLength(accountRemoval) > 256
+    )
+      throw new Error('Invalid API account removal configuration');
+    environment.AccountRemoval__ClientSecret = accountRemoval;
+  }
   // The API alone receives selected custom-field HMAC configuration. Invalid
   // material remains invalid for the API's per-operation check; it must not
   // prevent unrelated routes from starting or borrow ambient values.

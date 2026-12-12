@@ -453,6 +453,7 @@ export async function prepareBffProof({
   }
   templateApp(); // Refuse forged/cross-owner/started templates before creating any resource.
   const app = join(root, 'frontend/apps/web');
+  const developmentDiagnostics = devMode && isolatedProtocol && ownershipCase === undefined;
   let listenerPort = 3000;
   const scanners = [];
   // CSRF cookies may appear in their intended HTML/JSON response. They remain
@@ -530,7 +531,9 @@ export async function prepareBffProof({
       );
       // A real callback can traverse three separate ten-second owners: bootstrap,
       // provider and AccountSite. This test-client ceiling changes none of them.
-      call.setTimeout(external ? 35_000 : 10_000, () =>
+      const firstProtectedDocument =
+        developmentDiagnostics && path === '/studio' && extra.method === undefined;
+      call.setTimeout(external ? 35_000 : firstProtectedDocument ? 25_000 : 10_000, () =>
         call.destroy(new Error('owned request deadline')),
       );
       call.once('error', (error) => {
@@ -1133,7 +1136,10 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
       const ready = (async () => {
         if (isolatedProtocol || randomListener) {
           try {
-            listenerPort = await waitForBffProofListener(server.proofChannel);
+            listenerPort = await waitForBffProofListener(
+              server.proofChannel,
+              developmentDiagnostics,
+            );
           } catch (error) {
             const detail = bffListenerFailureDetail(error);
             if (detail && !['prepare-sigterm', 'matrix'].includes(ownershipCase))

@@ -444,7 +444,13 @@ export function MemberDataRequests({
           {requests.items === null ? (
             <p>{admin('data_requests.member.unavailable')}</p>
           ) : items.length === 0 ? (
-            <p>{admin('data_requests.member.none')}</p>
+            <p>
+              {admin(
+                requests.complete
+                  ? 'data_requests.member.none'
+                  : 'data_requests.member.none_in_page',
+              )}
+            </p>
           ) : (
             <ul className="auth-resource-list">
               {items.map((item, index) => (

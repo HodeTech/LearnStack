@@ -193,14 +193,37 @@ public sealed class IdentityUserDataParticipant(IdentityDbContext db, ITenantCon
         var query = accepted
             ? db.Invitations.AsNoTracking().Where(invitation => invitation.OrganizationId == organization && invitation.AcceptedBy == nullablePerson)
             : db.Invitations.AsNoTracking().Where(invitation => invitation.OrganizationId == organization && invitation.InviterUserId == person);
-        var ordered = accepted
-            ? query.OrderBy(invitation => invitation.CreatedAt).ThenBy(invitation => invitation.Id)
-            : query.OrderByDescending(invitation => invitation.CreatedAt).ThenByDescending(invitation => invitation.Id);
-        long included = 0;
-        for (var offset = 0; ; offset += Page)
+        var newest = await query.OrderByDescending(invitation => invitation.CreatedAt).ThenByDescending(invitation => invitation.Id)
+            .Select(invitation => new { invitation.CreatedAt, invitation.Id }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (newest is null)
         {
-            // Bounded pages in a stable order on the one transaction; the caps and the bundle bound the total.
-            var page = await ordered.Skip(offset).Take(Page).ToListAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        var newestAt = newest.CreatedAt;
+        var newestId = newest.Id;
+        query = query.Where(invitation => EF.Functions.LessThanOrEqual(
+            ValueTuple.Create(invitation.CreatedAt, invitation.Id), ValueTuple.Create(newestAt, newestId)));
+        long included = 0;
+        Invitation? cursor = null;
+        while (true)
+        {
+            var selection = query;
+            if (cursor is not null)
+            {
+                var before = cursor.CreatedAt;
+                var id = cursor.Id;
+                selection = accepted
+                    ? selection.Where(invitation => EF.Functions.GreaterThan(
+                        ValueTuple.Create(invitation.CreatedAt, invitation.Id), ValueTuple.Create(before, id)))
+                    : selection.Where(invitation => EF.Functions.LessThan(
+                        ValueTuple.Create(invitation.CreatedAt, invitation.Id), ValueTuple.Create(before, id)));
+            }
+
+            var ordered = accepted
+                ? selection.OrderBy(invitation => invitation.CreatedAt).ThenBy(invitation => invitation.Id)
+                : selection.OrderByDescending(invitation => invitation.CreatedAt).ThenByDescending(invitation => invitation.Id);
+            var page = await ordered.Take(Page).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (page.Count == 0)
             {
                 return true;
@@ -215,10 +238,9 @@ public sealed class IdentityUserDataParticipant(IdentityDbContext db, ITenantCon
                     WriteInvitation(json, invitation, roles, person, accepted), cancellationToken).ConfigureAwait(false);
                 if (appended == UserDataExportAppend.SectionCapReached)
                 {
-                    // Counted after the pages, on the same transaction; the maximum keeps the statement coherent
-                    // should a statement-level snapshot see fewer rows than were written.
+                    // This record was observed but omitted, even if a later snapshot counts fewer rows.
                     var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
-                    writer.DeclareTruncated(collection, included, Math.Max(total, included));
+                    writer.DeclareTruncated(collection, included, Math.Max(total, checked(included + 1)));
                     return false;
                 }
 
@@ -234,6 +256,8 @@ public sealed class IdentityUserDataParticipant(IdentityDbContext db, ITenantCon
             {
                 return true;
             }
+
+            cursor = page[^1];
         }
     }
 

@@ -227,7 +227,7 @@ public sealed class DataRequestOperatorOperations(IPlatformAdminScope scope) : I
 
         // 2. The redaction, from the row's immutable subject, group, origin and snapshot, on this transaction.
         var report = await handle.RedactAuditAsync(new AuditRedactionPlan(request.Subject()), cancellationToken);
-        var retained = Merge(request.Retained, report);
+        var retained = Merge(request.Retained, report.RetainedInGroup(request.Subject().Group.OrganizationId));
 
         // 3. The arrow, under the guard's platform arm, exactly once.
         var completed = await handle.QueryAsync(
@@ -268,15 +268,18 @@ public sealed class DataRequestOperatorOperations(IPlatformAdminScope scope) : I
     /// recorded count, because a report's list is partial and an absent kind is not zero.
     /// </summary>
     private static SortedDictionary<RetainedReferenceKind, long> Merge(
-        IReadOnlyDictionary<RetainedReferenceKind, long> recorded, AuditRedactionReport report)
+        IReadOnlyDictionary<RetainedReferenceKind, long> recorded, IReadOnlyCollection<RetainedReferenceCount> report)
     {
         var merged = new SortedDictionary<RetainedReferenceKind, long>();
         foreach (var (kind, count) in recorded)
         {
-            merged[kind] = count;
+            if (kind != RetainedReferenceKind.UnscopedAuditRows)
+            {
+                merged[kind] = count;
+            }
         }
 
-        foreach (var entry in report.Retained)
+        foreach (var entry in report)
         {
             if (!AuditKinds.Contains(entry.Kind))
             {

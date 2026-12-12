@@ -129,7 +129,7 @@ export function bffListenerFailureDetail(error) {
 }
 
 /** Only the owned isolated protocol child can announce its physical listener. */
-export function waitForBffProofListener(child) {
+export function waitForBffProofListener(child, developmentDiagnostics = false) {
   const started = performance.now();
   let frameworkReason = 'unobserved';
   const refusal = (reason, message) => {
@@ -181,7 +181,7 @@ export function waitForBffProofListener(child) {
     };
     const timer = setTimeout(
       () => finish(refusal('deadline', 'listener startup deadline')),
-      20_000,
+      developmentDiagnostics ? 35_000 : 20_000,
     );
     function finish(error, port) {
       clearTimeout(timer);

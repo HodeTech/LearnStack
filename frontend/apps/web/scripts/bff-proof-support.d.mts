@@ -24,7 +24,10 @@ export function bffListenerFailureDetail(error: unknown): Readonly<{
     | 'framework-other'
     | 'runtime-other';
 }> | null;
-export function waitForBffProofListener(child: ChildProcess): Promise<number>;
+export function waitForBffProofListener(
+  child: ChildProcess,
+  developmentDiagnostics?: boolean,
+): Promise<number>;
 export function bffProofCopy(locale: string, key: string): string;
 export function bffPageKind(
   path: unknown,

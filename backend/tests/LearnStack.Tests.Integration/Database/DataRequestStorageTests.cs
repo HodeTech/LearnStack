@@ -55,6 +55,32 @@ public sealed class DataRequestStorageTests(SchemaFixture schema)
     }
 
     [Theory]
+    [InlineData("2026-03-26 12:00Z")]
+    [InlineData("2026-10-22 12:00Z")]
+    public async Task Export_expiry_has_the_same_elapsed_duration_across_spring_and_autumn_clock_changes(string createdAt)
+    {
+        await using var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(schema.Postgres.MigrationConnectionString);
+        await using var transaction = await owner.BeginTransactionAsync();
+        await ExecuteAsync(owner, transaction, "SET LOCAL TIME ZONE 'Europe/Berlin'");
+        var check = await ScalarAsync<string>(owner, transaction, """
+            SELECT pg_get_expr(conbin, conrelid) FROM pg_catalog.pg_constraint
+            WHERE conrelid='public.data_export_artifacts'::regclass AND conname='ck_data_export_artifacts_times'
+            """);
+        await using var command = new NpgsqlCommand($"""
+            SELECT {check} FROM (VALUES (@start::timestamptz, @start::timestamptz + interval '168 hours', NULL::timestamptz),
+                                       (@start::timestamptz, @start::timestamptz + interval '7 days', NULL::timestamptz))
+                AS specimen(created_at, expires_at, updated_at)
+            ORDER BY (expires_at = created_at + interval '168 hours') DESC
+            """, owner, transaction);
+        command.Parameters.AddWithValue("start", createdAt);
+        await using var reader = await command.ExecuteReaderAsync();
+        (await reader.ReadAsync()).Should().BeTrue();
+        reader.GetBoolean(0).Should().BeTrue("the applied constraint accepts the writer's elapsed expiry");
+        (await reader.ReadAsync()).Should().BeTrue();
+        reader.GetBoolean(0).Should().BeFalse("a seven-day calendar interval differs across the clock change");
+    }
+
+    [Theory]
     [MemberData(nameof(Tables))]
     public async Task Each_tenant_and_group_reads_only_its_own_rows(string table)
     {

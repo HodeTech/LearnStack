@@ -90,6 +90,14 @@ public sealed partial class AccountClosureOperatorOperations
 
     private const string ReadRecorded = "SELECT result::text FROM data_subject_requests WHERE id = @id";
 
+    private const string ReceiptStorageReady = """
+        SELECT COALESCE((SELECT relrowsecurity AND relforcerowsecurity
+              AND pg_catalog.has_table_privilege(current_user, oid, 'SELECT')
+              AND pg_catalog.has_table_privilege(current_user, oid, 'INSERT')
+            FROM pg_catalog.pg_class
+            WHERE oid = pg_catalog.to_regclass('public.account_closure_finalization_receipts')), false)
+        """;
+
     private const string ReadRecordedUnserved = """
         SELECT finalized.unserved_groups::text FROM public.account_closure_finalization_receipts AS receipt
         JOIN public.account_closure_finalization_receipts AS finalized
@@ -286,6 +294,12 @@ public sealed partial class AccountClosureOperatorOperations
             return new ClosureFinalizeResult(ClosureFinalizeOutcome.GroupsPending, StatusCode(closure.Status), readiness.Tally);
         }
 
+        var storageReady = await handle.QueryAsync(ReceiptStorageReady, [], reader => reader.GetBoolean(0), cancellationToken);
+        if (!storageReady.Single())
+        {
+            throw new OperatorRecoveryUnavailableException(cause: Defect("finalization_receipt_storage_unavailable"));
+        }
+
         var providerSubject = account.ProviderSubject is { Length: > 0 } held
             ? held
             : throw Defect("closing_account_without_provider_subject");
@@ -364,7 +378,7 @@ public sealed partial class AccountClosureOperatorOperations
         var erasuresCompleted = await CompleteErasuresAsync(handle, ready.Awaiting, redaction, cancellationToken);
 
         var unserved = ready.Tally.Unserved;
-        var closureResult = Merge(current.Result, redaction.Total, unserved);
+        var closureResult = Merge(current.Result, redaction.Total.Retained, unserved);
         await CompleteClosureAsync(handle, requestId, DataRequestStatus.Fulfilling, current.Version, closureResult, cancellationToken);
         var others = await handle.QueryAsync(
             OpenClosuresSql,
@@ -380,7 +394,7 @@ public sealed partial class AccountClosureOperatorOperations
         foreach (var other in others)
         {
             await CompleteClosureAsync(
-                handle, other.Id, other.Status, other.Version, Merge(other.Result, redaction.Total, unserved), cancellationToken);
+                handle, other.Id, other.Status, other.Version, Merge(other.Result, redaction.Total.Retained, unserved), cancellationToken);
         }
 
         var groups = ready.Tally with { ErasuresCompleted = erasuresCompleted, ClosuresCompleted = others.Count + 1 };
@@ -578,7 +592,8 @@ public sealed partial class AccountClosureOperatorOperations
                     CompleteErasure,
                     [
                         new PlatformSqlParameter("id", erasure.Id), new PlatformSqlParameter("version", erasure.Version),
-                        new PlatformSqlParameter("result", Merge(erasure.Result, redaction.Tenants[erasure.Group.TenantId], unserved: null)),
+                        new PlatformSqlParameter("result", Merge(erasure.Result,
+                            redaction.Tenants[erasure.Group.TenantId].RetainedInGroup(erasure.Group.OrganizationId), unserved: null)),
                     ],
                     cancellationToken) != 1)
             {
@@ -618,7 +633,8 @@ public sealed partial class AccountClosureOperatorOperations
             try
             {
                 plan = AuditRedactionPlan.ForClosureTenant(
-                    tenant, subject, memberships.Where(member => member.Tenant == tenant).Select(member => member.Id));
+                    tenant, subject, memberships.Where(member => member.Tenant == tenant).Select(member => member.Id),
+                    groups.Where(group => group.TenantId == tenant).Select(group => group.OrganizationId));
             }
             catch (ArgumentException)
             {
@@ -693,11 +709,16 @@ public sealed partial class AccountClosureOperatorOperations
     /// A request's recorded result with the redaction's retained audit kinds set, and for a closure its unserved groups. A
     /// kind the report leaves out keeps its recorded count, because a report's list is partial and an absent kind is not zero.
     /// </summary>
-    private static string Merge(string recorded, AuditRedactionReport report, int? unserved)
+    private static string Merge(string recorded, IReadOnlyCollection<RetainedReferenceCount> retained, int? unserved)
     {
         var result = JsonNode.Parse(recorded)?.AsObject()
             ?? throw new InvalidOperationException("A request's recorded result is not a document; the act is abandoned.");
-        foreach (var entry in report.Retained)
+        if (unserved is null)
+        {
+            result.Remove(DataRequestCodes.RetainedKinds.ToCode(RetainedReferenceKind.UnscopedAuditRows));
+        }
+
+        foreach (var entry in retained)
         {
             if (!AuditKinds.Contains(entry.Kind))
             {

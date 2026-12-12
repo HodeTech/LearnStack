@@ -100,14 +100,14 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         (await SubjectKeyAsync(kit, world.Person)).Should().Be(keyBefore, "the subject key is the permanent tombstone");
         (await CreationRowsAsync(kit, world.Person)).Should().Be(1, "the creation row stays, redacted, never deleted");
 
-        // Every served group's erasure completed with its tenant's retained audit kinds; the closure and the second one too.
+        // Every served group's erasure completed with its own retained audit counts.
         foreach (var group in Served)
         {
             var erasure = await RequestStateAsync(kit, group, world.Erasures[group]);
             erasure.Status.Should().Be("completed", group.ToString());
             var recorded = JsonNode.Parse(erasure.Result)!.AsObject();
             recorded["consent_evidence"]!.GetValue<long>().Should().Be(2, "the tenant side's record stays as its participants wrote it");
-            AssertRetainedCounts(recorded, result.Redaction.Tenants[group.TenantId], $"{group}: the redaction's retained kinds replace the job's");
+            AssertGroupRetainedCounts(recorded, result.Redaction.Tenants[group.TenantId], group);
             recorded["audit_actor_reference"]!.GetValue<long>().Should().NotBe(9, "the job's own count of the kind is replaced, not kept");
         }
 
@@ -437,18 +437,19 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
     }
 
     /// <summary>A row naming the person as its actor, with an address, an agent and an e-mail, as the platform role writes it.</summary>
-    private static async Task<Guid> PlantAsync(AccountClosureBeginKit kit, Guid tenant, Guid person)
+    private static async Task<Guid> PlantAsync(AccountClosureBeginKit kit, Guid tenant, Guid person, Guid? organization = null)
     {
         var id = Guid.CreateVersion7();
         await using var platform = await AccountClosureBeginKit.OpenAsync(kit.Database.PlatformConnectionString);
         await using var command = new NpgsqlCommand("""
             INSERT INTO public.audit_log (id, "timestamp", tenant_id, organization_id, actor_user_id, actor_email, module, operation,
                 operation_type, operation_class, entity_type, entity_id, outcome, correlation_id, ip_address, user_agent)
-            VALUES (@id, clock_timestamp(), @tenant, NULL, @actor, 'person@example.test', 'canary', 'canary.closure.row', 'Update', 'Must',
+            VALUES (@id, clock_timestamp(), @tenant, @organization, @actor, 'person@example.test', 'canary', 'canary.closure.row', 'Update', 'Must',
                 'Course', @entity, 'success', @correlation, '198.51.100.7'::inet, 'Canary/1.0')
             """, platform);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("tenant", tenant);
+        command.Parameters.AddWithValue("organization", NpgsqlTypes.NpgsqlDbType.Uuid, (object?)organization ?? DBNull.Value);
         command.Parameters.AddWithValue("actor", person);
         command.Parameters.AddWithValue("entity", Guid.CreateVersion7().ToString("D"));
         command.Parameters.AddWithValue("correlation", "00-" + id.ToString("N") + "-01");

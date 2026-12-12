@@ -393,7 +393,18 @@ describe('Studio data requests: one request', () => {
       ['export', request(), false],
       ['cancelled', request({ status: 'cancelled' }), true],
       ['cancelled', request(), false],
-      ['revoked', exported({ artifact: { ...exported().artifact!, readable: false } }), true],
+      [
+        'revoked',
+        exported({ artifact: { ...exported().artifact!, readable: false, status: 'expired' } }),
+        false,
+      ],
+      [
+        'revoked',
+        exported({
+          artifact: { ...exported().artifact!, readable: false, status: 'revoked', purgedAt: at },
+        }),
+        true,
+      ],
       ['revoked', exported(), false],
       ['revoked', exported({ artifact: null }), false],
     ];
@@ -545,13 +556,19 @@ describe("Studio data requests: the member's section", () => {
 
   it('says what it could not check, and keeps the filings', () => {
     const partial = documentFor(memberView('Active', { items: [], complete: false, preparedAt }));
-    expect(partial.document.body.textContent).toContain('Only the 100 most recent requests');
+    expect(partial.document.body.textContent).toContain('checked the 20 most recent requests');
+    expect(partial.document.body.textContent).toContain(
+      'No requests for this member were found in the recent results.',
+    );
+    expect(partial.document.body.textContent).not.toContain(
+      'No data requests about this member have been made',
+    );
     const unavailable = documentFor(
       memberView('Active', { items: null, complete: false, preparedAt }),
     );
     expect(unavailable.document.body.textContent).toContain('could not be checked just now');
     expect(unavailable.document.body.textContent).not.toContain(
-      'Only the 100 most recent requests',
+      'checked the 20 most recent requests',
     );
     expect(forms(unavailable.document)).toHaveLength(1);
   });

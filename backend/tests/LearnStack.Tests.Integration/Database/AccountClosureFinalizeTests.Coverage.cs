@@ -48,6 +48,17 @@ public sealed partial class AccountClosureFinalizeTests
         AssertRetainedCounts(
             recorded.ToDictionary(entry => entry.Key, entry => entry.Value!.GetValue<long>(), StringComparer.Ordinal), report, because);
 
+    private static void AssertGroupRetainedCounts(JsonObject recorded, AuditRedactionReport report, ClosureParticipantGroup group)
+    {
+        var scoped = report.RetainedInGroup(group.OrganizationId);
+        scoped.Should().HaveCount(3);
+        foreach (var count in scoped)
+        {
+            recorded[DataRequestCodes.RetainedKinds.ToCode(count.Kind)]!.GetValue<long>().Should().Be(count.Count);
+        }
+        recorded.ContainsKey("unscoped_audit_rows").Should().BeFalse();
+    }
+
     /// <summary>The transaction state of one backend of this database, read by its process.</summary>
     private static async Task<string> BackendStateAsync(AccountClosureBeginKit kit, int backend)
     {
@@ -104,12 +115,18 @@ public sealed partial class AccountClosureFinalizeTests
     /// none of them is the job's.
     /// </summary>
     [Fact]
-    public async Task Each_erasure_records_its_own_tenant_s_retained_counts_and_each_closure_the_total_by_value()
+    public async Task Each_erasure_records_its_own_group_s_retained_counts_and_each_closure_the_total_by_value()
     {
         await using var kit = await AccountClosureBeginKit.CreateAsync(schema.Postgres);
         var world = await BegunAsync(kit);
-        await PlantAsync(kit, TenantA, world.Person);
-        await PlantAsync(kit, TenantA, world.Person);
+        await PlantAsync(kit, TenantA, world.Person, SchemaFixture.OrgA1);
+        await PlantAsync(kit, TenantA, world.Person, SchemaFixture.OrgA2);
+        var administrator = await kit.PersonAsync();
+        await kit.SqlAsync($"""
+            SET session_replication_role = replica;
+            UPDATE public.data_subject_requests SET origin='administrator', requester_user_id='{administrator:D}',
+                execute_at=created_at + interval '24 hours' WHERE id='{world.Erasures[BranchA1]:D}';
+            """);
 
         var result = await kit.Owner().FinalizeAsync(Admission(), world.Closure);
 
@@ -123,7 +140,8 @@ public sealed partial class AccountClosureFinalizeTests
         foreach (var group in Served)
         {
             var recorded = JsonNode.Parse((await RequestStateAsync(kit, group, world.Erasures[group])).Result)!.AsObject();
-            AssertRetainedCounts(recorded, result.Redaction.Tenants[group.TenantId], group + " records its own tenant's counts");
+            AssertGroupRetainedCounts(recorded, result.Redaction.Tenants[group.TenantId], group);
+            recorded["audit_actor_reference"]!.GetValue<long>().Should().Be(1, "only the exact group's planted row appears on its receipt");
             recorded["consent_evidence"]!.GetValue<long>().Should().Be(2, "the tenant side's record is kept");
             recorded["audit_actor_reference"]!.GetValue<long>().Should().NotBe(9, "the job's own count is replaced");
         }
@@ -136,6 +154,23 @@ public sealed partial class AccountClosureFinalizeTests
         }
 
         AssertRetainedCounts(result.Retained!, result.Redaction.Total, "the answer carries the closure's recorded counts");
+    }
+
+    [Theory]
+    [InlineData("DROP TABLE public.account_closure_finalization_receipts")]
+    [InlineData("ALTER TABLE public.account_closure_finalization_receipts NO FORCE ROW LEVEL SECURITY")]
+    [InlineData("REVOKE INSERT ON public.account_closure_finalization_receipts FROM learnstack_platform")]
+    public async Task Finalize_refuses_unavailable_receipt_storage_before_redaction_or_provider_deletion(string sql)
+    {
+        await using var kit = await AccountClosureBeginKit.CreateAsync(schema.Postgres);
+        var world = await BegunAsync(kit);
+        await kit.SqlAsync(sql);
+        var removal = new RecordingAccountRemoval();
+        var finalize = () => kit.Owner(removal: removal).FinalizeAsync(Admission(), world.Closure);
+        (await finalize.Should().ThrowAsync<OperatorRecoveryUnavailableException>()).Which.CommitOutcomeUnknown.Should().BeFalse();
+        removal.Subjects.Should().BeEmpty();
+        (await kit.UserAsync(world.Person)).Status.Should().Be("Closing");
+        (await PlantedAsync(kit, world)).Values.Should().OnlyContain(row => row.Address != null);
     }
 
     /// <summary>

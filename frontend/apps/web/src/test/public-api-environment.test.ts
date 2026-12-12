@@ -659,6 +659,35 @@ describe('selected invitation email API environment', () => {
     ).toThrow(/^Invalid API data export configuration$/);
   });
 
+  it('passes the selected account removal credential only to the API', () => {
+    const root = temporary();
+    const secret = randomBytes(32).toString('base64url');
+    writeEnvironment(root, '.env', {
+      ...apiIdentity,
+      AccountRemoval__ClientSecret: secret,
+      KEYCLOAK_ACCOUNT_REMOVAL_SECRET: secret,
+    });
+    const selectedForApi = loadLocalEnvironment(root, {}, { apiAuthentication: true });
+    expect(selectedForApi.AccountRemoval__ClientSecret).toBe(secret);
+    expect(selectedForApi).not.toHaveProperty('KEYCLOAK_ACCOUNT_REMOVAL_SECRET');
+    const web = loadLocalEnvironment(root, {});
+    expect(web).not.toHaveProperty('AccountRemoval__ClientSecret');
+    expect(web).not.toHaveProperty('KEYCLOAK_ACCOUNT_REMOVAL_SECRET');
+    expect(
+      publicApiEnvironment({ ...selected(), ...selectedForApi }, configuration, {}),
+    ).toHaveProperty('AccountRemoval__ClientSecret', secret);
+    expect(publicWebEnvironment(selectedForApi, root)).not.toHaveProperty(
+      'AccountRemoval__ClientSecret',
+    );
+    expect(() =>
+      loadLocalEnvironment(
+        root,
+        { AccountRemoval__ClientSecret: 'different' },
+        { apiAuthentication: true },
+      ),
+    ).toThrow(/^Conflicting API account removal configuration$/);
+  });
+
   it('bounds selected UTF-8 configuration and preserves empty development credentials', () => {
     const values = {
       ...selected(),

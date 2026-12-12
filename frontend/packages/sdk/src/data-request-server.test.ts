@@ -935,6 +935,35 @@ describe('the closed data-request vocabularies', () => {
 });
 
 describe('the data-request response gate', () => {
+  it('accepts the largest administrative receipt page within the documented bounds', async () => {
+    const uuid = (value: number) =>
+      '019a154b-0000-7000-8000-' + value.toString(16).padStart(12, '0');
+    const membershipIds = Array.from({ length: 256 }, (_, index) => uuid(index + 1));
+    const retained = DATA_REQUEST_RETAINED_KINDS.map((kind) => ({
+      kind,
+      count: Number.MAX_SAFE_INTEGER,
+    }));
+    const truncations = Array.from({ length: 32 }, (_, index) => ({
+      collection: `${'a'.repeat(32)}.${'b'.repeat(30)}${index.toString(36).padStart(2, '0')}`,
+      included: Number.MAX_SAFE_INTEGER - 1,
+      total: Number.MAX_SAFE_INTEGER,
+    }));
+    const items = Array.from({ length: 100 }, (_, index) =>
+      subject({
+        id: uuid(index + 500),
+        membershipIds,
+        retained,
+        artifact: { ...artifact, truncations },
+      }),
+    );
+    const page = { items, pageInfo };
+    expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeGreaterThan(256 * 1024);
+    const sdk = createAdministrationServerSdk(async () => json(page));
+    await expect(sdk.listDataRequests({ limit: 100 })).resolves.toMatchObject({
+      kind: 'success',
+      data: page,
+    });
+  });
   it('rejects a current membership refusal outside a blocked administrator erasure', async () => {
     const blocked = item({
       kind: 'erasure',

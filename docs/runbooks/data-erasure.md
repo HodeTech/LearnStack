@@ -233,6 +233,10 @@ audit log's retained kinds are:
 | `audit_metadata_reference` | Every row of the request's reach whose `metadata` names the person, selected or not, because the metadata stays (exact) |
 | `unscoped_audit_rows` | For an administrator's request, rows outside the group's organization whose actor or entity is the person or one of their Memberships, which the selection does not reach (at least: payloads and metadata outside the reach are not read) |
 
+The platform operator's report covers the whole act. The ordinary erasure receipt
+counts only audit references in its exact tenant and organization group and omits
+`unscoped_audit_rows`.
+
 What survives on every row, by decision
 ([ADR-0108 § 6](../decisions/0108-privileged-audit-redaction.md)): `actor_user_id`,
 `entity_id`, all of `metadata` (the causal actor, the authorization references and the
@@ -286,9 +290,9 @@ cancel. No e-mail is sent when an erasure finishes
 ([ADR-0107 § 10](../decisions/0107-data-request-fulfillment-and-account-closure.md)). A
 request cannot be read by identifier through these routes, and the completion is not a
 read: never call it to look. Say only what is true: the person's name, profile values
-and role assignments in that group were erased, the IP address, user agent and e-mail
-on the audit rows that concern them were removed once the operator step ran (backups
-and archives are kept and purged on their own schedule), and their identifier stays as
+and role assignments in that group were erased. Once the operator step ran, the IP
+address, user agent and e-mail were removed from selected audit rows where the person
+was the actor. Backups and archives have their own purge schedule. The person's identifier stays as
 a pseudonymous reference; never say they are anonymous. A `failed`
 receipt means the job died: the person files again, and the old request stops blocking
 them.

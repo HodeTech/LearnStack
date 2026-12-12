@@ -230,8 +230,9 @@
       "intro": "Mevcut erişiminizde bu üyenin verileriyle ilgili talepler. Durumlarını görürsünüz; verilerin kendisini hiçbir zaman görmezsiniz.",
       "other_scope": "Bu üyeyle ilgili veri talepleri üyenin kendi kapsamında yapılır. Bunları görmek ya da yeni talepte bulunmak için hesap erişiminizi o kapsama geçirin.",
       "none": "Bu kapsamda bu üyeyle ilgili bir veri talebi yapılmadı.",
+      "none_in_page": "Son sonuçlarda bu üyeyle ilgili talep bulunamadı.",
       "unavailable": "Bu üyenin veri talepleri şu anda kontrol edilemedi. Aşağıdaki formlar yine de çalışır; her talep yapıldığı anda kontrol edilir.",
-      "partial": "Bu üye için yalnızca bu kapsamdaki en yeni 100 talep kontrol edildi. Daha eskileri veri talepleri sayfasındadır.",
+      "partial": "Bu sayfada kapsamdaki en yeni 20 talep kontrol edildi. Daha eski talepler veri talepleri sayfasındadır.",
       "all": "Tüm veri talepleri"
     },
     "export": {

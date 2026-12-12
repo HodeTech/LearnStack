@@ -30,8 +30,10 @@ a `500` before it enters the platform scope, so nothing changes. Begin also asks
 person's identity-provider account: with no client secret configured, or for a provider
 identifier the client refuses, a Begin of a closure that has not begun is refused on
 `errors.provider` before anything changes (a repeat of a begun closure resumes and
-asks nothing). Finalize runs on the same credential and migrations, and deletes the
-account through that client.
+asks nothing). Finalize runs on the same credential and needs the Identity migrations
+through `20261211234500_force_closure_receipt_row_security`. It checks that receipt
+storage has forced row security and that the platform role can read and insert
+receipts before it redacts audit rows or calls the account removal client.
 
 ## What the person already did
 
@@ -275,10 +277,11 @@ closure stands and cannot be cancelled, and some served group is not yet started
   is in the API's log, never in the answer: warning 7542 names the closed refusal key or
   the exception type, and information 7541 each group that finished. Attach the 7542
   lines to an escalation.
-- `waiting`: the group has an erasure the person or an administrator filed whose window
-  has ended and whose job has not run. Repeat Begin once that job has run; the
-  [erasure runbook](data-erasure.md#inspect) shows its request under
-  `overdue_scheduled` meanwhile.
+- `waiting`: the group has an existing erasure that is still running or whose frozen
+  Membership list predates a re-admission. For a job that has not run, check
+  `overdue_scheduled` in the [erasure runbook](data-erasure.md#inspect). For a short
+  snapshot that already awaits the privileged step, complete that erasure first using
+  the recovery steps below.
 
 Repeat until `complete: true`. A served group's erasure then runs its job in that
 group and ends `awaiting_privileged_step`, after which the closure is finalized.
@@ -333,10 +336,10 @@ it is. Finalize after the group's job finished leaves nothing to report.
 A required group is not ready while its newest erasure is still `scheduled` or
 `fulfilling`, failed or was cancelled, completed before the person's first closure began
 (the person was admitted to the group again since), or does not hold every Membership
-the person has in the group. Each is repaired by a repeated Begin, whose fan-out starts
-a new erasure or re-queues a dead job, followed by that group's job. A person's own
-erasure that awaits its privileged step but holds fewer Memberships than the person has
-in the group is adopted as it is by the fan-out. The `409` names no group, and the
+the person has in the group. Repeating Begin can start a new erasure or re-queue a
+dead job. If an open erasure's snapshot predates a re-admission, Begin reports its
+group as `waiting` until the existing erasure is completed. The Finalize `409` names
+no group, and the
 inspection cannot be filtered by person, so complete every due erasure of `origin`
 `self` or `administrator` listed under `awaiting_privileged_step` through the [erasure
 completion](data-erasure.md#complete-an-erasure), which is your routine duty anyway,
@@ -377,7 +380,7 @@ The body is `{}` or `{"ticket":"..."}`. In order:
    fence, as Begin takes them, and everything judged again under them. The account
    moves from Closing to Closed and its raw provider subject is removed; every
    participant group's erasure that awaits its privileged step is locked and completed
-   with its tenant's retained audit counts, unless an
+   with the retained audit counts of its exact group, unless an
    [erasure completion](data-erasure.md#complete-an-erasure) finished it meanwhile,
    which leaves it as it completed; this closure and every other open
    closure of the person, begun or not, are completed with the summed audit counts and
