@@ -191,7 +191,7 @@ owns the decision. The following defines the P03-4 boundary. The
 |---|---|
 | Invitation root | Tenant-owned, org-scoped typed `InvitationId`; immutable normalized recipient email, inviter `UserId`, nullable OrganizationId, one compatible RoleId and offered Role version; no invitee UserId selector |
 | Pending uniqueness | One Pending offer per tenant/org/normalized email, null-safe, including an expired Pending offer awaiting explicit reissue |
-| Lifecycle | Pending → Accepted or Revoked; expiry is evaluated from database UTC after waits; Accepted/Revoked are terminal |
+| Lifecycle | Pending → Accepted or Revoked; Prepare and acceptance evaluate expiry from database UTC after waits; Accepted/Revoked are terminal |
 | Accepted disposition | Immutable accepted actor, original MembershipId and `created`/`already_member`; retained consumed verifier permits only own-result recovery |
 | Generation | Create stages generation 1; explicit reissue advances generation, token and job, using the current TTL; old codes are invalid immediately |
 | Email and verifier | Email is personal data; current/consumed domain-separated SHA-256 token verifiers are sensitive credential material; all raw values are excluded from audit/diagnostic sinks |
@@ -199,8 +199,12 @@ owns the decision. The following defines the P03-4 boundary. The
 `CreateInvitationCommand` automatically uses `IInvitationEmailStager` to enroll
 its encrypted envelope and identifier-only typed external job on the Invitation's
 ordinary unit of work. Invitation, envelope, job and MUST audit commit together.
-Reissue creates a new generation/envelope/job; it does not repin changed Role
-content. A lost response is resolved through the ordinary bounded receipt,
+Reissue creates a new generation, envelope and job. It retains the original
+inviter and Role version. Prepare uses database time after observing that
+inviter. If the inviter is Closing or Closed, reissue cannot restore delivery.
+After repeated failures Studio advises an authorized administrator to review
+the scope and role, revoke the offer and create a new one if still needed.
+This advice discloses no account state. A lost response is resolved through the ordinary bounded receipt,
 without a recoverable link in replay storage. No prepare/handoff or raw-link-read
 API is part of this contract. The private SQL-only delivery tables are common
 Infrastructure custody, not Identity aggregates or a new notification module.

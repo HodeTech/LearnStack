@@ -138,6 +138,7 @@
     "role_changed": "Teklif edilen rolün özgün sürümü artık kullanılamıyor. Güncel rolü seçmek için bu daveti iptal edip yeni bir davet oluşturun.",
     "other_scope": "Bu davet mevcut erişim bağlamınızın dışında. Yönetmek için hesap erişiminizi değiştirin.",
     "reissue": "Daveti yenile ve e-posta gönder",
+    "failed_reissue_hint": "Gönderim tekrar tekrar başarısız olursa kapsamı ve rolü kontrol edin. Davet hâlâ gerekiyorsa mevcut daveti iptal edip yenisini oluşturun.",
     "reissue_hint": "Bu işlem mevcut kodu ve bitiş zamanını değiştirir. Eski bir e-posta yine de ulaşabilir ancak kodu artık çalışmaz. Tamamlanmamış eski e-posta işlemi gönderim kapasitesindeki yerini korur.",
     "revoke": "Daveti iptal et",
     "revoke_hint": "Bu işlem teklifi sonlandırır. Gönderimi başlamış bir e-posta yine de ulaşabilir ancak üyelik sağlayamaz.",

@@ -55,6 +55,12 @@ public sealed partial class OutboxDispatchConventionTests
             }
         }
 
+        var prepare = bodies.Where(item => item.Owner.DeclaringType.FullName == InvitationJobStore)
+            .SelectMany(item => item.Body.Body.Instructions)
+            .Single(instruction => instruction.Operand is string text && text.Contains(PrepareFunction, StringComparison.Ordinal));
+        AssertMutation(census, "the expiry check removed after the inviter read", () =>
+            ReplaceInstruction(prepare, OpCodes.Ldstr, "SELECT public." + PrepareFunction + "(@invitation, @generation, @job)"), EligibilityOffenders);
+
         var sql = bodies.Where(item => item.Owner.DeclaringType.FullName == ExportJobStore)
             .SelectMany(item => item.Body.Body.Instructions)
             .Single(instruction => instruction.Operand is string text && text.Contains(PublishFunction, StringComparison.Ordinal));
@@ -147,8 +153,9 @@ public sealed partial class OutboxDispatchConventionTests
                   AND current_attempt_id = @attempt AND attempt_deadline = @deadline
                   AND phase = 'executing' AND ownership_kind = 'execution'
                   AND ownership_until > clock_timestamp() AND attempt_deadline > clock_timestamp()
-                """ : string.Empty;
-            var expectedSql = "SELECTpublic." + function + arguments + SourceText.WithoutWhitespace(suffix);
+                """ : "WHEN true THEN clock_timestamp() < @expires WHEN false THEN false END";
+            var prefix = store == ExportJobStore ? "SELECTpublic." : "SELECTCASEpublic.";
+            var expectedSql = prefix + function + arguments + SourceText.WithoutWhitespace(suffix);
             foreach (var (_, sql) in reads)
                 if (sql != expectedSql)
                     errors.Add("Expected one scoped call to " + function + arguments + " and its complete job predicate");

@@ -6945,7 +6945,7 @@ owner read policies and the trigger-only User witness unchanged.
 
 | Function | Exact evidence | Commitment |
 |---|---|---|
-| `fn_identity_invitation_prepare_allowed(uuid,uuid,uuid)` | Pending invitation, current generation and delivery job, stored inviter | Read after the shared Tenant fence and invitation row lock in Prepare. |
+| `fn_identity_invitation_prepare_allowed(uuid,uuid,uuid)` | Pending invitation, current generation and delivery job, stored inviter | Read after the shared Tenant fence and invitation row lock in Prepare. On a positive result the caller checks the locked expiry against `clock_timestamp()` in the same statement. |
 | `fn_identity_export_publish_allowed(uuid)` | Requested export and stored subject, either origin | Observe before collection. Decide again after exclusive User, shared Tenant and request locks, in that order. |
 
 Require a writable READ COMMITTED transaction, exact tenant and nullable

@@ -24,7 +24,7 @@ public interface IInvitationEmailJobStore : IAggregateWriteStore<Invitation, Inv
 {
     BackgroundJobId RequireCurrentJob();
     Task<Invitation?> FindLockedAsync(InvitationId invitationId, CancellationToken cancellationToken);
-    /// <summary>Only Prepare may check the locked offer. A missing observation aborts the attempt.</summary>
+    /// <summary>Only Prepare may check the locked offer and its expiry at database time. A missing observation aborts the attempt.</summary>
     Task<bool> IsPrepareAllowedAsync(Invitation invitation, CancellationToken cancellationToken);
 }
 
@@ -57,12 +57,12 @@ public sealed class InvitationEmailJobHandlers(IInvitationEmailJobStore store, I
     private async Task<Result<InvitationEmailPlan>> PrepareAsync(InvitationEmailParameters parameters, CancellationToken token)
     {
         var invitation = await ReadAsync(parameters, token).ConfigureAwait(false);
-        if (invitation is null || invitation.Status != InvitationStatus.Pending || invitation.IsExpired(clock.UtcNow)
+        if (invitation is null || invitation.Status != InvitationStatus.Pending
             || invitation.GenerationId.Value != parameters.GenerationId || invitation.CurrentDeliveryJobId != store.RequireCurrentJob())
             return ObsoletePlan();
 
         // Begin needs the tenant fence exclusively. Read the inviter after both waits, while the offer is stable.
-        if (!await store.IsPrepareAllowedAsync(invitation, token).ConfigureAwait(false) || invitation.IsExpired(clock.UtcNow))
+        if (!await store.IsPrepareAllowedAsync(invitation, token).ConfigureAwait(false))
             return ObsoletePlan();
         return Result<InvitationEmailPlan>.Ok(new(parameters.InvitationId, parameters.GenerationId, parameters.SpoolId));
     }

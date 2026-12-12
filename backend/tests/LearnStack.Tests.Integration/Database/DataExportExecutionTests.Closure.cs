@@ -138,7 +138,7 @@ public sealed partial class DataExportExecutionTests
         var retry = await RetryAfterKnownRollbackAsync(host.Services, kit.Database, job, failed);
         retry.CommitAcknowledged.Should().BeTrue();
         participant.Entered.Task.IsCompleted.Should().BeFalse();
-        await AssertCancelledAsync(person, request, job, before, purges);
+        await AssertCancelledAsync(person, request, job, before, purges, afterRollback: true);
         if (earlier is not null)
             (await ChunkDigestAsync(TenantWideA.Artifact!.Value)).Should().Equal(earlier);
     }
@@ -168,6 +168,25 @@ public sealed partial class DataExportExecutionTests
         (await RequestAsync(tenant, organization, request)).Status.Should().Be("cancelled");
         (await ArtifactsAsync(tenant, organization, person)).Should().BeEmpty();
         (await AuditAsync(tenant, organization, "identity.data_request.fulfill_export", request.ToString("D"))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Closing_only_the_requesting_administrator_does_not_cancel_an_active_persons_export()
+    {
+        await using var kit = await AccountClosureBeginKit.CreateAsync(fixture.Postgres);
+        _database = kit.Database;
+        var tenant = SchemaFixture.TenantA;
+        await kit.MemberAsync(tenant, null, await kit.PersonAsync(), BuiltInRoleKey.TenantAdmin);
+        var (person, request, _) = await FileBeforeClosureAsync(kit, administrator: true);
+        var job = await SubmitAsync(tenant, null, request);
+        var closure = await kit.ClosureAsync(tenant, null, AdminA);
+        (await kit.Owner().BeginAsync(AccountClosureBeginKit.Admission(), closure)).Outcome.Should().Be(ClosureBeginOutcome.Begun);
+        (await kit.UserAsync(AdminA)).Status.Should().Be("Closing");
+        (await kit.UserAsync(person)).Status.Should().Be("Active");
+
+        await using var host = Host();
+        (await RunAsync(host.Services, job)).CommitAcknowledged.Should().BeTrue();
+        await AssertPublishedAsync(person, request);
     }
 
     [Fact]
@@ -245,7 +264,7 @@ public sealed partial class DataExportExecutionTests
             """);
     }
 
-    private async Task AssertCancelledAsync(Guid person, Guid request, BackgroundJobId job, List<ArtifactState> before, string[] purges)
+    private async Task AssertCancelledAsync(Guid person, Guid request, BackgroundJobId job, List<ArtifactState> before, string[] purges, bool afterRollback = false)
     {
         var tenant = SchemaFixture.TenantA;
         (await RequestAsync(tenant, null, request)).Status.Should().Be("cancelled");
@@ -260,6 +279,18 @@ public sealed partial class DataExportExecutionTests
                 AND operation='identity.data_request.fulfill_export' AND operation_class='Must' AND outcome='success'
                 AND actor_user_id=@system AND metadata->>'job_id'=@job
             """, ("request", request.ToString("D")), ("system", SystemActor), ("job", job.Value.ToString("D")))).Should().Be(1);
+        // Reconciliation records the known rollback separately under the same job ID.
+        var storage = await ScalarAsync<string[]>(app, transaction, """
+            SELECT ARRAY(SELECT CASE WHEN entity_id IS NULL AND before_state IS NULL AND after_state IS NULL
+                    AND changes IS NULL AND actor_user_id=@system AND operation_class='Must'
+                    THEN outcome::text ELSE 'unexpected storage evidence' END
+                FROM public.audit_log WHERE operation='identity.data_export.store' AND metadata->>'job_id'=@job
+                ORDER BY outcome::text)
+            """, ("system", SystemActor), ("job", job.Value.ToString("D")));
+        if (afterRollback)
+            storage.Should().Equal("failed", "success");
+        else
+            storage.Should().Equal("success");
         (await ScalarAsync<bool>(app, transaction, """
             SELECT row_version=1 AND updated_by=@system AND progress='{}'::jsonb AND result='{}'::jsonb
             FROM public.data_subject_requests WHERE id=@request

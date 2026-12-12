@@ -245,7 +245,12 @@ access](operator-access.md#signals). Each inspection page also logs the scope-en
 - **The invitation path.** A stuck or unknown outbound invitation email is a *job*, and
   nothing here releases it. Reissuing an invitation helps only while the tenant has a
   free slot; it neither reconciles nor releases the old effect, and four unresolved
-  effects can hold every slot with no operator remedy.
+  effects can hold every slot with no operator remedy. Reissue retains
+  the original inviter. Once that account is Closing or Closed, no new
+  generation can pass Prepare, even with capacity. If delivery repeatedly
+  fails and access is still intended, an authorized administrator can
+  review the scope and role, revoke the old offer and create a fresh one.
+  This invalidates the old code. An email already prepared can still arrive.
 - **Capacity.** The operator lane is one connection per store, so acts are one at a
   time, and a second concurrent call is refused with `503` at once. Send them one after
   another.

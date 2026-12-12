@@ -182,6 +182,12 @@ for backpressure and retry behavior.
 
 ## Deploying
 
+Apply Identity through `20261212160000_order_delayed_jobs_with_closure`
+before starting new workers. Follow the [account closure rollout](account-closure.md)
+to drain older workers and retain the forward migration on rollback.
+The job keys stayed at v1. Registration alone cannot establish the check
+that prevents publication after closure begins.
+
 Every API host must run a build that registers the export and purge definitions
 (`identity.data_export_*`) before anyone files an export. An older host that claims one
 of those jobs does not know its definition, treats it as an invalid envelope and ends

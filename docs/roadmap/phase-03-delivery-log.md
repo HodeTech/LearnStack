@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 614 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 649 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -576,6 +576,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 — Closure job decision before implementation (2026-12-12)](#p03-11--closure-job-decision-before-implementation-2026-12-12) — 11 lines
   - [P03-11 Step 5 — Order delayed jobs with closure (2026-12-12)](#p03-11-step-5--order-delayed-jobs-with-closure-2026-12-12) — 29 lines
   - [P03-11 Step 5 — Review round 1 corrections (2026-12-12)](#p03-11-step-5--review-round-1-corrections-2026-12-12) — 24 lines
+  - [P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)](#p03-11-step-5--review-round-2-and-delayed-work-closeout-2026-12-12) — 35 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27505,3 +27506,38 @@ The Release reruns passed 117 Unit, 18 PostgreSQL and three Architecture
 cases with zero skips. The modified projection census includes the
 removed-predicate control. The original branch and job budgets remain
 unchanged.
+
+### P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)
+
+Three new reviewers checked the committed range through `effadc99`.
+The skew controls first reproduced both wrong decisions in PostgreSQL.
+A fast worker discarded a valid invitation and a slow worker prepared an
+expired one. Prepare now tests the locked deadline against database time
+only after a positive inviter observation. The same statement preserves
+unknown evidence for retry. The architecture test removes the deadline
+condition to check that it detects the regression. No new database
+privilege, SQL function or round trip is needed.
+
+Reissue retains the original inviter. Studio now explains how to recover
+after repeated failures when withdrawal and reissue are both available.
+The English and Turkish text is absent on uncertain results and discloses
+no account state. The [rollout](../runbooks/account-closure.md#what-exists)
+requires the final Identity migration and retirement of older workers
+that still understand the same job keys.
+
+The [audit matrix](../modules/identity/audit.md) distinguishes the two
+MUST rows on cancellation. The successful storage row has no artifact,
+snapshots or changes. PostgreSQL cases check both rows against the job
+and confirm that closing only the requesting administrator still allows
+publication for an Active subject.
+
+The CI-style Release solution build had zero warnings and errors.
+The run passed 5,168 Unit, 16 Contract and 29 Architecture cases.
+Of 76 Integration cases, 74 passed at first. The new check expected
+one storage row per job even when an earlier transaction had rolled back.
+The revised assertion requires the separate failed row on that path and
+exactly one successful storage row in either case. All nine focused reruns
+passed, including both prior failures and both clock controls. No tests
+were skipped. Web typecheck, lint and 39 focused catalogue and invitation
+cases passed. The full web rerun and integrated human acceptance are tracked
+separately.

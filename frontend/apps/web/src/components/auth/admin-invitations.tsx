@@ -196,7 +196,12 @@ export function InvitationDetails({
           {value.canReissue ? (
             <section aria-labelledby="invitation-reissue-title">
               <h2 id="invitation-reissue-title">{admin('invitations.reissue')}</h2>
-              <p id="invitation-reissue-hint">{admin('invitations.reissue_hint')}</p>
+              <p id="invitation-reissue-hint">
+                {admin('invitations.reissue_hint')}
+                {value.deliveryStatus === 'Failed' && value.canRevoke && (
+                  <> {admin('invitations.failed_reissue_hint')}</>
+                )}
+              </p>
               <form action="/api/studio/invitation-reissue" method="post">
                 <MutationFields
                   snapshot={snapshot}

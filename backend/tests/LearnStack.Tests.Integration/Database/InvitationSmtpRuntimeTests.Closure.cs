@@ -4,6 +4,7 @@ using LearnStack.Infrastructure.Jobs;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Platform;
+using LearnStack.SharedKernel.Time;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
@@ -131,6 +132,33 @@ public sealed partial class InvitationSmtpRuntimeTests
         smtp.Connections.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Prepare_uses_database_expiry_even_when_the_worker_clock_disagrees(bool expired)
+    {
+        await using var database = await OpenDatabaseAsync();
+        await using var smtp = new InvitationSmtpTransportServer(InvitationSmtpTransportBehavior.Accept);
+        // The seeded offer lasts fourteen days. The worker sees the opposite side of its deadline.
+        var now = DateTimeOffset.UtcNow;
+        var created = now.AddDays(expired ? -15 : -13);
+        var clock = new WorkerClock(now.AddDays(expired ? -2 : 2));
+        await using var host = Host(smtp.Port, configure: services => services.AddSingleton<IClock>(clock));
+        var facts = await SeedAsync(created: created);
+        var executor = host.Services.GetRequiredService<JobExecutor>();
+        var receipt = await StartInvitationJobAsync(executor, facts.Job);
+
+        var result = await executor.ExecuteBusinessAsync(receipt, receipt.Run.OpenBoundary(BackgroundJobCheckpointKind.Prepare));
+
+        result.CommitAcknowledged.Should().Be(!expired);
+        if (expired)
+            result.Decision.Disposition.Should().Be(BackgroundJobFailureDisposition.Terminal);
+        await AssertCurrentOfferAsync(facts.Job, facts.Invitation, null, prepared: !expired, expired: expired);
+        smtp.Connections.Should().Be(0);
+    }
+
+    private sealed record WorkerClock(DateTimeOffset UtcNow) : IClock;
+
     private async Task<ConfirmedStartReceipt> StartInvitationJobAsync(JobExecutor executor, BackgroundJobId job)
     {
         var start = await executor.ExecuteAsync(await RoutingClaim.ClaimAsync(_database!.OutboxConnectionString, job), BackgroundJobTestRun.Create());
@@ -155,7 +183,7 @@ public sealed partial class InvitationSmtpRuntimeTests
         (await kit.UserAsync(IdentityMembershipFixture.AdminA)).Status.Should().Be(rollback ? "Active" : "Closing");
     }
 
-    private async Task AssertCurrentOfferAsync(BackgroundJobId job, Guid invitation, Guid? organization, bool prepared)
+    private async Task AssertCurrentOfferAsync(BackgroundJobId job, Guid invitation, Guid? organization, bool prepared, bool expired = false)
     {
         await using var app = await DataExportTestKit.OpenAppAsync(_database!.AppConnectionString);
         await using var transaction = await app.BeginTransactionAsync();
@@ -163,13 +191,14 @@ public sealed partial class InvitationSmtpRuntimeTests
         await using var query = new NpgsqlCommand("""
             SELECT j.plan IS NOT NULL, j.prepared_at IS NOT NULL
             FROM public.invitations i JOIN public.background_jobs j ON i.current_delivery_job_id=j.id
-            WHERE i.id=@invitation AND j.id=@job AND i.status='Pending' AND i.expires_at>clock_timestamp()
+            WHERE i.id=@invitation AND j.id=@job AND i.status='Pending' AND (i.expires_at<=clock_timestamp())=@expired
                 AND i.generation_id::text=j.parameters::jsonb->>'GenerationId'
                 AND i.inviter_user_id=@inviter AND i.submission_status='Queued' AND i.submission_receipt_id IS NULL
             """, app, transaction);
         query.Parameters.AddWithValue("job", job.Value);
         query.Parameters.AddWithValue("invitation", invitation);
         query.Parameters.AddWithValue("inviter", IdentityMembershipFixture.AdminA);
+        query.Parameters.AddWithValue("expired", expired);
         await using var row = await query.ExecuteReaderAsync();
         (await row.ReadAsync()).Should().BeTrue();
         row.GetBoolean(0).Should().Be(prepared);

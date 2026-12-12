@@ -20,8 +20,17 @@ Authentication, the token profile and how a grant is given are in
 [Platform operator access](operator-access.md). The served operator document,
 `platform-v1`, is the contract for these routes, and it is the only client there is.
 
-Begin runs on `ConnectionStrings:PlatformAdmin`. Apply the Identity migrations through
-`20261212080200_require_account_closure_witness` for both Begin and Finalize.
+Begin runs on `ConnectionStrings:PlatformAdmin`. Before starting the new
+workers, apply the Identity migrations through
+`20261212160000_order_delayed_jobs_with_closure`. This includes
+`20261212080200_require_account_closure_witness` for Begin and Finalize.
+Hold Begin during the rollout. Drain every old API and job host before
+resuming it. Older hosts recognize the same jobs and can still prepare mail
+or publish after Begin. New hosts need both eligibility functions, and a
+missing function can exhaust retries. Keep the forward migration on
+rollback and use only workers that implement [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md),
+including for accounts already Closing or Closed.
+
 The User transition requires a due or fulfilling request of that person. Without
 `20261123100000_admit_account_closure` the platform role cannot read the person's
 Memberships, and the act fails with a permission error, a `500` named in the API's log.

@@ -281,7 +281,6 @@ public sealed class InvitationDomainTests
 
     [Theory]
     [InlineData("inactive")]
-    [InlineData("expires during observation")]
     [InlineData("expired")]
     [InlineData("stale generation")]
     [InlineData("stale job")]
@@ -292,13 +291,11 @@ public sealed class InvitationDomainTests
         var tenant = Substitute.For<ITenantContext>();
         tenant.TenantId.Returns(Tenant);
         var clock = Substitute.For<IClock>();
-        clock.UtcNow.Returns(reason == "expired" ? invitation.ExpiresAt : At,
-            reason == "expires during observation" ? invitation.ExpiresAt : At);
         var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
             Substitute.For<IAuditSubject>(), clock);
         store.RequireCurrentJob().Returns(reason == "stale job" ? BackgroundJobId.From(Guid.CreateVersion7()) : invitation.CurrentDeliveryJobId);
         store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
-        store.IsPrepareAllowedAsync(invitation, CancellationToken.None).Returns(reason != "inactive");
+        store.IsPrepareAllowedAsync(invitation, CancellationToken.None).Returns(reason is not ("inactive" or "expired"));
         var parameters = new InvitationEmailParameters(invitation.Id.Value,
             reason == "stale generation" ? Guid.CreateVersion7() : invitation.GenerationId.Value, Guid.CreateVersion7());
 
@@ -306,7 +303,8 @@ public sealed class InvitationDomainTests
 
         result.Error?.Code.Should().Be("business_rule_violation");
         result.Value.Should().BeNull();
-        var checks = reason is "inactive" or "expires during observation" ? 1 : 0;
+        _ = clock.DidNotReceive().UtcNow;
+        var checks = reason is "inactive" or "expired" ? 1 : 0;
         await store.Received(checks).IsPrepareAllowedAsync(invitation, CancellationToken.None);
     }
 

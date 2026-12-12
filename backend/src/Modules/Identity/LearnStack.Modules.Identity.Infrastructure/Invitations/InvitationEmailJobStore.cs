@@ -54,13 +54,20 @@ public sealed class InvitationEmailJobStore(IdentityDbContext db, IUnitOfWork un
             || invitation.CurrentDeliveryJobId != job || db.Entry(invitation).State != EntityState.Unchanged)
             throw new InvalidOperationException("Invitation preparation requires its current locked offer.");
 
-        await using var command = new NpgsqlCommand(
-            "SELECT public.fn_identity_invitation_prepare_allowed(@invitation, @generation, @job)",
+        // CASE samples database time only after positive eligibility, including any waits.
+        // An unknown observation stays NULL for retry, even when the offer has expired.
+        await using var command = new NpgsqlCommand("""
+            SELECT CASE public.fn_identity_invitation_prepare_allowed(@invitation, @generation, @job)
+                WHEN true THEN clock_timestamp() < @expires
+                WHEN false THEN false
+            END
+            """,
             (NpgsqlConnection)unit.Connection, (NpgsqlTransaction)unit.Transaction!)
         { CommandTimeout = 5 };
         command.Parameters.AddWithValue("invitation", invitation.Id.Value);
         command.Parameters.AddWithValue("generation", invitation.GenerationId.Value);
         command.Parameters.AddWithValue("job", job.Value);
+        command.Parameters.AddWithValue("expires", invitation.ExpiresAt);
         try
         {
             if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is bool allowed)

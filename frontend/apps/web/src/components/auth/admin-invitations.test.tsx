@@ -190,6 +190,24 @@ describe('prepared invitation administration', () => {
     expect(document.querySelector('a[href*="#"]')).toBeNull();
   });
 
+  it.each([
+    ['en', 'revoke it and create a new one'],
+    ['tr', 'mevcut daveti iptal edip yenisini oluşturun'],
+  ])(
+    'offers a fresh invitation only for a confirmed failure with withdrawal available (%s)',
+    (locale, advice) => {
+      const hint = (deliveryStatus: PageInvitation['deliveryStatus'], canRevoke: boolean) =>
+        documentFor(
+          { kind: 'invitation', invitation: { ...invitation, deliveryStatus, canRevoke } },
+          { ownProfile: { displayName: null, preferredLocale: locale, version: '1' } },
+        ).querySelector('#invitation-reissue-hint')?.textContent;
+      expect(hint('Failed', true)).toContain(advice);
+      expect(hint('Failed', false)).not.toContain(advice);
+      expect(hint('Unresolved', true)).not.toContain(advice);
+      expect(hint('Unavailable', true)).not.toContain(advice);
+    },
+  );
+
   it('preserves an unavailable offered-role label without granting a new pin or reissue', () => {
     const document = documentFor({
       kind: 'invitation',
