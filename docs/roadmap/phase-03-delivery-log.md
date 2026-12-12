@@ -558,11 +558,12 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 235 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 255 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
   - [P03-11 Step 1 — Review round 1 corrections (2026-12-12)](#p03-11-step-1--review-round-1-corrections-2026-12-12) — 20 lines
+  - [P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-1--review-round-2-and-local-closeout-2026-12-12) — 20 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27113,3 +27114,23 @@ not measure priority resolution between overlapping methods.
 CI-style Release build passed. The changed-build probes passed all 3
 cases, and the direct source and corpus checks passed all 7 cases.
 Documentation lint and the staged whitespace check passed.
+
+### P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)
+
+The second round used two fresh reviewers. Local Debug and CI Release
+probes now compile separately, so the CI clean control cannot reuse a
+local compiler output. The wiring proof reads the exact evaluated
+`EditorConfigFiles` items, including a planted explicitly linked
+global config with a demotion. The catalogue reflects the extra
+test method. The remaining Phase 02b dashboard pointer now refers
+to the operator API. The Phase 11 gateway sketch labels required
+OIDC secret placeholders for the two realms.
+
+The final CI-style Release build passed with zero warnings and errors.
+65 focused Unit, 38 focused Architecture and all 15 Contract cases
+passed with zero skips. The full Unit run before round 2 reported
+5,106 passing cases. The earlier unpartitioned local Architecture run
+was stopped after its source changed during review. Complete
+source-bound populations remain part of the integrated exit proof.
+The inactive scaffold's pinned-image route proof from Step 1 remains
+applicable because those files did not change during the two rounds.

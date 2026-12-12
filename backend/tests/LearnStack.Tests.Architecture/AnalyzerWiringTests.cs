@@ -32,6 +32,8 @@ public sealed class AnalyzerWiringTests
                     || id.Equals("LS0002", StringComparison.OrdinalIgnoreCase),
                 "both exception diagnostics are enforced as errors: {0}", project);
             wiring.RunsAnalyzers.Should().BeTrue("the production compiler must run its analyzers: {0}", project);
+            wiring.WeakeningConfigurationFiles().Should().BeEmpty(
+                "the actual analyzer config items for {0} must preserve Error severity", project);
         }
     }
 
@@ -40,7 +42,7 @@ public sealed class AnalyzerWiringTests
     {
         var analyzer = AnalyzerProjectWiring.AnalyzerPath;
         var good = new AnalyzerProjectWiring.Reference(analyzer, "Analyzer", "false");
-        var evaluation = new AnalyzerProjectWiring.Evaluation([good], false, true, [], [], true);
+        var evaluation = new AnalyzerProjectWiring.Evaluation([good], false, true, [], [], true, []);
         evaluation.HasAnalyzer(analyzer).Should().BeTrue();
         (evaluation with { References = [] }).HasAnalyzer(analyzer).Should().BeFalse();
         (evaluation with { References = [good, good] }).HasAnalyzer(analyzer).Should().BeFalse();
@@ -112,6 +114,36 @@ public sealed class AnalyzerWiringTests
                 <ItemGroup><ProjectReference Remove="$(MSBuildProjectDirectory)/Unrelated.csproj" /></ItemGroup>
             </Project>
             """)).Should().BeFalse();
+
+    [Fact]
+    public async Task Evaluated_Config_Includes_Explicit_Global_Analyzer_Files()
+    {
+        var directory = Directory.CreateTempSubdirectory("learnstack-analyzer-config-");
+        try
+        {
+            var project = Path.Combine(directory.FullName, "BuildProof.csproj");
+            var settings = Path.Combine(directory.FullName, "CustomAnalyzerSettings.globalconfig");
+            File.WriteAllText(settings, "is_global = true\ndotnet_diagnostic.LS0002.severity = none\n");
+            File.WriteAllText(project, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <LearnStackAnalyzeDomainExceptionThrow>false</LearnStackAnalyzeDomainExceptionThrow>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <GlobalAnalyzerConfigFiles Include="CustomAnalyzerSettings.globalconfig" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            var evaluated = await AnalyzerProjectWiring.ReadAsync(project, "Release");
+            evaluated.WeakeningConfigurationFiles().Should().Contain(settings);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 
     [Theory]
     [InlineData("dotnet_diagnostic.LS0002.severity = none", true)]

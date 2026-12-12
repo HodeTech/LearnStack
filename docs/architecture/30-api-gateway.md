@@ -271,9 +271,9 @@ The inactive scaffold omits OIDC and all gateway credentials. APISIX 3.16.0's
 requires `client_id`, `client_secret` and `discovery` even in bearer-only mode.
 Phase 11 qualifies the configured bearer validation path and its dedicated
 realm-specific gateway configuration. Reserve the Hub HMAC key for the
-independent internal listener. The following target uses a JWKS example and
-requires Phase 11 provisioning and exact issuer/audience validation before deployment.
-The sketch does not configure the plugin's audience validator.
+independent internal listener. The following schematic target uses JWKS
+and placeholders for credentials. Phase 11 supplies the actual secret
+references and configures and proves the exact issuer and audience.
 
 ```yaml
 routes:
@@ -343,10 +343,10 @@ routes:
     plugins:
       openid-connect:
         client_id: learnstack-gateway
+        client_secret: "<tenant gateway credential reference>"
         discovery: http://keycloak:8080/realms/learnstack/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
-        # Required client_secret supplied by Phase 11 for this realm — Rule 3.
         realm: learnstack
         scope: openid
         set_access_token_header: true
@@ -378,10 +378,10 @@ routes:
     plugins:
       openid-connect:
         client_id: learnstack-hub-gateway
+        client_secret: "<Hub gateway credential reference>"
         discovery: http://keycloak:8080/realms/learnstack-hub/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
-        # Required client_secret supplied by Phase 11 for the Hub gateway realm.
         realm: learnstack-hub
       cors: { allow_origins: "https://hub.learnstack.dev" }
       limit-req: { rate: 60, burst: 30, key: remote_addr, rejected_code: 429 }   # stricter on Hub

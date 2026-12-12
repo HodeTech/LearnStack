@@ -177,7 +177,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**424 test methods run in
+**425 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -533,7 +533,7 @@ otherwise).
   production configurations, including suppressed reports;
   `The_Sensitive_Report_Sees_Suppressed_And_Conditional_Violations` plants them.
   `AnalyzerWiringTests` checks evaluated settings and unconditional reference
-  ancestry, with OS/CI/Choose and editorconfig/targets suppression controls.
+  ancestry, with OS/CI/Choose, evaluated analyzer config items and targets suppression controls.
   These are supporting proofs of this rule, not additional catalogue rules.
 - **Phase:** 02b (P02b-8).
 

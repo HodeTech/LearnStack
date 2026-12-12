@@ -129,7 +129,8 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
     }
 
     public Task<AnalyzerBuildResult> BuildAsync(string project, bool ci = true) => RunAsync(ci,
-        "build", project, "--no-restore", "--nologo", "--verbosity", "quiet",
+        "build", project, "--configuration", ci ? "Release" : "Debug",
+        "--no-restore", "--nologo", "--verbosity", "quiet",
         "--disable-build-servers", "-maxcpucount:1");
 
     public static void AddOrdinaryCompilerWarning(string project) => File.AppendAllText(

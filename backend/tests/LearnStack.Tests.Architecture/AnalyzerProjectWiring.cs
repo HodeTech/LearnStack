@@ -13,7 +13,7 @@ internal static class AnalyzerProjectWiring
     private static readonly string[] ExecutionProperties = ["RunAnalyzers", "RunAnalyzersDuringBuild"];
     internal sealed record Reference(string FullPath, string OutputItemType, string ReferenceOutputAssembly);
     internal sealed record Evaluation(Reference[] References, bool DomainRule, bool VisibleScope, string[] Exemptions,
-        string[] Suppressions, bool RunsAnalyzers)
+        string[] Suppressions, bool RunsAnalyzers, string[] ConfigurationFiles)
     {
         public bool HasAnalyzer(string analyzerPath)
         {
@@ -22,6 +22,9 @@ internal static class AnalyzerProjectWiring
             return matches.Length == 1 && matches[0].OutputItemType == "Analyzer"
                 && matches[0].ReferenceOutputAssembly.Equals("false", StringComparison.OrdinalIgnoreCase);
         }
+
+        public IEnumerable<string> WeakeningConfigurationFiles() =>
+            ConfigurationFiles.Where(path => WeakensExceptionAnalyzers(File.ReadAllText(path)));
     }
 
     public static string AnalyzerPath => Path.Combine(RepositoryPaths.RepoRoot(),
@@ -36,7 +39,7 @@ internal static class AnalyzerProjectWiring
                 ArgumentList =
                 {
                     "msbuild", project, "-nologo", "-property:Configuration=" + configuration,
-                    "-getItem:ProjectReference,CompilerVisibleProperty",
+                    "-getItem:ProjectReference,CompilerVisibleProperty,EditorConfigFiles",
                     "-getProperty:LearnStackAnalyzeDomainExceptionThrow,WarningsNotAsErrors,NoWarn,RunAnalyzers,RunAnalyzersDuringBuild",
                 },
                 WorkingDirectory = Path.GetDirectoryName(project)!,
@@ -87,7 +90,9 @@ internal static class AnalyzerProjectWiring
             properties.GetProperty("NoWarn").GetString()!
                 .Split(WarningSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             !ExecutionProperties.Any(name =>
-                properties.GetProperty(name).GetString()!.Equals("false", StringComparison.OrdinalIgnoreCase)));
+                properties.GetProperty(name).GetString()!.Equals("false", StringComparison.OrdinalIgnoreCase)),
+            items.GetProperty("EditorConfigFiles").EnumerateArray().Select(item =>
+                item.GetProperty("FullPath").GetString()!).Distinct(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>Evaluation on one OS cannot prove an analyzer reference is unconditional.</summary>
