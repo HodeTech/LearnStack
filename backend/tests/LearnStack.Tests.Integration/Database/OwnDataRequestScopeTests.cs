@@ -156,7 +156,8 @@ public sealed class OwnDataRequestScopeTests(IdentityMembershipFixture fixture) 
             """, null)).Should().Equal("learnstack_app:EXECUTE");
         (await ScalarAsync<string>(owner, null, $"SELECT pg_get_userbyid(proowner)::text FROM pg_proc WHERE oid='{Signature}'::regprocedure"))
             .Should().Be("learnstack_migration");
-        foreach (var role in new[] { "learnstack_platform", "learnstack_outbox_admin", "learnstack_identity_ingress", "learnstack_identity_rebind" })
+        foreach (var role in new[] { "learnstack_platform", "learnstack_outbox_admin", "learnstack_identity_ingress",
+                     "learnstack_identity_rebind", "learnstack_audit_export" })
             (await ScalarAsync<bool>(owner, null, $"SELECT has_function_privilege('{role}','{Signature}','EXECUTE')"))
                 .Should().BeFalse(role + " has no path to the retained scope");
 
@@ -204,6 +205,8 @@ public sealed class OwnDataRequestScopeTests(IdentityMembershipFixture fixture) 
         }
         (await ProbeAsync("SET TRANSACTION READ ONLY", null)).Should().Be((6L, 5L), "the function's own state sees every row it filters");
         (await ProbeAsync("SET TRANSACTION READ WRITE", null)).Should().Be((0L, 0L));
+        (await ProbeAsync("SET TRANSACTION READ WRITE", $"SELECT set_config('app.tenant_id','{SchemaFixture.TenantA:D}',true)"))
+            .Should().Be((2L, 1L), "the export Membership arm requires its transaction's verified receipt even inside an owner function");
         (await ProbeAsync("SET TRANSACTION READ ONLY", $"SELECT set_config('app.tenant_id','{SchemaFixture.TenantB:D}',true)"))
             .Should().Be((1L, 1L), "an announced tenant leaves only the application arm: tenant B's tenant-wide rows");
         (await ProbeAsync("SET TRANSACTION READ ONLY", "SELECT set_config('app.scope','tenant',true)")).Should().Be((0L, 0L));

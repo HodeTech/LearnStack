@@ -28,7 +28,7 @@ import { demoRequest, vacant } from './demo-http.mjs';
 import { defaultServices, waitCompose } from './wait-compose.mjs';
 import { publicDemoApiEnvironment, publicWebEnvironment } from './public-runtime.mjs';
 import { apiCompletionObserver } from './demo-observation.mjs';
-import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration } from './demo-database.mjs';
+import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
 import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
@@ -446,6 +446,7 @@ export async function startDemo(mode) {
     const backchannel = await developmentBackchannelConfiguration({ source: privateSource });
     const identityEnvironment = seedAuthorityEnvironment(privateSource);
     const rawValues = parseLocalEnvironment(privateSource);
+    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues);
     for (const [key, value] of Object.entries(rawValues))
       if (process.env[key] !== undefined && process.env[key] !== value)
         throw new Error('Environment disagrees with private root configuration');
@@ -528,6 +529,7 @@ export async function startDemo(mode) {
         LEARNSTACK_COMPOSE_MODE: selected.mode,
         ConnectionStrings__Migration: rawValues.ConnectionStrings__Migration,
         ...identityEnvironment,
+        ...witnessEnvironment,
       },
       timeout: 300000,
     });

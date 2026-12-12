@@ -1492,6 +1492,12 @@ paths. ADR-0077 denial occurrences instead keep their exact fixed decision time
 and complete draft across owned attempts, as defined in
 [Standard 18](../standards/18-audit-coverage.md#trusted-authorization-evidence).
 
+The [personal export selector](../modules/audit/README.md#subject-data-export)
+uses the [confined column grant](../standards/05-database.md#subject-export-projection-and-hold-ordering)
+and two additional partial indexes. Its stored `identity_creation_subject_key`
+is derived from the sentinel tenant, creation operation and metadata.
+Every source field is immutable. The six-column redaction grant is unchanged.
+
 ### Append-only enforcement
 
 Append-only is enforced in **three layers**, and each stops a different actor — not by
@@ -1533,14 +1539,13 @@ BEGIN
         RETURN OLD;   -- allow the purge; returning NULL here would cancel it
     END IF;
 
-    -- UPDATE: every column except the six redactable ones must be unchanged. Expressed
-    -- as a jsonb difference rather than a column list so the guard survives every future
-    -- column addition — including is_success -> outcome — without an edit here.
+    -- Generated values in NEW are unavailable during BEFORE UPDATE.
+    -- Compare every source column except the six redactable fields.
     IF (to_jsonb(NEW) - 'actor_email' - 'ip_address' - 'user_agent'
-                      - 'before_state' - 'after_state' - 'changes')
+                      - 'before_state' - 'after_state' - 'changes' - 'identity_creation_subject_key')
        IS DISTINCT FROM
        (to_jsonb(OLD) - 'actor_email' - 'ip_address' - 'user_agent'
-                      - 'before_state' - 'after_state' - 'changes')
+                      - 'before_state' - 'after_state' - 'changes' - 'identity_creation_subject_key')
     THEN
         RAISE EXCEPTION 'audit_log UPDATE may only redact actor_email, ip_address, user_agent, before_state, after_state, changes'
             USING ERRCODE = 'insufficient_privilege';

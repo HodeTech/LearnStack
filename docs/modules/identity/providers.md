@@ -347,7 +347,10 @@ lacks an artifact's key. The [data export runbook](../../runbooks/data-export.md
 rotation, key loss, stuck requests, unpurged artifacts and dump handling. The bundle
 ceiling `DataExport:MaxBytes` is an optional whole number of bytes from 1 MiB to 64 MiB,
 16 MiB when absent; any other value refuses composition. The paired launcher selects
-both keys for the API alone, with the same single-line, 8 KiB bound.
+both settings for the API alone, with the same single-line, 8 KiB bound.
+The API also resolves `DataExport:AuditWitnessKey` through `ISecretProvider`
+at startup. The [provisioning runbook](../../runbooks/data-export.md#provision-the-audit-witness-key)
+owns the independent signing key shared with the migration installer.
 
 The paired local API launcher selects the seven email configuration keys above and
 the two data export keys, and no other provider setting, from matching

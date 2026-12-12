@@ -8,6 +8,8 @@ using LearnStack.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using LearnStack.Tests.Fixtures;
+using Npgsql;
 
 namespace LearnStack.Tests.Integration.Database;
 
@@ -34,8 +36,19 @@ namespace LearnStack.Tests.Integration.Database;
 internal static class MigrationChains
 {
     /// <summary>Applies every chain, as <c>learnstack_migration</c>.</summary>
-    public static Task ApplyAllAsync(string migrationConnectionString) =>
-        ApplyAsync(migrationConnectionString, platformTargetMigration: null);
+    public static async Task ApplyAllAsync(string migrationConnectionString)
+    {
+        await ApplyAsync(migrationConnectionString, platformTargetMigration: null);
+        await using var owner = new NpgsqlConnection(migrationConnectionString);
+        await owner.OpenAsync();
+        var key = Convert.FromBase64String(InvitationEmailFixtureConfiguration.Values["DataExport:AuditWitnessKey"]!);
+        await using var command = new NpgsqlCommand("""
+            INSERT INTO audit_export_private.signing_keys(key_version,key_bytes) VALUES (1,@key)
+            ON CONFLICT (key_version) DO NOTHING
+            """, owner);
+        command.Parameters.AddWithValue("key", key);
+        await command.ExecuteNonQueryAsync();
+    }
 
     /// <summary>Applies every chain, pinning only Platform for an isolated historical migration proof.</summary>
     public static Task ApplyThroughPlatformMigrationAsync(string migrationConnectionString, string platformTargetMigration)

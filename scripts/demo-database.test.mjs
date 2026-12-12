@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { developmentSeederRuntimeEnvironment, publicSeederEnvironment } from './demo-database.mjs';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { auditWitnessEnvironment, developmentSeederRuntimeEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
+import { developmentEnvironment } from './development-env.mjs';
 
 // Per-run synthetic credentials exercise byte-preserving runtime transport;
 // they are never usable against a database or published as a credential fixture.
@@ -20,6 +23,7 @@ const hostileAmbient = {
   PATH: '/owned/bin', HTTPS_PROXY: 'http://owned-proxy', SSL_CERT_FILE: '/owned/trust.pem',
   ConnectionStrings__Default: 'unselected-private',
   ConnectionStrings__Migration: 'migration-private',
+  DataExport__AuditWitnessKey: 'unselected-witness-private',
   ConnectionStrings__PlatformAdmin: 'platform-private',
   ConnectionStrings__OutboxDispatcher: 'dispatcher-private',
   ConnectionStrings__IdentityAuthorization: 'unselected-authorization-private',
@@ -31,6 +35,24 @@ const hostileAmbient = {
   DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '0', MSBUILDDISABLENODEREUSE: '0',
   MSBUILDUNSELECTED: 'private-unselected',
 };
+
+test('new private sources get independent witness keys and refuse duplicate, malformed or inherited values', () => {
+  const template = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+  const source = developmentEnvironment(template);
+  const values = parseEnv(source);
+  const key = values.DataExport__AuditWitnessKey;
+  assert.ok(validAuditWitnessKey(key));
+  assert.ok(key !== parseEnv(developmentEnvironment(template)).DataExport__AuditWitnessKey);
+  assert.ok(!Buffer.from(key, 'base64').equals(Buffer.from(values.AccountRemoval__ClientSecret, 'base64url')));
+  assert.ok(auditWitnessEnvironment(source, values, {}).DataExport__AuditWitnessKey === key);
+  assert.throws(() => developmentEnvironment(source));
+  assert.throws(() => auditWitnessEnvironment(template, parseEnv(template), {}));
+  assert.throws(() => auditWitnessEnvironment(source, values, hostileAmbient));
+  assert.throws(() => auditWitnessEnvironment(source + '\nexport DataExport__AuditWitnessKey=' + key, values, {}));
+  assert.ok(!validAuditWitnessKey(key.slice(0, -2) + 'B=')); // Same length, noncanonical padding bits.
+  assert.ok(!validAuditWitnessKey(Buffer.alloc(33).toString('base64')));
+  assert.ok(!('DataExport__AuditWitnessKey' in developmentSeederRuntimeEnvironment(values, hostileAmbient)));
+});
 
 test('restore/build environment carries process prerequisites and no runtime authority or credentials', () => {
   assert.deepEqual(publicSeederEnvironment(undefined, hostileAmbient), {

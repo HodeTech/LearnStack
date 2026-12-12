@@ -1,4 +1,23 @@
 const invalidConfiguration = () => new Error('Local demo database configuration is invalid');
+
+/** Reject a malformed deployment selection before any build, migration or stack action. */
+export function validAuditWitnessKey(value) {
+  if (typeof value !== 'string' || value.length !== 44) return false;
+  const bytes = Buffer.from(value, 'base64');
+  try { return bytes.length === 32 && bytes.toString('base64') === value; }
+  finally { bytes.fill(0); }
+}
+
+/** Seed and demo share one explicit private-file setting with the deployment child. */
+export function auditWitnessEnvironment(source, values, ambient = process.env) {
+  const key = 'DataExport__AuditWitnessKey';
+  if ([...source.matchAll(/^DataExport__AuditWitnessKey=/gm)].length !== 1
+      || [...source.matchAll(/^[ \t]*(?:export[ \t]+)?DataExport__AuditWitnessKey[ \t]*=/gm)].length !== 1
+      || !validAuditWitnessKey(values[key])
+      || (ambient[key] !== undefined && ambient[key] !== values[key])) throw invalidConfiguration();
+  return { [key]: values[key] };
+}
+
 const aliases = new Map([
   ['host', 'host'],
   ['server', 'host'],

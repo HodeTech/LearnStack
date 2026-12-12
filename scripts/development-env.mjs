@@ -3,13 +3,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export function developmentEnvironment(template) {
-  const secret = randomBytes(32).toString('base64url');
+  const removal = randomBytes(32).toString('base64url');
   let source = template;
-  for (const key of ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'AccountRemoval__ClientSecret']) {
+  for (const [key, secret] of [
+    ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', removal],
+    ['AccountRemoval__ClientSecret', removal],
+    ['DataExport__AuditWitnessKey', randomBytes(32).toString('base64')],
+  ]) {
     const assignment = new RegExp('^' + key + '=([^\\r\\n]*)$', 'gm');
     const matches = [...source.matchAll(assignment)];
     if (matches.length !== 1 || matches[0][1] !== '')
-      throw new Error('Development account removal requires one blank template field for ' + key);
+      throw new Error('Development configuration requires one blank template field for ' + key);
     source = source.replace(assignment, key + '=' + secret);
   }
   return source;

@@ -151,6 +151,20 @@ public sealed class DataExportCipher : IDisposable
     /// <summary>Whether the ring holds the key <paramref name="keyVersion"/> names; a label check, no key leaves.</summary>
     public bool HoldsKey(string? keyVersion) => !_disposed && keyVersion is not null && _keys.ContainsKey(keyVersion);
 
+    /// <summary>A database-held witness key must never decrypt any current or retained artifact.</summary>
+    public void RequireDistinctWitnessKey(ReadOnlySpan<byte> witnessKey)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            foreach (var key in _keys.Values)
+            {
+                if (CryptographicOperations.FixedTimeEquals(key, witnessKey))
+                    throw new InvalidOperationException("Data export signing and encryption require independent keys.");
+            }
+        }
+    }
+
     /// <summary>Seals one chunk of at most <see cref="DataRequestLimits.ChunkPlaintextBytes"/> under the active key.</summary>
     /// <exception cref="InvalidOperationException">The chunk is empty or too large, or the cipher is disposed.</exception>
     public DataExportSealedChunk Seal(DataExportChunkBinding binding, ReadOnlySpan<byte> plaintext)

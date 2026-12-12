@@ -54,21 +54,12 @@ public sealed partial class DataExportParticipantTests
         """;
 
     [Theory]
-    [InlineData("tenant_wide_self")]
-    [InlineData("other_organization_self")]
-    [InlineData("organization_administrator")]
-    public async Task The_audit_section_states_its_reach_and_shows_no_other_organizations_rows(
-        string group)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_administrator_reach_is_exact_even_when_the_row_policy_shows_more(bool tenantWide)
     {
-        var (organization, origin, membership, reach, expected) = group switch
-        {
-            "tenant_wide_self" => ((Guid?)null, DataRequestOrigin.Self, LearnerMembershipA,
-                AuditUserDataParticipant.ReachTenantLevelOnly, new[] { "tenant_level" }),
-            "other_organization_self" => (SchemaFixture.OrgA2, DataRequestOrigin.Self, BranchMembershipA2,
-                AuditUserDataParticipant.ReachOrganizationAndTenantLevel, new[] { "tenant_level", "organization_b" }),
-            _ => (SchemaFixture.OrgA1, DataRequestOrigin.Administrator, BranchMembershipA1,
-                AuditUserDataParticipant.ReachOrganizationOnly, new[] { "organization_a" }),
-        };
+        Guid? organization = tenantWide ? null : SchemaFixture.OrgA1;
+        var reach = tenantWide ? AuditUserDataParticipant.ReachTenantLevelOnly : AuditUserDataParticipant.ReachOrganizationOnly;
         await using var scope = await DataExportTestKit.OpenAsync(schema.Postgres.AppConnectionString, SchemaFixture.TenantA, organization);
         foreach (var (name, rowOrganization) in new (string, Guid?)[]
                  {
@@ -80,25 +71,44 @@ public sealed partial class DataExportParticipantTests
 
         await ScopeAsync(scope.Connection, scope.Transaction, SchemaFixture.TenantA, organization);
         var participant = new AuditUserDataParticipant(scope.Unit, scope.Context);
-        var subject = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, origin, UserId.From(PersonA),
-            new DataRequestScopeGroup(TenantId.From(SchemaFixture.TenantA), organization is { } org ? OrganizationId.From(org) : null),
-            [membership]);
+        var subject = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, DataRequestOrigin.Administrator,
+            UserId.From(PersonA), new DataRequestScopeGroup(scope.Context.TenantId, scope.Context.OrganizationId),
+            [tenantWide ? LearnerMembershipA : BranchMembershipA1]);
         var writer = new CollectingWriter();
+        var visible = await ScalarAsync(scope, "SELECT count(*) FROM public.audit_log WHERE operation LIKE 'fixture.reach.%'", subject);
+        visible.Should().Be(tenantWide ? 1 : 2, "ordinary RLS still hides the other organization");
 
         await participant.ExportAsync(subject, writer, CancellationToken.None);
 
         AuditUserDataParticipant.ReachOf(subject).Should().Be(reach);
-        writer.All[0].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection);
-        writer.All[0].Record.Should().Be("{\"reach\":\"" + reach + "\",\"complete\":false}",
-            "the reach is one closed word and a closed flag, and no current reach is the person's whole audit trail");
+        writer.All[^1].Collection.Should().Be(AuditUserDataParticipant.ScopeCollection);
+        writer.All[^1].Record.Should().Be("{\"reach\":\"" + reach + "\",\"complete\":true}");
         writer.All.Count(record => record.Collection == AuditUserDataParticipant.ScopeCollection).Should().Be(1);
         writer.Records.Select(record => JsonDocument.Parse(record).RootElement.GetProperty("operation").GetString()!)
             .Where(operation => operation.StartsWith("fixture.reach.", StringComparison.Ordinal))
-            .Select(operation => operation["fixture.reach.".Length..])
-            .Should().BeEquivalentTo(expected,
-                "the job's transaction holds no tenant-wide read witness, so a self export does not reach the person's rows "
-                + "recorded in another organization; only an export filed in that organization's group, which needs a "
-                + "Membership there, does");
+            .Should().Equal(tenantWide ? "fixture.reach.tenant_level" : "fixture.reach.organization_a");
+        await scope.Frame.FailAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_self_export_without_a_job_witness_cannot_fall_back_to_the_visible_group(bool tenantWide)
+    {
+        Guid? organization = tenantWide ? null : SchemaFixture.OrgA2;
+        await using var scope = await DataExportTestKit.OpenAsync(schema.Postgres.AppConnectionString, SchemaFixture.TenantA, organization);
+        await InsertAuditAsync(scope, organization, PersonA, "fixture.visible", "Invitation", Guid.CreateVersion7().ToString("D"));
+        var subject = new UserDataSubject(Guid.CreateVersion7(), DataRequestKind.Export, DataRequestOrigin.Self,
+            UserId.From(PersonA), new DataRequestScopeGroup(scope.Context.TenantId, scope.Context.OrganizationId),
+            [tenantWide ? LearnerMembershipA : BranchMembershipA2]);
+        var participant = new AuditUserDataParticipant(scope.Unit, scope.Context);
+        var writer = new CollectingWriter();
+
+        AuditUserDataParticipant.ReachOf(subject).Should().Be("tenant_subject_whole");
+        await FluentActions.Invoking(() => participant.ExportAsync(subject, writer, CancellationToken.None))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*witness*");
+        writer.All.Should().BeEmpty();
+        scope.Unit.IsRollbackOnly.Should().BeTrue();
         await scope.Frame.FailAsync();
     }
 
@@ -151,6 +161,8 @@ public sealed partial class DataExportParticipantTests
             new DataRequestScopeGroup(TenantId.From(SchemaFixture.TenantA), organization is { } org ? OrganizationId.From(org) : null),
             [membership]);
 
+        // Raw statement parity under ordinary RLS. Only administrator exports use these pages.
+        // The self cases retain the original actor, entity and metadata selectors for erasure reports.
         var count = await ScalarAsync(scope, Statement("CountSql"), subject);
         count.Should().Be(await ScalarAsync(scope, OracleCount, subject)).And.BeGreaterThanOrEqualTo(5);
         (await RetainedAsync(scope, Statement("RetainedSql"), subject)).Should().Be(await RetainedAsync(scope, OracleRetained, subject));

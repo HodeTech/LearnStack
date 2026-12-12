@@ -144,6 +144,7 @@ export function publicServerConfiguration(values) {
     KEYCLOAK_WEB_CLIENT_SECRET: canaries[1]!,
     KEYCLOAK_ACCOUNT_REMOVAL_SECRET: '',
     AccountRemoval__ClientSecret: '',
+    DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
     IdentityEvents__ClientSecret: randomBytes(24).toString('hex'),
     Identity__AuthorityId: '01930000-0000-7000-8000-000000009001',
     Authentication__Tenant__Issuer: 'http://localhost:8080/realms/learnstack',
@@ -166,7 +167,9 @@ export function publicServerConfiguration(values) {
     Object.entries(values)
       .map(([key, value]) => `${key}=${value}`)
       .join('\n') + '\n';
-  writePrivateFileSync(join(root, '.env.example'), source);
+  canaries.push(values.DataExport__AuditWitnessKey!);
+  const template = source.replace(values.DataExport__AuditWitnessKey!, '');
+  writePrivateFileSync(join(root, '.env.example'), template);
   const env = {
     PATH: `${join(root, 'bin')}:${process.env.PATH}`,
     HOME: root,
@@ -182,7 +185,7 @@ export function publicServerConfiguration(values) {
       `#!/bin/sh\nprintf unexpected >> '${join(root, 'actions')}'\nexit 19\n`,
       { mode: 0o700 },
     );
-  return { root, env, values, source, canaries };
+  return { root, env, values, source, template, canaries };
 }
 
 type Fixture = ReturnType<typeof fixture>;
@@ -281,7 +284,7 @@ DemoProcesses.prototype.run = async function(command, args, options = {}) {
     'DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER', 'MSBUILDDISABLENODEREUSE',
     ...(startup || migration || command === 'docker' ? ['USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR', 'DOCKER_CONFIG', 'DOCKER_CONTEXT', 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_DEFAULT_PLATFORM', 'DOCKER_API_VERSION'] : []),
     ...(startup || migration ? ['LEARNSTACK_COMPOSE_PROJECT', 'LEARNSTACK_COMPOSE_ENV_FILE', 'LEARNSTACK_COMPOSE_MODE'] : []),
-    ...(migration ? ['ConnectionStrings__Migration', 'Identity__AuthorityId', 'Authentication__Tenant__Issuer'] : []),
+    ...(migration ? ['ConnectionStrings__Migration', 'Identity__AuthorityId', 'Authentication__Tenant__Issuer', 'DataExport__AuditWitnessKey'] : []),
     ...(options.label === 'Contextual seed convergence' || options.label === 'Application seed convergence' ? ['ConnectionStrings__Default'] : [])]);
   const trustKey = 'LEARNSTACK_KEYCLOAK_TRUST_SHA256';
   const selectedDocker = command === 'docker' && (isCompose || options.label === 'Selected Docker context');
@@ -303,7 +306,9 @@ DemoProcesses.prototype.run = async function(command, args, options = {}) {
     prerequisitesPreserved: (command === 'docker' ? ['DOCKER_CONFIG', 'DOCKER_CONTEXT']
       : ['HTTP_PROXY', 'http_proxy', 'NUGET_PACKAGES'])
       .every(key => process.env[key] === undefined || env[key] === process.env[key]),
-    confined: Object.keys(env).every(key => allowed.has(key)) && runtimeIdentity });
+    confined: Object.keys(env).every(key => allowed.has(key)) && runtimeIdentity
+      && (!migration || (env.DataExport__AuditWitnessKey?.length === 44
+        && readFileSync(env.LEARNSTACK_COMPOSE_ENV_FILE, 'utf8').includes('DataExport__AuditWitnessKey=' + env.DataExport__AuditWitnessKey))) });
   if (migration) f.migrationSelection = env.LEARNSTACK_COMPOSE_PROJECT?.startsWith('learnstack-demo-')
     && env.LEARNSTACK_COMPOSE_ENV_FILE === join(${JSON.stringify(f.root)}, '.env')
     && env.LEARNSTACK_COMPOSE_MODE === 'e2e' && env.ConnectionStrings__Migration?.includes('Username=learnstack_migration');
@@ -451,7 +456,8 @@ export function record(stage, connection, selected = true, dockerTrust = false) 
   const root = ${JSON.stringify(join(f.root, '.data/keycloak-trust/callback-root.pem'))};
   const expectedTrust = existsSync(root) ? createHash('sha256').update(readFileSync(root)).digest('hex') : 'empty';
   const confined = Object.keys(process.env).every(key =>
-    !/keycloak|connectionstrings|_pw$|password|bff|debug|private/i.test(key) || key === permitted
+    !/keycloak|connectionstrings|_pw$|password|bff|debug|private|dataexport/i.test(key) || key === permitted
+    || (stage === 'authority-install' && key === 'DataExport__AuditWitnessKey')
     || (dockerTrust && selected && ['stack-up', 'readiness-config'].includes(stage)
       && key === 'LEARNSTACK_KEYCLOAK_TRUST_SHA256' && process.env[key] === expectedTrust));
   const connectionMatches = permitted === undefined || process.env[permitted] === values[permitted];
@@ -525,6 +531,7 @@ const args = process.argv.slice(2);
 if (process.env.DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER !== '1' || process.env.MSBUILDDISABLENODEREUSE !== '1') process.exit(19);
 if (args.length === 1 && args[0].endsWith('/LearnStack.Tools.IdentityAuthorityInstaller.dll')) {
   record('authority-install', 'Migration', process.env.Identity__AuthorityId === values.Identity__AuthorityId
+    && process.env.DataExport__AuditWitnessKey === values.DataExport__AuditWitnessKey
     && process.env.Authentication__Tenant__Issuer === values.Authentication__Tenant__Issuer);
   process.exit(0);
 }
@@ -1276,7 +1283,7 @@ DemoProcesses.prototype.dispose = async function() {
       Object.assign(f.env, { DOCKER_CONTEXT: 'owned-fixture-context' });
       writeFileSync(
         join(f.root, '.env.example'),
-        f.source + 'DOCKER_CONTEXT=owned-fixture-context\n',
+        f.template + 'DOCKER_CONTEXT=owned-fixture-context\n',
       );
       const result = execute(f, 'demo', `selected-${endpoint}-context`);
       const inspections = result.commands.filter(
@@ -1408,7 +1415,7 @@ describe('private configuration refuses launch before commands', () => {
       (entry) => {
         const f = fixture();
         f.source += auxiliary;
-        writePrivateFileSync(join(f.root, '.env.example'), f.source);
+        writePrivateFileSync(join(f.root, '.env.example'), f.template + auxiliary);
         if (entry === 'seed') writePrivateFileSync(join(f.root, 'selected.env'), f.source);
         const result = execute(
           f,
@@ -1535,7 +1542,7 @@ describe('private configuration refuses launch before commands', () => {
     const f = fixture();
     writeFileSync(
       join(f.root, '.env.example'),
-      f.source.replace(`KEYCLOAK_WEB_CLIENT_SECRET=${f.values.KEYCLOAK_WEB_CLIENT_SECRET}\n`, ''),
+      f.template.replace(`KEYCLOAK_WEB_CLIENT_SECRET=${f.values.KEYCLOAK_WEB_CLIENT_SECRET}\n`, ''),
     );
     const result = execute(f, 'demo', 'ci-preflight');
     expect(result.failure).toBe('realm: preflight/missing_web_secret');

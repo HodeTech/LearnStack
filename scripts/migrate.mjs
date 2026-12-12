@@ -4,14 +4,14 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, readComposeEnvironmentFile } from './compose.mjs';
-import { publicSeederEnvironment } from './demo-database.mjs';
+import { publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
 
 const connectionKey = 'ConnectionStrings__Migration';
-const identityKeys = ['Identity__AuthorityId', 'Authentication__Tenant__Issuer'];
-const keys = [connectionKey, ...identityKeys];
+const deploymentKeys = ['Identity__AuthorityId', 'Authentication__Tenant__Issuer', 'DataExport__AuditWitnessKey'];
+const keys = [connectionKey, ...deploymentKeys];
 class MigrationConfigurationError extends Error {}
-const configurationFailure = () => new MigrationConfigurationError('Migration configuration refused: use one source for ConnectionStrings__Migration and the complete identity authority pair, or omit both identity keys for schema-only migration. No migration was attempted.');
+const configurationFailure = () => new MigrationConfigurationError('Migration configuration refused: use one source for ConnectionStrings__Migration, the identity authority pair and DataExport__AuditWitnessKey (32 bytes in canonical base64), or supply only the connection for schema-only migration. No migration was attempted.');
 
 function fileConfiguration(path) {
   if (!existsSync(path)) return {};
@@ -27,27 +27,26 @@ function fileConfiguration(path) {
   return Object.fromEntries(keys.filter(key => parsed[key] !== undefined).map(key => [key, parsed[key]]));
 }
 
-/** A migration credential and its optional immutable registration are one deployment selection. */
+/** A migration credential and both optional registrations are one deployment selection. */
 export function migrationConfiguration(environment = process.env, root = process.cwd()) {
   const ambient = Object.fromEntries(keys.filter(key => environment[key] !== undefined
       && (key !== connectionKey || environment[key] !== ''))
     .map(key => [key, environment[key]]));
   let selected;
   if (Object.keys(ambient).length !== 0) {
-    const hasIdentity = identityKeys.some(key => ambient[key] !== undefined);
-    if (!ambient[connectionKey] || (hasIdentity && !identityKeys.every(key => ambient[key])))
-      throw configurationFailure();
+    if (!ambient[connectionKey]) throw configurationFailure();
     // Complete ambient deployment input needs no file. Schema-only ambient input
-    // must not silently inherit (or silently discard) a file's authority pair.
-    if (!hasIdentity) {
+    // must not silently inherit or discard a file's deployment settings.
+    if (!deploymentKeys.some(key => ambient[key] !== undefined)) {
       const file = fileConfiguration(resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env'));
-      if (identityKeys.some(key => file[key] !== undefined)) throw configurationFailure();
+      if (deploymentKeys.some(key => file[key] !== undefined)) throw configurationFailure();
     }
     selected = ambient;
   } else {
     selected = fileConfiguration(resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env'));
   }
-  if (!selected[connectionKey] || (identityKeys.some(key => selected[key]) && !identityKeys.every(key => selected[key]))
+  if (!selected[connectionKey] || (deploymentKeys.some(key => selected[key] !== undefined)
+      && (!deploymentKeys.every(key => selected[key]) || !validAuditWitnessKey(selected.DataExport__AuditWitnessKey)))
       || keys.some(key => selected[key] !== undefined && (!selected[key].trim() || /[\r\n\0]/.test(selected[key]))))
     throw configurationFailure();
   return Object.freeze(selected);

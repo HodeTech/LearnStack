@@ -18,7 +18,8 @@ public sealed partial class GlobalIdentitySchemaTests
         foreach (var declaration in declarations)
         {
             var parameters = FunctionParameters(declaration);
-            var signature = declaration.Groups["name"].Value.ToLowerInvariant() + "("
+            var signature = declaration.Groups["schema"].Value.ToLowerInvariant() + "."
+                + declaration.Groups["name"].Value.ToLowerInvariant() + "("
                 + string.Join(',', parameters.Select(parameter => parameter[(parameter.IndexOf(' ') + 1)..])) + ")";
             var exists = effective.TryGetValue(signature, out var previous);
             if (declaration.Groups["replace"].Success)
@@ -111,6 +112,6 @@ public sealed partial class GlobalIdentitySchemaTests
     [GeneratedRegex(@"\b(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)|DROP\s+(?:FUNCTION|PROCEDURE))\b", RegexOptions.IgnoreCase)]
     private static partial Regex FunctionMutationStart();
 
-    [GeneratedRegex(@"\A[a-z_][a-z0-9_]* (?:uuid|bytea|text|boolean|bigint|integer|timestamptz|timestamp with time zone)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z_][a-z0-9_]* (?:uuid|bytea|text|jsonb|boolean|bigint|integer|timestamptz|timestamp with time zone)\z", RegexOptions.CultureInvariant)]
     private static partial Regex FunctionParameter();
 }

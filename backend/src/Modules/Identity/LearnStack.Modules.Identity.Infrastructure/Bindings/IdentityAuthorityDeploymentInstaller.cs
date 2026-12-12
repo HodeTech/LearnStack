@@ -13,6 +13,24 @@ public static class IdentityAuthorityDeploymentInstaller
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
+            await InstallInTransactionAsync(transaction, registration, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (NpgsqlException)
+        {
+            throw Refused();
+        }
+    }
+
+    /// <summary>The deployment child commits the anchor and Audit witness key together.</summary>
+    public static async Task InstallInTransactionAsync(NpgsqlTransaction transaction,
+        IdentityAuthorityRegistration registration, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(registration);
+        var connection = transaction.Connection ?? throw Refused();
+        try
+        {
             await using (var role = new NpgsqlCommand("SELECT current_user", connection, transaction))
                 if (await role.ExecuteScalarAsync(cancellationToken) is not "learnstack_migration") throw Refused();
             await using (var tableLock = new NpgsqlCommand(
@@ -37,7 +55,6 @@ public static class IdentityAuthorityDeploymentInstaller
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
             await InstallCreationCapacityAsync(connection, transaction, registration, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
         }
         catch (NpgsqlException)
         {

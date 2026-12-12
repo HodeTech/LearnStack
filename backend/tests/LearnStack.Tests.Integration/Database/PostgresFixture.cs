@@ -175,7 +175,11 @@ public sealed class PostgresFixture : IAsyncLifetime
                 $"Provisioning the database roles failed (exit {result.ExitCode}).{Environment.NewLine}"
                 + $"{result.Stderr}{Environment.NewLine}{result.Stdout}");
         }
+        await InstallAuditExportOwnerAsync(Database);
     }
+
+    internal async Task InstallAuditExportOwnerAsync(string database) =>
+        await ExecuteAsSuperuserAsync(await File.ReadAllTextAsync(RepositoryPath.AuditExportScript()), database);
 
     public async Task DisposeAsync() => await _container.DisposeAsync();
 
@@ -334,6 +338,9 @@ public sealed class PostgresFixture : IAsyncLifetime
 /// </remarks>
 internal static class RepositoryPath
 {
+    public static string AuditExportScript() =>
+        Path.Combine(Root(), "infra", "compose", "postgres-init", "03-audit-export.sql");
+
     public static string RolesScript() =>
         Path.Combine(Root(), "infra", "compose", "postgres-init", "02-create-roles.sql");
 

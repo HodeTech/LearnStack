@@ -188,6 +188,14 @@ namespace LearnStack.Modules.Audit.Infrastructure.Persistence.Migrations
                         .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.None)
                         .HasAnnotation("LearnStack:PersonalData:Purpose", "Closed operation, resource-type and outcome descriptors without person values.");
 
+                    b.Property<string>("IdentityCreationSubjectKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("identity_creation_subject_key")
+                        .HasComputedColumnSql("CASE WHEN tenant_id = '00000000-0000-7000-8000-000000000002'::uuid AND operation = 'identity.user.create' THEN metadata ->> 'identity_subject_key' END", true)
+                        .HasAnnotation("LearnStack:PersonalData:Category", PersonalDataCategory.Audit)
+                        .HasAnnotation("LearnStack:PersonalData:Purpose", "Derived subject key for the signed global creation selector.");
+
                     b.Property<IPAddress>("IpAddress")
                         .HasColumnType("inet")
                         .HasColumnName("ip_address")
@@ -279,9 +287,19 @@ namespace LearnStack.Modules.Audit.Infrastructure.Persistence.Migrations
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_audit_log_tenant_id_timestamp");
 
+                    b.HasIndex("IdentityCreationSubjectKey", "Timestamp", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_audit_log_subject_creation")
+                        .HasFilter("identity_creation_subject_key IS NOT NULL");
+
                     b.HasIndex("ModuleName", "Operation", "Timestamp")
                         .IsDescending(false, false, true)
                         .HasDatabaseName("ix_audit_log_module_operation_timestamp");
+
+                    b.HasIndex("TenantId", "ActorUserId", "Timestamp", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_audit_log_subject_actor")
+                        .HasFilter("actor_user_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "EntityType", "EntityId", "Timestamp")
                         .IsDescending(false, false, false, true)

@@ -82,8 +82,8 @@ public interface IUserDataParticipant
 /// <remarks>
 /// Built from the request row, never from the caller's context, so removing the Membership strands
 /// neither pending work nor its scope (ADR-0106 § 8). <see cref="MembershipIds"/> are the frozen
-/// Membership identifiers of the subject in the group, including Revoked tombstones; ADR-0108 § 4
-/// selects audit rows by them.
+/// Membership identifiers of the subject in the group, including Revoked tombstones. A self export's
+/// wider Audit selector verifies its own tenant-wide census under ADR-0109.
 /// </remarks>
 public sealed record UserDataSubject
 {
@@ -189,6 +189,12 @@ public interface IUserDataExportWriter
 {
     /// <summary>The bytes this section may still append before either bound is reached.</summary>
     long RemainingBytes { get; }
+
+    /// <summary>
+    /// Holds back space for a closing record and its framing inside this section's cap. Pass zero
+    /// to release the reserve before writing that record. Returns the full effective section cap.
+    /// </summary>
+    long ReserveSectionTail(int bytes);
 
     /// <summary>Appends one record; never partially.</summary>
     ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,

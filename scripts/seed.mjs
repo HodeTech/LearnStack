@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, composeSelectionFailure, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
-import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment } from './demo-database.mjs';
+import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
 import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
@@ -34,6 +34,8 @@ async function selectedConfiguration(selected) {
   realmEnvironment(source);
   eventReaderEnvironment(source);
   seedAuthorityEnvironment(source);
+  try { auditWitnessEnvironment(source, values); }
+  catch { refuse('preflight', 'configuration'); }
   await developmentBackchannelConfiguration({ source });
   for (const key of ['ConnectionStrings__Default', 'ConnectionStrings__Migration'])
     if (!values[key] || (process.env[key] !== undefined && process.env[key] !== values[key]))
@@ -72,6 +74,7 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     await run('make', ['migrate'], {
       cwd: repositoryRoot,
       env: { ...selectedPrerequisites, ConnectionStrings__Migration: values.ConnectionStrings__Migration,
+        DataExport__AuditWitnessKey: values.DataExport__AuditWitnessKey,
         Identity__AuthorityId: values.Identity__AuthorityId,
         Authentication__Tenant__Issuer: values.Authentication__Tenant__Issuer },
       label: 'Selected migrations', timeout: 300000,

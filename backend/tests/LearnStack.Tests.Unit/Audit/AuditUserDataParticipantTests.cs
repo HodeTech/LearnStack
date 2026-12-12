@@ -55,6 +55,43 @@ public sealed partial class AuditUserDataParticipantTests
     }
 
     [Fact]
+    public void A_sentinel_event_never_discloses_actor_fields_or_payload_even_for_the_subject()
+    {
+        var row = Row(entityType: "MembershipFieldConsent", actor: Subject, ip: "192.0.2.1", agent: "private",
+            after: """{"private":true}""") with
+        { IsSentinel = true, Operation = "identity.user.create" };
+
+        using var record = JsonDocument.Parse(Write(row));
+
+        record.RootElement.EnumerateObject().Select(property => property.Name).Should()
+            .Equal("at", "module", "operation", "outcome", "entity_type");
+        AuditUserDataParticipant.DisclosesPayload(row, Request()).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_verified_membership_outside_the_frozen_group_is_self_only_on_its_own_projected_row()
+    {
+        var membership = Guid.CreateVersion7();
+        var row = Row(entityId: membership.ToString("D"), actor: OtherPerson,
+            after: $$"""{"Id":"{{membership}}","Other":"{{OtherMembership}}","User":"{{Subject}}"}""")
+            with
+        { IsOwnMembership = true };
+        var request = Request();
+        var admin = new UserDataSubject(request.RequestId, DataRequestKind.Export, DataRequestOrigin.Administrator,
+            request.SubjectUserId, request.Group, request.MembershipIds);
+
+        using var record = JsonDocument.Parse(Write(row));
+
+        var payload = record.RootElement.GetProperty("payload").GetProperty("after");
+        payload.GetProperty("Id").GetString().Should().Be("self");
+        payload.GetProperty("User").GetString().Should().Be("self");
+        payload.GetProperty("Other").GetString().Should().Be("third_party");
+        record.RootElement.TryGetProperty("ip_address", out _).Should().BeFalse();
+        AuditUserDataParticipant.DisclosesPayload(row, admin).Should().BeFalse();
+        AuditUserDataParticipant.DisclosesPayload(row with { IsOwnMembership = false }, request).Should().BeFalse();
+    }
+
+    [Fact]
     public void An_administrators_change_to_the_subjects_membership_shows_the_payload_but_never_the_administrators_address()
     {
         var row = Row(entityType: "Membership", entityId: OwnMembership.ToString("D"), actor: OtherPerson,
@@ -166,7 +203,6 @@ public sealed partial class AuditUserDataParticipantTests
         metadata.Should().Contain("WHERE tenant_id = @tenant AND organization_id IS NULL AND (NOT @scoped OR @organization IS NULL) AND "
             + keys + " ORDER BY \"timestamp\" DESC LIMIT @window",
             "the tenant-level branch is a limited seek, an administrator's only in the tenant-wide group");
-        AuditUserDataParticipant.ReachIsComplete.Should().BeFalse("no current reach is the person's whole audit trail in the tenant");
     }
 
     private static string Statement(string name) => (string)typeof(AuditUserDataParticipant)

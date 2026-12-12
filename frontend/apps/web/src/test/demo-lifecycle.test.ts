@@ -103,6 +103,7 @@ export async function ${method}() { appendFileSync(${JSON.stringify(join(root, '
     'ConnectionStrings__Default=Username=learnstack_app',
     'ConnectionStrings__OutboxDispatcher=Username=learnstack_outbox_admin',
     'Identity__AuthorityId=01930000-0000-7000-8000-000000009001',
+    `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}`,
     'Authentication__Tenant__Issuer=http://localhost:8080/realms/learnstack',
     'KEYCLOAK_ADMIN=fixture-admin',
     `KEYCLOAK_ADMIN_PASSWORD=${randomBytes(16).toString('hex')}`,
@@ -526,7 +527,11 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
         timeout: 5000,
       });
     expect(run(env).status).toBe(0);
-    for (const key of ['ConnectionStrings__Migration', 'ConnectionStrings__Default']) {
+    for (const key of [
+      'ConnectionStrings__Migration',
+      'ConnectionStrings__Default',
+      'DataExport__AuditWitnessKey',
+    ]) {
       const result = run({ ...env, [key]: 'Host=foreign;Username=stale' });
       expect(result.error).toBeUndefined();
       expect(result.status).not.toBe(0);
@@ -557,6 +562,7 @@ const { appendFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 const startup = JSON.stringify(args) === JSON.stringify(['dev']);
 const migration = JSON.stringify(args) === JSON.stringify(['migrate']);
+if (migration !== Boolean(process.env.DataExport__AuditWitnessKey)) process.exit(13);
 const forbidden = Object.keys(process.env).filter(key => /keycloak|connectionstrings|_pw$|bff|debug|^Identity__AuthorityId$|^Authentication__Tenant__Issuer$/i.test(key) && !(migration && ['ConnectionStrings__Migration', 'Identity__AuthorityId', 'Authentication__Tenant__Issuer'].includes(key)));
 if ((!startup && !migration) || forbidden.length || process.env.ConnectionStrings__Migration !== (migration ? 'Username=learnstack_migration' : undefined) || process.env.LEARNSTACK_COMPOSE_PROJECT !== 'learnstack-dev' || process.env.LEARNSTACK_COMPOSE_ENV_FILE !== ${JSON.stringify(join(root, '.env'))} || process.env.LEARNSTACK_COMPOSE_MODE !== 'dev') process.exit(13);
 appendFileSync(${JSON.stringify(join(root, 'events'))}, (startup ? 'stack-up' : 'migrate') + '\\n');
@@ -571,7 +577,7 @@ const { join } = require('node:path');
 const args = process.argv.slice(2);
 const build = JSON.stringify(args) === JSON.stringify(['build', 'src/LearnStack.Tools.Seeder', '--configuration', 'Release', '--nologo', '--disable-build-servers']);
 const seed = args.length === 1 && args[0] === join(${JSON.stringify(root)}, 'backend/src/LearnStack.Tools.Seeder/bin/Release/net10.0/LearnStack.Tools.Seeder.dll');
-const forbidden = Object.keys(process.env).filter(key => /keycloak|outbox|migration|platform|debug/i.test(key));
+const forbidden = Object.keys(process.env).filter(key => /keycloak|outbox|migration|platform|debug|dataexport/i.test(key));
 if ((!build && !seed) || process.env.DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER !== '1' || process.env.MSBUILDDISABLENODEREUSE !== '1' || process.cwd() !== ${JSON.stringify(join(root, 'backend'))} || forbidden.length || process.env.HOME !== '/seed-home' || !process.env.PATH || (build ? process.env.ConnectionStrings__Default !== undefined : process.env.ConnectionStrings__Default !== 'Username=learnstack_app')) process.exit(13);
 appendFileSync(${JSON.stringify(join(root, 'events'))}, (build ? 'build' : 'appseed') + '\\n');
 if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"qualifiedOriginTenantIds":[]}\\n');

@@ -65,6 +65,7 @@ public sealed partial class DataExportExecutionTests
     {
         public List<DateTimeOffset> Issued { get; } = [];
         public long RemainingBytes => long.MaxValue;
+        public long ReserveSectionTail(int bytes) => throw new NotSupportedException();
 
         public async ValueTask<UserDataExportAppend> AppendAsync(string collection, ReadOnlyMemory<byte> utf8JsonRecord,
             CancellationToken cancellationToken)

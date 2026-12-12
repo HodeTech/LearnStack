@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 348 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 385 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -567,6 +567,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)](#p03-11-step-2--hold-ordering-and-bounded-recovery-2026-12-12) — 29 lines
   - [P03-11 Step 2 — Review round 1 corrections (2026-12-12)](#p03-11-step-2--review-round-1-corrections-2026-12-12) — 28 lines
   - [P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)](#p03-11-step-2--review-round-2-and-recovery-closeout-2026-12-12) — 36 lines
+  - [P03-11 Step 3 — Signed subject Audit export (2026-12-12)](#p03-11-step-3--signed-subject-audit-export-2026-12-12) — 37 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27230,3 +27231,40 @@ The split recorded at Step 2 leaves the signed Audit projection as Step 3,
 retained access and the product journeys as Step 4, and the integrated
 exit proof as Step 5. The acceptance criteria and hosted evidence
 requirements are unchanged.
+
+### P03-11 Step 3 — Signed subject Audit export (2026-12-12)
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+now binds each personal Audit page and its close to the executing job,
+attempt, physical transaction, request and exact cursor. PostgreSQL checks
+the live attempt and requested self-export again. The scoped job owner
+signs only inside its admitted business transaction. An administrator
+keeps the exact group read. The [bundle contract](../modules/identity/README.md#export-bundle-sections)
+covers ordering, matching global events, scalar and payload filtering,
+duplicate removal and the two truncation cases. A refused witness leaves
+the request and prior artifacts untouched.
+
+The new [deployment procedure](../runbooks/data-export.md#provision-the-audit-witness-key)
+installs a non-login role, grants just the projection columns and binds a
+separate signing key to the deployment. The deployment child verifies
+database diagnostic privacy and atomically installs or checks the key and
+authority registration. Existing private environments need that stable key
+and the two administrator bootstrap scripts before migration.
+
+PostgreSQL 18.4 required two changes during qualification. A skipped policy
+branch still needs function EXECUTE at initialization, so private invokers
+check their actual role and runtime logins have no private schema usage.
+A JSON expression index could not seek through the row policy. A stored
+derivative and partial index gave one seek in the [200,000-row comparison](../modules/audit/README.md#subject-data-export).
+The upgrade test starts with an earlier creation event and covers new
+failures, unrelated metadata, the two index definitions and redaction.
+The six writable columns stay unchanged.
+
+The initial broader integration run exposed a stale list of definer names.
+The corrected run passed 169 PostgreSQL cases including the applied
+authority census, the real job through both roots, tied timestamps across
+200-row pages, 4,096 and 4,097 Memberships, truncation through a fourth
+page and an exact count. The architecture guard now admits the one
+migration call and rejects a planted delegate. Seven targeted Architecture
+checks and all 15 Contract tests passed. Broader checks and both review
+rounds follow this implementation commit.

@@ -64,23 +64,25 @@ public sealed partial class GlobalIdentitySchemaTests(GlobalIdentitySchemaFixtur
             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             WHERE n.nspname='public' AND p.prosecdef ORDER BY p.proname
             """, null);
-        // The eighteenth is the request guard's User status witness (ADR-0107 § 7); the nineteenth is the delayed provider
-        // mirror's subject status (ADR-0107 § 9). They are the two reads of another person's status.
-        names.Should().Equal("fn_data_request_administrator_standing", "fn_identity_admin_admission_state", "fn_identity_audit_creation_guard", "fn_identity_audit_evidence",
+        names.Should().Equal("fn_audit_read_subject_export", "fn_data_request_administrator_standing", "fn_identity_admin_admission_state",
+            "fn_identity_audit_creation_guard", "fn_identity_audit_evidence",
             "fn_identity_capture_role_creation", "fn_identity_creation_attempt_admission", "fn_identity_invitation_entry", "fn_identity_membership_admission_guard",
             "fn_identity_operator_resolve_user", "fn_identity_own_data_request_scopes", "fn_identity_provider_event_accept",
             "fn_identity_provider_event_claim", "fn_identity_provider_event_retire", "fn_identity_provider_event_subject_status",
             "fn_identity_role_created_in_xact", "fn_identity_self_membership_scopes", "fn_identity_user_capacity_guard", "fn_identity_user_creation_audit_guard",
-            "fn_identity_user_status", "fn_invitation_smtp_claim_or_read", "fn_invitation_smtp_complete_attempt",
+            "fn_identity_user_status", "fn_identity_verify_subject_export_request", "fn_invitation_smtp_claim_or_read",
+            "fn_invitation_smtp_complete_attempt", "fn_jobs_verify_subject_export_attempt",
             "fn_tenancy_capture_tenant_creation", "fn_tenancy_own_field_consent_scope", "fn_tenancy_tenant_created_in_xact");
         (await ScalarAsync<long>(owner, null, """
             SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
             JOIN pg_roles r ON r.oid=p.proowner
             WHERE n.nspname='public' AND p.prosecdef
-              AND r.rolname='learnstack_migration' AND NOT r.rolbypassrls
+              AND r.rolname = CASE WHEN p.proname='fn_audit_read_subject_export'
+                  THEN 'learnstack_audit_export' ELSE 'learnstack_migration' END
+              AND NOT r.rolbypassrls
               AND 'search_path=pg_catalog'=ANY(p.proconfig)
-              AND NOT EXISTS (SELECT 1 FROM aclexplode(p.proacl) acl WHERE acl.grantee=0)
-            """)).Should().Be(24);
+              AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl WHERE acl.grantee=0)
+            """)).Should().Be(27);
         (await ScalarAsync<long>(owner, null, """
             SELECT count(*) FROM pg_class WHERE oid IN ('public.users'::regclass,'public.identity_authority'::regclass)
               AND relrowsecurity AND relforcerowsecurity

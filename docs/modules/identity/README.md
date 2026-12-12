@@ -53,20 +53,19 @@ Existing-binding API admission uses the same read-only contract. The separately
 classified global-self bootstrap route uses the bounded entry contract below;
 ordinary API admission never creates a User.
 
-Set both `Identity__AuthorityId` and `Authentication__Tenant__Issuer` in the
-selected private deployment environment before `make migrate` installs/verifies
-the authority. Supply the migration connection and complete pair together, either
-as all three process variables or in the selected private environment file.
-The migration owner refuses partial input and never combines the two sources;
-a complete process selection takes precedence over file defaults. Schema-only
-process input also refuses a file that supplies an authority pair. The ID is
-deployment-pinned and never derived from an issuer URL.
+For full deployment, supply `ConnectionStrings__Migration`, `Identity__AuthorityId`,
+`Authentication__Tenant__Issuer` and the
+[Audit witness key](../../runbooks/data-export.md#provision-the-audit-witness-key)
+together in the process environment or selected private file.
+`make migrate` refuses partial input before migration writes. A complete process
+selection takes precedence over file defaults. For schema-only migration supply
+only the connection and omit all three registration settings from both sources.
+The ID is deployment-pinned and never derived from an issuer URL.
 The dedicated deployment child receives the migration credential only in its
 environment; restore/build and API processes receive no migration credential.
 An exact existing registration is a no-write verification. A conflicting pair
-refuses without repair/rebind. With both keys absent, migrations create the
-schema only; missing authority cannot admit a binding. A partially configured
-pair refuses before migration writes. See [the environment example](../../../.env.example)
+refuses without repair/rebind. Missing authority cannot admit a binding.
+See [the environment example](../../../.env.example)
 and the [canonical authority contract](../../standards/05-database.md#global-class-and-authority-anchor).
 
 Schema-only migration does not satisfy API startup. Every API host, including one
@@ -1101,8 +1100,8 @@ record names a person, it writes one closed word instead:
 
 | Section | Collection | Contents |
 |---|---|---|
-| `audit` | `audit_scope` | One record, `{"reach": …, "complete": false}`, with the closed reach below |
-| `audit` | `entries` | The subject's rows in that reach, newest first, capped at 8 MiB (`DataRequestLimits.AuditSectionBytes`) |
+| `audit` | `entries` | Subject rows, newest first, sharing an 8 MiB section with the scope record |
+| `audit` | `audit_scope` | One final record with `reach`, `complete` and, when incomplete, `truncated` |
 | `customization`, `education` | none | Empty: definitions and content are tenant data; both only report `attribution_reference` |
 | `identity` | `invitation_scope` | Category-level notice that recipient records require a confirmed acceptor. Unaccepted email-only offers are excluded. |
 | `identity` | `memberships` | The snapshot Memberships: status, scope, role names, timestamps, display name, locale and every custom-field value with its revision, labels and classification, a value withheld by a withdrawn consent included |
@@ -1110,21 +1109,24 @@ record names a person, it writes one closed word instead:
 | `identity` | `invitations_issued` | Newest first: the invitee's address omitted, `accepted_by` as `self`, `third_party` or null; capped at 4 MiB (`DataRequestLimits.IssuedInvitationsCollectionBytes`) |
 | `tenancy` | `field_consents` | The subject's consent acts for the snapshot Memberships of the group, `recorded_by` as a closed word |
 
-- **The audit reach is what the row policy shows.** The export job runs on its group's
-  ordinary transaction, which holds no tenant-wide read witness, so
-  `audit_log_isolation` bounds what it can read. `reach` is one of three closed words:
-  `organization_and_tenant_level` (a self-requested export in an organization group:
-  that organization's rows and the tenant-level rows), `organization_only` (an
-  administrator's request in an organization group, ADR-0108 § 4) and
-  `tenant_level_only` (any request in the tenant-wide group). A self-requested export
-  therefore does **not** reach the rows recorded in the person's other organizations,
-  which ADR-0107 § 3 and ADR-0108 § 4 call "the whole tenant". Those rows are in
-  another export only where the person can file one: an export needs a Membership, of
-  any status, in its group. Rows the person caused in an organization where they have
-  none (a tenant-wide administrator acting in a branch) reach **no** export of theirs.
-- **`complete` says so.** It is `false` for every reach word, so the Step 4 screens can
-  tell the person the audit section is not their whole audit trail in the tenant;
-  `true` is reserved for a whole-tenant reach, which needs its own decision.
+- **Personal requests.** `tenant_subject_whole` includes this person's actor,
+  User entity and Membership entity rows throughout the tenant. Memberships
+  include retained records. Matched global identity creation and unsuccessful
+  attempted creation events contribute only time, module, operation, outcome
+  and entity type. The [signed projection](../../standards/05-database.md#subject-export-projection-and-hold-ordering)
+  orders them with tenant entries by descending timestamp and row ID. Only
+  the person's own actor rows can supply an IP address or user agent.
+  The other sections keep the frozen group scope.
+- **Administrator requests.** `organization_only` admits the exact organization.
+  `tenant_level_only` admits only rows without an organization. Both use
+  the frozen group Memberships and exclude global identity events.
+- **Completeness.** `complete` means the selector exhausted its declared reach.
+  A byte cap sets it to false and records `section_bytes` with the effective
+  limit in `audit_scope.truncated`. The section reserves 256 bytes for this
+  final scope record. The bundle also reports included and total entry counts.
+  Above 4,096 tenant Memberships a personal request omits all Audit entries,
+  sets `complete` to false and reports `membership_limit` with limit 4,096.
+  No total is available in that case. Verification failure rolls back the job.
 - **A cap truncates, whatever the ceiling.** The builder clamps every declared section
   and collection cap to half of `DataExport:MaxBytes`, so at the 1 MiB minimum the audit
   section and `invitations_issued` still truncate, stated in `truncated` and on the

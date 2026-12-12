@@ -11,31 +11,14 @@ using NpgsqlTypes;
 namespace LearnStack.Modules.Audit.Infrastructure.DataRequests;
 
 /// <summary>
-/// The Audit module's part in subject data requests: it reads its own table, the subject's audit rows of the
-/// request's scope, and never writes it
-/// (<see href="../../../../../docs/decisions/0107-data-request-fulfillment-and-account-closure.md">ADR-0107 § 1, § 3, § 6</see>).
+/// Audit reads subject data on the announced transaction. Only a self export uses the job-bound projection
+/// of <see href="../../../../../docs/decisions/0109-subject-data-request-scope-and-recovery.md">ADR-0109</see>.
+/// An administrator gets exactly the request's organization (including null) under ordinary RLS.
+/// Retained counts keep the original group and frozen Membership predicates of ADR-0107 § 6.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Selection.</b> A row is the subject's when the subject is its actor, or its entity is the subject or one of
-/// the request's frozen Memberships. Who asked narrows the reach (ADR-0108 § 4): an administrator-requested export
-/// selects only rows whose <c>organization_id</c> is the group's (none for the tenant-wide group), a self-requested
-/// one sets no organization predicate of its own.
-/// </para>
-/// <para>
-/// <b>The reach is what the row policy shows, and the bundle says so.</b> Both read on the job's ordinary tenant
-/// transaction as <c>learnstack_app</c>, which holds no tenant-wide read witness, so <c>audit_log_isolation</c>
-/// still bounds what is visible: an organization group sees its own organization's rows and the tenant-level rows
-/// (no organization), the tenant-wide group only the tenant-level rows. A self-requested export therefore does not
-/// reach the rows recorded in the person's other organizations, which ADR-0107 § 3 and ADR-0108 § 4 describe as
-/// "the whole tenant"; a tenant-wide read for the job needs its own decision. Until then the section's first
-/// collection, <see cref="ScopeCollection"/>, holds one record whose <c>reach</c> is a closed word
-/// (<see cref="ReachOf"/>) and whose <c>complete</c> is <see langword="false"/>: rows the person caused in an
-/// organization they hold no Membership of reach no export of theirs, so no current reach is the person's whole
-/// audit trail in the tenant. <c>true</c> is reserved for a sanctioned whole-tenant reach.
-/// </para>
-/// <para>
-/// <b>Index-served statements.</b> Every statement is a union of branches, each one equality on an indexed column
+/// <b>Index-served statements.</b> Each ordinary selection is a union of branches, each one equality on an indexed column
 /// set: the actor on <c>ix_audit_log_actor_user_id_timestamp</c> and the subject's User or Membership entity on
 /// <c>ix_audit_log_tenant_id_entity_type_entity_id_timestamp</c>. A row two branches select is counted and exported
 /// once (the union is on the primary key). The selection, its count and the actor and entity counts are therefore
@@ -72,37 +55,28 @@ namespace LearnStack.Modules.Audit.Infrastructure.DataRequests;
 /// <c>self</c>, <c>system</c> or <c>third_party</c>; the address and user agent only of a row the subject acted in;
 /// the payload columns only for a row about the subject's own Membership (and so its profile) or a consent the
 /// subject recorded, rewritten by <see cref="AuditPayloadProjection"/>. Metadata, correlation, reason and every
-/// identifier stay out.
+/// identifier stay out. A sentinel row discloses only the five envelope fields.
 /// </para>
 /// <para>
 /// <b>Bounds.</b> Newest first, keyset-paged on <c>(timestamp, id)</c>, under the section's 8 MiB cap: a cap hit is
 /// declared with the records included and the records in total.
 /// </para>
 /// </remarks>
-public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext tenant) : IUserDataParticipant
+public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext tenant,
+    IDataRequestExportWitness? witness = null) : IUserDataParticipant
 {
     public const string ParticipantKey = "audit";
     public const string Collection = "entries";
 
-    /// <summary>The section's first collection: one record stating which audit rows the section could reach.</summary>
+    /// <summary>The final record reports whether the selected reach was exhausted within the cap.</summary>
     public const string ScopeCollection = "audit_scope";
 
-    /// <summary>A self-requested export in an organization group: that organization's rows and the tenant-level rows.</summary>
-    public const string ReachOrganizationAndTenantLevel = "organization_and_tenant_level";
-
-    /// <summary>An administrator-requested export in an organization group: that organization's rows only.</summary>
+    public const string ReachTenantSubjectWhole = "tenant_subject_whole";
     public const string ReachOrganizationOnly = "organization_only";
-
-    /// <summary>Any export in the tenant-wide group: the tenant-level rows only.</summary>
     public const string ReachTenantLevelOnly = "tenant_level_only";
 
-    /// <summary>
-    /// The <c>complete</c> flag of the <see cref="ScopeCollection"/> record: whether the reach is the person's whole audit
-    /// trail in the tenant. <see langword="false"/> for every reach word above, because rows recorded in an organization
-    /// the person holds no Membership of reach no export of theirs; <see langword="true"/> is reserved for a
-    /// sanctioned whole-tenant reach, which needs its own decision.
-    /// </summary>
-    public const bool ReachIsComplete = false;
+    private const int MembershipLimit = 4_096;
+    private const int ScopeReserveBytes = 256;
 
     /// <summary>
     /// The wall-clock budget of one audit statement. Larger than the 5-second default of the other participants'
@@ -233,42 +207,54 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(writer);
         RequireGroup(subject);
-        var scope = await UserDataExportRecord.AppendAsync(writer, ScopeCollection, json =>
+        try
         {
-            json.WriteStartObject();
-            json.WriteString("reach", ReachOf(subject));
-            json.WriteBoolean("complete", ReachIsComplete);
-            json.WriteEndObject();
-        }, cancellationToken).ConfigureAwait(false);
-        if (scope != UserDataExportAppend.Appended)
-        {
-            return;
-        }
-
-        long total;
-        await using (var count = Command(CountSql, subject))
-        {
-            total = (long)(await ExecuteAsync(token => count.ExecuteScalarAsync(token), cancellationToken).ConfigureAwait(false))!;
-        }
-
-        var own = Own(subject);
-        long included = 0;
-        (DateTime Timestamp, Guid Id)? cursor = null;
-        while (true)
-        {
-            var page = await AppendPageAsync(subject, own, writer, cursor, cancellationToken).ConfigureAwait(false);
-            included += page.Appended;
-            if (page.Stop == UserDataExportAppend.SectionCapReached)
+            if (subject.Kind != DataRequestKind.Export || subject.Origin is not (DataRequestOrigin.Self or DataRequestOrigin.Administrator))
             {
-                writer.DeclareTruncated(Collection, included, Math.Max(total, checked(included + 1)));
+                throw new InvalidOperationException("Only a personal or administrator export can read the audit section.");
             }
 
-            if (page.Stop != UserDataExportAppend.Appended || page.Appended < Page)
+            var cap = writer.ReserveSectionTail(ScopeReserveBytes);
+            var selection = new Selection(subject);
+            var total = subject.Origin == DataRequestOrigin.Self
+                ? await ExportSelfAsync(subject, writer, selection, cancellationToken).ConfigureAwait(false)
+                : await ExportGroupAsync(subject, writer, selection, cancellationToken).ConfigureAwait(false);
+            if (selection.Stop == UserDataExportAppend.BundleCeilingReached)
             {
                 return;
             }
 
-            cursor = page.Cursor;
+            if (selection.Stop == UserDataExportAppend.SectionCapReached)
+            {
+                writer.DeclareTruncated(Collection, selection.Included, total
+                    ?? throw new InvalidOperationException("A capped audit selection requires a total."));
+            }
+
+            writer.ReserveSectionTail(0);
+            var scope = await UserDataExportRecord.AppendAsync(writer, ScopeCollection, json =>
+            {
+                json.WriteStartObject();
+                json.WriteString("reach", ReachOf(subject));
+                json.WriteBoolean("complete", !selection.OverBound && selection.Stop == UserDataExportAppend.Appended);
+                if (selection.OverBound || selection.Stop == UserDataExportAppend.SectionCapReached)
+                {
+                    json.WriteStartObject("truncated");
+                    json.WriteString("reason", selection.OverBound ? "membership_limit" : "section_bytes");
+                    json.WriteNumber("limit", selection.OverBound ? MembershipLimit : cap);
+                    json.WriteEndObject();
+                }
+
+                json.WriteEndObject();
+            }, cancellationToken).ConfigureAwait(false);
+            if (scope == UserDataExportAppend.SectionCapReached)
+            {
+                throw new InvalidOperationException("The Audit scope exceeds its reserved space.");
+            }
+        }
+        catch
+        {
+            unit.MarkRollbackOnly();
+            throw;
         }
     }
 
@@ -303,24 +289,21 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         ];
     }
 
-    /// <summary>
-    /// The closed reach of a request's audit section under the row policy: which organization's rows the job's
-    /// transaction can see, narrowed by who asked (ADR-0108 § 4).
-    /// </summary>
+    /// <summary>Completeness is relative to this declared reach (ADR-0109).</summary>
     public static string ReachOf(UserDataSubject subject)
     {
         ArgumentNullException.ThrowIfNull(subject);
-        return subject.Group.IsTenantWide
-            ? ReachTenantLevelOnly
-            : subject.Origin == DataRequestOrigin.Self ? ReachOrganizationAndTenantLevel : ReachOrganizationOnly;
+        return subject.Origin == DataRequestOrigin.Self
+            ? ReachTenantSubjectWhole
+            : subject.Group.IsTenantWide ? ReachTenantLevelOnly : ReachOrganizationOnly;
     }
 
-    /// <summary>Whether a row's payload columns may be disclosed: its entity is the subject's own Membership or a consent the subject recorded.</summary>
+    /// <summary>Only personal Membership and consent rows may carry payloads.</summary>
     public static bool DisclosesPayload(AuditRow row, UserDataSubject subject) =>
-        row.EntityType switch
+        !row.IsSentinel && row.EntityType switch
         {
             "Membership" => row.EntityId is { } id && Guid.TryParseExact(id, "D", out var membership)
-                && subject.MembershipIds.Contains(membership),
+                && (subject.MembershipIds.Contains(membership) || subject.Origin == DataRequestOrigin.Self && row.IsOwnMembership),
             "MembershipFieldConsent" => row.Actor == subject.SubjectUserId.Value,
             _ => false,
         };
@@ -341,24 +324,15 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
         json.WriteString("module", row.Module);
         json.WriteString("operation", row.Operation);
         json.WriteString("outcome", row.Outcome);
-        if (row.EntityType is null)
+        WriteText(json, "entity_type", row.EntityType);
+        if (row.IsSentinel)
         {
-            json.WriteNull("entity_type");
-        }
-        else
-        {
-            json.WriteString("entity_type", row.EntityType);
+            json.WriteEndObject();
+            return;
         }
 
         var actor = ActorOf(row, subject);
-        if (actor is null)
-        {
-            json.WriteNull("actor");
-        }
-        else
-        {
-            json.WriteString("actor", actor);
-        }
+        WriteText(json, "actor", actor);
 
         // The address and agent are the actor's: disclosed only when the actor is the subject.
         if (actor == AuditPayloadProjection.Self)
@@ -369,6 +343,16 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
 
         if (DisclosesPayload(row, subject))
         {
+            // The verified census stays in PostgreSQL. Extend the frozen aliases for this entity alone.
+            if (row.EntityType == "Membership" && row.IsOwnMembership && subject.Origin == DataRequestOrigin.Self)
+            {
+                var membership = Guid.ParseExact(row.EntityId!, "D");
+                if (!own.Contains(membership))
+                {
+                    own = new HashSet<Guid>(own) { membership };
+                }
+            }
+
             json.WriteStartObject("payload");
             json.WritePropertyName("before");
             AuditPayloadProjection.Write(json, row.BeforeState, own);
@@ -384,40 +368,6 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
 
     public static IReadOnlySet<Guid> Own(UserDataSubject subject) =>
         new HashSet<Guid>(subject.MembershipIds) { subject.SubjectUserId.Value };
-
-    private async Task<(int Appended, (DateTime Timestamp, Guid Id)? Cursor, UserDataExportAppend Stop)> AppendPageAsync(
-        UserDataSubject subject, IReadOnlySet<Guid> own, IUserDataExportWriter writer,
-        (DateTime Timestamp, Guid Id)? cursor, CancellationToken cancellationToken)
-    {
-        await using var command = Command(PageSql, subject);
-        command.Parameters.AddWithValue("after_timestamp", NpgsqlDbType.TimestampTz, cursor?.Timestamp ?? FirstPageTimestamp);
-        command.Parameters.AddWithValue("after_id", cursor?.Id ?? FirstPageId);
-        command.Parameters.AddWithValue("page", Page);
-        return await ExecuteAsync(async token =>
-        {
-            var appended = 0;
-            await using var reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, token)
-                .ConfigureAwait(false);
-            while (await reader.ReadAsync(token).ConfigureAwait(false))
-            {
-                var row = new AuditRow(reader.GetGuid(0), DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
-                    reader.GetString(2), reader.GetString(3), reader.GetString(4), Text(reader, 5), Text(reader, 6),
-                    reader.IsDBNull(7) ? null : reader.GetGuid(7), Text(reader, 8), Text(reader, 9), Text(reader, 10),
-                    Text(reader, 11), Text(reader, 12));
-                var outcome = await UserDataExportRecord.AppendAsync(writer, Collection, json => WriteRecord(json, row, subject, own),
-                    token).ConfigureAwait(false);
-                if (outcome != UserDataExportAppend.Appended)
-                {
-                    return (appended, cursor, outcome);
-                }
-
-                appended++;
-                cursor = (row.Timestamp, row.Id);
-            }
-
-            return (appended, cursor, UserDataExportAppend.Appended);
-        }, cancellationToken).ConfigureAwait(false);
-    }
 
     private NpgsqlCommand Command(string sql, UserDataSubject subject)
     {
@@ -481,7 +431,8 @@ public sealed class AuditUserDataParticipant(IUnitOfWork unit, ITenantContext te
 
     /// <summary>One selected row, read and dropped page by page.</summary>
     public sealed record AuditRow(Guid Id, DateTime Timestamp, string Module, string Operation, string Outcome, string? EntityType,
-        string? EntityId, Guid? Actor, string? IpAddress, string? UserAgent, string? BeforeState, string? AfterState, string? Changes)
+        string? EntityId, Guid? Actor, string? IpAddress, string? UserAgent, string? BeforeState, string? AfterState, string? Changes,
+        bool IsSentinel = false, bool IsOwnMembership = false)
     {
         public override string ToString() => nameof(AuditRow);
     }

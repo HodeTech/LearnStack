@@ -54,9 +54,8 @@ export function publicApiEnvironment(values, configuration, base = process.env) 
       throw new Error('Invalid API invitation email configuration');
     environment[key] = value;
   }
-  // The export key ring and bundle ceiling (ADR-0107 § 4) belong only to the
-  // selected API, which validates both at startup.
-  for (const key of ['DataExport__KeyRing', 'DataExport__MaxBytes']) {
+  // Only the API runtime receives the export settings, never the web or Seeder.
+  for (const key of ['DataExport__KeyRing', 'DataExport__MaxBytes', 'DataExport__AuditWitnessKey']) {
     const value = values[key];
     if (value === undefined) continue;
     if (

@@ -16,15 +16,61 @@ request, artifact and download model is in the
   four distinct keys. Labels are 1 to 32 characters of `A-Z a-z 0-9 _ -`.
 - `DataExport:MaxBytes` (optional), the bundle ceiling in bytes, 1 MiB to 64 MiB, 16 MiB
   when absent.
+- `DataExport:AuditWitnessKey` (environment `DataExport__AuditWitnessKey`), the
+  [self-export signing key](#provision-the-audit-witness-key).
 
 The API refuses to start when the ring is absent or malformed. The refusal names the
 setting and never its value; supply the setting and restart. A secret provider that
 fails to answer is reported as its own failure, not as a bad ring. A missing ring is not
 replaced with a generated key.
 
-Both settings are read once per process. A change takes effect on a host only when that
-host restarts, so restart every API host after changing either one; until then, hosts
-answer by their old values.
+Each API host reads these settings once at startup. Restart every host after changing
+configuration.
+
+## Provision the Audit witness key
+
+[ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+binds an Audit read to one live self-export attempt. The API signs each page
+with a deployment-specific HMAC key. PostgreSQL verifies it inside the job's
+transaction.
+
+1. Have the database administrator apply the
+   [PostgreSQL bootstrap scripts](../../infra/compose/README.md#audit-export-bootstrap)
+   in order, including `03-audit-export.sql` on existing volumes. Apply the
+   [diagnostic privacy settings](../standards/05-database.md#database-diagnostic-privacy-qualification)
+   before deployment. Compose sets them for both development and CI.
+   Plan a maintenance window for `index_subject_export_projection`.
+   PostgreSQL rewrites `audit_log` to materialize the creation key for
+   existing rows and builds two indexes. Account for the table lock, free
+   disk and WAL. Run Audit before Identity using the shipped migration
+   order. Confirm both subject indexes and the stored generated column
+   before enabling workers. Once the projection is installed, recovery
+   requires a coordinated forward migration.
+2. Generate 32 random bytes once and store their canonical padded base64
+   encoding in the deployment secret store. Keep this key independent of
+   every encryption key. For local development, `make .env` fills the blank
+   template field on first creation. Add the key explicitly to an existing
+   private root file (mode `0600`) and retain it across runs.
+3. Supply `DataExport__AuditWitnessKey` with the
+   [migration connection and authority pair](../modules/identity/README.md#global-implementation-and-deployment)
+   from one source. Run `make migrate` without putting secrets on the command
+   line. After all schema changes succeed, the deployment child checks the
+   actual migration role and server logging settings. It installs or verifies
+   version 1 in `audit_export_private.signing_keys` in the same transaction as
+   the authority registration. A mismatch rolls back that transaction.
+   Schema-only migration leaves both registrations untouched.
+4. Give every API host the same value through `ISecretProvider`. Startup refuses
+   a missing or malformed witness key or one reused from the encryption ring.
+   A valid but different key fails verification on self export. Stop rollout on a mismatch, restore
+   the original secret from protected custody, rerun `make migrate` and restart
+   affected hosts. Never overwrite the row or substitute a new key on a rerun.
+
+The encryption ring rotation below leaves the signing key unchanged. Only
+version 1 is supported. If the signing key is lost or exposed, stop self-export
+processing and escalate for coordinated database and API recovery. Keep key
+material and signed parameters out of logs, traces, support archives and export
+bundles. Exclude signing-key rows from logical exports. Protect physical backups
+and WAL as secrets because they can contain the private table.
 
 ## What the person sees
 
@@ -283,8 +329,8 @@ retention sweep is Phase 11's (ADR-0107 § 6).
 ## Process and crash dumps
 
 The API processes hold decrypted export chunks, request bodies with download tickets,
-the export key ring and session material in memory. Clearing the buffers the code owns
-is best effort; managed strings, serializer internals and the runtime keep copies.
+the export key ring, Audit witness key and session material in memory. Clearing
+buffers is best effort. Managed strings, serializer internals and the runtime keep copies.
 
 - Do not collect process dumps or crash dumps from production by default.
 - A dump that is taken is personal data and a secret: store it access-controlled, never

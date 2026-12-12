@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -207,6 +208,7 @@ it('confines a selected-file migration credential to EF after credential-free re
 const authority = {
   Identity__AuthorityId: '019a1929-5450-7bbb-8df1-516e8e002501',
   Authentication__Tenant__Issuer: 'https://identity.example/realms/learnstack',
+  DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
 };
 const migrationConnection =
   'Host=deployment.example;Username=learnstack_migration;Password=private-test-credential'; // leakwatch:ignore -- synthetic input; dotnet is a local stub
@@ -261,6 +263,7 @@ it.each(['ambient', 'file'] as const)(
     const { result, calls } = files.run({
       ...(source === 'ambient' ? complete : { ConnectionStrings__Migration: '' }),
       KEYCLOAK_ADMIN_PASSWORD: 'private-keycloak-canary',
+      DataExport__KeyRing: 'private-ring-canary',
       ConnectionStrings__Default: 'private-app-canary',
       UNRELATED_PRIVATE_VALUE: 'private-unrelated-canary',
     });
@@ -278,6 +281,7 @@ it.each(['ambient', 'file'] as const)(
       expect(call.environment.MSBUILDDISABLENODEREUSE).toBe('1');
       if (call.args[0] === 'build') expect(call.args).toContain('--disable-build-servers');
       expect(call.environment.KEYCLOAK_ADMIN_PASSWORD).toBeUndefined();
+      expect(call.environment.DataExport__KeyRing).toBeUndefined();
       expect(call.environment.ConnectionStrings__Default).toBeUndefined();
       expect(call.environment.UNRELATED_PRIVATE_VALUE).toBeUndefined();
       expect(call.connection).toBe(
@@ -286,12 +290,49 @@ it.each(['ambient', 'file'] as const)(
       for (const [key, value] of Object.entries(authority))
         expect(call.environment[key]).toBe(call === installed ? value : undefined);
       expect(call.args.join(' ')).not.toContain(migrationConnection);
+      expect(call.args.join(' ')).not.toContain(authority.DataExport__AuditWitnessKey);
     }
+    expect(result.stdout + result.stderr).not.toContain(authority.DataExport__AuditWitnessKey);
     expect(result.stdout + result.stderr).not.toContain('private-');
   },
 );
 
 it.each<{ name: string; ambient: Record<string, string>; file: Record<string, string> }>([
+  {
+    name: 'authority pair missing the witness key',
+    ambient: {
+      Identity__AuthorityId: authority.Identity__AuthorityId,
+      Authentication__Tenant__Issuer: authority.Authentication__Tenant__Issuer,
+    },
+    file: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+  },
+  {
+    name: 'witness key without an authority pair',
+    ambient: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+    file: {},
+  },
+  {
+    name: 'schema-only ambient connection masking a witness key in the file',
+    ambient: {},
+    file: { DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey },
+  },
+  {
+    name: 'noncanonical witness key',
+    ambient: {
+      ...authority,
+      DataExport__AuditWitnessKey: authority.DataExport__AuditWitnessKey.slice(0, -1),
+    },
+    file: {},
+  },
+  {
+    name: 'short witness key in a file',
+    ambient: { ConnectionStrings__Migration: '' },
+    file: {
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      DataExport__AuditWitnessKey: randomBytes(31).toString('base64'),
+    },
+  },
   { name: 'ambient connection with file pair', ambient: {}, file: authority },
   { name: 'explicitly empty ambient authority', ambient: { Identity__AuthorityId: '' }, file: {} },
   {
@@ -348,6 +389,9 @@ it.each<{ name: string; ambient: Record<string, string>; file: Record<string, st
   expect(calls).toEqual([]);
   expect(result.stdout + result.stderr).toContain('one source');
   expect(result.stdout + result.stderr).not.toContain(migrationConnection);
+  expect(result.stdout + result.stderr).not.toContain(
+    authority.DataExport__AuditWitnessKey.slice(0, -1),
+  );
 });
 
 it.each(['invalid mode', 'symlink'])(
@@ -380,6 +424,7 @@ it.each(['invalid mode', 'symlink'])(
 
 it.each([
   `Identity__AuthorityId=${authority.Identity__AuthorityId}\n`,
+  'export DataExport__AuditWitnessKey=duplicate\n',
   `export Identity__AuthorityId=${authority.Identity__AuthorityId}\n`,
   ` Authentication__Tenant__Issuer=${authority.Authentication__Tenant__Issuer}\n`,
 ])(

@@ -1026,7 +1026,7 @@ the fence omits and without which the grants add nothing: measured,
 an **unset** variable leaves the placeholder unbound and aborts init rather than
 creating a passwordless superuser-adjacent role — failing loud is the point.
 
-Only the migration owner receives `TEMPORARY` for the transaction-local
+Among the login roles only the migration owner receives `TEMPORARY` for the transaction-local
 Role and Tenant creation receipts. The bootstrap revokes that privilege
 from the runtime roles. Before upgrading an existing database, reapply
 the role script as its administrator with the deployment's current role
@@ -1168,6 +1168,18 @@ the applied schema. Root UPDATE supports publication and concurrency;
 satellite UPDATE/DELETE and root DELETE have no Phase 02d command and are not
 pre-granted. Their later introduction requires the owning command's decision and
 coverage. No Education privilege is granted to `PUBLIC` or the outbox role.
+
+The [subject export projection](#subject-export-projection-and-hold-ordering)
+has a separate non-login role. Its only public relation grant is
+column-level SELECT on `audit_log` for `id`, `timestamp`, `tenant_id`,
+`organization_id`, `actor_user_id`, `module`, `operation`, `operation_type`,
+`operation_class`, `entity_type`, `entity_id`, `outcome`, `ip_address`,
+`user_agent`, `before_state`, `after_state`, `changes`, `metadata` and
+`identity_creation_subject_key`. It cannot alter these rows. Its only
+private table grant is SELECT on `audit_export_private.signing_keys`.
+The projected key is a stored derivative of immutable creation evidence.
+Its inputs remain under the append-only guard. Before-update comparison
+excludes the generated value because PostgreSQL has yet to compute it.
 
 **`audit_log`'s `UPDATE` is column-restricted, and the column list is the control.**
 `learnstack_platform` may rewrite only the six columns a GDPR erasure touches —
@@ -6673,6 +6685,28 @@ transaction ID and page witness. Audit consumes the verifying job and
 Identity definers. They execute only for that owner. The canonical audit
 policy adds the witnessed SELECT arm and keeps FORCE RLS and its existing
 write checks. The accepted record owns the exact row selector and custody.
+
+The administrator runs `02-create-roles.sql` and `03-audit-export.sql` before
+migrations. The projection role has no login, membership, schema creation
+or bypass right. Its database `TEMPORARY` privilege supports only its
+transaction-local sequence. The administrator owns the isolated pgcrypto
+installation. The owner can call only its byte-array HMAC overload there.
+The public definer delegates to the private invoker `read_page`. The job
+verifier and request verifier run as `learnstack_migration`. The latter
+inserts and deletes a PID and full transaction ID receipt for that person's
+Memberships inside its call. The Membership policy adds this read condition
+for the migration owner during an app session. Neither policy changes its
+write checks. PostgreSQL checks function privileges even for unselected
+branches. The two policy helpers are invokers with explicit role checks.
+Runtime login roles have no private schema usage.
+
+The projection validates every signed page and the final receipt. Ordinal
+zero creates a private temporary table. Each read consumes the next ordinal
+and advances its cursor before releasing rows. The selector operates only
+while the verified row is active. Closing deletes that row and leaves the
+empty table until commit to prevent reuse of the first ordinal. A retry
+requires a new transaction and attempt. The [deployment procedure](../runbooks/data-export.md#provision-the-audit-witness-key)
+owns key custody and recovery.
 
 The same User fence serializes hold activation and release with individual
 execution commitments. A hold is effective after commit in the database

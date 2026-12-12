@@ -21,7 +21,8 @@ public sealed class InvitationEmailDatabasePrivacy(IUnitOfWork unit)
         catch { unit.MarkRollbackOnly(); throw new InvalidOperationException("Invitation database privacy qualification refused."); }
     }
 
-    internal const string QualificationSql = """
+    /// <summary>Shared with the migration owner before binding secret bytes.</summary>
+    public const string QualificationSql = """
         SELECT current_setting('log_error_verbosity')='terse'
           AND current_setting('log_min_error_statement')='panic'
           AND current_setting('log_statement')='none'

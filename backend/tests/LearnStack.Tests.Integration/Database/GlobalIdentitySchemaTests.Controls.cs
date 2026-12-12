@@ -168,6 +168,8 @@ public sealed partial class GlobalIdentitySchemaTests
     [InlineData("privilege", "fn_identity_audit_evidence:public-execute")]
     [InlineData("caller", "fn_identity_user_creation_audit_guard:trigger-callers")]
     [InlineData("extra-definer", "public:definer-census")]
+    [InlineData("export-verifier-grant", "fn_identity_verify_subject_export_request:execution-grantees")]
+    [InlineData("export-policy-grant", "membership_allowed:execution-grantees")]
     public async Task Applied_function_inspector_rejects_committed_widening_and_a_clean_twin_passes(
         string fault, string expectedViolation)
     {
@@ -183,6 +185,8 @@ public sealed partial class GlobalIdentitySchemaTests
                     .Replace(definition.Body, "\nBEGIN RETURN true; END\n", StringComparison.Ordinal),
                 "privilege" => "GRANT EXECUTE ON FUNCTION public.fn_identity_audit_evidence(uuid,timestamptz,uuid,bytea,uuid,text,text) TO PUBLIC",
                 "caller" => "DROP TRIGGER tg_users_creation_audit ON public.users",
+                "export-verifier-grant" => "GRANT EXECUTE ON FUNCTION public.fn_identity_verify_subject_export_request(uuid,uuid,uuid) TO learnstack_app",
+                "export-policy-grant" => "GRANT EXECUTE ON FUNCTION audit_export_private.membership_allowed(uuid,uuid) TO learnstack_audit_export",
                 "extra-definer" => """
                     CREATE FUNCTION public.fn_unrelated_definer_probe() RETURNS boolean
                     LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$ SELECT true $$;
@@ -290,6 +294,12 @@ public sealed partial class GlobalIdentitySchemaTests
         if (!actualDefiners.SequenceEqual(expected.Where(function => function.Definer).Select(function => function.Name).Order(StringComparer.Ordinal)))
             issues.Add("public:definer-census");
 
+        var privateFunctions = await SchemaQueries.ReadStringsAsync(owner, """
+            SELECT p.proname FROM pg_proc p WHERE p.pronamespace='audit_export_private'::regnamespace ORDER BY p.proname
+            """, null);
+        if (!privateFunctions.SequenceEqual(["membership_allowed", "read_page", "row_allowed"]))
+            issues.Add("audit_export_private:function-census");
+
         foreach (var function in expected)
         {
             await using var command = new NpgsqlCommand("""
@@ -313,8 +323,9 @@ public sealed partial class GlobalIdentitySchemaTests
                 if (NormalizeReturn(reader.GetString(1)) != NormalizeReturn(function.ReturnType)
                     || reader.GetBoolean(3) != function.ReturnType.StartsWith("table", StringComparison.OrdinalIgnoreCase))
                     issues.Add(function.Name + ":return-type");
+                var executionOwner = function.Name == "fn_audit_read_subject_export" ? "learnstack_audit_export" : "learnstack_migration";
                 if (reader.GetBoolean(2) != function.Definer || reader.GetString(4) != function.Language
-                    || reader.GetString(5) != "learnstack_migration" || reader.GetBoolean(6)) issues.Add(function.Name + ":execution-owner");
+                    || reader.GetString(5) != executionOwner || reader.GetBoolean(6)) issues.Add(function.Name + ":execution-owner");
                 if (reader.GetString(7) != function.Volatility || !reader.GetFieldValue<string[]>(8).SequenceEqual(["search_path=pg_catalog"]))
                     issues.Add(function.Name + ":execution-settings");
                 if (reader.GetString(9) != function.IdentityArguments || reader.GetInt16(10) != 0) issues.Add(function.Name + ":arguments");
@@ -325,6 +336,9 @@ public sealed partial class GlobalIdentitySchemaTests
                 var permittedGrantees = function.Name is "fn_identity_lock_held" or "fn_identity_contextual_lock_key"
                     or "fn_tenancy_tenant_created_in_xact"
                     ? new[] { "learnstack_app", "learnstack_platform" }
+                    : function.Name == "row_allowed" ? new[] { "learnstack_app", "learnstack_audit_export", "learnstack_identity_rebind" }
+                    : function.Name is "fn_jobs_verify_subject_export_attempt" or "fn_identity_verify_subject_export_request"
+                        or "read_page" ? new[] { "learnstack_audit_export" }
                     : function.AppCallable ? new[] { "learnstack_app" }
                     : function.Name is "fn_identity_provider_event_accept" or "fn_identity_provider_event_claim" or "fn_identity_provider_event_retire"
                     ? new[] { "learnstack_identity_ingress" } : [];
@@ -390,9 +404,12 @@ public sealed partial class GlobalIdentitySchemaTests
         tenancyFunctions.Select(match => match.Groups["name"].Value).Should().BeEquivalentTo(
             ["fn_tenancy_own_field_consent_scope", "fn_tenancy_capture_tenant_creation", "fn_tenancy_tenant_created_in_xact"]);
         sql += "\n" + tenancySql;
-        var functions = identityAndProviderFunctions.Concat(tenancyFunctions).Select(match =>
+        // The independently bootstrapped entry is installed before EF and owned by the projection role.
+        var entry = FunctionDeclaration().Matches(File.ReadAllText(RepositoryPath.AuditExportScript())).Single();
+        var functions = identityAndProviderFunctions.Concat(tenancyFunctions).Append(entry).Select(match =>
         {
             var name = match.Groups["name"].Value.ToLowerInvariant();
+            var schema = match.Groups["schema"].Value.ToLowerInvariant();
             var parameters = FunctionParameters(match);
             var types = parameters.Select(parameter => parameter[(parameter.IndexOf(' ') + 1)..]).ToArray();
             var attributes = Regex.Replace(match.Groups["attributes"].Value, @"\s+", " ").ToUpperInvariant();
@@ -404,10 +421,11 @@ public sealed partial class GlobalIdentitySchemaTests
                     trigger.Groups["attributes"].Value.Contains("DEFERRABLE", StringComparison.Ordinal),
                     trigger.Groups["attributes"].Value.Contains("INITIALLY DEFERRED", StringComparison.Ordinal), "O"))
                 .OrderBy(trigger => trigger.Name, StringComparer.Ordinal).ToArray();
-            return new CanonicalFunction(name, "public." + name + "(" + string.Join(',', types) + ")",
+            return new CanonicalFunction(name, schema + "." + name + "(" + string.Join(',', types) + ")",
                 string.Join(", ", parameters),
                 match.Groups["returns"].Value.ToLowerInvariant(), attributes.Contains("SECURITY DEFINER", StringComparison.Ordinal),
-                Regex.IsMatch(sql, @"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\." + Regex.Escape(name)
+                name is "fn_audit_read_subject_export" or "row_allowed" or "membership_allowed"
+                    || Regex.IsMatch(sql, @"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\." + Regex.Escape(name)
                     + @"\([^;]*?\)\s+TO\s+learnstack_app\s*;", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(5)),
                 match.Groups["body"].Value, match.Value, triggers,
                 FunctionLanguage().Match(attributes).Groups[1].Value.ToLowerInvariant(),
@@ -415,10 +433,9 @@ public sealed partial class GlobalIdentitySchemaTests
                     : attributes.Contains("STABLE", StringComparison.Ordinal) ? "s" : "v",
                 attributes.Contains("STRICT", StringComparison.Ordinal));
         }).OrderBy(function => function.Name, StringComparer.Ordinal).ToArray();
-        functions.Should().HaveCount(47, "the closed set includes four creation receipt functions, three provider definers, one target transition guard, the federation connection guard, the operator resolver, the identity authority key guard, "
-            + "the four data-request guards, their chunk and completed-export completeness checks, three canonical parent-scope checks, the retained own data-request scope definer, "
-            + "the request guard's User status witness, the delayed provider mirror's subject status and the erasure administrator standing read");
-        functions.Count(function => function.Definer).Should().Be(24);
+        functions.Should().HaveCount(53, "ADR-0109 adds two verifiers, three private invokers and one entry point");
+        functions.Count(function => function.Definer).Should().Be(27);
+        AssertSubjectExportFunctions(functions);
         functions.Single(function => function.Name == "fn_data_request_administrator_standing").Signature
             .Should().Be("public.fn_data_request_administrator_standing(uuid,uuid)");
         functions.Single(function => function.Name == "fn_data_request_administrator_standing").ReturnType
@@ -445,12 +462,51 @@ public sealed partial class GlobalIdentitySchemaTests
                 : function.Name.StartsWith("fn_invitation_", StringComparison.Ordinal) ? EntryForbiddenFunctionBody()
                 : function.Name is "fn_identity_creation_attempt_admission" or "fn_identity_self_membership_scopes" or "fn_identity_invitation_entry" or "fn_tenancy_own_field_consent_scope"
                     or "fn_identity_own_data_request_scopes" or "fn_data_request_administrator_standing"
+                    or "fn_audit_read_subject_export" or "read_page"
                 ? EntryForbiddenFunctionBody()
                 : globalNames.Contains(function.Name) ? ForbiddenFunctionBody() : ContextualForbiddenFunctionBody();
             forbidden.IsMatch(function.Body).Should().BeFalse(
                 "the canonical body admits no dynamic SQL, authority setters, or row-returning reader");
         }
         return functions;
+    }
+
+    private static void AssertSubjectExportFunctions(CanonicalFunction[] functions)
+    {
+        // The bootstrap runs with administrative privileges. Independently pin the entire
+        // forwarding body so a changed installation script cannot bless its own widening.
+        functions.Single(function => function.Name == "fn_audit_read_subject_export").Body.Trim().Should().Be("""
+            BEGIN
+                IF session_user <> 'learnstack_app' OR current_user <> 'learnstack_audit_export' THEN
+                    RAISE EXCEPTION 'Subject export refused.' USING ERRCODE='42501';
+                END IF;
+                RETURN QUERY SELECT * FROM audit_export_private.read_page(
+                    p_job, p_attempt, p_request, p_tenant, p_org, p_nonce, p_ordinal, p_after, p_after_id, p_expires, p_finish, p_mac);
+            END
+            """);
+        const string Page = "(uuid,uuid,uuid,uuid,uuid,uuid,integer,timestamp with time zone,uuid,bigint,boolean,bytea)";
+        const string Envelope = """
+            TABLE(row_id uuid, at_time timestamptz, module_name text, operation_name text, result_code text,
+                entity_kind text, entity_key text, actor uuid, address text, agent text, old_state jsonb,
+                new_state jsonb, delta jsonb, is_sentinel boolean, is_own_membership boolean, over_bound boolean, total_count bigint)
+            """;
+        foreach (var (signature, result, definer, execute) in new (string, string, bool, bool)[]
+        {
+            ("public.fn_audit_read_subject_export" + Page, Envelope, true, true),
+            ("public.fn_jobs_verify_subject_export_attempt(uuid,uuid,uuid,uuid,uuid,bigint)", "boolean", true, false),
+            ("public.fn_identity_verify_subject_export_request(uuid,uuid,uuid)",
+                "TABLE(subject uuid, subject_key text, authority_id uuid, membership_ids text[], over_bound boolean)", true, false),
+            ("audit_export_private.read_page" + Page, Envelope, false, false),
+            // PostgreSQL checks EXECUTE at policy initialization. App still has no USAGE on this schema.
+            ("audit_export_private.membership_allowed(uuid,uuid)", "boolean", false, true),
+            ("audit_export_private.row_allowed(uuid,uuid,uuid,text,text,text,text,text,text,text,jsonb)", "boolean", false, true),
+        })
+        {
+            var function = functions.Single(candidate => candidate.Signature == signature);
+            NormalizeReturn(function.ReturnType).Should().Be(NormalizeReturn(result), signature);
+            function.Definer.Should().Be(definer, signature);
+            function.AppCallable.Should().Be(execute, signature);
+        }
     }
 
     private static async Task InstallAuthorityAsync(string connectionString)
@@ -490,7 +546,7 @@ public sealed partial class GlobalIdentitySchemaTests
 
     private static string NormalizeReturn(string value) => Regex.Replace(value.ToLowerInvariant().Replace("timestamp with time zone", "timestamptz", StringComparison.Ordinal), @"\s+", "");
 
-    [GeneratedRegex(@"\bCREATE\s+(?<replace>OR\s+REPLACE\s+)?FUNCTION\s+public\.(?<name>[a-z0-9_]+)\s*\((?<parameters>[^)]*)\)\s+RETURNS\s+(?<returns>TABLE\s*\([^)]*\)|[a-z]+)\s+(?<attributes>.*?)\bAS\s+(?<delimiter>\$[a-z0-9_]*\$)(?<body>.*?)\k<delimiter>\s*;", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    [GeneratedRegex(@"\bCREATE\s+(?<replace>OR\s+REPLACE\s+)?FUNCTION\s+(?<schema>public|audit_export_private)\.(?<name>[a-z0-9_]+)\s*\((?<parameters>[^)]*)\)\s+RETURNS\s+(?<returns>TABLE\s*\([^)]*\)|[a-z]+)\s+(?<attributes>.*?)\bAS\s+(?<delimiter>\$[a-z0-9_]*\$)(?<body>.*?)\k<delimiter>\s*;", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex FunctionDeclaration();
     [GeneratedRegex(@"LANGUAGE\s+(\w+)", RegexOptions.IgnoreCase)]
     private static partial Regex FunctionLanguage();
