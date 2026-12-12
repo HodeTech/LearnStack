@@ -135,9 +135,9 @@ export async function relayDataExport(
     retired()
   )
     return { kind: 'refused', stage: 'ticket', result: null };
-  // Before the headers the browser waits with nothing to show: the download starts within one pause window, or the
-  // person gets the refusal document instead.
-  const startBy = input.now() + MAXIMUM_PAUSE_MS;
+  // A first batch may use the entire Retry-After minute. API work spends owner time,
+  // while the sum of requested pauses before the first write has its own ceiling.
+  let initialPauseLeft = MAXIMUM_PAUSE_MS;
   let begun = false;
   let resumes = 0;
   let renewals = 0;
@@ -148,8 +148,7 @@ export async function relayDataExport(
   };
   /**
    * One API call, repeated after each pause it asks for, with `ready` run before every attempt (a read renews its
-   * ticket there). A pause that would reach the owner's end (or, before the headers, the start bound) is not taken:
-   * the refusal is returned at once. Null means the response was cancelled.
+   * ticket there). Refuse any pause reaching the owner's end or exceeding the initial pause budget. Null means the response was cancelled.
    */
   const call = async (
     operation: () => Promise<NativeOperationResult>,
@@ -162,8 +161,11 @@ export async function relayDataExport(
       const result = await operation();
       if (retired()) return null;
       const pause = pauseFor(result);
-      const limit = begun ? ownerEnd : Math.min(ownerEnd, startBy);
-      if (pause === null || input.now() + pause >= limit) return result;
+      if (pause === null || input.now() + pause >= ownerEnd) return result;
+      if (!begun) {
+        if (pause > initialPauseLeft) return result;
+        initialPauseLeft -= pause;
+      }
       await wait(pause, input.signal);
       if (retired()) return null;
     }

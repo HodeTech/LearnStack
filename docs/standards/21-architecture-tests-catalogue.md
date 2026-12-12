@@ -6882,10 +6882,11 @@ the phase Status block owns packet state and qualification.
   current-scope and data-request continuations conceal upstream cursor material and
   authenticate their distinct purposes. The data-request download relay keeps its
   export ticket inside the relay, never in a URL, header, page or log; answers one
-  attachment only after the first chunk proves the bundle's geometry, or a refusal
-  before any byte; keeps one chunk in flight, zeroes each decoded buffer, and
-  destroys the connection on any later failure, so a short body never completes.
-- **Source:** ADR-0070/0071/0078/0079; ADR-0107 § 4; Security 11 § Tenant BFF sessions
+  attachment only after validating the first batch against the ticket geometry.
+  It holds one batch of at most eight chunks in flight, zeroes the decoded buffer
+  and aborts the connection on a later failure. The browser must report an
+  interrupted attachment as failed.
+- **Source:** ADR-0070/0071/0078/0079, ADR-0107 § 4, ADR-0110, Security 11 § Tenant BFF sessions
   and native entry and § Retained consent-subject admission.
 - **Type:** frontend source/production canaries. **Kind:** structural.
 - **Test owner:** `frontend/apps/web/src/test/bff-boundaries.test.ts` and
@@ -6896,8 +6897,9 @@ the phase Status block owns packet state and qualification.
   `src/test/bff-development-diagnostics.test.ts` and
   `src/test/bff-development-diagnostics-counter.test.ts`; their test-owned process
   controls live in `src/test/bff-proof-lifeline.test.ts`. The download relay's controls
-  live in `src/server/auth/data-export-download.test.ts` and
-  `src/server/auth/native-data-request-http.test.ts`; the person's routes, owner modes
+  live in `src/server/auth/data-export-download.test.ts`,
+  [TenantBffSessionTests.Download.cs](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Download.cs)
+  and `src/server/auth/native-data-request-http.test.ts`; the person's routes, owner modes
   and cursor purposes through the real SDK in
   `src/server/auth/native-data-request-routes.test.ts`,
   `src/server/auth/native-data-request-client.test.ts` and
@@ -8305,8 +8307,8 @@ names for the package's obligations are assigned with the step that introduces t
   `HostAndOwnDataRequestScope` origin, which the fifteenth logical tenant setter
   consumes on a fresh owner announcing exactly the witness's group; the `OwnDataRequest`
   kind requires the actor's Active Membership in exactly the announced group. The native
-  retained-entry operations (P03-10 Step 1, unit 4b; the closure filing, Step 3) close
-  the chain: exactly nine selector-free operations and the receipt read of their five
+  retained-entry operations include the exact scope label and the batch read.
+  Exactly eleven selector-free operations and the receipt read of their five
   keyed ones carry the `OwnDataRequestEntry` kind; `OwnDataRequestSubjectSource` is the
   one minter and the one registered `IOwnDataRequestScopeSource`, the one caller of the
   lookup and the one source of the captured request feature; `TenantResolverMiddleware`
@@ -8317,6 +8319,7 @@ names for the package's obligations are assigned with the step that introduces t
   non-Active binding and a ticket of the other path are refused.
 - **Source:**
   [ADR-0106 § 4 and § 9](../decisions/0106-subject-data-requests-authority-and-status.md),
+  [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md),
   [Database Standards § Retained own data-request scope](05-database.md#retained-own-data-request-scope),
   [Security § The out-of-band setters](11-security.md#the-out-of-band-setters).
 - **Type:** real app-role PostgreSQL behaviour, refusals, ACL and policy oracle with a
@@ -8332,7 +8335,8 @@ names for the package's obligations are assigned with the step that introduces t
   [OwnDataRequestPolicyTests.cs](../../backend/tests/LearnStack.Tests.Unit/Identity/OwnDataRequestPolicyTests.cs),
   [OwnDataRequestEntryInputTests.cs](../../backend/tests/LearnStack.Tests.Unit/Api/Authentication/OwnDataRequestEntryInputTests.cs),
   [AuthenticationAuthorityTests.DataRequest.cs](../../backend/tests/LearnStack.Tests.Architecture/AuthenticationAuthorityTests.DataRequest.cs),
-  [DataRequestHttpTests.RetainedEntry.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.RetainedEntry.cs).
+  [DataRequestHttpTests.RetainedEntry.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.RetainedEntry.cs),
+  [DataRequestHttpTests.Batches.cs](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.Batches.cs).
 - **Phase:** 03 (P03-10, retained own scope).
 
 #### `Erasure_Operations_Run_Only_Under_The_Erasure_Witness`

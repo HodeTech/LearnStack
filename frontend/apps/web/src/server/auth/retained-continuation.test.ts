@@ -5,7 +5,7 @@ import { BFF_COOKIES, bffCookies } from './cookies';
 import type { NativeRetainedDataRequestCaller } from './native-operation-contract';
 import { BFF_LIMITS } from './session-store';
 import { bffFixture, bffHost, bffOpaque, bffRequest, bffSource } from '../../test/bff-fixture';
-import { SnapshotWire } from '../../test/page-response-fixture';
+import { heldWork, SnapshotWire } from '../../test/page-response-fixture';
 
 const path = '/api/auth/entry/continue';
 const epoch = 1_800_000_000;
@@ -21,8 +21,20 @@ afterEach(async () => {
   }
 });
 
+const retainedPage = async (): ReturnType<NativeRetainedDataRequestCaller> => ({
+  kind: 'success',
+  status: 200,
+  etag: null,
+  location: null,
+  replayed: false,
+  data: {
+    items: [],
+    pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+  },
+});
+
 async function fixture(retainedDataRequest?: NativeRetainedDataRequestCaller) {
-  const f = bffFixture({ retainedDataRequest });
+  const f = bffFixture({ retainedDataRequest, retainedConsent: retainedPage });
   fixtures.push(f);
   const prior = await f.enter();
   const previous = (await f.provider.redeem.mock.results[0]!.value) as Awaited<
@@ -45,9 +57,13 @@ async function fixture(retainedDataRequest?: NativeRetainedDataRequestCaller) {
     expect(name.startsWith(BFF_COOKIES.login)).toBe(true);
     const state = name.slice(BFF_COOKIES.login.length);
     const cookie = prior.cookie + '; ' + pair;
-    const callback = (host = bffHost, jar = cookie) =>
+    const callback = (host = bffHost, jar = cookie, signal?: AbortSignal) =>
       f.http.handle(
-        bffRequest('/api/auth/callback/keycloak?code=one&state=' + state, { host, cookie: jar }),
+        bffRequest('/api/auth/callback/keycloak?code=one&state=' + state, {
+          host,
+          cookie: jar,
+          signal,
+        }),
       );
     return { callback, cookie, name };
   }
@@ -62,21 +78,20 @@ async function fixture(retainedDataRequest?: NativeRetainedDataRequestCaller) {
 function pinned(f: Fixture, prior: Prior, target: '/account/data' | '/account/consents') {
   const wire = new SnapshotWire();
   const binding = { host: bffHost, peer: bffSource, method: 'GET', target };
-  const { signal, cleaned } = f.runNative(wire, binding, () => {
+  const { lease, retention } = f.runNative(wire, binding, () => {
     if (target === '/account/data') {
       const lease = f.requestRuntime.nativeDataRequestResponse(binding);
-      f.store.retainDataRequests(prior.binding, lease, 'entry');
+      const retention = f.store.retainDataRequests(prior.binding, lease, 'entry');
       lease.publish({ kind: 'data_request_result', status: 200 });
       wire.native.write('first verified batch');
-      return lease;
+      return { lease, retention };
     }
     const lease = f.requestRuntime.nativeConsentResponse(binding);
     const retention = f.store.retainConsent(prior.binding, lease);
-    expect(retention.expiresAt).toBe(prior.finished.entry.expiresAt);
-    expect(retention.remainingMs).toBe(BFF_LIMITS.transactionMs - 1123);
-    return lease;
+    return { lease, retention };
   });
-  return { wire, signal, cleaned };
+  expect(retention.expiresAt).toBe(prior.finished.entry.expiresAt);
+  return { wire, signal: lease.signal, cleaned: lease.cleaned, retention };
 }
 
 describe('ADR-0110 retained interactive re-entry', () => {
@@ -117,7 +132,24 @@ describe('ADR-0110 retained interactive re-entry', () => {
         expect(transfer.signal.aborted).toBe(false);
         f.advance(1_000);
         f.provider.redeem.mockResolvedValueOnce(fresh);
-        const response = (await challenge.callback())!;
+        const completed = vi.fn();
+        const pending = challenge.callback().finally(completed);
+        await vi.waitFor(() => expect(transfer.signal.aborted).toBe(true));
+        expect(transfer.wire.destroyed).toBe(true);
+        expect(transfer.wire.callbacks).toHaveLength(1);
+        expect(consent.signal.aborted).toBe(true);
+        await expect(
+          f.store.start({
+            host: bffHost,
+            source: bffSource,
+            browser: prior.binding.browser,
+            returnPath: '/',
+          }),
+        ).rejects.toMatchObject({ reason: 'transaction' });
+        expect((await sibling.callback())?.status).toBe(400);
+        expect(completed).not.toHaveBeenCalled();
+        for (const value of [transfer, consent]) value.wire.drainCallbacks();
+        const response = (await pending)!;
         expect(response.status).toBe(303);
         expect(response.headers.get('location')).toBe('/account/' + activity);
         expect(response.headers.get('cache-control')).toBe('no-store');
@@ -142,17 +174,14 @@ describe('ADR-0110 retained interactive re-entry', () => {
         expect(f.native.admit).not.toHaveBeenCalled();
         expect(f.native.bootstrap).not.toHaveBeenCalled();
         expect(f.provider.refresh).not.toHaveBeenCalled();
-        expect(transfer.signal.aborted).toBe(true);
-        expect(transfer.wire.destroyed).toBe(true);
-        expect(consent.signal.aborted).toBe(true);
         await expect(f.store.entry(prior.binding, bffSource)).rejects.toMatchObject({
           reason: 'revoked',
         });
         const next = await f.store.entry({ ...prior.binding, handle }, bffSource);
         expect(next.csrfToken).not.toBe(prior.finished.entry.csrfToken);
         expect(next.expiresAt).toBe(prior.finished.entry.expiresAt + 1123);
-        for (const pending of [challenge, sibling]) {
-          const stale = (await pending.callback())!;
+        for (const replay of [challenge, sibling]) {
+          const stale = (await replay.callback())!;
           expect(stale.headers.getSetCookie()).toEqual([]);
           expect(stale.status).toBe(400);
         }
@@ -163,6 +192,84 @@ describe('ADR-0110 retained interactive re-entry', () => {
           value.wire.drainCallbacks();
           await value.cleaned;
         }
+      }
+    },
+  );
+
+  it('keeps a racing exchange fenced until its provider work settles', async () => {
+    const { f, fresh, start } = await fixture();
+    const first = await start();
+    const second = await start();
+    const held = heldWork();
+    f.advance(1_000);
+    f.provider.redeem
+      .mockImplementationOnce(async () => {
+        await held.promise;
+        return fresh;
+      })
+      .mockResolvedValueOnce({ ...fresh, accessToken: 'second-fresh-access' });
+    const losing = first.callback();
+    const completed = vi.fn();
+    try {
+      await vi.waitFor(() => expect(f.provider.redeem).toHaveBeenCalledTimes(2));
+      const winning = second.callback().finally(completed);
+      await vi.waitFor(() => expect(f.store.counts().owners).toBe(2));
+      expect(completed).not.toHaveBeenCalled();
+      held.finish();
+      const refused = (await losing)!;
+      expect(refused.headers.get('location')).toBe('/api/auth/signin');
+      expect(refused.headers.getSetCookie()).toEqual([expect.stringContaining(first.name + '=;')]);
+      expect((await winning)?.headers.get('location')).toBe('/account/data');
+      expect(f.store.counts().owners).toBe(1);
+    } finally {
+      held.finish();
+    }
+  });
+
+  it.each(['cancel', 'logout', 'entry expiry', 'access expiry', 'refresh expiry'])(
+    'withholds publication on %s during prior response settlement',
+    async (failure) => {
+      const { f, prior, fresh, start } = await fixture();
+      const transfer = pinned(f, prior, '/account/data');
+      const controller = new AbortController();
+      try {
+        const challenge = await start();
+        f.advance(1_000);
+        f.provider.redeem.mockResolvedValueOnce({
+          ...fresh,
+          ...(failure === 'access expiry' ? { accessExpiresAt: 3_000 } : {}),
+          ...(failure === 'refresh expiry' ? { refreshExpiresAt: 3_000 } : {}),
+        });
+        const completed = vi.fn();
+        const pending = challenge
+          .callback(undefined, undefined, controller.signal)
+          .finally(completed);
+        await vi.waitFor(() => expect(transfer.signal.aborted).toBe(true));
+        if (failure === 'cancel') controller.abort();
+        else if (failure === 'logout') {
+          const { issuer, subject, sid } = fresh.identity;
+          f.store.applyProviderLogout({
+            issuer,
+            subject,
+            sid,
+            jti: 'during-settlement',
+            fingerprint: 'a'.repeat(64),
+            issuedAt: epoch * 1000 + 2_000,
+            expiresAt: epoch * 1000 + 120_000,
+          });
+        } else f.advance(failure === 'entry expiry' ? BFF_LIMITS.transactionMs : 1_000);
+        expect(completed).not.toHaveBeenCalled();
+        transfer.wire.drainCallbacks();
+        const response = (await pending)!;
+        expect(response.headers.get('location')).toBe('/api/auth/signin');
+        expect(response.headers.getSetCookie()).toEqual([
+          expect.stringContaining(challenge.name + '=;'),
+        ]);
+        expect(f.store.counts().owners).toBe(0);
+      } finally {
+        transfer.wire.destroy();
+        transfer.wire.drainCallbacks();
+        await transfer.cleaned;
       }
     },
   );
@@ -270,43 +377,111 @@ describe('ADR-0110 retained interactive re-entry', () => {
     expect(f.store.counts().owners).toBe(0);
   });
 
-  it('aborts a stalled retained transfer at access expiry before the entry deadline', async () => {
-    const { f, previous } = await fixture(async () => ({
-      kind: 'success',
-      status: 200,
-      data: { version: '1' },
-      etag: null,
-      location: null,
-      replayed: false,
-    }));
-    f.provider.redeem.mockResolvedValueOnce({ ...previous, accessExpiresAt: 65_000 });
-    const prior = await f.enter();
-    const transfer = pinned(f, prior, '/account/data');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await f.store.retainedDataRequest(
-        prior.binding,
-        bffSource,
-        {
-          kind: 'mintRetainedDataExportTicket',
-          group: 'tenant',
-          id: 'request',
-        },
-        prior.finished.entry.csrfToken,
-        transfer.signal,
-      );
-      vi.advanceTimersByTime(65_000 - 1_123 - 1);
-      expect(transfer.signal.aborted).toBe(false);
-      vi.advanceTimersByTime(1);
-      expect(transfer.signal.aborted).toBe(true);
-      expect(transfer.wire.destroyed).toBe(true);
-    } finally {
-      vi.useRealTimers();
-      transfer.wire.destroy();
-      transfer.wire.drainCallbacks();
-      await transfer.cleaned;
-    }
-  });
+  it.each(['data', 'consents'])(
+    'shortens all outstanding views after a %s read refresh and never extends them',
+    async (kind) => {
+      const { f, previous } = await fixture(retainedPage);
+      f.provider.redeem.mockResolvedValueOnce({ ...previous, accessExpiresAt: 55_000 });
+      const prior = await f.enter();
+      const data = pinned(f, prior, '/account/data');
+      const consent = pinned(f, prior, '/account/consents');
+      const csrf = prior.finished.entry.csrfToken;
+      const read = () =>
+        kind === 'data'
+          ? f.store.retainedDataRequest(
+              prior.binding,
+              bffSource,
+              { kind: 'listRetainedDataRequestScopes' },
+              csrf,
+              data.signal,
+            )
+          : f.store.retainedConsent(
+              prior.binding,
+              bffSource,
+              { kind: 'listOwnConsentScopes' },
+              csrf,
+              consent.signal,
+            );
+      f.provider.refresh.mockResolvedValueOnce({
+        ...previous,
+        accessExpiresAt: 54_000,
+        refreshExpiresAt: 58_000,
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await read();
+        expect(f.provider.refresh).toHaveBeenCalledTimes(1);
+        for (const view of [data, consent]) {
+          expect(view.retention.remainingMs).toBe(58_000 - 1_123);
+          expect(view.retention.expiresAt).toBe(epoch * 1000 + 58_000);
+        }
+        f.advance(1_000);
+        vi.advanceTimersByTime(1_000);
+        await read();
+        expect(f.provider.refresh).toHaveBeenCalledTimes(2);
+        for (const view of [data, consent]) {
+          expect(view.retention.remainingMs).toBe(58_000 - 2_123);
+          expect(view.retention.expiresAt).toBe(epoch * 1000 + 58_000);
+        }
+        vi.advanceTimersByTime(58_000 - 2_123 - 1);
+        for (const view of [data, consent]) expect(view.signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+        for (const view of [data, consent]) expect(view.signal.aborted).toBe(true);
+      } finally {
+        vi.useRealTimers();
+        for (const view of [data, consent]) {
+          view.wire.destroy();
+          view.wire.drainCallbacks();
+          await view.cleaned;
+        }
+      }
+    },
+  );
+
+  it.each(['access', 'refresh'])(
+    'aborts a stalled retained transfer at %s expiry before the entry deadline',
+    async (kind) => {
+      const { f, previous } = await fixture(async () => ({
+        kind: 'success',
+        status: 200,
+        data: { version: '1' },
+        etag: null,
+        location: null,
+        replayed: false,
+      }));
+      f.provider.redeem.mockResolvedValueOnce({
+        ...previous,
+        accessExpiresAt: kind === 'access' ? 65_000 : 55_000,
+      });
+      f.provider.refresh.mockResolvedValueOnce({ ...previous, refreshExpiresAt: 65_000 });
+      const prior = await f.enter();
+      const transfer = pinned(f, prior, '/account/data');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await f.store.retainedDataRequest(
+          prior.binding,
+          bffSource,
+          {
+            kind: 'mintRetainedDataExportTicket',
+            group: 'tenant',
+            id: 'request',
+          },
+          prior.finished.entry.csrfToken,
+          transfer.signal,
+        );
+        vi.advanceTimersByTime(65_000 - 1_123 - 1);
+        expect(transfer.signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(transfer.signal.aborted).toBe(true);
+        expect(transfer.wire.destroyed).toBe(true);
+      } finally {
+        vi.useRealTimers();
+        transfer.wire.destroy();
+        transfer.wire.drainCallbacks();
+        await transfer.cleaned;
+      }
+    },
+  );
 
   it('keeps one credential through a pinned retained ticket and releases it after response cleanup', async () => {
     const retained = vi.fn<NativeRetainedDataRequestCaller>(async () => ({

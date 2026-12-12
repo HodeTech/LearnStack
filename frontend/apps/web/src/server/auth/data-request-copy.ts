@@ -35,6 +35,7 @@ export const dataRequestKeys = [
   'scope.entry_tenant',
   'scope.entry_organization',
   'scope.entry_names',
+  'scope.entry_reference',
   'scope.entry_empty',
   'scope.view',
   'scope.entry_selected_tenant',

@@ -1038,8 +1038,10 @@ person. A receipt names its subject by the frozen Membership, so the list names 
 the same audited member read the member page makes, and never reads a subject known to
 be Revoked, whose detail the API refuses. The member section files an export for that
 Membership. A Revoked Membership has no member page, so a successful revocation leads to
-the erasure page, which reads nothing about it and files the erasure behind an explicit
-confirmation that states what is erased and kept and the 24-hour window. Only the
+the erasure page. The same page accepts a prior revocation's exact Membership ID.
+The scoped `ReadRevokedMembershipForErasure` read returns only the matched ID,
+status and revocation time. Filing requires explicit confirmation of what is erased
+and kept and the 24-hour window. Only the
 administrator who filed a request sees its cancel and revoke forms. Each refusal reason
 of these routes has its own sentence; the copy shares the person's catalogue where the
 wording is the same.

@@ -138,19 +138,29 @@ export async function verifyRetainedActivity(page, site, host) {
   await open(page, origin + activity);
   assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
   await page.keyboard.press('Tab');
+  assert.equal(await page.locator('a[href="#main"]:focus').count(), 1);
+  await page.keyboard.press('Enter');
+  await page.locator('main#main:focus').waitFor();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('details[open]').count(), 1);
   await page.locator('a[href="/api/auth/signin"]').click();
   await page.getByRole('button').click();
   await page.waitForURL(origin + '/api/auth/entry');
-  await page.clock.install();
+  // A fast browser clock must still receive the server's full remaining budget.
+  await page.clock.install({ time: new Date(Date.now() + 300_000) });
   const before = await host.advance(0);
   await open(page, origin + '/account/data');
   assert.equal(await page.locator('main').getAttribute('data-data-request-view'), 'entry_scopes');
+  const branch = page.locator('main code[dir="ltr"]');
+  const reference = await branch.textContent();
+  assert.match(reference, /^[0-9A-F]{4}(?:-[0-9A-F]{4}){2}$/);
   await page.getByRole('button', { name: /Branch <West>/ }).click();
   await page.locator('main[data-data-request-view="entry"]').waitFor();
+  assert.equal(await branch.textContent(), reference);
   await page.locator('a[href*="step=closure"]').click();
   await page.locator('main[data-data-request-view="entry_closure"]').waitFor();
+  assert.equal(await branch.textContent(), reference);
   await checkContinuation(page, 'data');
   assert.equal(await page.getByRole('checkbox').count(), 2);
   const warning = page.locator('#entry-warning[aria-live="polite"]');
@@ -178,6 +188,7 @@ export async function verifyRetainedActivity(page, site, host) {
   await page.waitForURL(origin + activity);
   assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
   assert.equal(await page.locator('a[href="/api/auth/signin"]').count(), 1);
+  assert.equal((await page.content()).includes(reference), false);
   assert.doesNotMatch(
     await page.content(),
     /Fixture purpose notice|membershipId|idempotencyKey|Branch &lt;West&gt;/,

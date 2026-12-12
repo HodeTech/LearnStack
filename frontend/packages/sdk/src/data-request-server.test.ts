@@ -1153,7 +1153,7 @@ describe('ADR-0110 response boundaries', () => {
     });
   });
   it('accepts just the optional display name on the label read', async () => {
-    for (const displayName of [null, 'Merkez', 'x'.repeat(200)]) {
+    for (const displayName of [null, 'Merkez', 'West\nCampus', 'Batı\tBinası', 'x'.repeat(200)]) {
       const { sdk } = sdkWith(json({ displayName }));
       expect((await sdk.readRetainedDataRequestScopeLabel(organization)).kind).toBe('success');
     }

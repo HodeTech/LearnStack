@@ -7049,7 +7049,13 @@ each refused with its own `23514` message:
   ([ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md)
   § 10);
 - every participant tenant's key is held exclusively
-  (`User closure tenant fence refused.`).
+  (`User closure tenant fence refused.`);
+- [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  requires a closure of this User. Begin needs a `scheduled` row due by
+  `clock_timestamp()`. Finalize needs a `fulfilling` row, even when it
+  completes additional scheduled siblings. Update the User before the
+  witnessing request in the same transaction. The trigger refuses a
+  missing witness with `User closure request witness refused.`.
 
 The function then stamps `row_version` one higher, `updated_at` from the database
 clock, never earlier than the row's last stamp, and `updated_by` as
@@ -7086,12 +7092,9 @@ begun, so Finalize completes every one of them with the one it finalizes, under 
 same witnesses, and none stays open behind a closed account. Every other arrow, kind,
 origin and status stays refused. The
 application role's arrows include none of these four, and its `UPDATE` arm refuses
-every write of a closure's row but one that keeps it `scheduled` or cancels it
-(`Data request transition refused.`), so a closure the platform made `fulfilling` is
-written by these arrows alone; its own refusal record
-([ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) § 7)
-still admits a code on a scheduled request, a closure's included, and no
-application path writes one on a closure.
+every closure update except cancellation of a scheduled request
+(`Data request transition refused.`). Only the platform arm records a
+refusal on a scheduled closure or advances a fulfilling closure.
 
 ### The User status witness
 

@@ -799,24 +799,35 @@ describe('the retained entry’s documents', () => {
     render({ mode: 'entry', scope: null, group: 'tenant', ...value });
 
   it('introduces the chooser for every membership status and names its own title', () => {
-    const document = entry({
-      group: null,
-      requests: null,
-      scopes: {
-        items: [
-          { tenantId: '019a154b-0000-7000-8000-0000000000a0', organizationId: null },
-          {
-            tenantId: '019a154b-0000-7000-8000-0000000000a0',
-            organizationId: '019a154b-0000-7000-8000-0000000000a1',
-          },
+    const document = documentOf({
+      kind: 'page',
+      scopeLabels: new Map([
+        [
+          '019a154b-0000-7000-8000-0000000000a1',
+          { reference: '1234-ABCD-5678', displayName: null },
         ],
-        pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
-      },
+      ]),
+      page: page({
+        mode: 'entry',
+        scope: null,
+        group: null,
+        requests: null,
+        scopes: {
+          items: [
+            { tenantId: '019a154b-0000-7000-8000-0000000000a0', organizationId: null },
+            {
+              tenantId: '019a154b-0000-7000-8000-0000000000a0',
+              organizationId: '019a154b-0000-7000-8000-0000000000a1',
+            },
+          ],
+          pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+        },
+      }),
     });
     expect(document.body.textContent).toContain(en.scope.entry_intro);
     expect(en.scope.entry_intro).not.toMatch(/^Your membership here is/);
     expect(document.title).toBe(en.scope.entry_choose + ' – ' + en.common.title);
-    // Each button is named by its own text and the place it opens; the numbering restarts per page.
+    // Each button is named by its own text and the place it opens; the code follows the selection.
     const buttons = [...document.querySelectorAll('section button')];
     expect(
       buttons.map((button) =>
@@ -828,20 +839,24 @@ describe('the retained entry’s documents', () => {
       ),
     ).toEqual([
       en.scope.view + ' ' + en.scope.entry_tenant,
-      en.scope.view + ' ' + en.scope.entry_organization + ' 1',
+      en.scope.view +
+        ' ' +
+        en.scope.entry_organization +
+        ' 1234-ABCD-5678 — ' +
+        en.scope.entry_names,
     ]);
     expect(document.body.textContent).toContain(en.scope.entry_names);
   });
 
-  it('escapes names for the exact retained branch and uses the localized page number for an unavailable label', () => {
+  it('escapes names for the exact retained branch and uses the localized fallback with an entry-specific code', () => {
     const id = '019a154b-0000-7000-8000-000000000011';
     const other = '019a154b-0000-7000-8000-000000000012';
     const tenantId = '019a154b-0000-7000-8000-000000000013';
     const scopeLabels = new Map([
-      [tenantId, 'Unrelated'],
-      [id, '<img src=x>'],
-      [other, ' '],
-      ['tenant', 'Never used'],
+      [tenantId, { reference: '0000-0000-0000', displayName: 'Unrelated' }],
+      [id, { reference: 'AABB-CCDD-EEFF', displayName: '<img src=x>' }],
+      [other, { reference: '9999-8888-7777', displayName: ' ' }],
+      ['tenant', { reference: '1111-2222-3333', displayName: 'Never used' }],
     ]);
     const chooser = documentOf(
       {
@@ -866,8 +881,12 @@ describe('the retained entry’s documents', () => {
     );
     expect(chooser.querySelector('img')).toBeNull();
     expect(chooser.body.textContent).toContain(tr.scope.entry_tenant);
-    expect(chooser.body.textContent).toContain(tr.scope.entry_organization + ' 1 — <img src=x>');
-    expect(chooser.body.textContent).toContain(tr.scope.entry_organization + ' 2');
+    expect(chooser.body.textContent).toContain(
+      tr.scope.entry_organization + ' AABB-CCDD-EEFF — <img src=x>',
+    );
+    expect(chooser.body.textContent).toContain(
+      tr.scope.entry_organization + ' 9999-8888-7777 — ' + tr.scope.entry_names,
+    );
     expect(chooser.querySelector('bdi')?.textContent).toBe('<img src=x>');
     expect(chooser.body.textContent).not.toMatch(/Unrelated|Never used/);
     const selected = documentOf({
@@ -877,6 +896,18 @@ describe('the retained entry’s documents', () => {
     });
     expect(selected.querySelector('bdi')?.textContent).toBe('<img src=x>');
     expect(selected.querySelector('img')).toBeNull();
+    expect(selected.querySelector('code')?.textContent).toBe('AABB-CCDD-EEFF');
+    for (const reference of [undefined, '<script>', id]) {
+      expect(() =>
+        documentOf({
+          kind: 'page',
+          page: page({ mode: 'entry', scope: null, group: id }),
+          scopeLabels: reference
+            ? new Map([[id, { reference, displayName: 'Only one' }]])
+            : new Map(),
+        }),
+      ).toThrow('Data request response unavailable');
+    }
   });
 
   it('keeps a late confirmation available without copying it into continuation', () => {

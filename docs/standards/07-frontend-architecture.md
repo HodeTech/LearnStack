@@ -1324,6 +1324,9 @@ A group page reads a label only after the API admits its request list.
 No label comes from the browser or falls back to a lookup outside the
 retained caller. Show a localized fallback when no name is available.
 Stop further optional calls when the service or shared quota is unavailable.
+Show a distinct branch reference on the chooser, selected view and confirmation
+even for duplicate or missing names. Derive it at the BFF for this entry and
+admitted group. Never submit it as a selector. A fresh entry changes the reference.
 
 **Download.** [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md)
 uses the live `POST /api/v1/identity/me/data-requests/{id}/artifact/chunk-batches`
@@ -1360,8 +1363,9 @@ its credential until it ends or effective expiry, whichever comes first.
 - **Pause.** Each batch is one request against the shared visitor and
   peer budgets. A 429 or a retryable 503 with `Retry-After` pauses the
   relay for one to sixty seconds (five for a 429 without a usable hint).
-  Repeat the unconsumed range. A pause spends no resume and cannot run
-  past the owner deadline. Before headers cap the first wait at one minute.
+  Repeat the unconsumed range. A pause spends no resume and cannot
+  reach the owner deadline. Before headers allow up to one minute of
+  cumulative pauses, including a single 60-second wait.
 - **Stall.** A write or the end that makes no progress for 60 seconds, or is still
   pending at the deadline, destroys the connection like any failure after the headers:
   a client that stops reading holds no snapshot credit or plaintext beyond it.

@@ -19,6 +19,16 @@ function continuation(activity: Activity, csrf: string, phrase: DataRequestCopy)
     <button type="submit">${escape(label)}</button></form>`;
 }
 
+export const skipStyles =
+  'main:focus{outline:none}.skip{position:absolute;left:1rem;top:-10rem;background:#fff;padding:.75rem;z-index:1}.skip:focus{top:1rem}';
+export function skipToMain(phrase: DataRequestCopy) {
+  return (
+    '<a class="skip" href="#main">' +
+    escape(phrase('common.skip')) +
+    '</a><main id="main" tabindex="-1">'
+  );
+}
+
 /** A fixed GET remains useful after the optional proof expires. It never fetches or renders a record. */
 export function activityDocument({ locale, phrase }: Messages, csrf?: string): string {
   const text = (key: DataRequestKey) => escape(phrase(key));
@@ -28,8 +38,8 @@ export function activityDocument({ locale, phrase }: Messages, csrf?: string): s
   return `<!doctype html><html lang="${locale}" dir="ltr"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
     <title>${text('activity.title')}</title>
-    <style>body{font:1rem/1.6 system-ui,sans-serif;color:#152238;background:white;margin:2rem auto;padding:0 1rem;max-width:44rem;overflow-wrap:anywhere}h1,h2{line-height:1.25}a{color:#114499}button,summary,a{font:inherit;min-height:44px;cursor:pointer;padding:.5rem 0}button{max-width:100%;padding:.5rem 1rem;border:2px solid currentColor;border-radius:.25rem;background:white;color:#152238}summary{font-weight:bold}details{border-top:1px solid #8a94a6}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}</style>
-    </head><body><main><h1>${text('activity.title')}</h1>${paragraph('activity.intro')}
+    <style>body{font:1rem/1.6 system-ui,sans-serif;color:#152238;background:white;margin:2rem auto;padding:0 1rem;max-width:44rem;overflow-wrap:anywhere}h1,h2{line-height:1.25}a{color:#114499}button,summary,a{font:inherit;min-height:44px;cursor:pointer;padding:.5rem 0}button{max-width:100%;padding:.5rem 1rem;border:2px solid currentColor;border-radius:.25rem;background:white;color:#152238}summary{font-weight:bold}details{border-top:1px solid #8a94a6}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}${skipStyles}</style>
+    </head><body>${skipToMain(phrase)}<h1>${text('activity.title')}</h1>${paragraph('activity.intro')}
     <h2>${text('activity.prepare')}</h2>${paragraph('activity.guidance')}
     ${instructions('export.title', ['export.description', 'export.audit_note', 'export.timing', 'activity.restart'])}
     ${instructions('erasure.title', ['erasure.summary', 'erasure.timing', 'erasure.erased_profile', 'erasure.erased_roles', 'erasure.erased_exports', 'erasure.erased_invitations', 'erasure.kept_intro', 'erasure.kept_consent', 'erasure.kept_invitations', 'erasure.kept_audit', 'erasure.kept_attribution', 'erasure.kept_receipt', 'erasure.kept_uncounted', 'erasure.kept_partial'])}
@@ -48,17 +58,17 @@ export function activityLink(phrase: DataRequestCopy) {
 const warningLead = 120_000;
 
 /**
- * One nonce-bound script alongside the history guard. Limit the browser clock by the server-supplied
- * remaining budget as well. A suspended tab rechecks immediately on visibility/focus. No polling or focus move.
+ * Only elapsed time consumes the server budget. A fixed skew cannot end a valid session.
+ * The wall clock covers sleep where the monotonic clock pauses. A rollback cannot buy more time.
  */
-function deadlineSource(ends: number, remaining: number) {
+function deadlineSource(remaining: number) {
   return `(()=>{
-    const started=performance.now();
+    const started=performance.now(),wallStart=Date.now();
     let timer, expired=false;
     const check=()=>{
       if(expired)return;
       clearTimeout(timer);
-      const left=Math.min(${ends}-Date.now(),${remaining}-(performance.now()-started));
+      const left=${remaining}-Math.max(Date.now()-wallStart,performance.now()-started);
       if(left<=0){
         expired=true;
         document.documentElement.style.visibility='hidden';
@@ -106,7 +116,7 @@ export function retainedDeadline(
         }).format(minutes);
   const warning = escape(phrase('activity.warning'));
   return {
-    source: deadlineSource(ends, budget),
+    source: deadlineSource(budget),
     noscript: `<noscript><meta http-equiv="refresh" content="${Math.floor(budget / 1000)};url=/account/activity"></noscript>`,
     panel: `<div class="notice"><p>${escape(phrase('scope.entry_time_limit'))}</p>
       <dl><dt>${escape(phrase('scope.entry_time_until'))}</dt><dd><time datetime="${until.toISOString()}">${escape(time)} UTC</time></dd>

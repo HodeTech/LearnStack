@@ -20,8 +20,9 @@ Authentication, the token profile and how a grant is given are in
 [Platform operator access](operator-access.md). The served operator document,
 `platform-v1`, is the contract for these routes, and it is the only client there is.
 
-Begin runs on `ConnectionStrings:PlatformAdmin` and needs the Identity migrations up to
-`20261123130000_harden_closure_request_guard` applied: without
+Begin runs on `ConnectionStrings:PlatformAdmin`. Apply the Identity migrations through
+`20261212080200_require_account_closure_witness` for both Begin and Finalize.
+The User transition requires a due or fulfilling request of that person. Without
 `20261123100000_admit_account_closure` the platform role cannot read the person's
 Memberships, and the act fails with a permission error, a `500` named in the API's log.
 Its fan-out runs on the application role, as each group's own act, and needs
@@ -31,8 +32,7 @@ a `500` before it enters the platform scope, so nothing changes. Begin also asks
 person's identity-provider account: with no client secret configured, or for a provider
 identifier the client refuses, a Begin of a closure that has not begun is refused on
 `errors.provider` before anything changes (a repeat of a begun closure resumes and
-asks nothing). Finalize runs on the same credential and needs the Identity migrations
-through `20261211234500_force_closure_receipt_row_security`. It checks that receipt
+asks nothing). Finalize runs on the same platform credential. It checks that receipt
 storage has forced row security and that the platform role can read and insert
 receipts before it redacts audit rows or calls the account removal client.
 
@@ -78,6 +78,13 @@ admits no session, and no in-product status remains
   then withdraws it). You need do nothing: the group's erasure job ends both. Closing
   them needs a read of the person's account status in those two jobs, which
   [Phase 03](../roadmap/phase-03-identity-admin.md) owns.
+- **A tenant where the person never held a Membership.** A refused invitation
+  can leave an actor row there. Finalize covers Membership tenants and the
+  platform sentinel. The other tenant's row retains the actor reference,
+  IP address, user agent and any captured e-mail. Treat it as linkable data.
+  [Phase 11 Data Operations](../roadmap/phase-11-production-hardening.md)
+  owns its retention and purge under
+  [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
 - **Three records this closure leaves as they are.** An administrator who files an
   export or an erasure for a closed person's Revoked Membership is refused with `409`
   `lockey_subject_not_admitted`, and the refusal's row in that tenant names the

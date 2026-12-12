@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
@@ -21,6 +21,7 @@ import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-i
 import type { BffHttpRequest } from './http-input.js';
 import { DATA_REQUEST_DOCUMENT_PATHS } from './http-paths.js';
 import { BffInputError } from './input-error.js';
+import { NativeApiError } from './native-contract.js';
 import type {
   NativeOperationResult,
   OwnDataRequestOperation,
@@ -180,6 +181,16 @@ export function createNativeDataRequestHandler(
 ) {
   const providerOrigin = checkProviderOrigin(input.providerOrigin);
   const select = prepareDataRequestCatalogues(input.catalogues);
+  // These display-only codes are scoped to one admitted entry and cannot select or authorize a group.
+  // A dedicated server key keeps them independent of cursor encryption and browser-visible values.
+  const referenceKey = randomBytes(32);
+  const branchReference = (owner: SessionBinding, group: string) => {
+    const digest = createHmac('sha256', referenceKey)
+      .update(JSON.stringify([owner.host, owner.handle, group]))
+      .digest('hex')
+      .toUpperCase();
+    return digest.slice(0, 4) + '-' + digest.slice(4, 8) + '-' + digest.slice(8, 12);
+  };
   const now = input.now ?? Date.now;
   return async (
     binding: IngressContext,
@@ -587,16 +598,38 @@ export function createNativeDataRequestHandler(
       }
       // Each opt-in label is a separate sensitive read in a witnessed group. Bound
       // fan-out per page and skip the tenant-wide group, which has no organization.
-      const scopeLabels = new Map<string, string>();
+      const scopeLabels = new Map<string, { reference: string; displayName: string | null }>();
       if (currentMode === 'entry') {
         const groups = scopes ? scopes.items.map((item) => item.organizationId) : [group];
-        for (const selectedGroup of groups) {
-          if (!selectedGroup || selectedGroup === 'tenant') continue;
+        // Every admitted branch has a reference even when the optional reads stop early.
+        for (const id of groups) {
+          if (id && id !== 'tenant')
+            scopeLabels.set(id, {
+              reference: branchReference(currentOwner, id),
+              displayName: null,
+            });
+        }
+        for (const [selectedGroup, branch] of scopeLabels) {
           lease.signal.throwIfAborted();
-          const label = await retained({
-            kind: 'readRetainedDataRequestScopeLabel',
-            group: selectedGroup,
-          });
+          let label: NativeOperationResult;
+          try {
+            label = await retained({
+              kind: 'readRetainedDataRequestScopeLabel',
+              group: selectedGroup,
+            });
+          } catch (error) {
+            lease.signal.throwIfAborted();
+            if (error instanceof NativeApiError && (error.status === 401 || error.status === 403))
+              throw error;
+            if (
+              (error instanceof NativeApiError || error instanceof BffSessionError) &&
+              (error.reason === 'transport' || error.reason === 'deadline')
+            )
+              break;
+            throw error;
+          }
+          lease.signal.throwIfAborted();
+          if (label.kind === 'cancelled') throw new BffSessionError('cancelled');
           if (label.kind !== 'success') {
             // A missing name must not hide the person's authorized scopes. Stop
             // further optional reads when the shared budget or service is unavailable.
@@ -608,7 +641,7 @@ export function createNativeDataRequestHandler(
             break;
           }
           const { displayName } = label.data as RetainedDataRequestScopeLabel;
-          if (displayName) scopeLabels.set(selectedGroup, displayName);
+          branch.displayName = displayName;
         }
       }
       const snapshot: NativeDataRequestSnapshot = lease.publish({
@@ -640,7 +673,7 @@ export function createNativeDataRequestHandler(
           kind: 'page',
           page: snapshot,
           scopeLabels,
-          entryRemainingMs: monotonicDeadline - performance.now(),
+          entryRemainingMs: Math.min(retention.remainingMs, monotonicDeadline - performance.now()),
         }),
       );
     } catch (error) {

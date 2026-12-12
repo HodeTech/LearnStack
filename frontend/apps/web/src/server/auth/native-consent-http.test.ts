@@ -212,6 +212,9 @@ describe('independent retained consent native shell', () => {
     const html = wire.chunks.join('');
     expect(wire.statusCode).toBe(200);
     expect(wire.headers.get('referrer-policy')).toBe('strict-origin');
+    expect(html).toContain(
+      '<a class="skip" href="#main">' + trData.common.skip + '</a><main id="main" tabindex="-1">',
+    );
     expect(html).toContain(tr.consents.title);
     expect(html).toContain('Rızayı geri çek');
     expect(html).not.toContain('İzni geri çek');

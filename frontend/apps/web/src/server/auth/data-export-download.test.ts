@@ -751,7 +751,7 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
     expect(Buffer.concat(out.written).equals(bundle())).toBe(true);
   });
 
-  it('pauses before the headers too, but refuses cleanly when the first chunk cannot start within a minute', async () => {
+  it('caps cumulative initial pauses at one minute without starting an incomplete attachment', async () => {
     const now = paced();
     let out = sink();
     let refused = false;
@@ -774,16 +774,60 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
     expect(out.events[0]).toBe('begin:' + (2 * full + 7));
 
     out = sink();
+    const busy = limited(41);
+    const answers = [limited(20), busy];
+    const stopped = relay({
+      read: async (_ticket, index) => answers.shift() ?? chunk(index),
+      sink: out,
+      now,
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await stopped).toEqual({ kind: 'refused', stage: 'chunk', result: busy });
+    expect(out.begin).not.toHaveBeenCalled();
+    expect(Date.now()).toBe(start + 40_000);
+  });
+
+  it('retries the same first batch after a full minute even when the first call took time', async () => {
+    const now = paced();
+    const out = sink();
+    const reads: [string, number][] = [];
+    const run = relay({
+      read: async (value, index) => {
+        reads.push([value, index]);
+        if (reads.length === 1) {
+          vi.setSystemTime(start + 250);
+          return limited(60);
+        }
+        return chunk(index);
+      },
+      sink: out,
+      now,
+      ownerDeadline: start + 300_000,
+    });
+    await flush();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(reads).toEqual([[ticket, 0]]);
+    expect(out.begin).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run).toEqual({ kind: 'completed' });
+    expect(reads).toEqual([
+      [ticket, 0],
+      [ticket, 0],
+      [ticket, 1],
+      [ticket, 2],
+    ]);
+    expect(Buffer.concat(out.written).equals(bundle())).toBe(true);
+  });
+
+  it('refuses a full-minute first pause at the owner deadline', async () => {
+    const now = paced();
+    const out = sink();
     const busy = limited(60);
     expect(
-      await relay({
-        read: async (_ticket, index) => (index === 0 ? busy : chunk(index)),
-        sink: out,
-        now,
-      }),
+      await relay({ read: async () => busy, sink: out, now, ownerDeadline: start + 60_000 }),
     ).toEqual({ kind: 'refused', stage: 'chunk', result: busy });
     expect(out.begin).not.toHaveBeenCalled();
-    expect(Date.now()).toBe(start + 20_000);
+    expect(Date.now()).toBe(start);
   });
 
   it('ends a pause at once when the response is cancelled', async () => {

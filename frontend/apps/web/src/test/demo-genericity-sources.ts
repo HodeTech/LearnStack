@@ -838,7 +838,7 @@ export function productionDemoSources(
       proofHarness &&
       (
         [
-          [path, 'd217cc042e967a01a245ed4d1915a068baa697498d4e2cf397032b195ec432eb'],
+          [path, '4bd01b6e8da18086137b72c2a273ad8dff092ffc21722a538aa4b599238442ee'],
           [
             'frontend/apps/web/scripts/bff-proof-host.mjs',
             '290edcf1b04f9198c15ebc4216ac4a0b41237c94380266f65faf944e495116e5',

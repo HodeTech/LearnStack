@@ -1,4 +1,4 @@
-import { fields, identifier, text, version } from './administration-policy.js';
+import { displayName, fields, identifier, text, version } from './administration-policy.js';
 
 /** Closed validation of the subject data-request wire (ADR-0106 §§ 8–9, ADR-0107 §§ 4 and 6). */
 export const DATA_REQUEST_KINDS = ['export', 'erasure', 'closure'] as const;
@@ -220,7 +220,7 @@ export function subjectDataRequestPage(value: unknown, maximum: number): boolean
 }
 export function retainedScopeLabel(value: unknown): boolean {
   return (
-    fields(value, ['displayName']) && (value.displayName === null || text(value.displayName, 200))
+    fields(value, ['displayName']) && (value.displayName === null || displayName(value.displayName))
   );
 }
 export function retainedScopePage(value: unknown): boolean {

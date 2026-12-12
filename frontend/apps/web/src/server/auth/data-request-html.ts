@@ -2,7 +2,7 @@ import type { OwnDataRequest } from '@learnstack/sdk/administration-server';
 
 import type { DataRequestCopy, DataRequestKey } from './data-request-copy.js';
 import type { NativeDataRequestSnapshot } from './page-contract.js';
-import { activityLink, retainedDeadline } from './retained-activity-html.js';
+import { activityLink, retainedDeadline, skipStyles } from './retained-activity-html.js';
 
 const uuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -28,7 +28,10 @@ export type DataRequestDocument =
   | Readonly<{
       kind: 'page';
       page: DataRequestPage;
-      scopeLabels?: ReadonlyMap<string, string>;
+      scopeLabels?: ReadonlyMap<
+        string,
+        Readonly<{ reference: string; displayName: string | null }>
+      >;
       entryRemainingMs?: number;
     }>
   | Readonly<{ kind: 'signin' }>
@@ -55,7 +58,7 @@ const hidden = (name: string, value: string) =>
   '<input type="hidden" name="' + name + '" value="' + escape(value) + '">';
 const proof = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 
-const css = `*{box-sizing:border-box}html{color:#152238;background:#fff}body{margin:0;font:1rem/1.6 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:2rem auto;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25}a{color:#114499;text-underline-offset:.15em}a.action{display:inline-flex;align-items:center;min-height:44px;padding-block:.25rem}button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;max-width:100%;padding:.5rem 1rem;font:inherit;white-space:normal;color:#152238;background:#fff;border:2px solid currentColor;border-radius:.25rem;cursor:pointer}button.danger{color:#8a1c1c}section,article{margin-block:1.5rem}section>h2{border-top:1px solid #8a94a6;padding-top:1rem}ul.requests{list-style:none;padding:0}ul.requests>li{border:1px solid #8a94a6;border-radius:.5rem;padding:0 1rem;margin-block:1rem}dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:700}dd{margin:0}.status{display:flex;gap:.5rem;align-items:center;font-weight:700}.status svg{flex:none;width:1.25rem;height:1.25rem}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}fieldset{border:2px solid currentColor;border-radius:.5rem;margin-block:1rem;padding:.5rem 1rem}legend{font-weight:700;padding-inline:.25rem}label.check{display:flex;gap:.75rem;align-items:flex-start;min-height:44px;padding-block:.5rem;cursor:pointer}label.check input{flex:none;width:1.5rem;height:1.5rem;margin:.1rem 0 0}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}main:focus{outline:none}.skip{position:absolute;left:1rem;top:-10rem;background:#fff;padding:.75rem;z-index:1}.skip:focus{top:1rem}@media (max-width:30rem){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:.5rem}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}`;
+const css = `*{box-sizing:border-box}html{color:#152238;background:#fff}body{margin:0;font:1rem/1.6 system-ui,sans-serif}main{width:min(100% - 2rem,48rem);margin:2rem auto;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25}a{color:#114499;text-underline-offset:.15em}a.action{display:inline-flex;align-items:center;min-height:44px;padding-block:.25rem}button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;max-width:100%;padding:.5rem 1rem;font:inherit;white-space:normal;color:#152238;background:#fff;border:2px solid currentColor;border-radius:.25rem;cursor:pointer}button.danger{color:#8a1c1c}section,article{margin-block:1.5rem}section>h2{border-top:1px solid #8a94a6;padding-top:1rem}ul.requests{list-style:none;padding:0}ul.requests>li{border:1px solid #8a94a6;border-radius:.5rem;padding:0 1rem;margin-block:1rem}dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:700}dd{margin:0}.status{display:flex;gap:.5rem;align-items:center;font-weight:700}.status svg{flex:none;width:1.25rem;height:1.25rem}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}fieldset{border:2px solid currentColor;border-radius:.5rem;margin-block:1rem;padding:.5rem 1rem}legend{font-weight:700;padding-inline:.25rem}label.check{display:flex;gap:.75rem;align-items:flex-start;min-height:44px;padding-block:.5rem;cursor:pointer}label.check input{flex:none;width:1.5rem;height:1.5rem;margin:.1rem 0 0}form{margin-block:1rem}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}${skipStyles}@media (max-width:30rem){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:.5rem}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}`;
 
 /** Inline, presentational glyphs; the status text beside each one carries the meaning. */
 const icons = {
@@ -403,8 +406,17 @@ export function renderDataRequestDocument(
       );
     }
     const branchLabel = (id: string) => {
-      const name = document.scopeLabels?.get(id)?.trim();
-      return name ? '<bdi>' + escape(name) + '</bdi>' : null;
+      const label = document.scopeLabels?.get(id);
+      if (!label || !/^[0-9A-F]{4}(?:-[0-9A-F]{4}){2}$/.test(label.reference))
+        throw new Error('Data request response unavailable');
+      const name = label.displayName?.trim();
+      return (
+        text('scope.entry_organization') +
+        ' <code dir="ltr">' +
+        label.reference +
+        '</code> — ' +
+        (name ? '<bdi>' + escape(name) + '</bdi>' : text('scope.entry_names'))
+      );
     };
     const scopeText = entry
       ? '<p>' +
@@ -415,11 +427,14 @@ export function renderDataRequestDocument(
           : '<p><strong>' +
             (group === 'tenant'
               ? text('scope.entry_selected_tenant')
-              : text('scope.entry_selected_organization') +
-                (branchLabel(group) ? ' — ' + branchLabel(group) : '')) +
+              : text('scope.entry_selected_organization') + ' — ' + branchLabel(group)) +
             '</strong></p><p><a class="action" href="/account/data">' +
             text('scope.change') +
             '</a></p>') +
+        (group !== 'tenant' &&
+        (group !== null || page.scopes?.items.some((item) => item.organizationId !== null))
+          ? '<p>' + text('scope.entry_reference') + '</p>'
+          : '') +
         (deadline?.panel ?? '')
       : '<p>' +
         (page.scope === 'organization'
@@ -434,7 +449,6 @@ export function renderDataRequestDocument(
       const scopes = page.scopes;
       if (!scopes) throw new Error('Data request response unavailable');
       title = resultTitle(phrase('scope.entry_choose') + ' – ' + title);
-      let branch = 0;
       body =
         result +
         '<p>' +
@@ -446,24 +460,12 @@ export function renderDataRequestDocument(
         '</h2>' +
         (scopes.items.length === 0
           ? '<p>' + text('scope.entry_empty') + '</p>'
-          : (scopes.items.some(
-              (item) => item.organizationId !== null && !branchLabel(item.organizationId),
-            )
-              ? '<p>' + text('scope.entry_names') + '</p>'
-              : '') +
-            '<ul>' +
+          : '<ul>' +
             scopes.items
               .map((item, index) => {
                 const value = item.organizationId ?? 'tenant';
-                // Branch names can repeat or even match the institution-wide label.
-                const name = item.organizationId === null ? null : branchLabel(item.organizationId);
                 const label =
-                  item.organizationId === null
-                    ? text('scope.entry_tenant')
-                    : text('scope.entry_organization') +
-                      ' ' +
-                      String(++branch) +
-                      (name ? ' — ' + name : '');
+                  item.organizationId === null ? text('scope.entry_tenant') : branchLabel(value);
                 // Each "Show requests" button is named by its own text and the place it opens.
                 const labelId = 'scope-' + String(index + 1);
                 return (

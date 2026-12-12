@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 481 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 525 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -571,6 +571,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 3 — Review round 1 corrections (2026-12-12)](#p03-11-step-3--review-round-1-corrections-2026-12-12) — 33 lines
   - [P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)](#p03-11-step-3--review-round-2-and-projection-closeout-2026-12-12) — 26 lines
   - [P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)](#p03-11-step-4--bounded-downloads-and-fresh-retained-entry-2026-12-12) — 37 lines
+  - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27367,3 +27368,47 @@ restart from byte zero under the same entry produced the expected
 64 MiB length and SHA-256 digest. This test passed in 2m38s without
 changing a quota or deadline. Integrated verification and the manual
 accessibility record are tracked separately.
+
+### P03-11 Step 4 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers covered the API, retained entry and browser
+journeys at `a404f0e6`. Replacement now waits for the previous response
+and competing exchanges to settle. Cancellation, expiry and identity
+are checked again before the new handle can reach the browser. A shorter
+provider lifetime shortens outstanding leases and both views. The client
+uses elapsed time so an initially fast device clock does not end a new
+entry immediately.
+
+The public guidance page has a keyboard skip target. A branch reference
+lasts for one entry, from chooser to confirmation, including duplicate
+and unavailable names. An optional label transport failure leaves the
+admitted list usable. The SDK applies the same display-name rules as
+Tenancy. A first batch can spend a full minute of cumulative retry time
+only while its owner can outlast the pause.
+
+The integration manifest now checks all four additional routes against
+the production application. Retained input tests cover the two new
+operations. The architecture catalogue describes the batch, short owner
+and actual proof paths. The closed CI browser stage list includes the
+new observations. The copied request-runtime proof compiles its SDK
+dependency from source. Its source pin changed after review of that
+generator and its two existing dynamic imports.
+
+The 60 input cases, production route manifest, 20 architecture checks,
+10 CI browser checks, 51 SDK cases and 44 relay cases passed. The
+continuation suite and its neighboring owners passed 322 tests. The
+revised transport, page and copied-runtime controls passed 71 tests.
+Three real browser and provider integration tests passed in 6m03s.
+The prior SDK from `be82bf19`, compiled separately, made ten calls to
+the new application with real PostgreSQL. It read the request, minted
+a ticket and fetched all three original chunks through each of the
+live and retained paths. Both 262,205-byte files matched the original
+SHA-256. The one-off consumer harness was outside the repository.
+
+The full web run during concurrent provider testing had 5,076 passing
+tests and five failures. Two identified the generator pin above. All
+63 genericity controls passed after its update. The three Next process
+ownership cases are checked separately under their ordinary budgets.
+All eight Next process controls passed on a separate run at the original
+limits. This rerun isolates the earlier failures but does not establish
+a single complete green web run.
