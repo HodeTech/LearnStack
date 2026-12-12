@@ -75,19 +75,30 @@ async function fixture(retainedDataRequest?: NativeRetainedDataRequestCaller) {
   return { f, prior, previous, fresh, start, post, proof };
 }
 
-function pinned(f: Fixture, prior: Prior, target: '/account/data' | '/account/consents') {
+function pinned(
+  f: Fixture,
+  prior: Prior,
+  target: '/account/data' | '/account/consents',
+  pendingEnd?: () => void,
+) {
   const wire = new SnapshotWire();
+  wire.deferFinish = !!pendingEnd;
   const binding = { host: bffHost, peer: bffSource, method: 'GET', target };
   const { lease, retention } = f.runNative(wire, binding, () => {
     if (target === '/account/data') {
       const lease = f.requestRuntime.nativeDataRequestResponse(binding);
       const retention = f.store.retainDataRequests(prior.binding, lease, 'entry');
       lease.publish({ kind: 'data_request_result', status: 200 });
-      wire.native.write('first verified batch');
+      if (pendingEnd) wire.native.end('retained data page', pendingEnd);
+      else wire.native.write('first verified batch');
       return { lease, retention };
     }
     const lease = f.requestRuntime.nativeConsentResponse(binding);
     const retention = f.store.retainConsent(prior.binding, lease);
+    if (pendingEnd) {
+      lease.publish({ kind: 'consent_result', status: 200 });
+      wire.native.end('retained consent page', pendingEnd);
+    }
     return { lease, retention };
   });
   expect(retention.expiresAt).toBe(prior.finished.entry.expiresAt);
@@ -192,6 +203,35 @@ describe('ADR-0110 retained interactive re-entry', () => {
           value.wire.drainCallbacks();
           await value.cleaned;
         }
+      }
+    },
+  );
+
+  it.each(['/account/consents', '/account/data'] as const)(
+    'destroys a stalled end(body) for %s before publishing the replacement',
+    async (target) => {
+      const { f, prior, fresh, start } = await fixture();
+      const ended = vi.fn();
+      const page = pinned(f, prior, target, ended);
+      try {
+        const challenge = await start(target === '/account/consents' ? 'consents' : 'data');
+        f.advance(1_000);
+        f.provider.redeem.mockResolvedValueOnce(fresh);
+        expect(page.wire.writableEnded).toBe(true);
+        expect(page.wire.destroyed).toBe(false);
+        const pending = challenge.callback();
+        await vi.waitFor(() => expect(page.signal.aborted).toBe(true));
+        expect(page.wire.destroyed).toBe(true);
+        await page.cleaned;
+        expect((await pending)?.headers.get('location')).toBe(target);
+        expect(f.store.counts().owners).toBe(1);
+        expect(f.requestRuntime.counts()).toBe(0);
+        expect(ended).not.toHaveBeenCalled();
+        expect(page.wire.listenerCount('finish')).toBe(0);
+      } finally {
+        page.wire.destroy();
+        page.wire.drainCallbacks();
+        await page.cleaned;
       }
     },
   );

@@ -336,8 +336,12 @@ export function createNativeDataRequestHandler(
       selected = mode;
       const csrf = retention.csrfToken;
       // The pin ends this response with its owner; nothing the response does is promised past it.
-      const ownerDeadline = now() + retention.remainingMs;
-      const monotonicDeadline = performance.now() + retention.remainingMs;
+      const pinnedOwner = retention;
+      const wallEnd = now() + pinnedOwner.remainingMs;
+      const monotonicEnd = performance.now() + pinnedOwner.remainingMs;
+      // A provider refresh or ticket mint can shorten this lease after the response was pinned.
+      const remainingMs = () =>
+        Math.min(pinnedOwner.remainingMs, wallEnd - now(), monotonicEnd - performance.now());
       const http: BffHttpRequest = {
         host: binding.host,
         source: binding.peer,
@@ -429,7 +433,7 @@ export function createNativeDataRequestHandler(
           sink,
           signal: pinned.signal,
           now,
-          ownerDeadline,
+          remainingMs,
         });
         if (begun || outcome.kind !== 'refused') {
           // Once the headers are out, anything short of a completed body ends with a destroyed connection.
@@ -673,7 +677,7 @@ export function createNativeDataRequestHandler(
           kind: 'page',
           page: snapshot,
           scopeLabels,
-          entryRemainingMs: Math.min(retention.remainingMs, monotonicDeadline - performance.now()),
+          entryRemainingMs: remainingMs(),
         }),
       );
     } catch (error) {

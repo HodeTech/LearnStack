@@ -9,14 +9,14 @@ const escape = (value: string) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
   );
 
-function continuation(activity: Activity, csrf: string, phrase: DataRequestCopy) {
+function continuation(activity: Activity, csrf: string, phrase: DataRequestCopy, target = false) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(csrf)) throw new Error('Entry unavailable');
   const label =
     activity === 'data' ? phrase('activity.continue_data') : phrase('activity.continue_consents');
   return `<form method="post" action="/api/auth/entry/continue">
     <input type="hidden" name="csrfToken" value="${csrf}">
     <input type="hidden" name="activity" value="${activity}">
-    <button type="submit">${escape(label)}</button></form>`;
+    <button type="submit"${target ? ' id="entry-continue"' : ''}>${escape(label)}</button></form>`;
 }
 
 export const skipStyles =
@@ -55,6 +55,16 @@ export function activityLink(phrase: DataRequestCopy) {
   return '<p><a href="/account/activity">' + escape(phrase('activity.open')) + '</a></p>';
 }
 
+// The live region is mounted while empty. Its link only enters the tab order at the warning.
+export const warningStyles = `
+.entry-reminder{position:sticky;top:0;background:white;color:#152238;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:1rem;font-weight:bold;line-height:1.4;max-height:35vh;overflow:auto}
+.entry-reminder p{margin:0}
+.entry-reminder a{display:inline-flex;align-items:center;min-height:44px;padding:0 .5rem;outline-offset:-3px}
+#entry-warning:empty+a{display:none}
+.entry-reminder:has(#entry-warning:not(:empty)){border-bottom:2px solid currentColor}
+html:has(#entry-warning:not(:empty)){scroll-padding-top:min(9rem,40vh)}
+`;
+
 const warningLead = 120_000;
 
 /**
@@ -77,7 +87,18 @@ function deadlineSource(remaining: number) {
       }
       if(left<=${warningLead}){
         const warning=document.getElementById('entry-warning');
-        if(warning&&!warning.textContent)warning.textContent=warning.dataset.message;
+        if(warning&&!warning.textContent){
+          const focus=document.activeElement;
+          const previous=focus?.getBoundingClientRect();
+          warning.textContent=warning.dataset.message;
+          // If the new strip would cover a visible control, keep it in view without taking focus.
+          if(focus?.matches('input,button,a')&&previous.bottom>0&&previous.top<innerHeight){
+            const rect=focus.getBoundingClientRect();
+            if(rect.top<warning.parentElement.getBoundingClientRect().bottom+6||rect.bottom>innerHeight-6){
+              focus.scrollIntoView({block:'center'});
+            }
+          }
+        }
       }
       timer=setTimeout(check,left>${warningLead}?left-${warningLead}:left);
     };
@@ -118,12 +139,12 @@ export function retainedDeadline(
   return {
     source: deadlineSource(budget),
     noscript: `<noscript><meta http-equiv="refresh" content="${Math.floor(budget / 1000)};url=/account/activity"></noscript>`,
+    reminder: `<div class="entry-reminder"><p id="entry-warning" aria-live="polite" aria-atomic="true" data-message="${warning}">${budget <= warningLead ? warning : ''}</p><a href="#entry-continue">${escape(phrase('activity.jump'))}</a></div>`,
     panel: `<div class="notice"><p>${escape(phrase('scope.entry_time_limit'))}</p>
       <dl><dt>${escape(phrase('scope.entry_time_until'))}</dt><dd><time datetime="${until.toISOString()}">${escape(time)} UTC</time></dd>
       <dt>${escape(phrase('scope.entry_time_left'))}</dt><dd>${escape(duration)}</dd></dl>
-      <p id="entry-warning" aria-live="polite" aria-atomic="true" data-message="${warning}">${budget <= warningLead ? warning : ''}</p>
       <noscript><p>${escape(phrase('activity.noscript'))}</p></noscript>
-      ${continuation(activity, csrf, phrase)}
+      ${continuation(activity, csrf, phrase, true)}
       ${activityLink(phrase)}
       <form method="post" action="/api/auth/signout"><input type="hidden" name="csrfToken" value="${csrf}"><button type="submit">${escape(phrase('activity.signout'))}</button></form>
       </div>`,

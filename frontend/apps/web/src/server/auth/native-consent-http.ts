@@ -19,6 +19,7 @@ import {
   retainedDeadline,
   skipStyles,
   skipToMain,
+  warningStyles,
 } from './retained-activity-html.js';
 import type { BffSessionStore, SessionBinding } from './session-contract.js';
 import { BffSessionError } from './session-contract.js';
@@ -146,8 +147,10 @@ export function createNativeConsentHandler(
       escape(copy.title) +
       '</title><style>body{font:1rem system-ui;line-height:1.6;max-width:52rem;margin:auto;padding:1.5rem;overflow-wrap:anywhere;color:#152238;background:#fff}a{color:#114499}button,input{font:inherit}li,fieldset{margin-block:1rem;padding:.75rem}button{min-height:44px;max-width:100%;white-space:normal}input{min-height:24px}:focus-visible{outline:3px solid #0759b8;outline-offset:3px}.notice{border:2px solid currentColor;border-radius:.5rem;padding:0 1rem;margin-block:1rem}.notice-text{white-space:pre-wrap;overflow-wrap:anywhere}dd{margin-inline-start:0}dt{font-weight:bold}form{margin-block:1rem}' +
       skipStyles +
+      (deadline ? warningStyles : '') +
       '</style></head><body>' +
       skipToMain(ui.phrase) +
+      (deadline?.reminder ?? '') +
       '<h1>' +
       escape(copy.title) +
       '</h1><p>' +

@@ -146,7 +146,7 @@ const OWN_OPERATIONS = [
 export async function fixture(
   mode: 'session' | 'entry' | 'both',
   page: readonly OwnDataRequest[] = [],
-  options: { transport?: typeof fetch } = {},
+  options: { transport?: typeof fetch; entryAccessExpiresAt?: number } = {},
 ) {
   const own = vi.fn<
     (operation: Parameters<NativeAdministrationCaller>[2]) => NativeOperationResult
@@ -223,6 +223,13 @@ export async function fixture(
       : original(token, binding, operation, signal),
   );
   const sessionOwner = mode === 'entry' ? null : await f.login();
+  if (options.entryAccessExpiresAt !== undefined) {
+    const original = await f.provider.redeem.getMockImplementation()!();
+    f.provider.redeem.mockResolvedValueOnce({
+      ...original,
+      accessExpiresAt: options.entryAccessExpiresAt,
+    });
+  }
   const entryOwner =
     mode === 'session'
       ? null

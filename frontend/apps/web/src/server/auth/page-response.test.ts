@@ -1,6 +1,4 @@
 // @vitest-environment node
-import type { ServerResponse } from 'node:http';
-
 import { describe, expect, it, vi } from 'vitest';
 
 import { protectPageResponse } from './page-response';
@@ -41,15 +39,9 @@ describe('native protected output fence', () => {
 
   it('retires only a close-before-finish end observation and preserves an issued write', () => {
     const wire = new SnapshotWire();
-    wire.native.end = function (this: ServerResponse, ...args: unknown[]) {
-      const callback = args[args.length - 1];
-      if (typeof callback !== 'function') throw new Error('Expected end callback');
-      this.once('finish', callback as () => void);
-      wire.writableEnded = true;
-      return this;
-    };
+    wire.deferFinish = true;
     let pending = 0;
-    protectPageResponse(
+    const fence = protectPageResponse(
       wire.native,
       () => {},
       () => {},
@@ -65,7 +57,9 @@ describe('native protected output fence', () => {
     wire.native.write('issued', written);
     expect(wire.native.end('last', 'utf8', ended)).toBe(wire);
     expect(pending).toBe(2);
-    wire.destroy();
+    expect(wire.writableEnded).toBe(true);
+    fence.refuse();
+    expect(wire.destroyed).toBe(true);
     expect(pending).toBe(1);
     expect(ended).not.toHaveBeenCalled();
     expect(written).not.toHaveBeenCalled();
@@ -78,6 +72,28 @@ describe('native protected output fence', () => {
     wire.emit('finish');
     expect(pending).toBe(0);
     expect(ended).not.toHaveBeenCalled();
+  });
+
+  it.each(['finish', 'close'])('leaves a terminal response alone during %s cleanup', (event) => {
+    const wire = new SnapshotWire();
+    wire.deferFinish = true;
+    // A public admission listener can precede the response guard and invalidate it synchronously.
+    wire.once(event, () => fence.refuse());
+    const released = vi.fn();
+    const fence = protectPageResponse(
+      wire.native,
+      () => {},
+      () => {},
+      () => released,
+    );
+    const ended = vi.fn();
+    wire.native.end('page', ended);
+    wire.emit(event);
+    expect(wire.destroyed).toBe(false);
+    expect(ended).toHaveBeenCalledTimes(event === 'finish' ? 1 : 0);
+    expect(released).toHaveBeenCalledOnce();
+    expect(wire.listenerCount('finish')).toBe(0);
+    expect(wire.listenerCount('close')).toBe(0);
   });
 
   it.each(['empty', 'callback', 'body', 'encoding', 'body-callback', 'encoding-callback'])(

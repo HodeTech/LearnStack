@@ -2,7 +2,12 @@ import type { OwnDataRequest } from '@learnstack/sdk/administration-server';
 
 import type { DataRequestCopy, DataRequestKey } from './data-request-copy.js';
 import type { NativeDataRequestSnapshot } from './page-contract.js';
-import { activityLink, retainedDeadline, skipStyles } from './retained-activity-html.js';
+import {
+  activityLink,
+  retainedDeadline,
+  skipStyles,
+  warningStyles,
+} from './retained-activity-html.js';
 
 const uuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
@@ -923,11 +928,14 @@ export function renderDataRequestDocument(
     escape(title) +
     '</title><style>' +
     css +
+    (deadline ? warningStyles : '') +
     '</style></head><body><a class="skip" href="#main">' +
     text('common.skip') +
     '</a><main id="main" tabindex="-1" data-data-request-view="' +
     view +
-    '"><h1>' +
+    '">' +
+    (deadline?.reminder ?? '') +
+    '<h1>' +
     text('common.title') +
     '</h1>' +
     body +

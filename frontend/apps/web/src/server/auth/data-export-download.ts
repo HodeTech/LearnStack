@@ -97,7 +97,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * Mints a ticket and relays a single attachment with one batch in flight. Each batch is
  * proven (index, count, exact size) before a byte of it is written, and its decoded buffer is zeroed after the write
- * settles. Nothing outlives `ownerDeadline` (the instant the response's owner ends, in `now`'s clock); a ticket's own
+ * settles. Read the current remaining owner lifetime before every wait and write. A ticket’s own
  * fifteen minutes do not end the download, because the relay renews it before it ends (see `RENEW_AHEAD_MS`). The ticket
  * lives only in this closure: it never reaches a header, URL, page or log.
  */
@@ -108,15 +108,15 @@ export async function relayDataExport(
     sink: DataExportSink;
     signal: AbortSignal;
     now: () => number;
-    ownerDeadline?: number;
+    remainingMs?: () => number;
   }>,
 ): Promise<DataExportRelayOutcome> {
-  const ownerEnd = input.ownerDeadline ?? Number.POSITIVE_INFINITY;
+  const remaining = input.remainingMs ?? (() => Number.POSITIVE_INFINITY);
   /** When a ticket stops authorizing reads: its own expiry, or fifteen minutes from now, whichever is first. */
   const ticketEndOf = (granted: DataExportTicket) =>
     Math.min(Date.parse(granted.expiresAt), input.now() + TICKET_LIFETIME_MS);
   // The first mint pauses for nothing: no ticket is held yet, so its refusal is the person's answer.
-  const retired = () => input.signal.aborted || input.now() >= ownerEnd;
+  const retired = () => input.signal.aborted || remaining() <= 0;
   if (retired()) return { kind: 'refused', stage: 'ticket', result: null };
   const minted = await input.mint();
   if (minted.kind !== 'success') return { kind: 'refused', stage: 'ticket', result: minted };
@@ -161,7 +161,7 @@ export async function relayDataExport(
       const result = await operation();
       if (retired()) return null;
       const pause = pauseFor(result);
-      if (pause === null || input.now() + pause >= ownerEnd) return result;
+      if (pause === null || pause >= remaining()) return result;
       if (!begun) {
         if (pause > initialPauseLeft) return result;
         initialPauseLeft -= pause;
@@ -205,7 +205,7 @@ export async function relayDataExport(
   const progress = async (operation: Promise<void>, cancel?: AbortSignal): Promise<boolean> => {
     // A write still pending when the connection is destroyed rejects later; that rejection is expected.
     operation.catch(() => undefined);
-    const bound = Math.min(DATA_EXPORT_STALL_MS, ownerEnd - input.now());
+    const bound = Math.min(DATA_EXPORT_STALL_MS, remaining());
     if (bound <= 0) return false;
     const settled = new AbortController();
     try {

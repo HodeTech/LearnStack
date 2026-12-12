@@ -117,12 +117,29 @@ async function checkContinuation(page, kind) {
   assert.equal(await form.getByRole('button').isVisible(), true);
   assert.equal(await page.locator('form[action="/api/auth/signout"]').count(), 1);
 }
+async function checkLanguage(page, site) {
+  assert.equal(await page.locator('html').getAttribute('lang'), site.locale.split('-')[0]);
+}
+export async function verifyPublicPreparationNoScript(page, site) {
+  const origin = 'https://' + site.host;
+  for (const path of ['/api/auth/entry', '/api/auth/signin']) {
+    await open(page, origin + path);
+    await page.locator('a[href="' + activity + '"]').click();
+    await page.waitForURL(origin + activity);
+    await checkLanguage(page, site);
+    assert.equal(await page.locator('details').count(), 4);
+    assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
+    assert.equal(await page.locator('a[href="/api/auth/signin"]').count(), 1);
+  }
+}
 export async function verifyRetainedNoScript(page, site) {
   const origin = 'https://' + site.host;
   await page.locator('a[href="' + activity + '"]').click();
+  await checkLanguage(page, site);
   assert.equal(await page.locator(resume).count(), 2);
   for (const kind of ['data', 'consents']) {
     await open(page, origin + '/account/' + kind);
+    await checkLanguage(page, site);
     await checkContinuation(page, kind);
     assert.match(
       await page.locator('meta[http-equiv="refresh"]').getAttribute('content'),
@@ -131,7 +148,87 @@ export async function verifyRetainedNoScript(page, site) {
     await page.locator('a[href="' + activity + '"]').click();
     assert.equal(await page.locator('details').count(), 4);
   }
+  // The synthetic grant cannot prove fresh presence. Exercise the actual redirect chain
+  // and require the fixed safe recovery, with no private selection or pending action.
+  const kind = site.locale.startsWith('tr') ? 'consents' : 'data';
+  await open(page, origin + '/account/' + kind);
+  const [submitted, callback] = await withProofWaiters(
+    [
+      page.waitForResponse(
+        (response) =>
+          response.url() === origin + '/api/auth/entry/continue' &&
+          response.request().method() === 'POST',
+      ),
+      page.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/auth/callback/keycloak',
+      ),
+    ],
+    () => page.locator(resume).getByRole('button').click(),
+  );
+  assert.equal(submitted.status(), 303);
+  assert.equal(await submitted.request().headerValue('origin'), origin);
+  const fields = new URLSearchParams(submitted.request().postData());
+  assert.deepEqual([...fields.keys()], ['csrfToken', 'activity']);
+  assert.equal(fields.get('activity'), kind);
+  assert.equal(callback.status(), 303);
+  assert.equal(
+    new URL(await callback.headerValue('location'), origin).href,
+    origin + '/api/auth/signin',
+  );
+  await page.waitForURL(origin + '/api/auth/signin');
+  assert.equal(await page.locator('form[action="/api/auth/signin/keycloak"]').count(), 1);
+  assert.doesNotMatch(
+    await page.content(),
+    /membershipId|idempotencyKey|Branch &lt;West&gt;|Fixture purpose notice/,
+  );
   await open(page, origin + '/api/auth/entry');
+}
+async function focusDeepCheckbox(page) {
+  await page.bringToFront();
+  assert.equal(await page.locator('#entry-warning[aria-live="polite"]').textContent(), '');
+  const box = page.getByRole('checkbox').last();
+  await box.focus();
+  await box.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  assert.equal(await page.evaluate(() => scrollY > 0 && innerWidth === 320), true);
+  assert.equal(
+    await page
+      .locator('#entry-continue')
+      .evaluate((element) => element.getBoundingClientRect().bottom < 0),
+    true,
+  );
+}
+async function checkDeepWarning(page) {
+  await page.bringToFront();
+  const box = page.getByRole('checkbox').last();
+  assert.ok((await page.locator('#entry-warning[aria-live="polite"]').textContent()).length > 0);
+  assert.equal(
+    await box.evaluate((element) => {
+      const visible = (target) => {
+        const rect = target.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.top >= 0 &&
+          rect.bottom <= innerHeight &&
+          rect.left >= 0 &&
+          rect.right <= innerWidth &&
+          target.contains(
+            document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+          )
+        );
+      };
+      return (
+        element === document.activeElement &&
+        visible(element) &&
+        visible(document.getElementById('entry-warning')) &&
+        visible(document.querySelector('a[href="#entry-continue"]')) &&
+        document.documentElement.scrollWidth <= innerWidth
+      );
+    }),
+    true,
+  );
+  await page.locator('a[href="#entry-continue"]').click();
+  await page.locator('button#entry-continue:focus').waitFor();
 }
 export async function verifyRetainedActivity(page, site, host) {
   const origin = 'https://' + site.host;
@@ -163,36 +260,32 @@ export async function verifyRetainedActivity(page, site, host) {
   assert.equal(await branch.textContent(), reference);
   await checkContinuation(page, 'data');
   assert.equal(await page.getByRole('checkbox').count(), 2);
-  const warning = page.locator('#entry-warning[aria-live="polite"]');
-  assert.equal(await warning.textContent(), '');
-  await page.getByRole('checkbox').first().focus();
+  // Both tabs share the simulated browser clock and the same server-side entry.
+  const consents = await page.context().newPage();
+  await open(consents, origin + '/account/consents');
+  await consents.locator('form[action="/api/auth/entry/consents"] button').click();
+  await consents.getByText('Fixture purpose notice', { exact: true }).waitFor();
+  await checkContinuation(consents, 'consents');
+  for (const tab of [page, consents]) {
+    await checkLanguage(tab, site);
+    await focusDeepCheckbox(tab);
+  }
   for (let i = 0; i < 3; i++) await host.advance(60_000);
   await page.clock.fastForward(181_000);
-  assert.ok((await warning.textContent()).length > 0);
-  assert.equal(
-    await page
-      .getByRole('checkbox')
-      .first()
-      .evaluate((element) => element === document.activeElement),
-    true,
-  );
-  await open(page, origin + '/account/consents');
-  await page.locator('form[action="/api/auth/entry/consents"] button').click();
-  await page.getByText('Fixture purpose notice', { exact: true }).waitFor();
-  await checkContinuation(page, 'consents');
-  assert.ok((await warning.textContent()).length > 0);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  for (const tab of [page, consents]) await checkDeepWarning(tab);
   await host.advance(60_000);
   await host.advance(60_000);
   await page.clock.fastForward(121_000);
-  await page.waitForURL(origin + activity);
-  assert.equal(await page.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
-  assert.equal(await page.locator('a[href="/api/auth/signin"]').count(), 1);
-  assert.equal((await page.content()).includes(reference), false);
-  assert.doesNotMatch(
-    await page.content(),
-    /Fixture purpose notice|membershipId|idempotencyKey|Branch &lt;West&gt;/,
-  );
+  for (const tab of [page, consents]) {
+    await tab.waitForURL(origin + activity);
+    assert.equal(await tab.locator('form,script,meta[http-equiv="refresh"]').count(), 0);
+    assert.equal(await tab.locator('a[href="/api/auth/signin"]').count(), 1);
+    assert.equal((await tab.content()).includes(reference), false);
+    assert.doesNotMatch(
+      await tab.content(),
+      /Fixture purpose notice|membershipId|idempotencyKey|Branch &lt;West&gt;/,
+    );
+  }
   const after = await host.advance(0);
   assert.equal(after.refreshes, before.refreshes);
   for (const [kind, count] of Object.entries({

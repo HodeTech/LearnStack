@@ -383,7 +383,7 @@ describe('ADR-0107 § 4 download relay', () => {
         },
         sink: out,
         now: () => time,
-        ownerDeadline: start + 20 * 60 * 1000,
+        remainingMs: () => start + 20 * 60 * 1000 - time,
       }),
     ).toEqual({ kind: 'aborted' });
     out = sink('refuse');
@@ -405,13 +405,13 @@ describe('ADR-0107 § 4 download relay', () => {
         },
         sink: out,
         now: () => time,
-        ownerDeadline: start + 60 * 1000,
+        remainingMs: () => start + 60 * 1000 - time,
       }),
     ).toEqual({ kind: 'aborted' });
     expect(out.end).not.toHaveBeenCalled();
     // A response whose owner has already ended never starts.
     expect(
-      await relay({ read: async (_ticket, index) => chunk(index), ownerDeadline: start }),
+      await relay({ read: async (_ticket, index) => chunk(index), remainingMs: () => 0 }),
     ).toEqual({ kind: 'refused', stage: 'ticket', result: null });
   });
 });
@@ -709,7 +709,7 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
         read: async (_ticket, index) => (index === 1 ? limited(30) : chunk(index)),
         sink: out,
         now,
-        ownerDeadline: start + 20_000,
+        remainingMs: () => start + 20_000 - now(),
       }),
     ).toEqual({ kind: 'aborted' });
     expect(Date.now()).toBe(start);
@@ -802,7 +802,7 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
       },
       sink: out,
       now,
-      ownerDeadline: start + 300_000,
+      remainingMs: () => start + 300_000 - now(),
     });
     await flush();
     await vi.advanceTimersByTimeAsync(59_999);
@@ -824,7 +824,12 @@ describe('ADR-0107 § 4 download relay under the API admission budget', () => {
     const out = sink();
     const busy = limited(60);
     expect(
-      await relay({ read: async () => busy, sink: out, now, ownerDeadline: start + 60_000 }),
+      await relay({
+        read: async () => busy,
+        sink: out,
+        now,
+        remainingMs: () => start + 60_000 - now(),
+      }),
     ).toEqual({ kind: 'refused', stage: 'chunk', result: busy });
     expect(out.begin).not.toHaveBeenCalled();
     expect(Date.now()).toBe(start);
@@ -875,7 +880,7 @@ describe('ADR-0107 § 4 download relay against a stalled client', () => {
       read: async (_ticket, index) => chunk(index),
       sink: out,
       now,
-      ownerDeadline: start + 10_000,
+      remainingMs: () => start + 10_000 - now(),
     });
     await flush();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -941,7 +946,7 @@ describe('ADR-0110 batch geometry', () => {
       },
       now: clock,
       signal: new AbortController().signal,
-      ownerDeadline: start + 300_000,
+      remainingMs: () => start + 300_000 - clock(),
     });
     expect(result).toEqual({ kind: 'completed' });
     expect(writes).toBe(64);

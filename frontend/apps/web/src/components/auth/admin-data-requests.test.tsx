@@ -691,6 +691,7 @@ describe('Studio data requests: the erasure page of a Revoked Membership (ADR-01
     expect(lookup.method).toBe('get');
     const candidate = lookup.querySelector<HTMLInputElement>('input[name="membership"]')!;
     expect(candidate.required).toBe(true);
+    expect(candidate.getAttribute('aria-required')).toBe('true');
     candidate.value = 'invalid';
     expect(lookup.checkValidity()).toBe(false);
     candidate.value = uiMember.membershipId;

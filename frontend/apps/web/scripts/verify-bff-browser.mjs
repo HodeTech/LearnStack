@@ -18,6 +18,7 @@ import {
   verifyStudioDataRequests,
   verifyRetainedActivity,
   verifyRetainedNoScript,
+  verifyPublicPreparationNoScript,
 } from './bff-data-requests-browser.mjs';
 import { startBffProof } from './bff-proof-host.mjs';
 import {
@@ -733,15 +734,23 @@ try {
   assert.equal(await otherPage.locator('[data-bff-protected]').count(), 0);
   counterOperation = 'none';
   stage = 'browser-no-script';
-  const noScript = await browser.newContext({ javaScriptEnabled: false });
-  observeContext(noScript);
-  authorizingContext = noScript;
   for (const site of input.sites) {
     currentSite = site;
+    const noScript = await browser.newContext({
+      javaScriptEnabled: false,
+      locale: site.locale,
+      extraHTTPHeaders: { 'Accept-Language': site.locale },
+    });
+    observeContext(noScript);
+    authorizingContext = noScript;
     const nativePage = await noScript.newPage();
     stage = 'browser-no-script-anonymous';
     const anonymousNoScript = await nativePage.goto(origin(site) + '/api/auth/session');
     assert.equal((await anonymousNoScript.json()).state, 'anonymous');
+    if (!counter && !pageCounter) {
+      stage = 'browser-retained-activity';
+      await verifyPublicPreparationNoScript(nativePage, site);
+    }
     stage = 'browser-no-script-signin';
     await nativePage.goto(origin(site) + '/api/auth/signin?returnTo=%2Fportal%2Fprofile');
     await nativePage.getByRole('button').click();
@@ -906,8 +915,8 @@ try {
     );
     ++noScriptHosts;
     await nativePage.close();
+    await noScript.close();
   }
-  await noScript.close();
   stage = 'browser-retained-activity';
   // A separate clock and cookie jar per host keep the deadline exercise out of the live-session journeys.
   for (const site of input.sites) {
@@ -930,8 +939,8 @@ try {
   assert.equal(routeFailed, false, 'fake authorization control completed');
   assert.equal(
     authorizeCalls,
-    input.sites.length * 3,
-    'both hosts with and without JavaScript fetch the owned HTTPS authorization endpoint',
+    input.sites.length * 4,
+    'each host fetches authorization for normal, no-script, no-script continuation and timed activity journeys',
   );
   assert.ok(headerChecks.length > 0 && (await Promise.all(headerChecks)).every(Boolean));
   stage = 'cleanup';

@@ -70,7 +70,7 @@
     "kept_receipt": "bu talebin kendisi ile dosyalarına ve indirmelerine ait kayıtlar.",
     "kept_uncounted": "Bazı kopyalar saklanır ama sayılmaz: platform içi mesaj ve arka plan işlem kayıtları, tekrarlanan gönderimleri tanımak için tutulan kayıtlar, davet e-postalarının şifreli kopyaları, e-postaların teslim kopyaları, yedekler ve giriş hizmetinin günlükleri. Platform bunları henüz otomatik olarak silmez; bu nedenle uzun süre kalabilirler.",
     "kept_partial": "Dolayısıyla saklananların listesi eksiksiz değildir: bir şeyin listede yer almaması, saklanmadığı anlamına gelmez.",
-    "timing": "Silme işlemi talebinizden 24 saat sonra başlar ve o zamana kadar buradan iptal edebilirsiniz. Silme işlemi çalıştıktan sonra işlem kayıtlarındaki son adımı bir operatör tamamlar.",
+    "timing": "Silme işlemi talebinizden 24 saat sonra başlar. O zamana kadar giriş yapıp veri taleplerinizden silme talebinizi iptal edebilirsiniz. Silme işleminden sonra işlem kayıtlarındaki son adımı bir operatör tamamlar.",
     "legend": "Silme talebini onaylayın",
     "confirm": "Nelerin silineceğini ve nelerin saklanacağını, silme işlemi başladıktan sonra geri alınamayacağını anlıyorum.",
     "action": "Verilerimin silinmesini iste",
@@ -85,10 +85,10 @@
     "warning_title": "Devam etmeden önce bunları okuyun",
     "warning_everywhere": "Hesabınız yalnızca burada değil, üyeliğinizin bulunduğu tüm kurum ve şubelerde sona erer.",
     "warning_email": "Herhangi bir işlem yapılmadan önce bir operatör, bu talebi sizin yaptığınızı doğrulamak için giriş hesabınıza kayıtlı e-posta adresi üzerinden size ulaşır.",
-    "warning_cancel": "Operatör işleme başlayana kadar talebinizi bu sayfadan iptal edebilirsiniz.",
+    "warning_cancel": "Operatör işleme başlayana kadar giriş yapıp veri taleplerinizden hesap kapatma talebinizi iptal edebilirsiniz.",
     "warning_stops": "Operatör işleme başladığı anda hesabınız çalışmaz hale gelir. Bir daha giriş yapamazsınız ve bu işlem geri alınamaz.",
     "warning_no_status": "Bu noktadan sonra kapatma işlemini izleyebileceğiniz bir sayfa kalmaz. İşlem tamamlandığında operatör size e-postayla bildirir.",
-    "warning_data": "Ardından verileriniz bunun mümkün olduğu her kurumda ve şubede silinir ve giriş hesabınız kaldırılır. Saklanan kayıtlar silme işlemindekiyle aynıdır ve aşağıda açıklanmıştır.",
+    "warning_data": "Ardından verileriniz bunun mümkün olduğu her kurumda ve şubede silinir ve giriş hesabınız kaldırılır. Saklanan kayıtlar silme işlemindekiyle aynıdır.",
     "warning_unserved": "Askıya alınmış ya da arşivlenmiş bir kurumda veya etkin olmayan bir şubede verileriniz silinmez: platform bunları henüz kullanıma sunulmamış ayrı bir adımda ele alana kadar orada kalır. Bunu size daha sonra gösterecek bir sayfa olmayacaktır.",
     "legend": "Hesap kapatma talebini onaylayın",
     "confirm_irreversible": "Hesabımın her yerde çalışmaz hale geleceğini ve bunun geri alınamayacağını anlıyorum.",
@@ -254,8 +254,9 @@
     "signin_help": "Giriş yapın ve kurum seçmeden önce veri taleplerinizi veya kişisel rızalarınızı açın. Oturumunuz sona ermişse istediğiniz zaman yeniden giriş yapabilirsiniz.",
     "continue_data": "Veri taleplerine devam etmek için yeniden giriş yapın",
     "continue_consents": "Rızalara devam etmek için yeniden giriş yapın",
-    "warning": "İki dakika veya daha az süreniz kaldı. Devam etmek için yeniden giriş yapın veya süre sınırı olmayan yönergelere dönün.",
+    "warning": "En fazla iki dakika kaldı.",
     "noscript": "Yukarıdaki bitiş saatini kontrol edin. JavaScript kapalıyken otomatik uyarı verilmez. Şimdi yeniden giriş yapabilirsiniz.",
-    "signout": "Çıkış yap"
+    "signout": "Çıkış yap",
+    "jump": "Devam et"
   }
 }

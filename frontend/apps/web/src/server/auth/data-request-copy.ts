@@ -13,6 +13,7 @@ export const dataRequestKeys = [
   'activity.continue_data',
   'activity.continue_consents',
   'activity.warning',
+  'activity.jump',
   'activity.noscript',
   'activity.signout',
   'common.skip',

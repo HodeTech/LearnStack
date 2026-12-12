@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 525 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 550 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -572,6 +572,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)](#p03-11-step-3--review-round-2-and-projection-closeout-2026-12-12) — 26 lines
   - [P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)](#p03-11-step-4--bounded-downloads-and-fresh-retained-entry-2026-12-12) — 37 lines
   - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
+  - [P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)](#p03-11-step-4--review-round-2-and-retained-access-closeout-2026-12-12) — 25 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27412,3 +27413,28 @@ ownership cases are checked separately under their ordinary budgets.
 All eight Next process controls passed on a separate run at the original
 limits. This rerun isolates the earlier failures but does not establish
 a single complete green web run.
+
+### P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)
+
+Three fresh reviewers examined the transport, entry lifetime and product
+journeys at `aeeb95fd`. On that revision one complete web run passed
+all 5,081 tests in 145 files under the original limits.
+
+The relay now reads the remaining lifetime again after mint and before
+each pause. A shortened owner gets the localized 429 or 503 response
+when the first retry would outlast the credential. Revocation interrupts
+an unfinished `end(body)` until the transport actually finishes or closes.
+Three delayed-end controls reproduced the earlier failure. The entry
+warning remains visible deep in either retained page at 320 pixels, with
+a keyboard link to the continuation button. It preserves the current
+focus. Public guidance, sign-in links, required fields and confirmation
+copy now agree with the actual available actions in both locales.
+
+TypeScript passed. The two relay/HTTP suites passed 96 cases. Separate
+overlapping response and product selections passed 445 and 319 cases.
+The three native HTTPS tests passed again in 3m41s, including a real
+no-script submission with safe recovery, the Keycloak interactive path,
+and a failed stream followed by a verified 64 MiB restart. The browser
+checks use seeded data and automation. Human observations under C20
+remain distinct. The additional closure decision and integrated proof
+have separate commits.

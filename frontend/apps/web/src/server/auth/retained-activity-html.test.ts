@@ -12,7 +12,7 @@ const proof = 'p'.repeat(43);
 
 function clock(skew = 0) {
   const deadline = retainedDeadline(ui, 'consents', proof, 500_000, 240_000);
-  const document = new DOMParser().parseFromString(deadline.panel, 'text/html');
+  const document = new DOMParser().parseFromString(deadline.reminder + deadline.panel, 'text/html');
   const listeners = new Map<string, () => void>();
   const replace = vi.fn();
   const timer = vi.fn();
@@ -20,6 +20,7 @@ function clock(skew = 0) {
   let now = 260_000 + skew;
   runInNewContext(deadline.source, {
     document,
+    innerHeight: 720,
     Date: { now: () => now },
     performance: { now: () => elapsed },
     setTimeout: timer,
@@ -52,10 +53,32 @@ describe('retained entry deadline', () => {
     page.tick(120_000);
     expect(warning.textContent).toBe(en.activity.warning);
     expect(page.document.activeElement).toBe(page.document.body);
+    const jump = warning.nextElementSibling!;
+    expect(jump.textContent).toBe(en.activity.jump);
+    expect(jump.getAttribute('href')).toBe('#entry-continue');
+    expect(page.document.getElementById('entry-continue')?.textContent).toBe(
+      en.activity.continue_consents,
+    );
     expect(page.replace).not.toHaveBeenCalled();
     page.tick(120_000, -500_000);
     expect(page.document.documentElement.style.visibility).toBe('hidden');
     expect(page.replace).toHaveBeenCalledExactlyOnceWith('/account/activity');
+  });
+  it('reveals a focused control when the new reminder would cover it', () => {
+    const page = clock();
+    const box = page.document.createElement('input');
+    box.type = 'checkbox';
+    page.document.body.append(box);
+    Object.defineProperty(page.document, 'activeElement', { value: box });
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 10, 24, 24));
+    vi.spyOn(
+      page.document.querySelector('.entry-reminder')!,
+      'getBoundingClientRect',
+    ).mockReturnValue(new DOMRect(0, 0, 320, 68));
+    box.scrollIntoView = vi.fn();
+    page.tick(120_000);
+    expect(box.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
+    expect(page.document.activeElement).toBe(box);
   });
   it.each([300_000, -300_000])(
     'measures elapsed wall time across suspension with %i ms initial skew',
@@ -78,6 +101,11 @@ it.each(['en', 'tr'] as const)(
   (locale) => {
     const copy = prepareDataRequestCatalogues({ en, tr })(locale);
     const page = new DOMParser().parseFromString(activityDocument(copy), 'text/html');
+    expect(page.body.textContent).not.toMatch(
+      /cancel (it here|the request on this page)|described below|buradan iptal|bu sayfadan iptal|aşağıda açıklanmıştır/i,
+    );
+    for (const key of ['erasure.timing', 'closure.warning_cancel', 'closure.warning_data'] as const)
+      expect(page.body.textContent).toContain(copy.phrase(key));
     const skip = page.body.firstElementChild!;
     expect(skip.getAttribute('href')).toBe('#main');
     expect(skip.textContent).toBe(copy.phrase('common.skip'));

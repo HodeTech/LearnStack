@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { renderBffDocument } from './html';
 import { BFF_HISTORY_SOURCE } from '../../components/auth/history';
+import en from '../../i18n/messages/en/auth.json';
+import tr from '../../i18n/messages/tr/auth.json';
 import type { PublicSite } from '../public-entry';
 
 const site = (): PublicSite => ({
@@ -90,6 +92,17 @@ describe('bounded localized BFF documents', () => {
         'text/html',
       );
       expect(document.documentElement.lang).toBe(locale);
+      const signedOut = new DOMParser().parseFromString(
+        renderBffDocument({ ...site(), defaultLocale: locale }, { kind: 'entry', entry: null }),
+        'text/html',
+      );
+      for (const page of [document, signedOut]) {
+        const link = page.querySelector('a[href="/account/activity"]');
+        expect(link?.textContent).toBe((locale === 'en' ? en : tr).entry.activity);
+        expect(
+          page.querySelector('a[href="/account/data"],a[href="/account/consents"]'),
+        ).toBeNull();
+      }
       expect(document.body.firstElementChild?.getAttribute('href')).toBe('#main-content');
       expect(document.querySelector('#main-content')?.getAttribute('tabindex')).toBe('-1');
       expect(document.body.firstElementChild?.textContent).toMatch(

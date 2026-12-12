@@ -986,6 +986,38 @@ describe('the export download relay', () => {
     }
   });
 
+  it.each([429, 503] as const)(
+    'refuses a first-batch %s immediately when mint shortened the live credential',
+    async (status) => {
+      const f = await fixture('entry', [], { entryAccessExpiresAt: 45_000 });
+      const next = await f.provider.refresh.getMockImplementation()!();
+      f.provider.refresh.mockResolvedValueOnce({ ...next, accessExpiresAt: 30_000 });
+      f.retained.mockImplementation(async (_token, _binding, operation) =>
+        operation.kind === 'mintRetainedDataExportTicket'
+          ? ok({ ticket, expiresAt: '2026-11-23T12:15:00Z', chunkCount: 2, byteCount: 131073 })
+          : ({
+              ...refused(status, 'rate_limited'),
+              error: { code: 'rate_limited', retryAfter: 60 },
+            } as NativeOperationResult),
+      );
+      const wire = await f.run('POST', '/api/auth/entry/data-requests/download', {
+        csrfToken: f.csrf,
+        requestId: id,
+        group: 'tenant',
+      });
+      expect(f.provider.refresh).toHaveBeenCalledOnce();
+      expect(wire.statusCode).toBe(status);
+      expect(wire.headers.has('content-disposition')).toBe(false);
+      expect(wire.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(wire.html).toContain(shown(status === 429 ? en.error.busy : en.error.download));
+      expect(wire.html).not.toContain(ticket);
+      expect(f.retained.mock.calls.map(([, , operation]) => operation.kind)).toEqual([
+        'mintRetainedDataExportTicket',
+        'readRetainedDataExportChunkBatch',
+      ]);
+    },
+  );
+
   it('takes no pause the retained entry cannot outlast: the person is told to wait instead', async () => {
     const f = await fixture('entry');
     f.retained.mockImplementation(async (_token, _binding, operation) =>

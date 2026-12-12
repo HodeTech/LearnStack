@@ -70,7 +70,7 @@
     "kept_receipt": "this request itself, with the records of its files and downloads.",
     "kept_uncounted": "Some copies are kept but not counted: records of messages and background work, records used to recognise a repeated submission, encrypted copies of invitation e-mails, delivery copies of e-mails, backups and the sign-in service's logs. The platform does not remove them automatically yet, so they can stay for a long time.",
     "kept_partial": "So the list of what is kept is not complete: something that is not listed is not necessarily absent.",
-    "timing": "Erasure starts 24 hours after you ask for it, and you can cancel it here until then. Once it has run, an operator completes the last step on the activity records.",
+    "timing": "Erasure starts 24 hours after your request. Until then you can sign in and cancel it in your data requests. After erasure, an operator completes the last step on the activity records.",
     "legend": "Confirm erasure",
     "confirm": "I understand what is erased and what is kept, and that erasure cannot be undone once it starts.",
     "action": "Ask for erasure",
@@ -85,10 +85,10 @@
     "warning_title": "Read this before you continue",
     "warning_everywhere": "Your account ends in every institution and branch where you have a membership, not only here.",
     "warning_email": "Before anything happens, an operator contacts you at the e-mail address of your sign-in account to confirm that you made this request.",
-    "warning_cancel": "Until the operator begins, you can cancel the request on this page.",
+    "warning_cancel": "Until the operator begins, you can sign in and cancel the closure in your data requests.",
     "warning_stops": "As soon as the operator begins, your account stops working. You cannot sign in again, and this cannot be undone.",
     "warning_no_status": "From then on there is no page where you can follow the closure. The operator tells you by e-mail when it is complete.",
-    "warning_data": "Your data is then erased in each institution and branch where that is possible, and your sign-in account is deleted. What is kept is the same as for an erasure, described below.",
+    "warning_data": "Your data is then erased in each institution and branch where that is possible, and your sign-in account is deleted. The same records are kept as for an erasure.",
     "warning_unserved": "In an institution that is suspended or archived, or a branch that is not active, your data is not erased: it stays there until the platform handles it in a separate step that is not in place yet. No page will show you this later.",
     "legend": "Confirm account closure",
     "confirm_irreversible": "I understand that my account stops working everywhere and that this cannot be undone.",
@@ -254,8 +254,9 @@
     "signin_help": "Sign in, then choose your data requests or personal consents before choosing an institution. If a sign-in has ended, you can always start again.",
     "continue_data": "Sign in again to continue to data requests",
     "continue_consents": "Sign in again to continue to consents",
-    "warning": "Two minutes or less remain. Sign in again to continue, or return to the instructions without a time limit.",
+    "warning": "Two minutes or less left.",
     "noscript": "Check the end time above. Without JavaScript there is no automatic warning. You can sign in again now.",
-    "signout": "Sign out"
+    "signout": "Sign out",
+    "jump": "Continue"
   }
 }
