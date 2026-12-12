@@ -6,12 +6,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
-    <!--
-      ADR-0032 Amendments 1/6 keep LS0001 and LS0002 as Warnings until
-      Phase 03 exit, including CI. They remain visible, not suppressed.
-      Remove both exemptions when their default severities become Error.
-    -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);LS0001;LS0002</WarningsNotAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest</AnalysisLevel>
     <!--

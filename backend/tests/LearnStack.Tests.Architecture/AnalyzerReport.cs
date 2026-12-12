@@ -16,12 +16,10 @@ namespace LearnStack.Tests.Architecture;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why a compilation of our own rather than the build's.</b> <c>LS0001</c> is listed in
-/// <c>WarningsNotAsErrors</c> until the Phase 03 escalation ADR-0032 Amendment 1 documents,
-/// so the build does not fail on it — and a <c>#pragma warning disable LS0001</c> is the
-/// sanctioned way to keep a genuine aggregate-invariant throw. Both mean the build cannot be
-/// the gate. Here the severity is set by this file and suppressed diagnostics are reported,
-/// so neither a pragma nor a project setting can hide one.
+/// <b>Why a compilation of our own rather than the build's.</b>
+/// A <c>#pragma warning disable LS0001</c> is the sanctioned way to keep a genuine
+/// aggregate-invariant throw. This report includes suppressed diagnostics and can
+/// refuse a pragma inside a Result-returning member.
 /// </para>
 /// <para>
 /// <b>The compilation is not expected to be error-free.</b> Vogen's generated members and

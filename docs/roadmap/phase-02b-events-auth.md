@@ -322,10 +322,9 @@ cannot enqueue. P02b-3 delivers production acceptance and subscriber execution w
 ADR-0006 Amendment 1, ADR-0010 and the glossary all specify, with a 200 ms poll no job
 schedule expresses. This phase hosts it in `LearnStack.Api`, the only web host.
 `LearnStack.Tools.Seeder` is a separate one-shot executable, not a worker host.
-P02b-2 Step 3 registers the mandatory hosted processor. The corpus's gateway
-route table puts `/admin/hangfire*` on that
-host ([API Gateway](../architecture/30-api-gateway.md), route id 3, upstream
-`learnstack-api`), and the production image is
+P02b-2 Step 3 registers the mandatory hosted processor.
+[ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) assigns
+operator recovery to the application API. The production image is
 [Phase 11](phase-11-production-hardening.md)'s. A second worker host is not a
 configuration change — a second process consuming an integration event is ADR-0035's
 Dapr trigger verbatim — so it stays with Phase 11.

@@ -592,14 +592,12 @@ autocommit bypass. An admitted scope's entry row is not evidence of a denied att
 ### Gateway Configuration Corrections
 
 G18 applies [API Gateway Rules 1–3](../architecture/30-api-gateway.md#4-route-table)
-to the committed `infra/apisix/apisix.yaml` scaffold. The architecture example
-already declares explicit priorities and removes the historical Hub-secret
-reference. The scaffold has priorities and no such reference, but still uses the
-version-wildcard spelling Rule 1 rejects. Its OIDC block remains disabled.
+to the committed `infra/apisix/apisix.yaml` scaffold. It uses explicit v1
+prefixes and priority bands with route-level OIDC disabled.
 
 - Use explicit version paths and method sets, retain explicit priorities and keep
-  the gateway independent of the Hub HMAC secret. The bearer-only target needs no
-  substitute code-exchange client secret under Architecture Rule 3.
+  the gateway independent of the Hub HMAC secret. Phase 11 qualifies the
+  gateway's separate OIDC configuration against the pinned plugin schema.
 - Do not claim HMAC possession alone defeats the internal chain: compromising
   that secret permits forged body signatures; accepted mTLS and service JWT
   checks remain independent requirements under
@@ -779,8 +777,9 @@ remain their respective authorities.
   [ADR-0032](../decisions/0032-exception-handling-logging-and-observability.md).
   Reconcile each rule's scoped call sites and obtain a clean solution build
   before this exit gate. `LS0001` retains its Domain/Application scope;
-  `LS0002` covers all production C# projects under `backend/src`. Both remain
-  Warnings until this gate; neither belongs in `NoWarn`.
+  `LS0002` covers all production C# projects under `backend/src`. Each
+  compiler rejects an unsuppressed violation. Scope and severity precede
+  the final hosted phase-exit qualification.
 - **Inherited documentation CI trigger.** When a second active contributor gains
   write access, add XML-documentation target-existence and changed-prose
   88-column checks to CI under

@@ -17,7 +17,7 @@ the LearnStack core API and the LearnStack Hub API.
 > decision that APISIX is the gateway LearnStack uses; ADR-0035 decides when.
 >
 > **Backend boundary — P02b-5 Step 4, 2026-10-19.** The gateway remains gated
-> and route 100's `openid-connect` block remains commented out. The backend now
+> and route 100 has no active `openid-connect` plugin. The backend now
 > validates the closed tenant bearer profile under
 > [ADR-0064](../decisions/0064-tenant-api-authentication-boundary.md), before tenant
 > reconciliation. Its production surface is the existing anonymous reads plus
@@ -153,9 +153,6 @@ Client request
 6. limit-count      ─── per-window count limit for write endpoints (60/min/token)
   │
   ▼
-6b. basic-auth      ─── consumer credentials from the secret store; used only by the
-  │                       `/admin/hangfire*` infrastructure route, never on `/api/v*`
-  │
   ▼
 7. proxy-rewrite    ─── header normalisation; strip Authorization-Internal if leaked
   │
@@ -190,7 +187,6 @@ plugins:
   - openid-connect
   - limit-req
   - limit-count
-  - basic-auth        # /admin/hangfire* only; a route may not use an undeclared plugin
   - proxy-rewrite
   - response-rewrite
   - prometheus
@@ -239,7 +235,7 @@ The banding is therefore **specific-beats-general, written down**:
 
 | Band | Priority | Contents |
 |---|---|---|
-| Infrastructure | 400 | `/healthz`, `/openapi/*` and `/docs*` (environment-gated), `/admin/hangfire*` |
+| Infrastructure | 400 | `/healthz`, `/openapi/*` and `/docs*` (environment-gated) |
 | Public anonymous | 300 | Named public paths: localization, every anonymous read enumerated in [API Standards § Public surface](../standards/04-api-design.md#public-surface), auth endpoints with their own strict limits. The route table below does not yet carry a route per enumerated read; they arrive with the reviewed route allow-list in [Phase 11](../roadmap/phase-11-production-hardening.md) |
 | CORS preflight | 200 | `OPTIONS` on the versioned prefix — must beat the authenticated band so preflight never reaches `openid-connect` |
 | Authenticated catch-all | 100 | Everything else under the versioned prefix |
@@ -270,10 +266,13 @@ JWT under [Security Standards](../standards/11-security.md#hub-contract-surface)
 Giving that secret to the gateway compromises the body-signature boundary even
 when the other two controls continue to hold.
 
-The line is **deleted**, and no substitute is needed: the route is `bearer_only: true`,
-which means APISIX validates a presented bearer token against the realm's public JWKS and
-never performs a code exchange. A `bearer_only` OIDC route has no use for a client
-secret at all.
+The inactive scaffold omits OIDC and all gateway credentials. APISIX 3.16.0's
+[plugin schema](https://github.com/apache/apisix/blob/3.16.0/apisix/plugins/openid-connect.lua#L400-L428)
+requires `client_id`, `client_secret` and `discovery` even in bearer-only mode.
+Phase 11 qualifies the configured bearer validation path and its dedicated
+realm-specific gateway configuration. Reserve the Hub HMAC key for the
+independent internal listener. The following target uses a JWKS example and
+requires Phase 11 credential provisioning before deployment.
 
 ```yaml
 routes:
@@ -295,14 +294,6 @@ routes:
     # given, and under /openapi that shadowed the document namespace. Gating is
     # a per-environment decision here; the application serves both everywhere,
     # because the document is the contract the SDK generates from.
-
-  # Hangfire dashboard — gateway BasicAuth + backend Platform-scope permission
-  - id: 3
-    uri: /admin/hangfire*
-    priority: 400
-    plugins:
-      basic-auth: {}             # consumer credentials from the secret store
-    upstream: { type: roundrobin, nodes: { "learnstack-api:5000": 1 } }
 
   # ---- Public anonymous band — priority 300 -----------------------------
   # MUST outrank the authenticated catch-all, or these become 401s.
@@ -352,8 +343,10 @@ routes:
       openid-connect:
         client_id: learnstack-gateway
         discovery: http://keycloak:8080/realms/learnstack/.well-known/openid-configuration
-        bearer_only: true          # validates a presented token; no code exchange,
-        realm: learnstack          # therefore no client secret — see Rule 3
+        bearer_only: true
+        use_jwks: true
+        # Required client_secret supplied by Phase 11 for this realm — Rule 3.
+        realm: learnstack
         scope: openid
         set_access_token_header: true
         access_token_in_authorization_header: true
@@ -386,6 +379,8 @@ routes:
         client_id: learnstack-hub-gateway
         discovery: http://keycloak:8080/realms/learnstack-hub/.well-known/openid-configuration
         bearer_only: true
+        use_jwks: true
+        # Required client_secret supplied by Phase 11 for the Hub gateway realm.
         realm: learnstack-hub
       cors: { allow_origins: "https://hub.learnstack.dev" }
       limit-req: { rate: 60, burst: 30, key: remote_addr, rejected_code: 429 }   # stricter on Hub
@@ -393,13 +388,13 @@ routes:
     upstream: { type: roundrobin, nodes: { "learnstack-hub:5000": 1 } }
 ```
 
-The corrections in Rules 1–3 land in the committed `infra/apisix/apisix.yaml`
-scaffold under [Phase 03 G18](../roadmap/phase-03-identity-admin.md#the-decision-register).
-That file already has priorities and no Hub-secret reference; its remaining
-version-wildcard correction must preserve disabled `openid-connect`. Phase 03
-does not copy this complete target example into live routes. The reviewed
-per-public-read allowlist, route lint, OIDC/TLS/provenance qualification and
-gateway activation remain
+The [inactive scaffold](../../infra/apisix/apisix.yaml) implements the
+[Phase 03 G18](../roadmap/phase-03-identity-admin.md#the-decision-register)
+route shape. It has health GET, v1 OPTIONS and a backend-authenticated v1
+catch-all. Operator recovery follows
+[ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md)
+through the operator API. The reviewed per-public-read allowlist, route lint,
+OIDC/TLS/provenance qualification and gateway activation remain
 [Phase 11](../roadmap/phase-11-production-hardening.md).
 
 ## 5. Defense-in-depth: JWT validated twice

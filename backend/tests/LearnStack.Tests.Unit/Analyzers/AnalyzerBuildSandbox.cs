@@ -118,7 +118,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
 
     public async Task RestoreAsync(string project)
     {
-        var result = await RunAsync("restore", project, "--configfile", _nugetConfig,
+        var result = await RunAsync(ci: true, "restore", project, "--configfile", _nugetConfig,
             "--packages", Path.Combine(_root, "packages"),
             "--nologo", "--verbosity", "quiet", "--disable-parallel");
 
@@ -128,7 +128,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
         }
     }
 
-    public Task<AnalyzerBuildResult> BuildAsync(string project) => RunAsync(
+    public Task<AnalyzerBuildResult> BuildAsync(string project, bool ci = true) => RunAsync(ci,
         "build", project, "--no-restore", "--nologo", "--verbosity", "quiet",
         "--disable-build-servers", "-maxcpucount:1");
 
@@ -176,7 +176,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
             .Save(_nugetConfig);
     }
 
-    private async Task<AnalyzerBuildResult> RunAsync(params string[] arguments)
+    private async Task<AnalyzerBuildResult> RunAsync(bool ci, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -190,7 +190,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
             start.ArgumentList.Add(argument);
         }
 
-        start.Environment["CI"] = "true";
+        start.Environment["CI"] = ci ? "true" : "false";
         start.Environment["DOTNET_CLI_HOME"] = Path.Combine(_root, "cli-home");
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "true";

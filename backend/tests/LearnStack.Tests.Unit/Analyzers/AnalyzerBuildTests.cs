@@ -32,29 +32,36 @@ public sealed class AnalyzerBuildTests
 
             var result = await build.BuildAsync(project);
 
-            result.ExitCode.Should().Be(0, "the real CI build of {0} must succeed: {1}", layer, result.Summary);
-            result.HasDiagnostic("warning", "LS0002").Should().BeTrue(
+            result.ExitCode.Should().NotBe(0, "the real CI build of {0} must refuse the planted violation: {1}", layer, result.Summary);
+            result.HasDiagnostic("error", "LS0002").Should().BeTrue(
                 "the new {0} project must automatically receive the analyzer: {1}", layer, result.Summary);
-            result.HasDiagnostic("warning", "LS0001").Should().Be(domainDiagnostic,
+            result.HasDiagnostic("error", "LS0001").Should().Be(domainDiagnostic,
                 "the compiler-visible production scope must govern {0}: {1}", layer, result.Summary);
-            result.HasDiagnostic("error", "LS0001").Should().BeFalse(result.Summary);
-            result.HasDiagnostic("error", "LS0002").Should().BeFalse(result.Summary);
+            result.HasDiagnostic("warning", "LS0001").Should().BeFalse(result.Summary);
+            result.HasDiagnostic("warning", "LS0002").Should().BeFalse(result.Summary);
             result.HasDiagnostic("warning", "AD0001").Should().BeFalse(result.Summary);
             result.HasDiagnostic("error", "AD0001").Should().BeFalse(result.Summary);
         }
     }
 
     [Fact]
-    public async Task CI_Build_Allows_LS0002_Warning_But_Rejects_An_Unrelated_Compiler_Warning()
+    public async Task Local_Build_Rejects_Both_Rules_And_CI_Still_Promotes_Compiler_Warnings()
     {
         using var build = new AnalyzerBuildSandbox();
-        var project = build.CreateProductionProject("Api");
+        var dirty = build.CreateProductionProject("Domain");
+        await build.RestoreAsync(dirty);
+        var local = await build.BuildAsync(dirty, ci: false);
+        local.ExitCode.Should().NotBe(0, local.Summary);
+        local.HasDiagnostic("error", "LS0001").Should().BeTrue(local.Summary);
+        local.HasDiagnostic("error", "LS0002").Should().BeTrue(local.Summary);
+
+        var project = build.CreateProductionProject("Api", violation: false);
         await build.RestoreAsync(project);
 
         var baseline = await build.BuildAsync(project);
 
-        baseline.ExitCode.Should().Be(0, "LS0002 must remain a Warning with CI=true: {0}", baseline.Summary);
-        baseline.HasDiagnostic("warning", "LS0002").Should().BeTrue(baseline.Summary);
+        baseline.ExitCode.Should().Be(0, baseline.Summary);
+        baseline.Diagnostics.Should().BeEmpty(baseline.Summary);
 
         AnalyzerBuildSandbox.AddOrdinaryCompilerWarning(project);
         var control = await build.BuildAsync(project);
@@ -62,8 +69,6 @@ public sealed class AnalyzerBuildTests
         control.ExitCode.Should().NotBe(0, "an unrelated compiler warning must still fail CI: {0}", control.Summary);
         control.HasDiagnostic("error", "CS0219").Should().BeTrue(
             "the unused-local warning must be promoted by the actual CI props: {0}", control.Summary);
-        control.HasDiagnostic("warning", "LS0002").Should().BeTrue(control.Summary);
-        control.HasDiagnostic("error", "LS0002").Should().BeFalse(control.Summary);
     }
 
     [Fact]

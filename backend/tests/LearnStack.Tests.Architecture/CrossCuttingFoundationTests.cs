@@ -325,10 +325,8 @@ public sealed class CrossCuttingFoundationTests
         // Result.Fail(business_rule_violation, …) — and DomainException is for programmer
         // errors. The LS0001 analyzer flags every `throw new DomainException(...)` in the
         // projects it is wired into, and a genuine aggregate-invariant throw is the rare site
-        // that suppresses it with justification. What the build cannot do is fail on the rest:
-        // LS0001 sits in WarningsNotAsErrors until the Phase 03 escalation, so this test is
-        // the gate, and it reads suppressed reports too — a pragma inside a Result-returning
-        // method silences the question rather than answering it.
+        // that suppresses it with justification. This source check also reads suppressed
+        // reports and refuses a pragma inside a Result-returning member.
         var runs = new List<AnalyzerReport.Run>();
 
         foreach (var project in AnalyzerReport.Projects())
@@ -352,7 +350,7 @@ public sealed class CrossCuttingFoundationTests
                 .Select(finding => $"{run.Project}: {finding}"))
             .Should().BeEmpty(
                 "a method with a Result channel returns the expected case instead of throwing "
-                + "it, and an unsuppressed LS0001 is a Warning nobody has justified");
+                + "it, and an unsuppressed LS0001 fails the build");
     }
 
     [Fact]

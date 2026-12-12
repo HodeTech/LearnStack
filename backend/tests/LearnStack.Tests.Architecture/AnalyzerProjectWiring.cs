@@ -104,8 +104,9 @@ internal static class AnalyzerProjectWiring
     }
 
     /// <summary>Also inspects settings inside targets that evaluation alone would not execute.</summary>
-    internal static bool SuppressesSensitiveRule(XDocument build) => build.Descendants().Any(element =>
-        element.Name.LocalName == "NoWarn" && Regex.IsMatch(element.Value, @"\bLS0002\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+    internal static bool WeakensExceptionAnalyzers(XDocument build) => build.Descendants().Any(element =>
+        element.Name.LocalName is "NoWarn" or "WarningsNotAsErrors"
+            && Regex.IsMatch(element.Value, @"\bLS000[12]\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
         || element.Name.LocalName is "RunAnalyzers" or "RunAnalyzersDuringBuild"
             && element.Value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
         || ChangesAnalyzerItem(element));
@@ -129,7 +130,7 @@ internal static class AnalyzerProjectWiring
                 });
     }
 
-    internal static bool SuppressesSensitiveRule(string editorConfig) => Regex.IsMatch(editorConfig,
-        @"^\s*dotnet_(?:diagnostic\.LS0002|analyzer_diagnostic(?:\.category-Security)?)\.severity\s*=\s*(?:none|silent|suggestion)\s*(?:[#;].*)?$",
+    internal static bool WeakensExceptionAnalyzers(string editorConfig) => Regex.IsMatch(editorConfig,
+        @"^\s*dotnet_(?:diagnostic\.LS000[12]|analyzer_diagnostic(?:\.category-(?:Security|Design))?)\.severity\s*=\s*(?:none|silent|suggestion|warning)\s*(?:[#;].*)?$",
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 }

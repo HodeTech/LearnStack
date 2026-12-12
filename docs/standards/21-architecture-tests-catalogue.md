@@ -467,10 +467,9 @@ otherwise).
   is a shape of the source, and the analyzer is how it is read. The compile-time row is the
   analyzer itself, `LearnStackException-DomainExceptionThrow`.
 - **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`, over `AnalyzerReport`,
-  Packet 10. The build cannot be the gate: `LS0001` is in `WarningsNotAsErrors` until the
-  Phase 03 escalation, and a pragma is the sanctioned way to keep a genuine invariant throw —
-  so the test compiles each project's sources itself, sets the severity, and reports
-  suppressed diagnostics. It parses with the symbols the build defines, so an `#if` region is
+  Packet 10. The test also inspects intentionally suppressed diagnostics, so
+  a pragma inside a Result-returning member still fails. It compiles each
+  project's sources separately and reports suppressed diagnostics. It parses with the symbols the build defines, so an `#if` region is
   read rather than skipped, and fails loudly on an unparseable source. The wiring
   leg evaluates actual MSBuild imports and analyzer-reference metadata rather than
   assuming each project spells out its own reference. It also verifies the
@@ -480,7 +479,7 @@ otherwise).
   `Result` method, the same one silenced by a pragma, a pragma-silenced invariant guard, and
   an unsuppressed throw — and requires exactly the three the rule refuses. Mutation-checked:
   a `throw new DomainException(...)` in a `Result`-returning method in Tenancy fails it.
-- **Phase:** 02a (Packet 10); severity escalates Warning → Error after Phase 03 exit.
+- **Phase:** 02a (Packet 10); P03-11 promotes the diagnostic to Error.
 
 #### `LearnStackException-DomainExceptionThrow` (Roslyn analyzer)
 
@@ -500,11 +499,8 @@ otherwise).
   Domain/Application scope. The same reference loads
   [LS0002](#learnstackexception-sensitiveexceptionmessage-roslyn-analyzer) in all
   production projects. Do not duplicate per-project references.
-- **Severity:** Warning in Phase 02a; listed in `WarningsNotAsErrors`
-  (Directory.Build.props) so it does not break CI under
-  `TreatWarningsAsErrors` before the documented escalation. Flipped to Error
-  (and removed from `WarningsNotAsErrors`) after the Phase 03 exit gate is
-  green across all modules.
+- **Severity:** Error in local and CI builds, with no warning exemption.
+  Genuine aggregate-invariant throws retain the documented exact-site pragma.
 - **Tests:** `DomainExceptionThrowAnalyzerTests`
   (`LearnStack.Tests.Unit`) runs the analyzer over synthetic compilations
   and asserts `LS0001` is reported (and no `AD0001` crash).
@@ -524,12 +520,11 @@ otherwise).
   C# projects under `backend/src` are wired automatically, while `LS0001` keeps
   its Domain/Application scope. The runtime and analyzer use one internal
   source for the complete single/two-word token union and word matcher.
-- **Severity:** Warning, including CI; `WarningsNotAsErrors` preserves this
-  posture until Phase 03 exit, when both diagnostics become Errors.
+- **Severity:** Error in every production project, with no warning exemption.
 - **Proofs:** compiler-clean positive/negative cases, exact ID/location/severity
   and no `AD0001`; independent union and two-word-only mutation; evaluated
-  MSBuild/new-project wiring and unchanged `LS0001` scope; a real `CI=true`
-  Warning build and an unrelated-warning failure control. No taint analysis or
+  MSBuild/new-project wiring and unchanged `LS0001` scope; real local and CI failure controls
+  and an unrelated compiler-warning control. No taint analysis or
   JavaScript/TypeScript coverage is claimed.
 - **Source:** [ADR-0032 Amendment 6](../decisions/0032-exception-handling-logging-and-observability.md#amendment-6--sensitive-exception-message-diagnostic-2026-10-25).
 - **Kind:** compile-time.

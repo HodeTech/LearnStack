@@ -14,10 +14,9 @@ namespace LearnStack.Analyzers;
 /// prior assignments or inspect literal contents and formatting-helper roots.
 /// </summary>
 /// <remarks>
-/// LS0002 runs in all production projects and remains a Warning, including CI,
-/// until Phase 03 exit. Both token sets and word matching come from the internal
-/// source compiled into this assembly and SharedKernel; no runtime reference is
-/// needed. Diagnostic messages never render an expression or its value.
+/// LS0002 is an Error in all production projects. Both token sets and word
+/// matching use the internal source compiled into this assembly and SharedKernel.
+/// Diagnostic messages never render an expression or its value.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SensitiveExceptionMessageAnalyzer : DiagnosticAnalyzer
@@ -32,7 +31,7 @@ public sealed class SensitiveExceptionMessageAnalyzer : DiagnosticAnalyzer
         title: "Avoid sensitive values in exception messages (LearnStackException-SensitiveExceptionMessage)",
         messageFormat: "Use a fixed exception message without sensitive values; keep sensitive data out of exception constructor strings",
         category: "Security",
-        defaultSeverity: DiagnosticSeverity.Warning,
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "ADR-0032 Amendment 6 forbids sensitive named values in directly thrown exception strings. "
             + "Use a fixed message and the existing redaction and closed diagnostic boundaries.",

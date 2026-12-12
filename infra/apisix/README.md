@@ -39,28 +39,20 @@ real-ip → cors → openid-connect → limit-req → request-id → proxy-rewri
                                                               prometheus (response)
 ```
 
-**mTLS is NOT a route-level plugin** in APISIX — it is configured on the
-SSL/SNI object (`client.ca` / `client.depth`). The Phase 02c
-`/api/internal/*` surface enforces mTLS through an `ssls:` entry plus
-route-level `ip-restriction`; see the commented stub at the bottom of
-`apisix.yaml`.
+Hub internal traffic uses the separate backend mTLS listener under the
+[API Gateway topology](../../docs/architecture/30-api-gateway.md#1-topology).
 
 ## Routes shipped today (`apisix.yaml`)
 
 | Priority | URI | Methods | Plugin chain | Upstream |
 |----------|-----|---------|--------------|----------|
-| 1 | `/healthz` | GET | `cors`, `limit-req` (10 r/s), `prometheus` | `host.docker.internal:5080` |
-| 99 | `/api/v*/**` | OPTIONS | `cors` only (preflight bypass) | `host.docker.internal:5080` |
-| 100 | `/api/v*/**` | GET/POST/PUT/PATCH/DELETE | `cors`, `limit-req` (100 r/s), `request-id`, `prometheus` | `host.docker.internal:5080` |
+| 400 | `/healthz` | GET | `cors`, `limit-req` (10 r/s), `prometheus` | `host.docker.internal:5080` |
+| 200 | `/api/v1/*` | OPTIONS | `cors` only (preflight bypass) | `host.docker.internal:5080` |
+| 100 | `/api/v1/*` | GET/POST/PUT/PATCH/DELETE | `cors`, `limit-req` (100 r/s), `request-id`, `prometheus` | `host.docker.internal:5080` |
 
-`openid-connect` is **commented out** in route 100; Phase 11 qualifies the
-gateway plugin against the `learnstack` Keycloak realm discovery endpoint.
-Phase 03 owns the published route-priority and secret-reference corrections.
-The backend re-validates the JWT (defence in depth — gateway compromise must
-not bypass auth).
-
-The `/api/internal/*` route is a **disabled placeholder** documenting the
-SSL-object + ip-restriction shape Phase 02c activates.
+The catch-all sends requests to the backend's JWT owner. Phase 11
+qualifies route-level OIDC against the `learnstack` Keycloak realm before
+activation. The scaffold contains no route-level OIDC configuration.
 
 ## Upstream addressing — `host.docker.internal:5080`
 
@@ -78,8 +70,7 @@ single one-line change.
 ## Hot-reload
 
 APISIX watches `apisix.yaml` and re-applies the route table on file change.
-A malformed YAML push takes the gateway down, so changes go through CI YAML
-validation before they reach the running gateway.
+Phase 11 owns production route lint and the reviewed allowlist.
 
 ## Dev posture
 
@@ -99,6 +90,5 @@ surface is the SSL cert pair that Phase 11 introduces when TLS lands.
   the separate `learnstack-hub` repo.
 - The .NET `AddJwtBearer` middleware (the backend's defence-in-depth
   JWT validation) — delivered in Phase 02b, independently of this gateway.
-- Hangfire dashboard `/admin/hangfire*` gating — Phase 03 owns the application
-  permission and route; Phase 11 owns the APISIX boundary. Phase 02b maps no
-  dashboard route.
+- Operator recovery uses the application API decided by
+  [ADR-0103](../../docs/decisions/0103-operator-recovery-of-asynchronous-work.md).

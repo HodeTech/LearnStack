@@ -27,10 +27,10 @@ public sealed class AnalyzerWiringTests
             wiring.DomainRule.Should().Be(domainProjects.Contains(project),
                 "LS0001 must retain its existing Domain/Application project set: {0}", project);
             wiring.VisibleScope.Should().BeTrue("the compiler must pass the scope to the analyzer: {0}", project);
-            wiring.Exemptions.Should().Contain(["LS0001", "LS0002"],
-                "both rules remain visible Warnings until Phase 03 exit: {0}", project);
-            wiring.Suppressions.Should().NotContain(id => id.Equals("LS0002", StringComparison.OrdinalIgnoreCase),
-                "LS0002 must remain visible: {0}", project);
+            wiring.Exemptions.Concat(wiring.Suppressions).Should().NotContain(
+                id => id.Equals("LS0001", StringComparison.OrdinalIgnoreCase)
+                    || id.Equals("LS0002", StringComparison.OrdinalIgnoreCase),
+                "both exception diagnostics are enforced as errors: {0}", project);
             wiring.RunsAnalyzers.Should().BeTrue("the production compiler must run its analyzers: {0}", project);
         }
     }
@@ -40,7 +40,7 @@ public sealed class AnalyzerWiringTests
     {
         var analyzer = AnalyzerProjectWiring.AnalyzerPath;
         var good = new AnalyzerProjectWiring.Reference(analyzer, "Analyzer", "false");
-        var evaluation = new AnalyzerProjectWiring.Evaluation([good], false, true, ["LS0001", "LS0002"], [], true);
+        var evaluation = new AnalyzerProjectWiring.Evaluation([good], false, true, [], [], true);
         evaluation.HasAnalyzer(analyzer).Should().BeTrue();
         (evaluation with { References = [] }).HasAnalyzer(analyzer).Should().BeFalse();
         (evaluation with { References = [good, good] }).HasAnalyzer(analyzer).Should().BeFalse();
@@ -66,11 +66,11 @@ public sealed class AnalyzerWiringTests
                 .Select(name => Path.Combine(RepositoryPaths.RepoRoot(), name)).Where(File.Exists)).ToArray();
         settings.Should().NotBeEmpty();
         settings.Where(path => Path.GetExtension(path) is ".csproj" or ".props" or ".targets"
-                ? AnalyzerProjectWiring.SuppressesSensitiveRule(XDocument.Load(path))
-                : AnalyzerProjectWiring.SuppressesSensitiveRule(File.ReadAllText(path)))
+                ? AnalyzerProjectWiring.WeakensExceptionAnalyzers(XDocument.Load(path))
+                : AnalyzerProjectWiring.WeakensExceptionAnalyzers(File.ReadAllText(path)))
             .Select(path => Path.GetRelativePath(RepositoryPaths.RepoRoot(), path))
             .Order(StringComparer.Ordinal).Should().BeEmpty(
-                "Fix: retain LS0002 as a visible Warning and keep production analyzer execution enabled (ADR-0032 Amendment 6)");
+                "Fix: enforce both exception analyzers and keep production analyzer execution enabled (ADR-0032)");
     }
 
     [Theory]
@@ -99,12 +99,12 @@ public sealed class AnalyzerWiringTests
     [InlineData("<Target Name=\"Hide\" BeforeTargets=\"AssignProjectConfiguration\"><ItemGroup><ProjectReference Update=\"../analyzers/LearnStack.Analyzers/LearnStack.Analyzers.csproj\" OutputItemType=\"\" /></ItemGroup></Target>")]
     [InlineData("<Target Name=\"Hide\" BeforeTargets=\"AssignProjectConfiguration\"><ItemGroup><ProjectReference Remove=\"@(ProjectReference)\" Condition=\"'%(ProjectReference.Filename)' == 'LearnStack.Analyzers'\" /></ItemGroup></Target>")]
     [InlineData("<Target Name=\"Hide\" BeforeTargets=\"AssignProjectConfiguration\"><ItemGroup><ProjectReference Update=\"@(ProjectReference)\" Condition=\"'%(ProjectReference.Filename)' == 'LearnStack.Analyzers'\"><OutputItemType /></ProjectReference></ItemGroup></Target>")]
-    public void The_Build_Setting_Control_Rejects_LS0002_Suppression(string body) =>
-        AnalyzerProjectWiring.SuppressesSensitiveRule(XDocument.Parse("<Project>" + body + "</Project>")).Should().BeTrue();
+    public void The_Build_Setting_Control_Rejects_Analyzer_Suppression(string body) =>
+        AnalyzerProjectWiring.WeakensExceptionAnalyzers(XDocument.Parse("<Project>" + body + "</Project>")).Should().BeTrue();
 
     [Fact]
     public void Unrelated_Analyzer_And_Warning_Settings_Are_Allowed() =>
-        AnalyzerProjectWiring.SuppressesSensitiveRule(XDocument.Parse("""
+        AnalyzerProjectWiring.WeakensExceptionAnalyzers(XDocument.Parse("""
             <Project>
                 <PropertyGroup><RunAnalyzers>true</RunAnalyzers><NoWarn>CA1707</NoWarn></PropertyGroup>
                 <ItemGroup><Analyzer Remove="Unrelated.Analyzer.dll" /></ItemGroup>
@@ -118,9 +118,12 @@ public sealed class AnalyzerWiringTests
     [InlineData("dotnet_diagnostic.LS0002.severity = silent", true)]
     [InlineData("dotnet_analyzer_diagnostic.category-Security.severity = none", true)]
     [InlineData("dotnet_analyzer_diagnostic.severity = none", true)]
-    [InlineData("dotnet_diagnostic.LS0002.severity = warning", false)]
+    [InlineData("dotnet_diagnostic.LS0002.severity = warning", true)]
+    [InlineData("dotnet_diagnostic.LS0001.severity = warning", true)]
+    [InlineData("dotnet_analyzer_diagnostic.category-Design.severity = suggestion", true)]
+    [InlineData("dotnet_diagnostic.LS0002.severity = error", false)]
     [InlineData("# dotnet_diagnostic.LS0002.severity = none", false)]
     [InlineData("dotnet_diagnostic.CA1707.severity = none", false)]
-    public void The_EditorConfig_Control_Rejects_LS0002_Suppression(string setting, bool expected) =>
-        AnalyzerProjectWiring.SuppressesSensitiveRule("[*.cs]\n" + setting).Should().Be(expected);
+    public void The_EditorConfig_Control_Rejects_Analyzer_Demotion(string setting, bool expected) =>
+        AnalyzerProjectWiring.WeakensExceptionAnalyzers("[*.cs]\n" + setting).Should().Be(expected);
 }
