@@ -1033,7 +1033,16 @@ BFF_ENTRY_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBf
 
 BFF_DOWNLOAD_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBffSessionTests.'
     'Native_retained_download_rejects_an_interrupted_stream_and_restarts_all_64_MiB_in_one_entry')
-BFF_DOWNLOAD_REASONS = {reason for reason in BFF_INVITATION_REASONS if reason.startswith('browser-download-')} | {
+# The session driver launches a separate browser for this command and owns
+# its shutdown. The native server and other browser journeys have separate owners.
+BFF_DOWNLOAD_STAGES = {stage for stage in BFF_BROWSER_FAILURE_STAGES if stage.startswith('browser-download-')} | {
+    'command', 'browser-executable', 'browser-spawn', 'browser-devtools', 'browser-connect', 'browser-context',
+    'cleanup-cdp', 'cleanup-disconnect', 'cleanup-browser-wait', 'cleanup-browser-stop', 'cleanup-browser-forced',
+    'cleanup-browser-exit', 'cleanup-browser-signal', 'cleanup-owner',
+}
+BFF_DOWNLOAD_REASONS = {
+    stage + suffix for stage in BFF_DOWNLOAD_STAGES for suffix in ('', '_unexpected_output', '_cleanup_failed')
+} | {
     'deadline_input', 'response', 'exit', 'output', 'unexpected_output',
 }
 

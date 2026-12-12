@@ -1623,6 +1623,16 @@ except launcher.Refusal as failure:
         stages = set(re.findall(r"stage = '(browser-download-[a-z-]+)'", session))
         self.assertIn('browser-download-digest', stages)
         self.assertEqual(stages, set(re.findall(r'"(browser-download-[a-z-]+)"', driver)))
+        launch = session.split("stage = 'browser-executable'", 1)[1].split("if (download) {", 1)[0]
+        startup = {'browser-executable'} | set(re.findall(r"stage = '(browser-[a-z-]+)'", launch))
+        self.assertEqual({'browser-executable', 'browser-spawn', 'browser-devtools', 'browser-connect', 'browser-context'},
+                         startup)
+        self.assertIn('stage = browserCleanup.failureStage', session)
+        cleanup = set(re.findall(r'"(cleanup-(?:browser-[a-z]+|cdp|disconnect|owner))"', driver))
+        self.assertIn('cleanup-browser-wait', cleanup)
+        self.assertNotIn('cleanup-native-stop', cleanup)
+        stages |= startup | cleanup | {'command'}
+        self.assertTrue(stages <= self.owner.BFF_BROWSER_FAILURE_STAGES)
         reasons = {stage + suffix for stage in stages for suffix in ('', '_unexpected_output', '_cleanup_failed')}
         reasons |= {'deadline_input', 'response', 'exit', 'output', 'unexpected_output'}
         self.assertEqual(reasons, self.owner.BFF_DOWNLOAD_REASONS)
@@ -1638,6 +1648,7 @@ except launcher.Refusal as failure:
                 self.assertIsNone(decode(other, {'ErrorMessage': message}))
             self.assertIsNone(decode(case, {'ErrorMessage': message + 'PRIVATE-CANARY'}))
         for invalid in ('entry_browser/browser-download-page', 'download_browser/browser-download-unknown',
+                        'download_browser/cleanup-native-stop', 'download_browser/browser-devtools_cleanup_cleanup-owner',
                         'download_browser/browser-invitation-capture', 'download_browser/browser-download-digest_private'):
             self.assertIsNone(decode(case, {'ErrorMessage': f'BFF native fixture did not reach the closed {invalid} phase.'}))
 
@@ -1696,14 +1707,21 @@ except launcher.Refusal as failure:
                              'TenantRealmIssuanceTests.Proof'), {'ErrorMessage': startup}))
 
     def test_bff_entry_checkpoint_is_finite_failed_only_and_not_completion_authority(self):
-        case = self.case(1, self.owner.BFF_ENTRY_FAILURE_CASE)
-        message = 'System.InvalidOperationException : BFF native fixture did not reach the closed entry_browser/browser-devtools phase.'
-        expected = {'stage': 'bff_entry', 'phase': 'entry_browser', 'reason': 'browser-devtools'}
+        self.assert_session_checkpoint(self.owner.BFF_ENTRY_FAILURE_CASE, 'entry')
+
+    def test_bff_download_checkpoint_is_finite_failed_only_and_not_completion_authority(self):
+        self.assert_session_checkpoint(self.owner.BFF_DOWNLOAD_FAILURE_CASE, 'download')
+
+    def assert_session_checkpoint(self, owner, journey):
+        case = self.case(1, owner)
+        phase = journey + '_browser'
+        message = f'System.InvalidOperationException : BFF native fixture did not reach the closed {phase}/browser-devtools phase.'
+        expected = {'stage': 'bff_' + journey, 'phase': phase, 'reason': 'browser-devtools'}
         for outcome in (1, 2):
             stream, console, checkpoints = io.StringIO(), io.StringIO(), []
-            progress = self.progress(self.root / ('entry-' + str(outcome) + '.diag'),
+            progress = self.progress(self.root / (journey + '-' + str(outcome) + '.diag'),
                                      'LearnStack.Tests.Integration', [case], stream)
-            measurement = self.root / ('entry-' + str(outcome) + '.json')
+            measurement = self.root / (journey + '-' + str(outcome) + '.json')
             def checkpoint(locations):
                 self.owner.write_json(measurement, {'projects': [{'failureLocations': locations}]})
                 checkpoints.append(json.loads(measurement.read_text()))
@@ -1727,7 +1745,7 @@ except launcher.Refusal as failure:
                 for private in ('PRIVATE-CANARY', '/private/', 'https://private.invalid',
                                 'provider cookie subject', 'BFF native fixture'):
                     self.assertNotIn(private, rendered)
-        output = self.root / 'entry-output'
+        output = self.root / (journey + '-output')
         path = self.trx(output / 'results', [case], outcome='Failed', raw_canary=True)
         tree = ET.parse(path)
         raw_output = tree.find('t:Results/t:UnitTestResult/t:Output', self.owner.NS)

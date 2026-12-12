@@ -177,7 +177,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**425 test methods run in
+**427 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -217,8 +217,8 @@ two fifths of its subject is the defect this section is about. It also refuses a
 test class that exists nowhere, because otherwise a renamed or deleted file drops its entries
 out of the subject instead of failing.
 
-**309 rules in this catalogue are Implemented, and 190 of them are in that assembly.**
-The other 119 are no less binding, and most could not live there. The table says where
+**313 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
+The other 121 are no less binding, and most could not live there. The table says where
 and why, and deliberately carries no per-row count: those are the numbers nothing
 recomputes, and the first version of this table claimed "three rules" for a suite
 that holds ten.
@@ -2628,7 +2628,14 @@ because the filters hold, and removing both turns all five red.
   Include a planted missing or extra entry and a positive production census.
 - **Source:** [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md).
 - **Kind:** structural with real PostgreSQL behavioral controls.
-- **Status:** **Registered** — P03-11 Step 2.
+- **Status:** **Implemented** (`OutboxDispatchConventionTests`). The
+  [projection census](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobAuditExportBoundaryTests.cs)
+  checks the signature call and exact statement in one compiled reader,
+  including removed calls and extra calls in the administrator path.
+  The job owner and manifest tests check who can start an export.
+  `GlobalIdentitySchemaTests` and `DataExportExecutionTests` check the
+  installed grants, real witness and publication outcome.
+- **Phase:** P03-11 Step 3 and Step 6.
 
 #### `Retained_Reentry_Requires_Fresh_Interactive_Authentication`
 
@@ -2637,7 +2644,14 @@ because the filters hold, and removing both turns all five red.
   alone receive the bounded encoded response exception.
 - **Source:** [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md).
 - **Kind:** behavioral with an exact route and limit census.
-- **Status:** **Registered** — P03-11 Step 3.
+- **Status:** **Implemented** (Integration and web). The
+  [native entry journey](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Continuation.cs)
+  in `TenantBffSessionTests` proves the difference between available
+  provider SSO and fresh authentication, including refusal of a different
+  person and a repeated callback. [Continuation cases](../../frontend/apps/web/src/server/auth/retained-continuation.test.ts)
+  and [transport cases](../../frontend/apps/web/src/server/auth/native-data-request-client.test.ts)
+  check the binding, expiry and exact batch exceptions.
+- **Phase:** P03-11 Step 4.
 
 #### `User_Aggregate_Has_No_TenantScoped_Columns`
 
@@ -2652,8 +2666,8 @@ because the filters hold, and removing both turns all five red.
 - **Test owner:** `GlobalIdentityModelTests`.
 - **Status:** **Implemented** (`GlobalIdentityModelTests`). The test checks
   the exact property and column pairs and the independent self filter.
-  A tenant-authored profile column added to the production User mapping
-  fails this check even with a valid personal-data classification.
+  The global model allows no complex property. A classified shadow column
+  and a classified complex profile both fail the ownership check.
 - **Phase:** P03-1 Step 3; contextual ownership extends in Step 4.
 
 ### Accepted Identity foundation obligations
@@ -2759,8 +2773,8 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   missing call and a substitution. Verify physical ownership, function
   configuration, runtime grants, scoped stale facts and both commit orders.
 - **Type:** Architecture with PostgreSQL integration companions.
-- **Status:** **Implemented** in
-  [BackgroundJobClosureEligibilityBoundaryTests](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobClosureEligibilityBoundaryTests.cs).
+- **Status:** **Implemented** in `OutboxDispatchConventionTests`
+  [eligibility census](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobClosureEligibilityBoundaryTests.cs).
   `GlobalIdentitySchemaTests` inspects the installed owners, grants and bodies.
   `AccountClosureStorageTests.Eligibility` checks the exact group and job facts.
   `InvitationSmtpRuntimeTests.Closure` and `DataExportExecutionTests.Closure`

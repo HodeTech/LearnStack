@@ -91,6 +91,12 @@ public sealed class GlobalIdentityModelTests
         PersonalDataModelCensus.Inspect(dirty).Should().BeEmpty();
         UnexpectedUserMappings(dirty.FindEntityType(typeof(User))!).Should().Equal("TenantDisplayName:tenant_display_name");
 
+        // EF requires a CLR member for a complex property. Use a real mapped
+        // control whose only direct scalar is the allowed Id column.
+        var profile = dirty.FindEntityType(typeof(ProfileControl))!;
+        profile.GetProperties().Should().ContainSingle();
+        UnexpectedUserMappings(profile).Should().Equal("complex:TenantProfile");
+
         typeof(ITenantOwned).IsAssignableFrom(typeof(User)).Should().BeFalse();
         typeof(User).GetCustomAttributes(typeof(TenantOwnedAttribute), false).Should().BeEmpty();
         user.GetDeclaredQueryFilters().Should().ContainSingle();
@@ -112,6 +118,21 @@ public sealed class GlobalIdentityModelTests
                 or "Version:row_version"))
                 yield return mapping;
         }
+
+        // EF enumerates complex properties separately, even for leaves stored in users.
+        foreach (var complex in user.GetComplexProperties())
+            yield return "complex:" + complex.Name;
+    }
+
+    private sealed class ProfileControl
+    {
+        public Guid Id { get; set; }
+        public TenantProfile TenantProfile { get; set; } = new();
+    }
+
+    private sealed class TenantProfile
+    {
+        public string DisplayName { get; set; } = string.Empty;
     }
 
     public sealed class TenantProfileCustomizer(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
@@ -121,6 +142,14 @@ public sealed class GlobalIdentityModelTests
             base.Customize(modelBuilder, context);
             modelBuilder.Entity<User>().Property<string>("TenantDisplayName").HasColumnName("tenant_display_name")
                 .HasPersonalData(PersonalDataCategory.Identity, "A tenant-authored name belongs on the membership profile.");
+            var control = modelBuilder.Entity<ProfileControl>();
+            control.HasKey(value => value.Id);
+            control.Property(value => value.Id).HasColumnName("id")
+                .HasPersonalData(PersonalDataCategory.Identity, "The global user identifier.");
+            var profile = control.ComplexProperty(value => value.TenantProfile).IsRequired();
+            profile.Property(value => value.DisplayName).HasColumnName("tenant_profile_name")
+                .HasAnnotation(PersonalDataClassificationExtensions.CategoryAnnotation, PersonalDataCategory.Identity)
+                .HasAnnotation(PersonalDataClassificationExtensions.PurposeAnnotation, "A tenant-authored profile is scoped.");
         }
     }
 

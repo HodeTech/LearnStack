@@ -50,7 +50,7 @@ The mapped contexts contain Tenancy 10/106, Customization 5/61, Audit
 scalar properties. That makes 34 entities and 432 properties. SQL-only
 stores keep their separate inventories.
 
-The integrated local run used the Release backend tree `324367f3` and
+The initial Step 6 run used the Release backend tree `324367f3` and
 web workspace tree `b3fe8124`. The solution built with zero warnings
 and errors. All ten selected integration cases passed, including the
 additional Yoga renewal and operator denial. All 5,091 web tests in 145
@@ -60,6 +60,13 @@ changed. The separate Unit coverage run passed 5,168 cases. Coverlet
 reported 28,624 of 108,277 lines and 19,621 of 55,841 branches in its
 instrumented assemblies. The Architecture, Integration and browser
 runs are outside those percentages.
+
+The [first Step 6 review](phase-03-delivery-log.md#p03-11-step-6--review-round-1-corrections-2026-12-12)
+at `0d72892f` (tree `d61a75dc`) passed 15 targeted Architecture and three
+Integration cases. Both additional runs of the simultaneous first-login case
+passed. The [second review](phase-03-delivery-log.md#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12)
+adds the compiled projection census, complex profile control, catalogue
+recount and download browser diagnostics. Neither review changed product code.
 
 The database fixture uses `postgres:18.4-alpine`. The [provider fixture](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/KeycloakFixture.cs)
 pins Keycloak 26.7.5 by digest. The [inactive gateway](../architecture/30-api-gateway.md)
@@ -103,8 +110,20 @@ human observations require separate receipts.
 | D14 · C17 | G15/G16, [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md), [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) and [ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md). Self and administrator exports. | `DataRequestHttpTests.TwoTenants` exports the same learner through each seed tenant's actual HTTP, job, artifact and ticketed batch paths. Both profiles are present in the fixture. Each full document withholds the opposite profile and unrelated administrator. `DataExportExecutionTests.SubjectRows` includes the subject as actor and entity across organizations, merges the matched global envelope and denies foreign actors, tenants and unsupported fields. Administrator reach stays in one exact group. See register items 4, 6, 17 and 34. |
 | D14 · C18 | [ADR-0108](../decisions/0108-privileged-audit-redaction.md), [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md) and [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). Ticket custody, erasure and closure. | `DataRequestHttpTests.Batches` and `TenantBffSessionTests.Download` exercise old chunks, final consumption, quota, an interrupted stream and a digest-verified restart. `TenantBffSessionTests.TwoTenants` executes English erasure and confirms both continued and fresh Yoga login. `DataErasureExecutionTests`, `DataErasureReplayFloorTests` and `AccountClosureFinalizeTests` distinguish retained evidence, replay and a committed privileged result. `InvitationSmtpRuntimeTests.Closure`, `DataExportExecutionTests.Closure` and `ProviderEventStorageTests.Closure` cover inactive subjects, concurrent work and rollback. |
 | D15 · C19 | [ADR-0033](../decisions/0033-audit-durability-model.md), [ADR-0044](../decisions/0044-audit-write-path.md), ADR-0097, 0101, 0108–0109. Audit participation and attribution. | `AuditPipelineTests` observes a committed MUST row and rolls back on a failed write. `IdentityAuthorizationHttpTests` and `BoundedAdministrationHttpTests.Refusals` exercise real denied access and withhold otherwise successful reads on immediate and deferred audit faults. `PlatformAdminScopeTests` checks attribution, commit failure and reuse after disposal. `UserReferenceLocatorCensusTests` removes an actual registration. For the closure-blocker read, [PlatformOperatorHttpTests](../../backend/tests/LearnStack.Tests.Integration/PlatformOperatorHttpTests.Closure.cs) checks the exact target, read grant, 200/404/409 and duplicate-ticket refusal. [AccountClosureFinalizeTests](../../backend/tests/LearnStack.Tests.Integration/Database/AccountClosureFinalizeTests.cs) checks the returned group, the audit entry and MUST sensitive-read row and refusal of a different target. |
-| C20 | G17, [Standard 16](../standards/16-accessibility.md#process), ADR-0078–0079, 0093, 0095, 0099 and 0110. | `admin-data-requests.test.tsx` covers localized Studio confirmation and rejected revoked targets. [html.test.ts](../../frontend/apps/web/src/server/auth/html.test.ts) rejects arbitrary theme CSS. [Browser cases](../../frontend/apps/web/scripts/bff-data-requests-browser.mjs) cover keyboard access at 320 pixels, no-script continuation and fresh sign-in. `TenantBffSessionTests.Download` exercises the real retained download. `data-export-download.test.ts` checks deadlines, 429 and 503. The [human record](#human-accessibility-record) reports maintainer acceptance in Brave. |
+| C20 | G17, [Standard 16](../standards/16-accessibility.md#process), ADR-0078–0079, 0093, 0095, 0099 and 0110. | `admin-data-requests.test.tsx` covers localized Studio confirmation and rejected revoked targets. [html.test.ts](../../frontend/apps/web/src/server/auth/html.test.ts) rejects arbitrary theme CSS. [Browser cases](../../frontend/apps/web/scripts/bff-data-requests-browser.mjs) cover keyboard access at 320 pixels and no-script recovery to sign-in after refusal. The [native Keycloak journey](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Continuation.cs) proves fresh interactive sign-in and previous entry retirement. `TenantBffSessionTests.Download` exercises the real retained download. `data-export-download.test.ts` checks deadlines, 429 and 503. The [human record](#human-accessibility-record) reports maintainer acceptance in Brave. |
 | D16 · C21 | G17/G18, [ADR-0032](../decisions/0032-exception-handling-logging-and-observability.md), [ADR-0063](../decisions/0063-complete-bounded-ci-test-shards.md) and ADR-0105. | `AnalyzerWiringTests` checks both project sets and planted severity changes. [Step 1](phase-03-delivery-log.md#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) exercised health, OPTIONS and v1 GET against an instrumented upstream, denying unexpected versions, Hub, dashboard and unsupported methods. Hosted qualification remains open. |
+
+Two added [catalogue rules](../standards/21-architecture-tests-catalogue.md) complement C17 and C20.
+
+- `Audit_Export_Projection_Has_One_Request_Bound_Entry_Point` checks the
+  [compiled reader](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobAuditExportBoundaryTests.cs)
+  and planted missing or additional calls. The
+  [installed authority](../../backend/tests/LearnStack.Tests.Integration/Database/GlobalIdentitySchemaTests.ExportAuthority.cs)
+  and [job witness](../../backend/tests/LearnStack.Tests.Integration/Database/DataExportExecutionTests.Witness.cs)
+  have separate PostgreSQL checks.
+- `Retained_Reentry_Requires_Fresh_Interactive_Authentication` combines the
+  C20 native entry case with [binding and expiry tests](../../frontend/apps/web/src/server/auth/retained-continuation.test.ts)
+  and [batch route and limit tests](../../frontend/apps/web/src/server/auth/native-data-request-client.test.ts).
 
 ## Inherited architecture obligations
 
@@ -115,7 +134,7 @@ production and control tests in list order.
 
 | Obligation | Positive and discriminating control |
 |---|---|
-| `User_Aggregate_Has_No_TenantScoped_Columns` | `GlobalIdentityModelTests` checks the exact global property and column pairs. Adding a classified tenant profile field to the real User model passes the classification census but fails the ownership rule. The separate `DataProtectionConventionTests` controls modify Tenancy. |
+| `User_Aggregate_Has_No_TenantScoped_Columns` | `GlobalIdentityModelTests` checks the exact global property and column pairs. A shadow column on the real User and a CLR complex profile on a mapped control pass classification but fail ownership. The separate `DataProtectionConventionTests` controls modify Tenancy. |
 | `Every_TenantCustomFieldDef_Declares_PiiCategory` | `CustomFieldDefinitionConventionTests` verifies a required explicit classification, rejecting missing, nullable, wrong-type and defaulted variants. |
 | `Tenant_Scoped_Export_Contains_No_Foreign_Tenant_Rows` | [DataRequestHttpTests](../../backend/tests/LearnStack.Tests.Integration/Database/DataRequestHttpTests.TwoTenants.cs) compares the two seed tenants' exported documents for one person under the physical application role. See C17. |
 | `Every_PII_Module_RegistersUserReferenceLocator` | `UserReferenceLocatorCensusTests` compares actual PII owners and registered locators and rejects a planted omission. |

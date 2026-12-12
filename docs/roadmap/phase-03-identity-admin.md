@@ -7,16 +7,15 @@
 > [PR #44](https://github.com/HodeTech/LearnStack/pull/44) with final-head layout B only). P03-4 has final-source
 > A only; earlier-source pairs do not close these gaps. P03-5 has verified
 > final-head `b96c2f65` A/B (27/27 each) and fifty originals.
-> P03-3 [manual accessibility evidence](phase-03-delivery-log.md#p03-3-maintainer-approved-manual-deferral-and-step-10-continuation-2026-10-30)
-> remains maintainer-deferred/unexecuted. P03-4 [manual acceptance](phase-03-delivery-log.md#p03-4-maintainer-manual-accessibility-acceptance-2026-11-05)
-> covers `0fcc486a`; later label/form-error/landing fixes lack a recheck. P03-5
-> acceptance covers earlier UI, with later fixes also lacking fresh human evidence.
+> On the earlier packet revisions, P03-3 [deferred manual review](phase-03-delivery-log.md#p03-3-maintainer-approved-manual-deferral-and-step-10-continuation-2026-10-30).
+> P03-4 [manual acceptance](phase-03-delivery-log.md#p03-4-maintainer-manual-accessibility-acceptance-2026-11-05)
+> covered `0fcc486a`. P03-4 and P03-5 lacked a separate recheck of later fixes on those revisions.
+> The maintainer confirmed the [integrated P03-11 check in Brave](phase-03-exit-evidence.md#human-accessibility-record).
 > P03-6/P03-7 add no new manual UI gate. Earlier intermittent CI causes remain
 > unlocalized except where the dated records establish a specific correction.
 > P03-8 is merged in [PR #45](https://github.com/HodeTech/LearnStack/pull/45) under Accepted
 > [ADR-0099](../decisions/0099-confined-tenant-federation.md) and [ADR-0100](../decisions/0100-p038-federation-contract-transition.md)
-> with final-head layout A only; B/pair qualification stays open before P03-11 exit, manual
-> accessibility was not performed and G12 is closed as Accepted.
+> with A only. B remains open. That revision lacked manual review. G12 is Accepted.
 > P03-9 is merged in [PR #46](https://github.com/HodeTech/LearnStack/pull/46) under Accepted
 > [ADR-0101](../decisions/0101-platform-operator-authority.md) to
 > [ADR-0104](../decisions/0104-controlled-issuer-rebind.md), ADR-0099 Amendments 10–13 and
@@ -36,10 +35,10 @@
 > | P03-5 | Custom fields and privacy classification | Complete and merged — [closeout](phase-03-delivery-log.md#p03-5-merge-and-delivery-closeout-2026-11-11); final-head A/B and all original archives verified; manual-evidence boundary retained |
 > | P03-6 | Provider event ingress and audit mirror | Complete and merged — [closeout](phase-03-delivery-log.md#p03-6-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
 > | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
-> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification and manual accessibility evidence remain open; the contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
+> | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification remains open. [Integrated human review](phase-03-exit-evidence.md#human-accessibility-record) covers federation. The contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
 > | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21); final-head opposite-layout/pair qualification remains open (the layout-B filter ceiling was raised by [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), [qualified](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)); the maintainer items, the P03-10 and Phase 11 constraint and the tooling note are owned in the closeout |
 > | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). G15 and the G16 workflow are Accepted. Final-head layout A passed. Layout B, pair qualification and product follow-ups remain open |
-> | P03-11 | Exit enforcement | In progress — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). [Human check reported successful](phase-03-exit-evidence.md#human-accessibility-record). Integrated hosted qualification remains open |
+> | P03-11 | Exit enforcement | In progress — [G17 and G18 accepted](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12), [ADR-0111 accepted](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md). Local implementation and two reviews per step complete. [Human check reported successful in Brave](phase-03-exit-evidence.md#human-accessibility-record). Integrated hosted qualification remains open |
 
 ## Goal
 

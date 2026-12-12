@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 736 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 769 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -579,6 +579,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)](#p03-11-step-5--review-round-2-and-delayed-work-closeout-2026-12-12) — 35 lines
   - [P03-11 Step 6 — Integrated exit evidence (2026-12-12)](#p03-11-step-6--integrated-exit-evidence-2026-12-12) — 50 lines
   - [P03-11 Step 6 — Review round 1 corrections (2026-12-12)](#p03-11-step-6--review-round-1-corrections-2026-12-12) — 37 lines
+  - [P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12) — 33 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27630,3 +27631,36 @@ their exact selected case identities across all six Architecture and
 twelve ordinary Integration filters. The largest filters were 32,280
 bytes in A and 39,423 in B against the unchanged 65,536-byte ceiling.
 This local selection check does not execute the two hosted attempts.
+
+### P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)
+
+Three new reviewers checked `0d72892f` (tree `d61a75dc`). The catalogue
+recount failed locally on the earlier method count. The corrected
+[register](../standards/21-architecture-tests-catalogue.md#implemented-today)
+counts 427 Architecture methods and 313 implemented rules, 192 in that
+assembly and 121 outside it. The closure rule names the actual partial
+test class. The retained rule links the provider, binding and byte-limit
+controls. The Audit projection rule now counts the signature call and
+exact statement in one compiled reader. Removing either or placing a
+second copy in the administrator path fails that same check.
+
+The global User check also rejects complex properties. EF requires a
+CLR member for a complex type. A separate mapped control with just one
+direct scalar and a classified complex profile proves the distinction
+alongside the classified shadow column on the real User. All 11 selected
+Architecture tests passed with zero skips, including the catalogue,
+projection, closure and global model cases. All 113 native CI controls
+passed, including a download browser startup failure checkpoint and
+refusals for unrelated stages and arbitrary text.
+
+The [evidence index](phase-03-exit-evidence.md) distinguishes browser
+recovery after a refused continuation from actual provider re-entry.
+The roadmap preserves earlier manual gaps on the original revisions
+and records the maintainer's integrated Brave result. All six steps
+have had two review rounds. The hosted pair belongs to the open PR.
+
+The final local Release build had zero warnings and errors. VSTest
+discovery found 11,340 cases, 6,653 non-Docker and 4,687 Integration
+(31 native, 4,656 ordinary). Each layout selected the exact assigned
+identities for every Architecture and ordinary Integration shard.
+The two maximum filter sizes remained 32,280 and 39,423 bytes.
