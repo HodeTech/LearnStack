@@ -534,7 +534,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [ADR-0105 acceptance and implementation (2026-11-21)](#adr-0105-acceptance-and-implementation-2026-11-21) — 24 lines
   - [P03-9 merge and delivery closeout (2026-11-21)](#p03-9-merge-and-delivery-closeout-2026-11-21) — 60 lines
   - [ADR-0105 merge and hosted qualification (2026-11-22)](#adr-0105-merge-and-hosted-qualification-2026-11-22) — 57 lines
-- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,172 lines
+- [P03-10 — Subject data requests, erasure and global account closure](#p03-10--subject-data-requests-erasure-and-global-account-closure) — 1,226 lines
   - [P03-10 decision package and acceptance (2026-11-22)](#p03-10-decision-package-and-acceptance-2026-11-22) — 71 lines
   - [P03-10 Step 1 — request core and export (2026-11-22)](#p03-10-step-1--request-core-and-export-2026-11-22) — 63 lines
   - [P03-10 Step 1 — review round 1 and its fixes (2026-11-22)](#p03-10-step-1--review-round-1-and-its-fixes-2026-11-22) — 24 lines
@@ -557,6 +557,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Hosted migration and audit proof corrections (2026-12-11)](#p03-10-hosted-migration-and-audit-proof-corrections-2026-12-11) — 15 lines
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
+  - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -26818,3 +26819,57 @@ agree on which users are eligible administrators. The retained document has
 distinct request and closure sections and suppresses new actions on a
 continuation page. Studio links only to the member record it could read and
 explains the execution-time readmission refusal.
+
+### P03-10 merge and delivery closeout (2026-12-12)
+
+[PR #48](https://github.com/HodeTech/LearnStack/pull/48) merged into `main` at
+`2026-12-12T06:47:10Z` as `be82bf19`, from head `e5f66720`. The four
+implementation steps are complete under the Accepted G15 and G16 workflow
+[decision package](#p03-10-decision-package-and-acceptance-2026-11-22).
+
+| Step | Delivered scope |
+|---|---|
+| [1](#p03-10-step-1--verification-and-closeout-2026-11-22) | Subject-scoped request authority and receipts, encrypted export, ticketed retrieval, revocation and scheduled expiry cleanup |
+| [2](#p03-10-step-2--verification-and-closeout-2026-11-23) | Tenant erasure, participant and locator coverage, privileged audit redaction, and operator inspection and completion |
+| [3](#p03-10-step-3--global-account-closure-2026-11-23) | Fenced Begin and Finalize, per-group erasure, the confined Keycloak removal client, and a durable platform receipt for repeat Finalize |
+| [4](#p03-10-step-4--the-web-surface-2026-11-23) | Personal data and retained-entry pages, Studio administration, export download and deletion, and operator runbooks |
+
+The final review changes scope audit counts to the receipt's group and keep
+the whole-act report with the platform operator. Export withdrawal during
+closure writes a required artifact audit record in the same transaction.
+Finalize checks receipt storage before calling Keycloak. A stale erasure
+snapshot leaves a re-admitted group waiting for recovery. The final head also
+includes the API-only removal secret projection, stable invitation paging,
+bounded audit export reads, 168-hour artifact expiry, and corrected Studio
+history and deletion notices. Accepted amendments resolve owed items 34
+and 38 as recorded in the [December 11 entry](#p03-10-pr-48-ci-triage-and-erasure-decisions-2026-12-11).
+
+**Hosted evidence.** [Run 48940167227](https://github.com/HodeTech/LearnStack/actions/runs/48940167227),
+attempt 1, passed all 27 workflow jobs in layout A. Its tested source
+`4f70156b` and merge commit `be82bf19` have the same tree. The
+[backend aggregate](https://github.com/HodeTech/LearnStack/actions/runs/48940167227/artifacts/16603094580)
+records 6,578 cases and the
+[integration aggregate](https://github.com/HodeTech/LearnStack/actions/runs/48940167227/artifacts/16603940535)
+records 4,620. The populations share a producer and are reported separately.
+The final CI correction aligns the storage assertion, the revoke redirect
+expectations, the literal Studio translation calls and the BFF source pin.
+The [merge push run](https://github.com/HodeTech/LearnStack/actions/runs/48943425901)
+is a separate layout-A run. Final-head layout B and original-archive pair
+qualification remain open under G17.
+
+**Open acceptance and follow-up.**
+
+| Area | Work carried forward |
+|---|---|
+| C17 · Export scope and eligibility | Resolve the RLS-bounded audit reach in owed item 6, inclusion of the person's own global identity events and historically verified recipient-only invitations, and execution-time hold rechecks. |
+| C18 · Download and recovery | Qualify the configured maximum export through retained entry. The [download budget](../runbooks/data-export.md#capacity) limits the five-minute path. Run the re-admission recovery through Finalize and decide how the operator finds the blocking request. Retained organization labels remain owed item 56. |
+| C20 · Manual UI evidence | Qualify the new screens with the real API and Keycloak for downloads and error recovery, record keyboard and screen-reader checks, and resolve the retained-entry timing decision in item 66. |
+| Retention and offboarding | Carry expired-artifact purge recovery, unserved groups and retained-copy reconciliation to [Phase 11 Data Operations](phase-11-production-hardening.md#data-operations). Use the [owed decision register](#p03-10--owed-adr-amendments-and-maintainer-decisions-2026-11-23) for remaining contract dispositions. |
+
+**Next packet.** P03-11 starts with the G17 and G18 decision pass. Reconcile
+D01–D16 and C01–C21 against source-bound evidence, the outstanding layout
+pairs and manual proofs, and assign the remaining P03-10 acceptance work.
+Then correct the inactive APISIX scaffold and raise `LS0001` and `LS0002` to
+errors with a clean build. The [phase exit criteria](phase-03-identity-admin.md#phase-exit-decision)
+continue to govern Phase 03 closure. G20 remains due before the first affected
+assignable permission key or grant contract change.

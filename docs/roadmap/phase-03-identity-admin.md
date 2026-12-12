@@ -1,7 +1,7 @@
 # Phase 03: Identity Domain, Authorization, and Admin Foundation
 
-> **Status (2026-11-22).** P03-0 through P03-9 implementation delivery is complete;
-> Phase 03 remains in progress. Packet closeouts below own the delivered scope.
+> **Status (2026-12-12).** P03-0 through P03-10 implementation delivery is complete.
+> Phase 03 remains in progress. P03-11 is the next packet and owns phase exit.
 > P03-3/P03-4 final-head B/original-archive follow-ups and P03-6/P03-7 opposite-layout
 > A/pair qualification remain open before phase exit; merge waives none (P03-7 merged in
 > [PR #44](https://github.com/HodeTech/LearnStack/pull/44) with final-head layout B only). P03-4 has final-source
@@ -23,8 +23,8 @@
 > ADR-0044 Amendment 18, with final-head layout A only. The layout-B filter ceiling it met is
 > [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), merged in
 > [PR #47](https://github.com/HodeTech/LearnStack/pull/47) and [qualified in both layouts](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)
-> on its own source; the P03-9 B/pair gap stays open before P03-11 exit. No manual UI evidence is owed. G13 and G14 are closed as Accepted; G20
-> stays Open. P03-10's decisions are Accepted and its implementation is in progress; P03-11 remains unstarted.
+> on its own source; the P03-9 B/pair gap stays open before P03-11 exit. No manual UI evidence is owed. G13 and G14 are closed as Accepted.
+> G20 stays Open.
 >
 > | Packet | Title | State |
 > |---|---|---|
@@ -38,8 +38,8 @@
 > | P03-7 | Back-channel session revocation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-7-merge-and-delivery-closeout-2026-11-12); final-head opposite-layout/pair qualification remains open |
 > | P03-8 | Tenant federation | Complete and merged — [closeout](phase-03-delivery-log.md#p03-8-merge-and-delivery-closeout-2026-11-19); final-head opposite-layout/pair qualification and manual accessibility evidence remain open; the contract-transition items, G20 and the Phase 11 realm items are owned in the closeout |
 > | P03-9 | Platform authority and operational recovery | Complete and merged — [closeout](phase-03-delivery-log.md#p03-9-merge-and-delivery-closeout-2026-11-21); final-head opposite-layout/pair qualification remains open (the layout-B filter ceiling was raised by [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md), [qualified](phase-03-delivery-log.md#adr-0105-merge-and-hosted-qualification-2026-11-22)); the maintainer items, the P03-10 and Phase 11 constraint and the tooling note are owned in the closeout |
-> | P03-10 | DSAR and global account closure | In progress — G15 and the G16 workflow Accepted ([package](phase-03-delivery-log.md#p03-10-decision-package-and-acceptance-2026-11-22)); Steps 1 (request core and export) and 2 (tenant erasure and privileged audit redaction) delivered and twice reviewed ([Step 1](phase-03-delivery-log.md#p03-10-step-1--verification-and-closeout-2026-11-22), [Step 2](phase-03-delivery-log.md#p03-10-step-2--verification-and-closeout-2026-11-23)); Steps 3 (global account closure) and 4 (web surface) delivered and twice reviewed ([Step 3](phase-03-delivery-log.md#p03-10-step-3--global-account-closure-2026-11-23), [Step 4](phase-03-delivery-log.md#p03-10-step-4--the-web-surface-2026-11-23), [round 2](phase-03-delivery-log.md#p03-10-steps-3-and-4--review-round-2-completed-and-its-fixes-2026-11-26)); the suites and the defect they found are in the [closeout](phase-03-delivery-log.md#p03-10-steps-3-and-4--verification-and-closeout-2026-11-23) |
-> | P03-11 | Exit enforcement | Not started |
+> | P03-10 | DSAR and global account closure | Implementation complete and merged — [closeout](phase-03-delivery-log.md#p03-10-merge-and-delivery-closeout-2026-12-12). G15 and the G16 workflow are Accepted. Final-head layout A passed. Layout B, pair qualification and product follow-ups remain open |
+> | P03-11 | Exit enforcement | Next — decision pass pending for G17 and G18 |
 
 ## Goal
 
@@ -157,7 +157,7 @@ named part, and the register links each explicit acceptance and vehicle.
 | G17 | Which real production subjects and product journeys prove complete phase exit? | All deliverables/criteria, inherited catalogue clauses, no skips/empty censuses, real provider/native/app-role paths, manual accessibility and complete source-bound CI; analyzer escalation stays at exit | P03-11; packets retain their own proof | Phase package, evidence index, catalogue and existing test owners | Open |
 | G18 | Which gateway scaffold corrections ship without activating the gateway? | Apply Architecture 30 Rules 1–3: explicit version paths/priorities and separated credentials; retain disabled OIDC; reviewed per-public-read allowlist, lint and activation stay Phase 11 | P03-11 config writer | Phase package and Architecture 30; ADR-0035 trigger unchanged | Open |
 | G19 | How is personal-data classification and diagnostic redaction established before the first identity writer? | Census current PII-bearing subjects and missing-annotation control; distinguish snapshot markers from logs/errors; fixed descriptors and value canaries, including arbitrary nested values; custom-field history remains G9 | P03-1 first personal-data writer; P03-5 extends it | Data Protection, ADR-0044/0057 boundaries and module PII/audit specs | Accepted; current/global/contextual model classification and actual Identity diagnostic sink controls implemented and reviewed; custom-field history remains G9 |
-| G20 | How does the closed administration grant contract grow after P03-8, when the pinned OpenAPI gate refuses every further assignable permission key? | [ADR-0100](../decisions/0100-p038-federation-contract-transition.md) measures the candidates: a transition record per release, a standing registry-growth rule enforced by the gate, or an open-key grant contract. Appending new union branches removes the positional companion findings under any of them and needs a registry-release contract the OpenAPI document builder does not have today. It also decides whether review of the carrier, decision and gate files becomes mechanical, for example with an owners rule | The first packet after P03-8 that adds an assignable permission key or alters the grant unions' bytes; P03-10 earliest, because P03-9 adds only non-assignable Platform keys | Maintainer decision: an ADR and, where it changes the gate, its controls | Open |
+| G20 | How does the closed administration grant contract grow after P03-8, when the pinned OpenAPI gate refuses every further assignable permission key? | [ADR-0100](../decisions/0100-p038-federation-contract-transition.md) measures the candidates: a transition record per release, a standing registry-growth rule enforced by the gate, or an open-key grant contract. Appending new union branches removes the positional companion findings under any of them and needs a registry-release contract the OpenAPI document builder does not have today. It also decides whether review of the carrier, decision and gate files becomes mechanical, for example with an owners rule | The first packet that adds an assignable permission key or alters the grant unions' bytes. P03-9 and P03-10 retain the existing assignable-key set | Maintainer decision: an ADR and, where it changes the gate, its controls | Open |
 
 ### Entry and activation boundaries
 
