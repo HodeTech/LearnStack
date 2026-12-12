@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 699 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 736 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -578,6 +578,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 5 — Review round 1 corrections (2026-12-12)](#p03-11-step-5--review-round-1-corrections-2026-12-12) — 24 lines
   - [P03-11 Step 5 — Review round 2 and delayed work closeout (2026-12-12)](#p03-11-step-5--review-round-2-and-delayed-work-closeout-2026-12-12) — 35 lines
   - [P03-11 Step 6 — Integrated exit evidence (2026-12-12)](#p03-11-step-6--integrated-exit-evidence-2026-12-12) — 50 lines
+  - [P03-11 Step 6 — Review round 1 corrections (2026-12-12)](#p03-11-step-6--review-round-1-corrections-2026-12-12) — 37 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27592,3 +27593,40 @@ public screenshots use no credential or personal record. The provider SDK
 catalogue rule remains Awaiting backfill until a runtime SDK exists.
 No hosted pair, human observation, production latency or phase completion
 is inferred from local runs.
+
+### P03-11 Step 6 — Review round 1 corrections (2026-12-12)
+
+Three reviewers checked `05b150e4` (tree `295821fe`). For C01 the
+existing seed-adoption race used a predetermined actor. The new
+actorless HTTP test observes two application owners waiting on the
+same subject key before release. One 201 and one 200 identify one
+generated User and one successful creation audit. The realm operator
+test now compares the stored correlation ID with the response header.
+For C21 a classified shadow column on the real User model passes the
+classification census while violating the global mapping contract.
+
+The download failure decoder now recognizes the driver's exact
+`download_browser` phase for the retained download case in the Integration
+assembly. It reports only closed stage names. Wrong owners, unknown
+suffixes and private text do not become diagnostics. All 112 native
+workflow control tests passed.
+
+The [evidence index](phase-03-exit-evidence.md) distinguishes the smaller
+signed truncation fixture from the configured Audit cap. It identifies
+the closure-blocker, theme and browser test owners. The crossed-host
+checks read anonymous session state. More precisely, the Step 6 erasure
+case backdates the request and inserts an equivalent due job to exercise
+the transactional worker. It leaves the originally scheduled job alone.
+`DataRequestHttpTests.ErasureCoverage` checks the actual scheduling row.
+
+The maintainer reports a successful integrated human check in Brave.
+The [accessibility record](phase-03-exit-evidence.md#human-accessibility-record)
+preserves the scope and limits of that report.
+
+The Release solution built with zero warnings and errors. Fifteen
+Architecture and three focused Integration cases passed with zero skips.
+Local VSTest discovery found 11,339 cases. Both assignments reproduced
+their exact selected case identities across all six Architecture and
+twelve ordinary Integration filters. The largest filters were 32,280
+bytes in A and 39,423 in B against the unchanged 65,536-byte ceiling.
+This local selection check does not execute the two hosted attempts.

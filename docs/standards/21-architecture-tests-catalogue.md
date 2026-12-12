@@ -2650,7 +2650,10 @@ because the filters hold, and removing both turns all five red.
   [ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md).
 - **Type:** xUnit + EF model inspection. **Kind:** structural.
 - **Test owner:** `GlobalIdentityModelTests`.
-- **Status:** **Implemented** (`GlobalIdentityModelTests`) — actual global User model, exact scalar population and independent self filter.
+- **Status:** **Implemented** (`GlobalIdentityModelTests`). The test checks
+  the exact property and column pairs and the independent self filter.
+  A tenant-authored profile column added to the production User mapping
+  fails this check even with a valid personal-data classification.
 - **Phase:** P03-1 Step 3; contextual ownership extends in Step 4.
 
 ### Accepted Identity foundation obligations

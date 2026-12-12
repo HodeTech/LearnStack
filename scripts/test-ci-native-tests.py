@@ -1611,6 +1611,36 @@ except launcher.Refusal as failure:
             for private in ('PRIVATE-CANARY', '/private/', 'email code URI'):
                 self.assertNotIn(private, rendered)
 
+    def test_download_browser_details_stay_with_the_exact_owner_and_closed_reasons(self):
+        directory = ROOT / 'backend/tests/LearnStack.Tests.Integration/TenancyIdentity'
+        journey = (directory / 'TenantBffSessionTests.Download.cs').read_text()
+        driver = (directory / 'BffNativeDriver.cs').read_text()
+        session = (ROOT / 'frontend/apps/web/scripts/verify-bff-session.mjs').read_text()
+        self.assertIn(self.owner.BFF_DOWNLOAD_FAILURE_CASE.rsplit('.', 1)[1] + '()', journey)
+        self.assertIn('await native.DownloadBrowserAsync(', journey)
+        self.assertIn('await ReadAsync("download_browser")', driver)
+        self.assertIn("phase: 'download_browser'", session)
+        stages = set(re.findall(r"stage = '(browser-download-[a-z-]+)'", session))
+        self.assertIn('browser-download-digest', stages)
+        self.assertEqual(stages, set(re.findall(r'"(browser-download-[a-z-]+)"', driver)))
+        reasons = {stage + suffix for stage in stages for suffix in ('', '_unexpected_output', '_cleanup_failed')}
+        reasons |= {'deadline_input', 'response', 'exit', 'output', 'unexpected_output'}
+        self.assertEqual(reasons, self.owner.BFF_DOWNLOAD_REASONS)
+        case = self.case(1, self.owner.BFF_DOWNLOAD_FAILURE_CASE)
+        decode = self.owner.closed_failure_details
+        for reason in reasons | {'incomplete_receipt'}:
+            message = ('The retained download browser proof was incomplete.' if reason == 'incomplete_receipt' else
+                       f'BFF native fixture did not reach the closed download_browser/{reason} phase.')
+            for prefix in ('', 'System.InvalidOperationException : '):
+                self.assertEqual({'stage': 'bff_download', 'phase': 'download_browser', 'reason': reason},
+                    decode(case, {'ErrorMessage': prefix + message, 'ErrorStackTrace': 'PRIVATE-CANARY'}))
+            for other in (dict(case, assembly='learnstack.tests.unit'), self.case(2, self.owner.BFF_ENTRY_FAILURE_CASE)):
+                self.assertIsNone(decode(other, {'ErrorMessage': message}))
+            self.assertIsNone(decode(case, {'ErrorMessage': message + 'PRIVATE-CANARY'}))
+        for invalid in ('entry_browser/browser-download-page', 'download_browser/browser-download-unknown',
+                        'download_browser/browser-invitation-capture', 'download_browser/browser-download-digest_private'):
+            self.assertIsNone(decode(case, {'ErrorMessage': f'BFF native fixture did not reach the closed {invalid} phase.'}))
+
     def test_bff_entry_details_are_exact_case_phase_and_source_bound(self):
         driver = (ROOT / 'backend/tests/LearnStack.Tests.Integration/TenancyIdentity/BffNativeDriver.cs').read_text()
         journey = (ROOT / 'backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Native.cs').read_text()

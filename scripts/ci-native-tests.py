@@ -1031,6 +1031,27 @@ BFF_ENTRY_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBf
     'Real_entry_pagination_keeps_subject_and_authority_out_of_JSON_HTML_and_browser_history')
 
 
+BFF_DOWNLOAD_FAILURE_CASE = ('LearnStack.Tests.Integration.TenancyIdentity.TenantBffSessionTests.'
+    'Native_retained_download_rejects_an_interrupted_stream_and_restarts_all_64_MiB_in_one_entry')
+BFF_DOWNLOAD_REASONS = {reason for reason in BFF_INVITATION_REASONS if reason.startswith('browser-download-')} | {
+    'deadline_input', 'response', 'exit', 'output', 'unexpected_output',
+}
+
+
+def closed_bff_download_details(raw):
+    """The download driver exposes only fixed phase names and an incomplete-receipt refusal."""
+    message = raw.get('ErrorMessage')
+    if not isinstance(message, str) or len(message) > 65536:
+        return None
+    message = message.removeprefix('System.InvalidOperationException : ')
+    if message == 'The retained download browser proof was incomplete.':
+        return {'stage': 'bff_download', 'phase': 'download_browser', 'reason': 'incomplete_receipt'}
+    match = re.fullmatch(r'BFF native fixture did not reach the closed download_browser/([a-z_0-9-]{1,96}) phase\.', message)
+    if match is None or match[1] not in BFF_DOWNLOAD_REASONS:
+        return None
+    return {'stage': 'bff_download', 'phase': 'download_browser', 'reason': match[1]}
+
+
 def closed_bff_entry_details(raw):
     """Retain only the existing entry response refusal, never browser/provider text."""
     message = raw.get('ErrorMessage')
@@ -1199,6 +1220,8 @@ def closed_failure_details(case, raw):
         return closed_bff_browser_details(raw) if case['assembly'] == 'learnstack.tests.integration' else None
     if case['name'] in BFF_INVITATION_FAILURE_CASES:
         return closed_bff_invitation_details(case, raw) if case['assembly'] == 'learnstack.tests.integration' else None
+    if case['name'] == BFF_DOWNLOAD_FAILURE_CASE:
+        return closed_bff_download_details(raw) if case['assembly'] == 'learnstack.tests.integration' else None
     if case['name'] == BFF_ENTRY_FAILURE_CASE and case['assembly'] == 'learnstack.tests.integration':
         details = closed_bff_entry_details(raw)
         if details is not None:

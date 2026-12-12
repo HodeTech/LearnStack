@@ -139,7 +139,8 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
         await using var row = await command.ExecuteReaderAsync();
         (await row.ReadAsync()).Should().BeTrue();
         row.GetString(0).Should().Be(PlatformOperations.DeliveryInspect.ReasonSlug);
-        row.GetString(1).Should().NotBeNullOrWhiteSpace();
+        row.GetString(1).Should().NotBeNullOrWhiteSpace()
+            .And.Be(TenantAuthenticationReconciliationTests.Correlation(response));
         using var metadata = JsonDocument.Parse(row.GetString(2));
         var actor = metadata.RootElement;
         actor.GetProperty("issuer").GetString().Should().Be(issuer);

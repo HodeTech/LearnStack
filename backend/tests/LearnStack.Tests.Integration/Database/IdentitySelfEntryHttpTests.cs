@@ -95,6 +95,84 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
     }
 
     [Fact]
+    public async Task Two_actorless_first_logins_wait_on_the_same_subject_and_commit_one_generated_actor()
+    {
+        await using var issuer = await TenantAuthenticationIssuer.StartAsync();
+        await using var database = await IdentityPublicReadFixture.CreateAsync(parent, issuer.Issuer);
+        using var client = Client(database);
+        var token = issuer.Token(issuer.Without("user_id", "tenant_id", "organization_id"));
+        var subject = new GlobalIdentitySubject(database.Registration.AuthorityId, issuer.Issuer, "opaque-keycloak-subject");
+        using var missing = await SendAsync(client, token);
+        missing.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await JsonAsync(missing)).GetProperty("state").GetString().Should().Be("missing");
+
+        await using var observer = (NpgsqlConnection)await PostgresFixture.OpenAsync(database.MigrationConnectionString);
+        await using var blocker = await observer.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key)", observer, blocker))
+        {
+            hold.Parameters.AddWithValue("key", IdentityAdvisoryLockKey.ForSubject(subject));
+            await hold.ExecuteNonQueryAsync();
+        }
+
+        var first = SendAsync(client, token, Self + "/bootstrap", "POST", "{}");
+        var second = SendAsync(client, token, Self + "/bootstrap", "POST", "{}");
+        var competing = false;
+        try
+        {
+            // Both actual requests must pass the missing-binding read before either can debit capacity.
+            await using var waiters = new NpgsqlCommand("""
+                SELECT count(DISTINCT w.pid)=2
+                FROM pg_catalog.pg_locks held JOIN pg_catalog.pg_locks w
+                    USING (locktype, database, classid, objid, objsubid)
+                WHERE held.locktype='advisory' AND held.pid=pg_backend_pid() AND held.granted
+                  AND NOT w.granted AND w.mode='ExclusiveLock'
+                """, observer, blocker);
+            var elapsed = Stopwatch.StartNew();
+            while (!first.IsCompleted && !second.IsCompleted && elapsed.Elapsed < TimeSpan.FromMilliseconds(1500))
+            {
+                if (await waiters.ExecuteScalarAsync() is true) { competing = true; break; }
+                await Task.Delay(10);
+            }
+        }
+        finally
+        {
+            await blocker.RollbackAsync();
+            await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        using var left = await first;
+        using var right = await second;
+        competing.Should().BeTrue("two physical owners must wait for this subject");
+        var pair = new[] { left, right };
+        var created = pair.Single(row => row.StatusCode == HttpStatusCode.Created);
+        var existing = pair.Single(row => row.StatusCode == HttpStatusCode.OK);
+        var actor = (await JsonAsync(created)).GetProperty("actorId").GetGuid();
+        actor.Should().NotBeEmpty();
+        (await JsonAsync(existing)).GetProperty("actorId").GetGuid().Should().Be(actor);
+        pair.Should().OnlyContain(row => !row.Headers.Contains("Set-Cookie"));
+
+        await using var evidence = await observer.BeginTransactionAsync();
+        await using var query = new NpgsqlCommand("""
+            SELECT set_config('app.identity_authority_id', @authority::text, true),
+                set_config('app.identity_subject_key', @hex, true);
+            SELECT (SELECT count(*)=1 AND bool_and(id=@actor) FROM public.users
+                      WHERE authority_id=@authority AND subject_key=@key)
+                AND (SELECT count(*)=1 AND bool_and(outcome='success' AND entity_id=@actor::text)
+                     FROM public.audit_log WHERE operation='identity.user.create'
+                       AND metadata->>'identity_authority_id'=@authority::text
+                       AND metadata->>'identity_subject_key'=@hex)
+            """, observer, evidence);
+        query.Parameters.AddWithValue("authority", subject.AuthorityId.Value);
+        query.Parameters.AddWithValue("key", subject.SubjectKey.ToByteArray());
+        query.Parameters.AddWithValue("hex", subject.SubjectKey.Hex);
+        query.Parameters.AddWithValue("actor", actor);
+        await using var rows = await query.ExecuteReaderAsync();
+        (await rows.NextResultAsync()).Should().BeTrue();
+        (await rows.ReadAsync()).Should().BeTrue();
+        rows.GetBoolean(0).Should().BeTrue("one stored User and one creation audit identify the generated actor");
+    }
+
+    [Fact]
     public async Task Actual_self_boundary_masks_missing_source_and_refuses_unclassified_or_malformed_input()
     {
         await using var issuer = await TenantAuthenticationIssuer.StartAsync();
