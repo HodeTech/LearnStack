@@ -44,10 +44,29 @@ Two consequences follow, and both are stated plainly rather than implied:
 
 ## Scope
 
+### First marketplace exposure
+
+At [P09a-0](phase-09a-course-marketplace-pilot.md#pilot-brief), identify which
+capabilities will reach real people first. Apply the corresponding M10 checks
+to that release even if checkout is disabled. Include the applicable host,
+sign-in, data handling, localization and accessibility proofs for the exposed
+tasks. When the pilot opens everything together, collect this evidence in
+the same launch review.
+
+- **Seller intake or staff review.** Verify the admitted identities and roles,
+  scoped application visibility, correction and appeal routes, support coverage,
+  rollback and [rights handling](#marketplace-data-rights-readiness) before
+  collecting real applications.
+- **Public discovery.** Trace one listing through approval, change, withdrawal
+  and a delayed replay. Check search, details, previews and any caches or media
+  against the agreed M3/M6 limits. Rehearse a misleading-offer report and staff
+  removal. Verify that direct hold and checkout requests remain closed before
+  live admission, including for a signed-in eligible buyer.
+
 ### Marketplace pilot production readiness
 
 Start qualification planning with [P09a-0](phase-09a-course-marketplace-pilot.md).
-Before **any real marketplace sale**, Phase 11 and P09a-4 verify evidence for the
+Before **any real marketplace sale**, Phase 11 and P09a-7 verify evidence for the
 selected installation, region, provider accounts, deployed topology and bounded
 offer. The decision package records each applicable requirement, responsible owner,
 evidence reference and tested release configuration. A changed topology or provider
@@ -60,6 +79,23 @@ triggers requalification of the affected controls.
 | Commerce and capacity safety | Exercise provider binding and recovery, late or failed confirmation, refunds and disputes with the selected provider. An authorized operator stops new sales while holds, confirmed bookings and financial remedies follow the accepted M9 policy. Reopening requires the recorded authority and disposition. |
 | Classroom and support | Verify join and reconnect across expected networks, including already issued tokens and active connections after revocation. Prove how missing or conflicting attendance is resolved for delivery and settlement. Exercise support, cancellation, failed delivery, refund and escalation runbooks. |
 | Product and operational evidence | Run [the critical localized and accessible journeys](phase-09a-course-marketplace-pilot.md#pre-live-journey-proof) on the release under test. Prove monitoring, alerts, bounded pilot capacity, measurement capture and recovery for failed jobs, uncertain payments and bookings, and classroom outages. |
+
+Before opening the first sales, set the maximum exposure for this release,
+the staffed teaching hours, acknowledgement and escalation targets, and the
+authority to pause or resume. Match the number of invited learners to usable
+slots and support capacity. Rehearse the following incident with test orders.
+
+1. A classroom outage begins while a buyer is paying and other lessons are
+   already confirmed or in progress. Identify affected bookings, halt new
+   sales under M9 and preserve access to help and existing order status.
+2. A staff member follows a case through handoff, attempted contact, agreed
+   replacement or financial remedy and reconciliation. Show how each party
+   learns the outcome if email also fails. Protect reports and private data
+   when the complaint concerns the instructor or an institution administrator.
+3. Restore service, reconcile outstanding obligations and record an explicit
+   reopen or continued pause decision. Recheck the first live purchases under
+   [P09a-8](phase-09a-course-marketplace-pilot.md#live-pilot-evidence) before
+   increasing exposure.
 
 The applicable portions of the security, data, observability, deployment and classroom
 sections below supply that evidence. The pilot uses only qualified capabilities.
@@ -85,6 +121,12 @@ who has both marketplace and institution data. Tenant requests remain bounded to
 their scope. Apply applicable financial holds across the authorized closure scope,
 preserve the authorized records needed to resolve outstanding liabilities and
 prove that a late financial callback cannot reopen the account or restore access.
+Exercise pending offers, scheduled lessons, feedback, support reports and
+delayed reminders against account closure. Agree the disposition and permitted
+contact path for outstanding obligations before their first writer. Verify
+the point at which each new action checks eligibility. The two current
+[ADR-0111 commitments](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md#eligibility-at-the-two-commitments)
+cover invitation preparation and export publication only.
 The [privacy contract](../architecture/34-course-marketplace-scoping.md#privacy-residency-and-media)
 owns the policy choices and the relationship to the Phase 03 boundary.
 
@@ -715,7 +757,10 @@ production delivery.
 - Define recording storage and retention rules.
 - Define session recording consent workflow if recordings are enabled.
 - Monitor participant minutes, outbound data transfer, and recording/transcoding usage per [08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md).
-- Define fallback behavior when classroom provider is unavailable (graceful error, retry queue, optional manual-link fallback when explicitly configured).
+- Define fallback behavior when the classroom provider is unavailable.
+  Use the [standalone delivery rules](phase-08c-classroom.md#standalone-session-delivery-readiness)
+  for the marketplace pilot. A separate institution workflow may use an
+  explicitly configured manual link under its own delivery contract.
 
 ### Data Operations
 

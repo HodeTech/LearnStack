@@ -41,6 +41,13 @@ contracts when that offer type is enabled.
   duration and seller. Validate time zone and daylight-saving transitions when publishing
   availability. Preserve the booked instant and the time zone needed to display and explain
   it. The booking binds the learner, instructor and session from authoritative records.
+- Let the instructor preview a week as a learner would see it, set exceptions
+  and close new availability. Under M2, decide lead time, booking horizon,
+  preparation buffers, the learner overlap policy and how to handle ambiguous
+  or missing local times. Test exact boundaries, partial overlaps and a
+  daylight-saving change. Expose the next suitable slot and the selected day's
+  times through the approved availability read. Distinguish no openings from
+  an unavailable calendar. A calendar edit preserves confirmed obligations.
 - Under [Phase 09a's live product and commerce decisions](phase-09a-course-marketplace-pilot.md#decision-register),
   prove a bounded hold, expiry and confirmation against one reservation authority.
   Marketplace and branded-site writers use that authority when offering the same slot.
@@ -57,15 +64,26 @@ contracts when that offer type is enabled.
   references and idempotent transitions. Payment calls run outside the reservation
   transaction. Before checkout exists, use controlled confirmation and timeout
   inputs through the accepted booking boundary to prove last-slot races,
-  stale/duplicate confirmations, expiry, cancellation and rescheduling. P09a-3
-  repeats the applicable cases through the provider integration, including expiry
-  during payment. Phase 09a owns the customer remedy when a successful payment
-  cannot be fulfilled, including the resulting release or refund.
+  stale/duplicate confirmations, expiry, cancellation and rescheduling. P09a-4
+  repeats the reservation cases through checkout, including expiry during
+  payment. P09a-5 verifies later changes. Phase 09a owns the customer remedy
+  when a successful payment cannot be fulfilled, including the resulting
+  release or refund.
+- From the booking, show each party the permitted changes, cutoff in local
+  time and consequences before confirmation. For a reschedule, preserve the
+  original reservation until the replacement is secured. Prove that losing
+  the new slot, a duplicate request or concurrent cancellation leaves one
+  explainable outcome. Release obsolete capacity, retire superseded admission
+  and reminders, and link the change to the original order where one exists.
+  Exercise seller cancellation and a proposed instructor change under M2/M8.
+  Require explicit learner agreement to a replacement or follow the
+  approved remedy.
 - Confirmations, changes, cancellations and reminders pass through the
   [booking notification handoff](phase-08a-assessment-notifications.md#booking-notification-readiness).
-  A standalone booking can be proved with no course or cohort attached. Before an exposed
-  booking writer, the owning decision also names the exact seller delivery scope, eligible
-  learner and instructor, authorization and audit contracts.
+- Prove a standalone booking without a course or cohort. Before the first
+  availability or booking writer, name the delivery scope, eligible participants,
+  authorization and audit contracts for each seller type. Return any unsupported
+  scope to the [pilot brief](phase-09a-course-marketplace-pilot.md#pilot-brief).
 
 Before the first person-referencing booking or availability writer, classify the
 stored references and register the participant and locator under
@@ -75,16 +93,14 @@ the accepted lifecycle for cancelling or reconciling a reservation or paid booki
 
 ### Notifications Wiring
 
-Live-session notifications ride the notification engine built in
-[Phase 08a](phase-08a-assessment-notifications.md) — dispatch orchestration, channel
-adapters, delivery status and `TenantTemplateLibrary` template resolution all come from
-there — and run on the Hangfire background-job host wired in
-[Phase 02b](phase-02b-events-auth.md), which is also what carries tenant context into
-the scheduled reminder jobs. This phase contributes only the trigger points and the
-template keys; it builds no dispatch machinery of its own.
+[Phase 08a](phase-08a-assessment-notifications.md#booking-notification-readiness)
+owns dispatch, channel adapters, delivery status and template resolution.
+Scheduling supplies the triggers, template keys and occurrence lifecycle.
+Tenant reminders use the scoped [Phase 02b](phase-02b-events-auth.md) job
+host. Verify the approved sender and scope separately for marketplace notices.
 
 - Booking confirmation.
-- Session reminder (24h, 1h).
+- Session reminders (24h, 1h) for occurrences still in the future.
 - Cancellation / rescheduling notice.
 - Instructor-side booking digest.
 

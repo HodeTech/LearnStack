@@ -41,6 +41,21 @@ Authenticated marketplace buyer and seller routes also need their own admitted
 host, session, permissions and API/BFF operations under those decisions. A tenant
 role in the shared shell grants only the authority of that tenant context.
 
+Give the first consuming screen a visible account and acting context, a route
+back to the relevant task and localized pending, empty, expired and retry states.
+Test narrow screens, keyboard navigation and focus after sign-in, scope
+changes and authorization failure. Preserve the verified destination where
+allowed. Recheck current scope and reload private data on return.
+
+The first marketplace consumer extends those proofs with a learner who also
+teaches. Distinguish personal bookings, teaching assignments and, where
+authorized, acting for a named institution and branch. Test a return from
+sign-in in the wrong account, revoked staff access, browser Back after a
+switch and a stale open tab. Discard incompatible drafts and private state.
+Restore an eligible public offer selection for review without replaying a
+hold, payment or publication. [Phase 09a](phase-09a-course-marketplace-pilot.md#lesson-journey)
+owns the task screens and the evidence for those contexts.
+
 The shared shell uses Phase 03's session and authorization foundation. Its handoff
 is evidenced independently of the tenant renderer, course-specific portal screens,
 and the complete Studio and browser suite below. The institution-site renderer takes
@@ -190,7 +205,7 @@ that tree is descriptive, not a delivery plan.
 | Instructor availability, session and booking management | [Phase 08b](phase-08b-scheduling.md) |
 | Classroom session monitoring and recording metadata | [Phase 08c](phase-08c-classroom.md) |
 | Institution storefront orders, invoices, analytics dashboards | [Phase 09](phase-09-billing-integrations-analytics.md) |
-| Marketplace seller application and listings, buyer orders, and platform review tools | [Phase 09a](phase-09a-course-marketplace-pilot.md) |
+| Marketplace discovery, seller applications, listings and earnings, learner orders, aftercare and staff review | [Phase 09a](phase-09a-course-marketplace-pilot.md#lesson-journey) under its own admission decisions |
 
 Operator-facing screens — plan editing, tenant provisioning, custom-domain registration,
 licence issuance — are **not** Admin Studio. They belong to the operator portal, a

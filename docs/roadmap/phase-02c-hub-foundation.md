@@ -41,8 +41,7 @@ and the projection tables both write into.
 deployment mode until this phase's trigger fires
 ([ADR-0045 § 4](../decisions/0045-entitlement-and-feature-flag-socket.md)), and every
 phase from [Phase 02d](phase-02d-walking-skeleton.md) through
-[Phase 11](phase-11-production-hardening.md) works without a Hub. Nothing in the product
-spine waits on this document.
+[Phase 11](phase-11-production-hardening.md) can start on that foundation.
 
 **The trigger is written down.**
 [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) gates the Hub-backed
@@ -54,6 +53,12 @@ Until that is true, a control plane adds a second repository, a second deploymen
 mTLS certificate chain, and a network dependency in front of a feature-flag read — in
 exchange for gating features that nobody is paying differently for. When it becomes true,
 this phase starts, and the frozen Hub track resumes at `P02c-2`.
+
+For [Phase 09a participation](phase-09a-course-marketplace-pilot.md#decision-register),
+apply this trigger if M9 requires checking a real tenant plan. Verify that check
+before relying on it. A learner buying a lesson does not by itself trigger Hub
+billing. Seller admission, publication consent and purchase support stay with
+LearnStack even when the institution has a qualifying plan.
 
 Everything Hub-side — `Plan`, `HubSubscription`, `Entitlement`, `LicenseKey`,
 `CustomDomain`, `CompliancePolicy`, the `learnstack-hub` Keycloak realm, the operator
@@ -417,6 +422,7 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
 | Dapr / Kafka transport for `learnstack.hub.entitlement` | [Phase 11](phase-11-production-hardening.md) |
 | Custom-domain TLS automation end to end | [Phase 11](phase-11-production-hardening.md) |
 | Hub billing, invoicing, dunning | [Phase 09b](phase-09b-hub-billing.md) → Hub repository |
+| Live lesson offers, learner orders, seller earnings and support | [Phase 09a](phase-09a-course-marketplace-pilot.md) → LearnStack product |
 | Hub marketplace | [Phase 12](phase-12-hub-marketplace.md) → Hub repository |
 
 ## Deliverables

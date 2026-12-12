@@ -194,13 +194,35 @@ recovery, a trusted attendance result, and signature-verified, idempotent provid
 events. Before paid checkout is wired, use the authorized non-commerce reservation
 path named under M7 in the pilot test environment. It creates a real Phase 08b
 booking and exercises the same admission checks that the paid booking will use.
-P09a-3 repeats the proof with an attributable purchase. Unconfirmed, expired and
+P09a-5 repeats the proof with an attributable purchase. Unconfirmed, expired and
 cancelled bookings, unrelated users and foreign tenant or organization contexts
 are refused token issuance. Include the active-connection and reconnect controls
 above, session cost counters and the provider recovery evidence needed by
 [Phase 11's pilot gate](phase-11-production-hardening.md#marketplace-pilot-production-readiness).
 Keep recording disabled in the first marketplace pilot. Recording activation and
 course-linked deliveries retain their own evidence below.
+
+Verify the experience from each participant's booking.
+
+1. **Before class**, show the local start time and when entry opens. Let both
+   parties check microphone, speaker, camera and connection before joining.
+   Distinguish a device permission problem from a closed room. Give a retry
+   and a route to help. A device check creates no attendance.
+2. **During class**, start from the practice goal in the booked offer. Verify
+   two-way conversation, including how a learner obtains speaking permission.
+   Have the instructor and learner review what they practised and agree on
+   a next step before leaving. This requires no recording or transcript.
+   Test a late instructor, denied microphone,
+   a drop and rejoin, and a switch to a weaker connection. Show a clear
+   waiting or reconnecting state, current mute status and a way to report
+   a problem without leaving the lesson. Exercise keyboard and assistive
+   controls on the supported browsers, including mobile.
+3. **After class**, return both people to the booking. Distinguish a normal
+   end, an interrupted lesson and a result still under review. Send unresolved
+   cases to [Phase 09a support](phase-09a-course-marketplace-pilot.md#checkout-and-aftercare).
+   Prove that a room outage or a party waiting alone cannot silently count as
+   successful teaching. An external meeting link cannot discharge the pilot's
+   in-app delivery requirement.
 
 ### Attendance
 
@@ -217,6 +239,11 @@ course-linked deliveries retain their own evidence below.
   review, the evidence needed to resolve the outcome and the owner of that decision.
   A missing join or terminal event alone establishes neither a no-show nor a completed
   lesson. Phase 09a uses the resolved outcome under the accepted settlement policy.
+- Under M7/M8 agree how much overlapping learner and assigned-instructor
+  presence qualifies as delivery and what needs review. Test disjoint presence,
+  duplicate connections, a short shared interval and an outage during the
+  lesson. Coalesce intervals per participant before comparing them. Keep
+  attendance, a disputed delivery and learner feedback distinct.
 
 ### Recording and consent
 

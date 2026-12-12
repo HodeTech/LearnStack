@@ -72,10 +72,9 @@ consumption outside the platform.
 - Tenant-specific provider configuration; provider credentials read through
   `ISecretProvider`, never from tenant rows.
 
-Candidate providers: Stripe, iyzico, PayTR, and a manual / offline provider. The manual
-provider ships first and is not a placeholder — it is the one every deployment needs,
-it exercises the whole order lifecycle without a network dependency, and it is what
-integration tests run against.
+Storefront candidates include Stripe, iyzico, PayTR and a manual provider.
+Start the storefront path with the manual provider for local order lifecycle
+tests. The marketplace can qualify its selected provider independently.
 
 ### Marketplace payment capability
 
@@ -106,6 +105,21 @@ handoff rather than by a course grant. Exercise the enduring references for reco
 through the payment boundary. Complete only the provider capabilities that the pilot
 uses before checkout. Broader storefront, integration, analytics and search deliverables
 have independent exits.
+
+Qualify the provider handoff with controlled examples for each admitted seller
+type. Trace the buyer total and currency, applicable fees and adjustments,
+amount due to the seller, amount released and outstanding balance. Agree
+rounding and allocation under M1/M8. In P09a-6, compare the buyer receipt,
+seller statement and authorized support view with the same provider facts.
+A teaching assignment alone grants no access to the institution's earnings.
+
+Exercise a payment with a lost browser return, a late success after the slot
+has gone, a failed seller transfer and a refund after payout. Verify the
+provider's current result before any repeat effect. In each case identify
+who is owed what, which next action is safe, the owner of any unresolved
+amount and when to escalate. [Phase 09a](phase-09a-course-marketplace-pilot.md#financial-resolution)
+owns the user-facing status and remedies. Reconcile these examples before the
+first real purchase.
 
 Under [ADR-0106 § Decision, item 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision),
 Phase 09 owns the first `IDataRequestHoldSource` implementation. If the earliest
@@ -288,8 +302,12 @@ has no way to fire.
 Before the first analytics ingestion writer, decide how it enforces the applicable
 [restriction and objection rules](../architecture/23-data-protection.md#right-to-restriction-of-processing)
 under [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context).
-Phase 09a can qualify [pilot measurement](../architecture/34-course-marketplace-scoping.md#pilot-evidence)
-from the minimum admitted source facts. Full reporting remains a Phase 09 deliverable.
+Phase 09a can qualify [pilot measurement](phase-09a-course-marketplace-pilot.md#live-pilot-evidence)
+from the minimum admitted source facts. Reconcile a controlled example from
+discovery through settlement with a duplicate event, an expired hold, a
+reschedule, a refund and a genuine second purchase. Show how each changes
+the pilot counts and contribution before enabling capture. Full reporting
+remains a Phase 09 deliverable.
 
 Event groups:
 

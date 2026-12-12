@@ -116,6 +116,14 @@ Standalone session delivery uses Scheduling and Classroom, so discovery and
 reservation of that session carry no prerequisite for course authoring,
 lesson-item rendering, or rule evaluation.
 
+If a future offer uses an institution's course or instructor profile, agree
+which revision, public fields and localized level descriptions may appear in
+[marketplace discovery](phase-09a-course-marketplace-pilot.md#learner-discovery).
+Prove that a tenant edit, new taxonomy revision or unpublished course cannot
+silently change the lesson promised to a buyer. M6 governs fresh publication.
+Phase 07 protects existing course access. Keep the course version and listing
+revision separately identifiable.
+
 ### ADR-0025 — the scoring and completion DSL engine
 
 The one decision this phase cannot ship without. The ADR settles:
@@ -165,9 +173,10 @@ scoring and does not re-decide it.
   how the revision-aware projection
   composes with the target `Level` identity.
 - Tag.
-- Instructor profile reference, with tenant-defined custom fields via
-  `TenantCustomFieldDef` (which lands in [Phase 03](phase-03-identity-admin.md)) for
-  fields such as `dialectsTaught` or `certifications`.
+- Instructor profile reference. [Phase 03](phase-03-identity-admin.md) supports
+  custom values on Membership. Decide the public profile fields and publication
+  authority before exposing attributes such as `dialects-taught` or
+  `certifications`. A separate custom-field target needs its own contract.
 - Catalog visibility.
 - Featured courses.
 - Course SEO metadata.
@@ -227,7 +236,7 @@ schema tuned to an imagined reader.
 
 **Tier 2 — tenant-defined item types** via `TenantLessonItemType` rows. A tenant
 declares a JSON Schema for the item payload and points at a player composite key
-(`SpeakingPracticeItem` → `live-session-player`, `GuidedSequenceItem` →
+(`speaking-practice` → `live-session-player`, `guided-sequence` →
 `lesson-shell`). The lesson-item renderer dispatches by reading the schema and the
 player key — no LearnStack code change adds a tenant-specific item type. The composite
 and primitive renderer sets those keys resolve against are closed and canonical in

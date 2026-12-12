@@ -190,8 +190,15 @@ under the `(portal)` route group:
 - Lesson resources.
 - Progress summary (driven by `TenantCompletionRule`).
 - Profile basics (with optional tenant-defined custom fields via `TenantCustomFieldDef`
-  on `MembershipProfile`, per
+  on `Membership`, per
   [Phase 03 § Tenant Data Ownership](phase-03-identity-admin.md#tenant-data-ownership-dsar-boundary-and-pii-classification)).
+
+Help returning learners resume the right course version. Show the last saved
+position, the next required activity and any pending prerequisite. Where a
+course requires a live session, link to the applicable booking when that
+integration exists. An empty course list must still allow access to separately
+authorized [standalone lessons](phase-09a-course-marketplace-pilot.md#checkout-and-aftercare)
+in their own context.
 
 ### Progress Tracking
 
@@ -245,14 +252,13 @@ consumes the stream for reporting.
   unentitled request returns 404, not 403 — the existence of another tenant's or another
   learner's content is not disclosed.
 - Admin and instructor preview capabilities are separate from learner access.
-- Whether the lesson content [Phase 02d](phase-02d-walking-skeleton.md) publishes
-  anonymously stays on the public path once enrollment exists, or moves behind
-  `CourseAccess` in whole or in part — and what its public URL then answers — is open.
-  This phase's decision pass answers it before the first access check ships;
-  [Phase 02d § Explicitly not in this phase](phase-02d-walking-skeleton.md#explicitly-not-in-this-phase)
-  assigns the question here. What "published" means to an anonymous reader in
-  Phase 02d is G3 in
-  [Phase 02d's decision register](phase-02d-walking-skeleton.md#the-decision-register).
+- Preserve [ADR-0050](../decisions/0050-publication-and-course-content-access.md)
+  on public routes. Lessons inherit the course policy. For an
+  `enrollment_required` course, anonymous readers see eligible marketing
+  metadata only. Apply the effective grant evaluator on the protected path.
+  When both paths are available, verify that publishing a marketplace
+  offer or booking a standalone lesson changes neither the public course
+  response nor a learner's grants.
 
 ### Isolation and Audit
 
@@ -295,7 +301,10 @@ consumes the stream for reporting.
   after accepting.
 - Publishing a new course version preserves an existing enrollment's reference and
   effective access to its original version under the agreed access policy.
-- A learner sees their courses, opens a lesson, and completes it.
+- A learner sees their courses, resumes after an interruption and completes a
+  lesson. When both paths are active, book a standalone lesson and a course
+  session with the same instructor. Only the course-linked evidence can count
+  toward the course rule. Cancelling either leaves the other path intact.
 - Course progress is calculated by evaluating the tenant's active
   `TenantCompletionRule`, not by code in the Progress module.
 - Both seed tenants exercise this path, and the English school's completion rule differs
