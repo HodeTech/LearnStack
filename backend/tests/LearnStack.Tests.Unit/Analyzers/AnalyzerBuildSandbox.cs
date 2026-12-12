@@ -146,6 +146,23 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
         }
         """);
 
+    public static void AddJustifiedInvariantThrow(string project) => File.AppendAllText(
+        Path.Combine(Path.GetDirectoryName(project)!, "Probe.cs"),
+        """
+
+
+        internal static class AggregateInvariant
+        {
+            internal static void AssertValid()
+            {
+                // A broken aggregate invariant is a programmer error.
+        #pragma warning disable LS0001
+                throw new LearnStack.SharedKernel.Errors.DomainException("Fixed invariant.");
+        #pragma warning restore LS0001
+            }
+        }
+        """);
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private void CopyFile(string repository, string relative)

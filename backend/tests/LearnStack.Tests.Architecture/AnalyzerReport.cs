@@ -157,10 +157,11 @@ internal static class AnalyzerReport
     /// Compiles a project's sources — plus any <paramref name="planted"/> ones — and runs the
     /// <see cref="DomainExceptionThrowAnalyzer"/> over them.
     /// </summary>
-    public static async Task<Run> RunAsync(string projectPath, params string[] planted)
+    public static async Task<Run> RunAsync(string projectPath, string configuration, params string[] planted)
     {
         var (compilation, trees, diagnostics) = await AnalyzeAsync(
-            projectPath, new DomainExceptionThrowAnalyzer(), DomainExceptionThrowAnalyzer.DiagnosticId, null, planted);
+            projectPath, new DomainExceptionThrowAnalyzer(), DomainExceptionThrowAnalyzer.DiagnosticId,
+            configuration, planted);
         return new Run(
             Path.GetFileNameWithoutExtension(projectPath),
             [.. diagnostics.Select(diagnostic => Locate(diagnostic, compilation))],
@@ -182,7 +183,7 @@ internal static class AnalyzerReport
 
     private static async Task<(CSharpCompilation Compilation, List<SyntaxTree> Trees, ImmutableArray<Diagnostic> Diagnostics)>
         AnalyzeAsync(string projectPath, DiagnosticAnalyzer analyzer, string diagnosticId,
-            string? configuration, string[] planted)
+            string configuration, string[] planted)
     {
         var name = Path.GetFileNameWithoutExtension(projectPath);
         var directory = Path.GetDirectoryName(projectPath)!;
@@ -222,6 +223,7 @@ internal static class AnalyzerReport
                 nullableContextOptions: NullableContextOptions.Enable,
                 specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic>(StringComparer.Ordinal)
                 {
+                    // Normalize this source census independently of the real compiler severity.
                     [diagnosticId] = ReportDiagnostic.Warn,
                 }));
 

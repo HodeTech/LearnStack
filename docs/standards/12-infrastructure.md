@@ -330,11 +330,8 @@ See [10-observability.md](10-observability.md).
 - TLS everywhere; HTTP → HTTPS redirect at the edge.
 - **APISIX is the only tenant-facing ingress** ([ADR-0015](../decisions/0015-api-gateway-apisix.md)).
   Direct ingress to backend pods is blocked by network policy.
-- The `/api/internal/*` route set is reachable only through an APISIX route bound
-  to an SSL object that pins the LearnStack-internal CA via `client.ca` /
-  `client.depth` (mTLS in APISIX is SSL-object config, not a route plugin), plus a
-  route-level `ip-restriction` constraint on the Hub egress range. See the commented
-  `/api/internal/*` stub in `infra/apisix/apisix.yaml` for the canonical shape.
+- The Hub's `/api/internal/*` surface uses the separate backend mTLS
+  listener defined by [Security Standards](11-security.md#hub-contract-surface).
 - Strict ingress rules; only documented ports open.
 - Private VPC for backend services; database, Valkey, Kafka, Vault not on public
   internet.

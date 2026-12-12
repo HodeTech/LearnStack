@@ -493,17 +493,13 @@ layer, not the sole control — the API re-verifies everything.
 > the gateway is in front of production traffic; none of it is a reason to weaken the
 > in-process control, because the API re-verifies either way.
 
-- `jwt-auth` plugin verifies the access token against the `learnstack` realm's public
-  key set; the API also verifies. Both must pass.
+- Phase 11 qualifies the route-level OIDC validation path against the tenant
+  realm. The API independently verifies the token.
 - `cors` plugin handles preflight; authenticated cross-origin traffic is allow-listed
   per environment.
 - `limit-req` / `limit-count` plugins enforce the rate-limit policy below.
-- The `/api/internal/*` route set is gated by **mTLS configured on the APISIX SSL
-  object** (`client.ca` + `client.depth` per APISIX 3.x SSL-config; mTLS is not a
-  route plugin) plus an `ip-restriction` (and, when applicable, `consumer-restriction`)
-  route plugin that only admits the documented Hub egress; the client certificate
-  must be signed by the LearnStack-internal CA. The route-level pattern is shown in
-  the commented `/api/internal/*` stub in `infra/apisix/apisix.yaml`.
+- The [Hub contract](#hub-contract-surface) uses its own backend mTLS
+  listener and its independent credential chain.
 - Gateway config lives in `infra/apisix/` as YAML, version-controlled. No live edits.
 
 Direct ingress to backend pods (bypassing APISIX) is blocked at the network policy

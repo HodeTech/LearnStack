@@ -272,7 +272,8 @@ requires `client_id`, `client_secret` and `discovery` even in bearer-only mode.
 Phase 11 qualifies the configured bearer validation path and its dedicated
 realm-specific gateway configuration. Reserve the Hub HMAC key for the
 independent internal listener. The following target uses a JWKS example and
-requires Phase 11 credential provisioning before deployment.
+requires Phase 11 provisioning and exact issuer/audience validation before deployment.
+The sketch does not configure the plugin's audience validator.
 
 ```yaml
 routes:
@@ -565,7 +566,7 @@ Phase 11 deliverables:
   organization and platform hosts. Unknown hosts refuse before JWT work; the
   generic unresolved MediatR gate is unchanged. P02b-5 Step 4 activates this
   boundary; its delivery record above owns the actual proof and review receipts.
-  This is the test that holds the line while the gateway's OIDC block is commented out.
+  This is the test that holds the line while route-level gateway OIDC is inactive.
 
 ## 12. Non-goals
 

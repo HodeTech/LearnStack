@@ -454,8 +454,8 @@ otherwise).
 
 - **Asserts:** the Roslyn analyzer `LearnStackException-DomainExceptionThrow`
   (diagnostic id `LS0001`), run over the sources of the core `Domain` and `Application` and
-  every module's, reports nothing the rule refuses: no **unsuppressed** report anywhere —
-  that is a Warning nobody has justified — and no report at all, suppressed or not, inside a
+  every module's, reports nothing the rule refuses: no **unsuppressed** report anywhere
+  and no report at all, suppressed or not, inside a
   `Result`-returning method — property and indexer included, since `Result<T> Current => …`
   carries the same channel, and a local function or lambda counts as the member that contains
   it — because a member with a channel for an expected case has no excuse for throwing one. A suppressed report in a method that returns no result is the
@@ -469,16 +469,13 @@ otherwise).
 - **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`, over `AnalyzerReport`,
   Packet 10. The test also inspects intentionally suppressed diagnostics, so
   a pragma inside a Result-returning member still fails. It compiles each
-  project's sources separately and reports suppressed diagnostics. It parses with the symbols the build defines, so an `#if` region is
-  read rather than skipped, and fails loudly on an unparseable source. The wiring
-  leg evaluates actual MSBuild imports and analyzer-reference metadata rather than
-  assuming each project spells out its own reference. It also verifies the
-  compiler-visible `LS0001` scope flag; shared assembly wiring for `LS0002` must
-  not broaden the older rule. Its companion,
-  `The_Domain_Exception_Report_Can_Actually_Fail`, plants all four shapes — thrown from a
-  `Result` method, the same one silenced by a pragma, a pragma-silenced invariant guard, and
-  an unsuppressed throw — and requires exactly the three the rule refuses. Mutation-checked:
-  a `throw new DomainException(...)` in a `Result`-returning method in Tenancy fails it.
+  project's sources separately and reports suppressed diagnostics. It uses the actual Debug and Release symbols and
+  fails on an unparseable source. The wiring leg evaluates MSBuild imports,
+  the analyzer reference and the compiler-visible LS0001 scope flag. Its
+  companion, `The_Domain_Exception_Report_Can_Actually_Fail`, plants Result
+  throws, exact-site suppressions, an unsuppressed void throw and a
+  Release-only suppression. The test permits only the justified invariant
+  guard and checks branch selection in both configurations.
 - **Phase:** 02a (Packet 10); P03-11 promotes the diagnostic to Error.
 
 #### `LearnStackException-DomainExceptionThrow` (Roslyn analyzer)

@@ -645,8 +645,7 @@ counters continue during suppression; their volume and retention need sizing too
 - **Dapr-component health dashboards** (`dapr_component_pubsub_*`,
   `dapr_component_state_*`, `dapr_component_secretstores_*`) alongside LearnStack
   metrics, once the Dapr adapter lands.
-- **APISIX gateway metrics** (route hit rate, plugin latency, mTLS handshake
-  failures).
+- **APISIX gateway metrics** (route hit rate, plugin latency and errors).
 - **Hub-side metrics** (entitlement projection push lag, license-verify success
   rate, custom-domain pipeline state), consumed from the same backend the Hub exports to.
 - **Outbox lag** (`learnstack_outbox_pending_count`) alerts above threshold per

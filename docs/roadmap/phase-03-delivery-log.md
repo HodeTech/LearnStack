@@ -558,10 +558,11 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 215 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 235 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
+  - [P03-11 Step 1 — Review round 1 corrections (2026-12-12)](#p03-11-step-1--review-round-1-corrections-2026-12-12) — 20 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27092,3 +27093,23 @@ the actual configuration, reached an instrumented backend on health
 and v1 GET, and settled OPTIONS at the gateway. Unknown version, Hub
 internal, dashboard and unsupported method requests produced no
 upstream call. The two independent review rounds follow this step commit.
+
+### P03-11 Step 1 — Review round 1 corrections (2026-12-12)
+
+Two fresh reviewers checked the compiler and gateway. The LS0001 source
+scan now reads both actual Debug and Release symbols. The planted
+Release-only suppressed Result throw fails the Release census and is
+absent under Debug. Disposable local and CI builds check a justified
+exact-site invariant pragma at actual Error severity. The skill and
+catalogue follow the compiler contract.
+
+The gateway review verified the committed YAML and gated image. Security,
+Infrastructure and Infrastructure Stack now refer to the separate Hub
+listener. The APISIX ADR adds a historical navigation disclosure. The
+target OIDC example explicitly reserves exact audience validation for
+Phase 11. The isolated scaffold smoke covers method separation. It does
+not measure priority resolution between overlapping methods.
+
+CI-style Release build passed. The changed-build probes passed all 3
+cases, and the direct source and corpus checks passed all 7 cases.
+Documentation lint and the staged whitespace check passed.

@@ -55,8 +55,13 @@ public sealed class AnalyzerBuildTests
         local.HasDiagnostic("error", "LS0001").Should().BeTrue(local.Summary);
         local.HasDiagnostic("error", "LS0002").Should().BeTrue(local.Summary);
 
-        var project = build.CreateProductionProject("Api", violation: false);
+        var project = build.CreateProductionProject("Application", violation: false);
+        AnalyzerBuildSandbox.AddJustifiedInvariantThrow(project);
         await build.RestoreAsync(project);
+
+        var localClean = await build.BuildAsync(project, ci: false);
+        localClean.ExitCode.Should().Be(0, localClean.Summary);
+        localClean.Diagnostics.Should().BeEmpty(localClean.Summary);
 
         var baseline = await build.BuildAsync(project);
 

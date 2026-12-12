@@ -329,3 +329,13 @@ withdrawn design statement, not an ADR-0041 correction.
 
 The Decision, Status, Date and prior amendments of this record are unchanged. Acceptance
 of the linked records is not proof that anything they decide is implemented.
+
+### Amendment 3 — Separate listener and inactive scaffold navigation (2026-12-12)
+
+The Phase 02c and Phase 03 implementation notes carry historical rollout
+language. The internal listener follows the separate mTLS boundary in
+[Security Standards](../standards/11-security.md#hub-contract-surface).
+The [Accepted G18 package](../roadmap/phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12)
+delivers the inactive v1 scaffold and keeps OIDC qualification and edge
+activation in Phase 11 under ADR-0035. The Decision and earlier amendments
+remain the record of their scope.
