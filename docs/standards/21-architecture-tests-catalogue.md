@@ -550,9 +550,12 @@ otherwise).
 - **Type:** storage-definition and documentation census with dirty controls.
 - **Kind:** structural.
 - **Status:** **Implemented** — `AsyncStoreInventoryTests` reads the ordered,
-  compiled `UpOperations` for Platform, Audit, Tenancy, Customization and Education,
+  compiled `UpOperations` for Platform, Audit, Tenancy, Identity, Customization and Education,
   including expanded vendor installer SQL. It reconciles every table with the
-  canonical inventory or an explicit synchronous/module exclusion. Opaque
+  canonical inventory or an explicit synchronous/module exclusion.
+  The three `pg_temp` and two `audit_export_private` definitions require the
+  exact migration, body delimiter and declaration, including transaction
+  cleanup for each temporary table. Qualified names stay distinct. Opaque
   procedural DDL, stored projections and unsupported schema/path changes fail
   closed with their origin; planted controls assert the intended reason.
   Vendor rows independently match
@@ -5994,7 +5997,10 @@ structural test proves — and what it does not.
   use an interpolated cursor inside bounded, tenant-filtered EF queries; their
   complete read-method token fingerprints and helper signatures pin the observed
   execution shape. Four exact migration installer owners are checked separately,
-  including the administration and retained-default DDL batches.
+  including the administration and retained-default DDL batches. For retained
+  defaults the original batch digest remains fixed. The complete class token
+  fingerprint also covers its installation and the forward replacement that
+  consults the tenant creation receipt.
 - **Controls and limits:**
   `Organization_reader_census_rejects_missing_keys_extra_readers_and_unbounded_pages`
   exercises the same census on changed source, including key and binding removal,

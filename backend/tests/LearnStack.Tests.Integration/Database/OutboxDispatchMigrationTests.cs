@@ -185,16 +185,23 @@ public sealed class OutboxDispatchMigrationTests(SchemaFixture schema)
     [Fact]
     public async Task Audit_grant_has_its_own_chain_and_is_removed_by_down_then_reapplied()
     {
-        await using var database = await DisposableSchemaDatabase.CreateAsync(schema.Postgres);
+        // Exercise Audit on its own before Identity binds the projection.
+        // MigrationRollbackTests separately verifies that a bound projection
+        // refuses this downgrade. Never remove it to run the historical proof.
+        await using var database = await DisposableSchemaDatabase.CreateAsync(schema.Postgres, applyMigrations: false);
+        await MigrationChains.ApplyTenancyAsync(database.MigrationConnectionString);
         await using var context = new AuditDbContext(new DbContextOptionsBuilder<AuditDbContext>()
             .UseNpgsql(database.MigrationConnectionString,
                 provider => provider.MigrationsHistoryTable(AuditDbContextFactory.HistoryTable)).Options,
             StaticTenantContextAccessor.Unresolved);
         context.Database.HasPendingModelChanges().Should().BeFalse();
+        await context.Database.MigrateAsync();
         await AssertAuditInsertGrantAsync(database, expected: true);
         await context.GetService<IMigrator>().MigrateAsync(AuditPredecessor);
         await AssertAuditInsertGrantAsync(database, expected: false);
         await context.Database.MigrateAsync();
+        await AssertAuditInsertGrantAsync(database, expected: true);
+        await MigrationChains.ApplyAllAsync(database.MigrationConnectionString);
         await AssertAuditInsertGrantAsync(database, expected: true);
     }
 

@@ -33,6 +33,8 @@ public sealed class AsyncStoreInventoryTests
         var subject = Subject();
         Check(subject.Document, subject.Platform, subject.Audit, subject.Modules).Should().BeEmpty("the unchanged control must pass");
 
+        AssertScopedInventory(subject.Modules.Values.SelectMany(operations => operations).OfType<SqlOperation>());
+
         // Both operation carriers matter: raw SQL is current Platform storage, typed table
         // operations are used by Audit and must not silently bypass the census in a new migration.
         MigrationOperation[] additions =
@@ -268,6 +270,39 @@ public sealed class AsyncStoreInventoryTests
         nonPublic.Should().Throw<FormatException>().WithMessage("*Non-public table storage*");
         var dropSchema = () => AsyncStoreInventoryCensus.Tables([new DropSchemaOperation { Name = "public" }]);
         dropSchema.Should().Throw<FormatException>().WithMessage("*Schema mutation*");
+    }
+
+    private static void AssertScopedInventory(IEnumerable<SqlOperation> operations)
+    {
+        var scoped = operations.Where(operation => operation.Sql.Contains("CREATE TEMP TABLE pg_temp.", StringComparison.Ordinal)
+            || operation.Sql.Contains("CREATE TABLE audit_export_private.", StringComparison.Ordinal)).ToArray();
+        scoped.Should().HaveCount(5);
+        AsyncStoreInventoryCensus.Tables(scoped).Should().BeEquivalentTo(
+            ["pg_temp.ls_tenant_creations", "pg_temp.ls_role_creations", "pg_temp.ls_audit_export_sequence",
+                "audit_export_private.membership_receipt", "audit_export_private.signing_keys"]);
+        foreach (var operation in scoped)
+        {
+            var sql = operation.Sql;
+            var temporary = sql.Contains("CREATE TEMP TABLE", StringComparison.Ordinal);
+            var drift = temporary ? sql.Replace("ON COMMIT DROP", "ON COMMIT PRESERVE ROWS", StringComparison.Ordinal)
+                : sql.Replace("CREATE TABLE audit_export_private.", "CREATE TABLE audit_export_private.other_", StringComparison.Ordinal);
+            drift.Should().NotBe(sql);
+            var changed = new SqlOperation { Sql = drift };
+            changed["InventoryOrigin"] = operation["InventoryOrigin"];
+            Action readChanged = () => AsyncStoreInventoryCensus.Tables([changed]);
+            Action readMoved = () => AsyncStoreInventoryCensus.Tables([new SqlOperation { Sql = sql }]);
+            var expected = temporary ? "*Unsupported table persistence declaration*" : "*Non-public table storage*";
+            readChanged.Should().Throw<FormatException>().WithMessage(expected);
+            readMoved.Should().Throw<FormatException>().WithMessage(expected);
+
+            // A reviewed statement must never consume or exempt the remainder of the batch.
+            var added = new SqlOperation { Sql = sql + "\nCREATE TABLE public.another_store (id uuid);" };
+            added["InventoryOrigin"] = operation["InventoryOrigin"];
+            AsyncStoreInventoryCensus.Tables([added]).Should().Contain("another_store");
+        }
+        Action alias = () => AsyncStoreInventoryCensus.Tables(
+            [new SqlOperation { Sql = "CREATE TABLE public.\"audit_export_private.signing_keys\" (id uuid);" }]);
+        alias.Should().Throw<FormatException>().WithMessage("*qualified inventory name*");
     }
 
     private static string[] Check(string document, IReadOnlyList<MigrationOperation> platform,

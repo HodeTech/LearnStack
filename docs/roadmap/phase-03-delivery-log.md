@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 793 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 819 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -581,6 +581,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 6 — Review round 1 corrections (2026-12-12)](#p03-11-step-6--review-round-1-corrections-2026-12-12) — 37 lines
   - [P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12) — 33 lines
   - [P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)](#p03-11-pr-49--native-postgresql-setup-2026-12-12) — 24 lines
+  - [P03-11 PR 49 — Storage and migration controls (2026-12-12)](#p03-11-pr-49--storage-and-migration-controls-2026-12-12) — 26 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27689,3 +27690,29 @@ run passed all 31 native cases in 3 minutes 3 seconds with zero skips.
 The 26 targeted role and Audit bootstrap cases, both Docker trait
 Architecture tests and 43 assignment-result controls also passed.
 Hosted qualification requires a fresh pair on the corrected source.
+
+### P03-11 PR 49 — Storage and migration controls (2026-12-12)
+
+The first [PR attempt](https://github.com/HodeTech/LearnStack/actions/runs/48984376300/attempts/1)
+split six failing Architecture tests across shards 1, 2 and 4. Local
+reproduction found two causes. The inventory refused the new transaction
+receipts and the retained-default guard now derives the forward migration
+from an unchanged historical batch.
+
+The [storage inventory](../architecture/23-data-protection.md#durable-asynchronous-store-inventory)
+now includes all three temporary relations and both private tables.
+A scoped statement must match its migration, procedural context and
+complete declaration. The controls change its location, lifetime or name,
+append another table and try a dotted public identifier. The organization
+check retains the original digest and pins both uses of the batch,
+including the exact change to the creation predicate. All 84 targeted
+Architecture cases passed.
+
+Ordinary shard 6 failed the historical outbox Audit grant test. Locally,
+PostgreSQL refused to remove the indexes required by the installed
+projection. The isolated test now proves the grant is present, removed
+and restored before installing the dependent Identity chain and then
+checks that the fully migrated database retains it. The independent
+rollback test still requires refusal and unchanged schema once the
+projection is bound. All 35 selected migration and relation tests passed.
+No production migration or CI deadline changed.

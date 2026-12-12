@@ -353,6 +353,11 @@ govern personal data; exclusion here grants no erasure exemption.
 | `data_export_artifacts` | Synchronous export receipt metadata (ADR-0107 § 4): subject, request, key-ring label, lifecycle, and the bundle's size, chunk count and immutable closed truncation statement (ADR-0107 § 3: collection names and counts), classified `Audit` because they measure the person's data; pseudonymous identifiers and counts, no content or key; retained as `request_receipt` after its chunks are purged |
 | `data_export_tickets` | Synchronous session-bound download cursor (ADR-0107 § 4): subject, artifact and credential digests only, never the ticket value; retained as `request_receipt`; the digests outlive the ticket's expiry until Phase 11's retention purge nulls them |
 | `data_export_chunks` | Synchronous encrypted export bundle (ADR-0107 § 4): PII-Sensitive AES-256-GCM ciphertext of the subject's own data, never in an EF snapshot or audit row; purged at revocation, expiry or erasure, not an asynchronous delivery copy |
+| `pg_temp.ls_tenant_creations` | Tenancy creation check. Only the current transaction can use the tenant identifier and full transaction ID. The relation drops on commit. |
+| `pg_temp.ls_role_creations` | Identity creation check. The role identifier and full transaction ID have the same transaction lifetime. |
+| `audit_export_private.signing_keys` | Deployment key material and version for ADR-0109. No person, export payload or job argument. Follow [key custody](../runbooks/data-export.md#provision-the-audit-witness-key). |
+| `audit_export_private.membership_receipt` | ADR-0109 verifier coordination. The migration owner inserts the backend ID, full transaction ID, tenant and subject, then removes the row within the same transaction. WAL and backup controls still apply. |
+| `pg_temp.ls_audit_export_sequence` | ADR-0109 self-export sequence, linked to the job, attempt, subject, scope, memberships and cursor. This is transaction-local verification state. The table drops on commit. |
 <!-- async-store-module-exclusions:end -->
 
 LearnStack job-table no-delete triggers also bind the owner; BYPASSRLS is not

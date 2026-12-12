@@ -18,6 +18,8 @@ public sealed partial class TenantContextConstructionTests
     private const string OrganizationWriteStores = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/TenancyWriteStores.cs";
     private const string OrganizationLockedSql = "SELECT id FROM public.organizations WHERE tenant_id=@tenant AND id=@id FOR NO KEY UPDATE";
     private const string OrganizationRetainedDdl = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/TenancyRetainedDefaultDdl.cs";
+    // Includes Install, the shared historical batch and the exact forward replacement in BindTenantCreation.
+    private const string OrganizationRetainedOwnerTokens = "41520FA71B583744F9D49C8976758C0A54040F28FA839D027987C82BEB4D0861";
     private const string OrganizationRetainedSqlSha256 = "EE7D8B24E48496A5CDFDFC183C627727AB874FFF254BCB8DCE0A1C88682874EA";
     private const string OrganizationOwnNavigation = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/OwnTenantNavigationReader.cs";
     private const string OrganizationAdminReader = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/TenancyAdministrationReader.cs";
@@ -366,9 +368,19 @@ public sealed partial class TenantContextConstructionTests
             || body.Statements[1] is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax call }
             || !SyntaxFactory.AreEquivalent(call.Expression, SyntaxFactory.ParseExpression("migration.Sql"))
             || call.ArgumentList.Arguments.Count != 1
-            || call.ArgumentList.Arguments[0] is not { NameColon: null, Expression: LiteralExpressionSyntax argument } parameter
-            || !parameter.RefKindKeyword.IsKind(SyntaxKind.None)
-            || !argument.IsKind(SyntaxKind.StringLiteralExpression)) return null;
+            || call.ArgumentList.Arguments[0] is not { NameColon: null } parameter
+            || !parameter.RefKindKeyword.IsKind(SyntaxKind.None)) return null;
+        var value = parameter.Expression;
+        if (path == OrganizationRetainedDdl)
+        {
+            // The new migration derives only the guard from the immutable prior batch.
+            // Require both uses and the exact replacement before crediting this constant.
+            if (OrganizationTokenDigest(owners[0]) != OrganizationRetainedOwnerTokens
+                || value is not IdentifierNameSyntax { Identifier.ValueText: "Installation" }) return null;
+            value = owners[0].Members.OfType<FieldDeclarationSyntax>().Single()
+                .Declaration.Variables.Single().Initializer!.Value;
+        }
+        if (value is not LiteralExpressionSyntax argument || !argument.IsKind(SyntaxKind.StringLiteralExpression)) return null;
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(argument.Token.ValueText)));
         return digest == expectedDigest ? argument : null;
@@ -734,6 +746,9 @@ public sealed partial class TenantContextConstructionTests
         var retained = production.Single(file => file.Path == OrganizationRetainedDdl);
         foreach (var (from, to) in new[]
                  {
+                     ("migration.Sql(Installation)", "migration.Sql(string.Empty)"),
+                     ("public.fn_tenancy_tenant_created_in_xact(tenant.id)", "true"),
+                     ("migration.Sql(guard.Replace", "UnusedSql(guard.Replace"),
                      ("organization.tenant_id=tenant.id AND organization.id=tenant.default_organization_id", "organization.id=tenant.default_organization_id"),
                      ("organization.tenant_id=target_tenant AND organization.id=NEW.default_organization_id", "organization.id=NEW.default_organization_id"),
                      ("organization.tenant_id=target_tenant AND organization.id<>OLD.id", "organization.id<>OLD.id"),
