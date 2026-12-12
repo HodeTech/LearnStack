@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 819 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 857 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -582,6 +582,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12) — 33 lines
   - [P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)](#p03-11-pr-49--native-postgresql-setup-2026-12-12) — 24 lines
   - [P03-11 PR 49 — Storage and migration controls (2026-12-12)](#p03-11-pr-49--storage-and-migration-controls-2026-12-12) — 26 lines
+  - [P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)](#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12) — 38 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27716,3 +27717,41 @@ checks that the fully migrated database retains it. The independent
 rollback test still requires refusal and unchanged schema once the
 projection is bound. All 35 selected migration and relation tests passed.
 No production migration or CI deadline changed.
+
+### P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)
+
+The first PR run ended at 20 of 27 jobs, five failed producers and two
+dependent aggregates. All 23 available original archives (57,804,067
+bytes) passed API digest and ZIP CRC checks. The bootstrap correction
+`332c7311` and migration controls `2bd318ef` built together without
+warnings or errors. Reruns passed 92 Architecture and 35 Integration cases.
+
+At `2bd318ef`, merge `1282eb0c` and head shared tree `3fc01a7f`.
+[Layout A](https://github.com/HodeTech/LearnStack/actions/runs/48988636853/attempts/1)
+passed 27 of 27 jobs with 6,653 non-Docker and 4,687 Docker cases.
+All 25 originals (57,811,193 bytes) were verified before rerun.
+[Layout B](https://github.com/HodeTech/LearnStack/actions/runs/48988636853/attempts/2)
+passed 24 of 27. Both failed ordinary producers and the dependent
+integration aggregate remain failed. The 24 available original ZIPs
+(57,805,910 bytes) passed API digest and CRC checks.
+
+- Ordinary 4 reported the divergent translation case. The receipt contains
+  no line or exception label. Its 1.5-second observation began before either
+  seeder reached the target write. A local two-second delay before starting
+  both runners made both variants fail the observation. The new check
+  requires the real PostgreSQL blocking chain from fixture owner to writer
+  and, for equal input, to the waiting contender. Divergent input must
+  already be refused. The same delayed variants passed. The delay was
+  removed. The case retains its 45-second deadline.
+- Ordinary 6 reported `invalid_state` in the expired-lease recovery index
+  case after 2.011 seconds. No statement, stack location or causal error
+  was retained. Both lease variants passed in ten fresh local runs and
+  all 350 cases from the exact B filter passed together in 10 minutes
+  14 seconds. The cause is unconfirmed. Preserve the plan, row count and
+  result assertions. CI now reports bounded source codes and lines for
+  the affected tests and database helpers under the existing eight-location
+  limit. No provider text or private path is copied. All 113 offline native
+  CI controls passed.
+
+These attempts do not form a qualified pair. The executable test changes
+require two new complete attempts.

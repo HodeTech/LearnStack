@@ -709,16 +709,25 @@ public sealed class SeederTests : IAsyncLifetime
         try
         {
             var observed = false;
-            var observation = System.Diagnostics.Stopwatch.StartNew();
-            while (observation.Elapsed < TimeSpan.FromSeconds(1.5))
-            {
-                await using var waiting = new NpgsqlCommand("""
-                    SELECT count(*) FROM pg_stat_activity
+            // The two cold seeder prefixes run before either transaction reaches
+            // the translation. Observe the actual blocking chain within the case
+            // deadline, without treating unrelated lock waits as the gate.
+            await using var waiting = new NpgsqlCommand("""
+                WITH waits AS MATERIALIZED (
+                    SELECT pid, pg_blocking_pids(pid) AS blockers FROM pg_stat_activity
                     WHERE datname = current_database() AND usename = 'learnstack_app'
                       AND wait_event_type = 'Lock'
-                    """, observer);
-                if ((long)(await waiting.ExecuteScalarAsync(deadline.Token))! == (divergent ? 1 : 2)
-                    && (!divergent || second.IsCompleted))
+                ), writer AS (
+                    SELECT pid FROM waits WHERE @owner = ANY(blockers)
+                )
+                SELECT (SELECT count(*) FROM writer) = 1
+                   AND (SELECT count(*) FROM waits w JOIN writer ON writer.pid = ANY(w.blockers)) = @followers
+                """, observer);
+            waiting.Parameters.AddWithValue("owner", ((NpgsqlConnection)owner).ProcessID);
+            waiting.Parameters.AddWithValue("followers", divergent ? 0 : 1);
+            while (!first.IsCompleted && (divergent || !second.IsCompleted))
+            {
+                if (await waiting.ExecuteScalarAsync(deadline.Token) is true && (!divergent || second.IsCompleted))
                 {
                     observed = true;
                     break;

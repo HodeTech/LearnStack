@@ -796,6 +796,8 @@ except launcher.Refusal as failure:
         expected = {path.name for path in (ROOT / 'backend/tests/LearnStack.Tests.Integration/Database').glob(
             'BackgroundJobRuntimeFacadeTests*.cs')} | {
                 'OutboxProcessorTests.cs', 'AuthorizationReadSourceTests.cs',
+                'OutboxDispatchMigrationTests.cs', 'DisposableSchemaDatabase.cs', 'PostgresFixture.cs',
+                'MigrationChains.cs', 'HangfireGenerationPhaseHarness.cs', 'SeederTests.cs',
                 'AuthenticatedRateLimitTests.Admission.cs',
                 'ProducerExecutionTests.cs', 'GlobalIdentityBootstrapTests.CreationDurability.cs',
                 'BackgroundJobPositiveSdkTests.CausalRestart.cs',
