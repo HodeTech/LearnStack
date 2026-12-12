@@ -29,15 +29,15 @@ flowchart LR
     Buy --> Attend[Learner and instructor join]
     Attend --> Deliver[Record lesson outcome]
     Deliver --> Settle[Reconcile seller settlement]
+    Deliver --> Repeat[Book a second slot as a new order]
 ```
 
 Admit the seller and publish the offer. The learner discovers it, selects a time,
 pays and receives a confirmed booking. Both parties join through the portal.
-The delivery outcome and seller settlement are traceable to that purchase. Run it
-with each seller path approved for the pilot. Exercise competing reservations,
-expired holds, payment without confirmed delivery, cancellation and refund,
-wrong-session admission and replayed provider events. The
-[Phase 09a proof](../roadmap/phase-09a-course-marketplace-pilot.md#completion-criteria)
+The delivery outcome and seller settlement are traceable to that purchase. Verify
+that another booking creates its own order and reservation. Run it with each
+seller path approved for the pilot. The
+[Phase 09a proof](../roadmap/phase-09a-course-marketplace-pilot.md#pre-live-journey-proof)
 and [Phase 11 readiness](../roadmap/phase-11-production-hardening.md#marketplace-pilot-production-readiness)
 determine when a real sale is admissible.
 

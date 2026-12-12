@@ -36,6 +36,12 @@ Decisions consumed here:
 
 ## Scope
 
+Before the first person-referencing participant or attendance writer, classify the
+records and register the participant and locator under
+[ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+Qualify scoped export, erasure and retained evidence for delivery adjudication.
+Recording activation brings its own data and consent obligations.
+
 ### Deployment posture: which LiveKit, and when
 
 The cost model in
@@ -171,9 +177,14 @@ For either offer type, joining a live session requires, in order:
 
 Failures at any layer produce a Problem Details response with a specific `code`
 (`unauthorized`, `forbidden`, `recording_consent_required`); the classroom UI maps
-these to actionable copy. The token is minted only after all five pass — a token that
-exists is a token that was authorised, so an expired-token retry re-runs the whole
-chain rather than refreshing a previously granted claim.
+these to actionable copy. Every issuance re-runs all five checks. Before enabling a
+provider target, qualify how cancellation, reassignment or loss of authority ends an
+active connection and affects room access with an already issued or provider-refreshed
+token. Record the maximum time until access is withdrawn under the chosen provider and
+configuration, the control that enforces it and the action if removal fails.
+[LiveKit's token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/#token-revocation)
+distinguishes removal and reconnect behavior by deployment. Test both the active
+connection and reconnect from a token issued before revocation on the target in use.
 
 ### Standalone session delivery readiness
 
@@ -184,9 +195,10 @@ events. Before paid checkout is wired, use the authorized non-commerce reservati
 path named under M7 in the pilot test environment. It creates a real Phase 08b
 booking and exercises the same admission checks that the paid booking will use.
 P09a-3 repeats the proof with an attributable purchase. Unconfirmed, expired and
-cancelled bookings, unrelated users, and foreign tenant
-or organization contexts cannot get a token. Include the session cost counters and the
-provider recovery evidence needed by [Phase 11's pilot gate](phase-11-production-hardening.md#marketplace-pilot-production-readiness).
+cancelled bookings, unrelated users and foreign tenant or organization contexts
+are refused token issuance. Include the active-connection and reconnect controls
+above, session cost counters and the provider recovery evidence needed by
+[Phase 11's pilot gate](phase-11-production-hardening.md#marketplace-pilot-production-readiness).
 Keep recording disabled in the first marketplace pilot. Recording activation and
 course-linked deliveries retain their own evidence below.
 
@@ -200,6 +212,11 @@ course-linked deliveries retain their own evidence below.
 - Attendance status drives no-show notifications via the
   [Phase 08a](phase-08a-assessment-notifications.md) notification engine, closing the
   loop [Phase 08b](phase-08b-scheduling.md) left open.
+- Missing or conflicting provider evidence leaves attendance or delivery unresolved.
+  Before the first marketplace delivery consumer, approve reconciliation or audited
+  review, the evidence needed to resolve the outcome and the owner of that decision.
+  A missing join or terminal event alone establishes neither a no-show nor a completed
+  lesson. Phase 09a uses the resolved outcome under the accepted settlement policy.
 
 ### Recording and consent
 
@@ -226,11 +243,17 @@ join path, not a separate setup step. See
 
 ### Provider webhooks
 
-- `https://api.<domain>/webhooks/livekit` with HMAC signature verification.
-- Idempotent: `(provider, event_id)` deduplicated.
-- Tenant id derived from the stored provider account, never trusted from the payload.
-- Webhook receipt is the only path that opens and closes a `LiveRoom`. The classroom UI
-  reports what it observes; the server records what the provider confirms.
+- Verify [LiveKit's signed callback and body integrity](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
+  for the configured endpoint and provider deployment. Deduplicate within that verified
+  provider scope using the accepted event identity.
+- Before the first callback writer, bind the verified provider deployment and stored
+  room identity to the exact LearnStack session and tenant/organization. Check the
+  participant against the stored assignment when applicable. A provider account can
+  serve multiple delivery scopes. Refuse unknown, ambiguous or mismatched mappings
+  without a room, attendance or settlement change. Prove refusal with a correctly
+  signed wrong-room or wrong-participant event as well as an invalid signature.
+- Provider-confirmed facts drive room transitions. The admitted reconciliation path
+  resolves missing or conflicting callbacks. Browser observations are diagnostic.
 
 ### Cost instrumentation
 
@@ -293,7 +316,9 @@ which means the answer defaults to "no" forever.
 - Recording cannot start without consent; consent state is recorded in `LiveRecording`
   and audited durably.
 - Recording, when enabled, writes to S3 / SeaweedFS with the correct key prefix.
-- The provider webhook handler is signature-verified, idempotent, and tenant-scoped.
+- Signed provider callbacks affect only their bound room and participants, including on
+  a shared provider account. Duplicate and wrong-scope callbacks and missing attendance
+  evidence follow the [provider and attendance contracts](#provider-webhooks).
 - Switching the LiveKit target from Cloud to self-hosted is a configuration change with
   no recompile, demonstrated at least once in a non-production environment. Untested,
   this claim is a hope.

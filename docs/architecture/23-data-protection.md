@@ -596,12 +596,12 @@ Phase 11 owns later purge, backup and retained-copy reconciliation operations.
 ### Right to Restriction of Processing
 
 A learner can request that processing be paused while a dispute is resolved.
-The restriction belongs to the tenant/membership context, never a tenant-authored
-column on global `User`. [Phase 03 G3/G15/G16](../roadmap/phase-03-identity-admin.md#the-decision-register)
-settle its storage, authority and fulfillment before the writer. The intended
-restriction gates analytics ingestion and notifications while preserving the
-person's authorized access to their data; this paragraph claims no implemented
-restriction mechanism.
+Tenant-service restrictions belong to their tenant or membership context.
+[ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context)
+assigns the first affected notification writer to Phase 08a and analytics
+ingestion to Phase 09. Their decision passes specify storage, authority and
+enforcement while preserving authorized access to the person's data. Central
+marketplace processing follows the approved M5 purpose and rights scope.
 
 ### Right to Object
 
@@ -746,12 +746,18 @@ For tenants subject to KVKK / GDPR, LearnStack acts as a **data processor** whil
 - **Phase 04** — First content holding PII (page metadata, content entries with author fields). Categories declared.
 - **Phase 07** — Learner portal adds PII-Behaviour. Its first such writer must
   integrate with Phase 03's export/erasure workflows.
-- **Phase 08c** — Recordings (PII-Sensitive). Consent flow + retention.
-- **Phase 09** — Billing payment data. 7-year retention.
+- **Phases 08a–08c** — [Notification delivery](../roadmap/phase-08a-assessment-notifications.md#booking-notification-readiness),
+  [booking and availability](../roadmap/phase-08b-scheduling.md#standalone-session-booking-readiness)
+  and [attendance](../roadmap/phase-08c-classroom.md#attendance) can arrive before course
+  enrollment. Apply participant, locator and retained-copy classification to each
+  first person-referencing writer. Recording has separate consent and retention controls.
+- **Phase 09** — Institution payment data and the applicable hold source. Qualify
+  analytics ingestion under the restriction and objection rules above.
 - **Phase 09a** — [M5](../roadmap/phase-09a-course-marketplace-pilot.md#decision-register)
   governs the first marketplace PII writer, including the decision on financial
-  retention. Phase 09 and 09a coordinate before the earliest writer that can create
-  a hold under [ADR-0106 § Decision, item 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision).
+  retention and a reachable rights path for [users without Membership](../roadmap/phase-11-production-hardening.md#marketplace-data-rights-readiness).
+  Phase 09 and 09a coordinate before the earliest writer that can create a hold under
+  [ADR-0106 § Decision, item 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision).
 - **Phase 11** — Complete the Phase 03 workflows across later modules and retained
   copies; decide purge/retention operations, backup reconciliation, sub-processor
   list, incident-notification runbook and KVKK / GDPR compliance review.

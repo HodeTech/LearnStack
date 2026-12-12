@@ -62,16 +62,18 @@ owns the pilot scope, release criteria and stop/go decision.
 
 | Order | Work to advance | Evidence for the next handoff |
 |---|---|---|
-| **1. Scope and feasibility** | P09a-0. Review the sale unit, market and both seller paths, provider eligibility, public and private data boundaries, responsibility for delivery and money, and pilot metrics. Identify decisions needed at the first consumer in 06, 08b, 08c or 09. | A reviewed pilot scope and approved gates for the first affected packets. If a seller type or market is unviable, record a revised scope before committing to its checkout. |
-| **2. Seller and learner entry** | P09a-1/2 build the minimum seller, listing and moderation operations and the public catalog. In parallel, advance the [06 shared portal](phase-06-renderer-admin-studio.md#shared-portal-foundation), [08a booking notifications](phase-08a-assessment-notifications.md#booking-notification-readiness) and [09 payment capability](phase-09-billing-integrations-analytics.md#marketplace-payment-capability) as their own contracts permit. | The catalog and seller workflows can be exercised together. Only accepted sellers and listings may go public. Withdrawal removes the listing from discovery. Booking-backed offers need the M2 decision and the scheduling handoff. |
-| **3. Booking and delivery** | [08b standalone booking](phase-08b-scheduling.md#standalone-session-booking-readiness) and then [08c standalone classroom admission](phase-08c-classroom.md#standalone-session-delivery-readiness), using the portal and booking notifications. | Deliver a real booking from the approved non-commerce test path through the classroom. Both parties join with resource-scoped permission. Verify conflicts, expiry, cancellation, no-shows and delivery evidence before repeating the journey with payment. |
-| **4. Paid journey** | P09a-3 joins the approved seller, offer, booking and delivery paths to the smallest required Phase 09 provider capability. | Checkout rechecks seller and offer eligibility. A fulfilled purchase maps to one confirmed reservation. Payment without a confirmable reservation enters an auditable recovery path. Test refunds, settlement and each admitted seller path. |
-| **5. Live pilot and decision** | P09a-4 after the applicable [Phase 11 production proofs](phase-11-production-hardening.md#marketplace-pilot-production-readiness) and Phase 09a readiness gates. Start the Phase 11 work on the chosen environment during stages 2–4. | Approved operators can support the live journey. Measure delivery, repeat booking and contribution after acquisition, support, delivery and payment costs. Record the pilot outcome before broadening eligibility, geography or sale types. |
+| **1. Scope and feasibility** | P09a-0 records the sale unit, both seller paths, provider and market feasibility, data rights and scope, and pilot metrics. Identify the first writer and proof owner for each shared handoff. | An explicit proceed, re-scope or stop decision in the Phase 09a delivery log. Proceeding requires ADR-0049 and M1 acceptance for the chosen scope. |
+| **2. Seller and learner entry** | P09a-1/2 build seller, listing and moderation operations and the public catalog. Advance the [06 shared portal](phase-06-renderer-admin-studio.md#shared-portal-foundation), [08a booking notifications](phase-08a-assessment-notifications.md#booking-notification-readiness) and [09 payment capability](phase-09-billing-integrations-analytics.md#marketplace-payment-capability) in parallel as contracts permit. | Exercise seller and catalog workflows together. Qualify public listing admission and withdrawal. The [data-rights handoff](phase-11-production-hardening.md#marketplace-data-rights-readiness) precedes any applicable real data writer. Booking-backed offers need M2 and the scheduling handoff. |
+| **3. Booking and delivery** | [08b standalone booking](phase-08b-scheduling.md#standalone-session-booking-readiness) and [08c standalone classroom admission](phase-08c-classroom.md#standalone-session-delivery-readiness). | Deliver a real booking from the approved non-commerce test path. Verify hold limits, conflicts, scoped join, revocation, callback ownership and recovery from missing attendance before using it to settle an order. |
+| **4. Paid journey** | P09a-3 joins the approved seller, offer, booking and delivery paths to the required Phase 09 provider capability. | Qualify [the pre-live journey](phase-09a-course-marketplace-pilot.md#pre-live-journey-proof). Cover truthful checkout and recovery, independently attributed repeat booking, refunds and settlement for each admitted seller path, and stopping sales while a payment is in flight. |
+| **5. Live pilot and decision** | P09a-4 admits real sales after the [Phase 11 production proofs](phase-11-production-hardening.md#marketplace-pilot-production-readiness) and M10/M11. Begin applicable Phase 11 work at its first consumer. | Verify the first bounded purchases and their delivery and settlement. Record the outcome against the agreed thresholds before broadening eligibility, geography or sale types. |
 
-Use this table to pick the next eligible handoff. Consult the owning phase's
-Status block for packet state and decision register for gate state. Keep dated
-acceptance, proof and closeout records in that phase's delivery log. A blocked
-handoff leaves independent work eligible when its own entry conditions hold.
+Use this table to pick the next eligible handoff. P09a-0 links each shared handoff
+to the owning phase and names where its decision and proof will be recorded.
+When a phase opens a packet, record its state in its Status block, gate state in
+its register and dated acceptance, proof and closeout in its delivery log. Until
+that entry exists, the handoff is planned. A blocked handoff leaves independent
+work eligible under its own entry conditions.
 
 ### Continuing tracks
 
@@ -160,21 +162,25 @@ flowchart TB
     classroom --> sale
     pay --> sale
     plan --> readinessPrep[11 pilot environment and readiness preparation]
+    readinessPrep -. conditional data rights before first write .-> supply
     readinessPrep --> readiness[11 applicable pilot production proofs]
     sale --> readiness
     readiness --> pilot[P09a-4 live pilot]
 
     p03 --> cms[04 CMS and media]
     cms -->|shared contracts| courses[05 versioned courses]
-    cms --> site[06 institution-site expansion]
+    cms -->|published page and applicable media| site[06 institution-site expansion]
     courses --> site
     courses --> enrollment[07 enrollment and progress]
     portal --> enrollment
     courses --> assessment[08a assessment]
+    enrollment --> assessment
+    enrollment --> courseLive[08b/08c course-linked reservations and admission]
+    classroom --> courseLive
     site --> showcase[10 full institution showcase]
     enrollment --> showcase
     assessment --> showcase
-    classroom --> showcase
+    courseLive --> showcase
 ```
 
 The diagram shows handoffs. The execution table above is its text equivalent for

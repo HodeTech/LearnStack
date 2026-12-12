@@ -69,7 +69,9 @@ Before checkout, fix the listing revision, instructor, teaching language, durati
 time zone, applicable branch and purchase-time seller, price, channel and cancellation
 terms. Validate the current offer and capacity when creating a hold. An approved
 policy defines how a pending order releases a hold and how late payment after an
-expiry, competing reservation or cancellation is compensated or reviewed.
+expiry, competing reservation, consent withdrawal or seller suspension is compensated
+or reviewed. At confirmation apply the current eligibility and disposition contract
+to the held offer and keep the purchase-time commercial terms for support and refund.
 
 Scheduling supplies **one authority for competing claims on an instructor's time**.
 Multiple listings or channels offering the same instructor must contend for that
@@ -87,6 +89,9 @@ according to its state and the accepted buyer contract. For offers that include
 version or cohort grants, define product-specific attribution before Phase 07's
 first applicable billing consumer and coordinate matching P09 and P09a producers.
 Independent course grants survive revocation of a different purchase justification.
+Classroom owns the [admission and attendance evidence](../roadmap/phase-08c-classroom.md#standalone-session-delivery-readiness),
+including live revocation and unresolved delivery. Marketplace owns the resulting
+buyer and seller status and the financial decision under M8.
 
 ## Publication, discovery and access
 
@@ -180,7 +185,9 @@ and [ADR-0045](../decisions/0045-entitlement-and-feature-flag-socket.md) for any
 limit and killswitch contract. Follow `add-feature-key` for accepted registry additions
 before their consumers. Do not invent a key or implement entitlement bypasses now.
 Seller withdrawal, security suspension, licence expiry and disconnection have distinct
-effects on new sales, existing access and outstanding money; specify them together.
+effects on new sales, existing access and outstanding money. M9 specifies who may
+stop sales and reopen them, the disposition of pending holds and in-flight payments,
+and how confirmed delivery, refunds and outstanding money are reconciled during a stop.
 
 ## Marketplace operations and support
 
@@ -219,12 +226,19 @@ arrangement merely because a course remains tenant-owned. The EDPB evaluates rol
 processing activity and actual purpose/means, not just entity or contract labels
 ([final Guidelines 07/2020](https://www.edpb.europa.eu/system/files/documents/2023-10/EDPB_guidelines_202007_controllerprocessor_final_en.pdf)).
 
-Before P09a's first seller application, marketplace identity, order or support PII
+Before P09a's first seller application, marketplace identity, order, support or analytics PII
 writer, approve a purpose matrix covering data categories, authority, legal roles,
 consent or other legal basis, platform and seller recipients, access, export, erasure,
 retention and payment-record exceptions, subprocessors and incident responsibility.
 Update Architecture 23 and
 [Phase 03's DSAR boundary](../roadmap/phase-03-identity-admin.md) together.
+
+For central-only buyer, seller or support records, decide how the person exercises
+rights without a tenant Membership. The [Phase 11 handoff](../roadmap/phase-11-production-hardening.md#marketplace-data-rights-readiness)
+binds the verified rights path to the first affected writer. Register applicable
+participants and locators on the data-owning side. Agree how new buyer or seller
+writes are ordered against account closure, and how valid late payment facts can
+resolve an existing liability without reopening the account or restoring access.
 
 Resolve what happens to central purchases when a tenant membership is erased, what
 an institution's export may include, and how a global account closure treats retained
@@ -268,8 +282,10 @@ authority. Before the first seller writer decide where individual offers and
 availability live, who may publish and attach an instructor, and how an individual
 who also teaches for an institution is represented. An organization membership
 authorizes only the granted organization operations. A buyer view projects its
-user's own orders, bookings and applicable grants. Supported OIDC redirects and
-origin-scoped sessions handle custom domains.
+user's own orders, bookings and applicable grants. The tenant-native authorization
+path in [ADR-0078](../decisions/0078-native-session-scope-and-self-entry.md) has a
+host ceiling. M4 admits the marketplace host, browser session and operations
+explicitly, and keeps institution sessions origin-scoped.
 
 External identity needs verified issuer/subject binding, not email equality. A customer
 issuer cannot mint central privileges. Before any external source, decide authenticated
@@ -328,6 +344,10 @@ delivery confirmation and money release are separate transitions. iyzico's
 [approval API](https://docs.iyzico.com/urunler/pazaryeri/pazaryeri-entegrasyonu/onay)
 is one concrete example. The eventual provider contract chooses their ordering and
 recovery; it must not promise an atomic transaction spanning provider and database.
+The [Phase 09 handoff](../roadmap/phase-09-billing-integrations-analytics.md#marketplace-payment-capability)
+defines verified provider-to-order binding for the selected arrangement. The
+applied financial effect needs the agreed operation identity, reconciled terms
+and the correct seller even when the provider account is shared.
 
 Decide the durable reconciliation and recovery owner before its first producer,
 job definition or operator action. Tenant-scoped source events and jobs inherit
@@ -369,7 +389,7 @@ corridor, poor delivery or weak contribution produces a stop or explicit re-scop
 | Global catalog / commerce | Accept table classes, roles, host/context, audit and export rules before P09a migration or reader/producer; no broader Education filters |
 | Source publication/export | Consent, revisions, withdrawal and durable delivery before the first listing producer; P02d-2 promises tenant-local publication only |
 | Live capacity and fulfillment | Same-instructor cross-channel conflicts, capacity authority, holds/confirmation, cancellation and payment/delivery-failure recovery before the first affected booking or offer writer |
-| Purchase-attributed access | Exact reservation and scoped room admission before standalone fulfillment or admission. Apply grant attribution before Phase 07's first applicable billing consumer when selling versioned content or cohorts |
+| Purchase-attributed access | Exact reservation and scoped room admission before standalone fulfillment or admission. Qualify grant attribution before the first marketplace course or cohort grant and reconcile with any earlier Phase 07/09 storefront decision |
 | Financial/PII writers | Country/provider/role feasibility, purpose-based privacy and recoverable accounting contracts before central commerce |
 | Asynchronous marketplace work | Accepted source-scoped event or job authority, or a separately approved central recovery owner, before its first producer or executor |
 | External source | Accepted identity, trust, delivery and lifecycle contract before any other installation participates; excluded from initial P09a |
@@ -398,6 +418,10 @@ existing isolation, module and audit tests continue to run.
   cancellation and payment-without-delivery resolve under the buyer contract.
 - Checkout rejects stale/ineligible offers and sellers. Duplicate payment/delivery
   events cannot duplicate grants, payable movements, reservations or provider payouts.
+- Valid callbacks for a different provider account, environment, room or order
+  cannot change the current purchase or delivery record. For missing or ambiguous
+  provider facts, verify the stored reference and follow approved recovery before
+  publishing a final delivery or financial outcome.
 - A crash after provider completion but before local persistence, or a lost response,
   leaves a recoverable unknown outcome. Retry uses the provider's idempotency/status
   contract; it cannot blindly charge or transfer again.

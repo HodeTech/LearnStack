@@ -33,7 +33,9 @@ owns proposed domain, data, operations and recovery boundaries.
 - Start with one curated adult learner segment, one market, currency and
   LearnStack-operated regional SaaS installation. Adult English speaking practice is
   a candidate segment. P09a-0 confirms supply, demand, geography and payment
-  feasibility. Cross-installation federation, multi-seller checkout, recorded
+  feasibility. The initial buyer books for their own participation. M4 and M9
+  specify how the pilot admits eligible buyers before a hold or checkout.
+  Cross-installation federation, multi-seller checkout, recorded
   courses, cohort sales, recurring billing and consumable lesson balances each
   require a separate expansion decision.
 - Seller admission covers both independent individuals and institutions. Verify
@@ -60,7 +62,11 @@ owns proposed domain, data, operations and recovery boundaries.
 
 - P09a-0 can prepare alongside final [Phase 03](phase-03-identity-admin.md)
   closure. Its implementation decisions use the verified Phase 03 baseline
-  and [Decision Timing](README.md#decision-timing).
+  and [Decision Timing](README.md#decision-timing). On entry, create the Phase 09a
+  delivery log for the dated scope, gate and evidence records, link it from Status
+  and generate its index with `make docs-index`. An implementation go decision needs explicit ADR-0049
+  acceptance and named downstream owners. Each downstream gate still closes before
+  its own affected writer or activation.
   Before a Marketplace operation adds an assignable permission key or changes the
   closed administration-grant unions, apply the accepted
   [Phase 03 G20 disposition](phase-03-identity-admin.md#the-decision-register)
@@ -68,7 +74,9 @@ owns proposed domain, data, operations and recovery boundaries.
 - P09a-1 and P09a-2 can develop against an agreed public projection/admission
   boundary and show approved test data on staging. Live public activation requires
   both the public-read contract and working seller admission, moderation, consent
-  and withdrawal. Public discovery has its own projection and filters.
+  and withdrawal. Public discovery has its own projection and filters. Expose an
+  offer as purchasable to a real buyer only after the P09a-4 gate. Exercise a direct
+  hold or checkout request before activation and with an ineligible account.
   Authenticated seller and buyer screens use the
   [Phase 06 shared portal foundation](phase-06-renderer-admin-studio.md#shared-portal-foundation).
   M4 settles marketplace host and session admission before any authenticated
@@ -89,11 +97,29 @@ owns proposed domain, data, operations and recovery boundaries.
 - The standalone lesson uses the confirmed booking and the approved participant
   admission contract. Phase 05 version identity and Phase 07 cohort and course
   grants become prerequisites when a later offer includes such delivery. M7 governs
-  attribution before Phase 07's first applicable billing consumer as well as before
-  the first standalone marketplace fulfillment writer.
+  attribution before that offer's first marketplace course grant and before the
+  standalone fulfillment writer. Any earlier institution-storefront decision stays
+  in [Phases 07 and 09](phase-07-enrollment-learner-portal.md#course-access) and is
+  reconciled before the marketplace grant is added.
 - Before real sales, prove the [applicable Phase 11 readiness subset](phase-11-production-hardening.md#marketplace-pilot-production-readiness)
   in the actual pilot topology. Assess remaining deployment proofs and
   demand-gated adapters against their existing owners and triggers.
+
+### First-writer and activation order
+
+Use the decision register to select the next eligible work, including handoffs
+implemented outside Phase 09a. Each decision pass records the Accepted part, its
+owner and the code or route it admits. Apply the same order to disabled migrations,
+provider registrations and staged writers that persist real data.
+
+| Boundary | Earliest decision and delivery handoff |
+|---|---|
+| Authenticated buyer, seller or staff operation | M4 and the applicable M5/G20 parts. Phase 06 supplies the shell. An independently accepted marketplace session and operation contract admits actual routes. |
+| Person-referencing record or analytics event | M5 and existing participant/locator obligations. The owning data scope must provide a verified rights path before the first real write, including the applicable Phase 11 [central rights handoff](phase-11-production-hardening.md#marketplace-data-rights-readiness). M11 identifies the metrics to instrument and M5 governs their data. |
+| Public listing and booking entry | M3, M5 and M6 govern the projection. M4/M9 seller admission and withdrawal work before public activation. M2 governs the first booking-backed offer or hold. Seller-authored active content follows the applicable URL/markup gate. |
+| Booking delivery | M2 and M7 before the first affected 08b/08c writer. Approve provider room/event binding, revocation bounds and the authority for resolving missing attendance before their first consumer. |
+| Charge, refund or seller transfer | M1 and M8 with the Phase 09 payment handoff. M2/M6/M9 supply authoritative eligibility at confirmation. M7 supplies booking attribution. |
+| First real sale | P09a-3 and the applicable production proofs complete for the same release, with M10 authorizing activation and M11 fixing thresholds. |
 
 ### Decision register
 
@@ -103,27 +129,27 @@ the applicable gate consequences.
 
 | Gate | First consumer and required decision | Owner / blocking point | State |
 |---|---|---|---|
-| M1 — commercial feasibility | Select one market and currency, platform entity, eligible seller/buyer locations and both seller types. Validate KYC, invoice, collector/provider responsibility, taxes, refunds and payout corridors with the provider and appropriate counsel | P09a-0, before commerce implementation or commercial commitments | Open |
-| M2 — live product | Agree lesson duration, instructor assignment, branch where applicable, time zone, price snapshot and delivery terms. Select one booking authority across own site and marketplace, including same-instructor conflicts, holds, expiry, confirmation, cancellation, rescheduling, no-show and failed delivery | Scheduling and Classroom, before the first affected availability/reservation/offer writer or admission | Open |
+| M1 — commercial feasibility | Select one market and currency, platform entity, eligible seller/buyer locations and seller types. Validate onboarding, invoicing and payment roles, fees, refunds and payout feasibility for each admitted seller type with the provider and appropriate counsel | P09a-0, before commerce implementation or commercial commitments | Open |
+| M2 — live product | Agree lesson duration, instructor assignment, branch where applicable, time zone, price snapshot and delivery terms. Select one booking authority across channels, with bounded hold duration and per-buyer occupancy, confirmation, changes, no-shows and failed delivery | Scheduling and Classroom, before the first affected availability/reservation/offer writer or admission | Open |
 | M3 — public discovery | Agree the public field set, filter semantics, projection/store, publication permissions, host/context matrix, reader/writer roles and audit | Marketplace, before first public migration, writer or reader | Open |
-| M4 — authenticated admission and operations | Agree the approved host, issuer/session and API/BFF admission for buyer, seller and staff routes. Set seller application, staff population, backoffice owner, permissions, approval/moderation/suspension and narrowly scoped private inspection with reason and audit | Identity, Marketplace and Audit, before first authenticated marketplace reader, writer or operation admission | Open |
-| M5 — privacy and rights | Agree purpose and legal roles, consent, recipients, data inventory and rights handling, erasure and retained records, media publication rights, residency/transfers and incident ownership. Preserve [ADR-0106 § 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision)'s first-hold trigger with Phase 09 if the earliest hold-capable writer is here | Architecture 23, Identity and Marketplace, before first affected PII writer or source export | Open |
+| M4 — authenticated admission and operations | Agree the approved host, issuer/session and API/BFF admission for buyer, seller and staff routes. Set buyer eligibility, seller application, staff population, backoffice owner, permissions, approval/moderation/suspension and narrowly scoped private inspection with reason and audit | Identity, Marketplace and Audit, before first authenticated marketplace reader, writer or operation admission | Open |
+| M5 — privacy and rights | Agree purpose and legal roles, consent, recipients, data inventory, export and erasure, closure without Membership, retained records, media rights, residency/transfers, and incident ownership. Preserve [ADR-0106 § 7](../decisions/0106-subject-data-requests-authority-and-status.md#decision)'s first-hold trigger and the Phase 11 rights handoff above | Architecture 23, Identity, Marketplace and any affected data owner, before first PII writer or source export | Open |
 | M6 — source publication | Agree individual/institution source ownership, IDs and revisions, publication evidence, ordering/replay, withdrawal, suspension, invalidation and checkout revalidation | Source modules and Marketplace, before first listing producer | Open |
-| M7 — attributed access | Map purchase to the exact reservation and authorized participant. Define revalidation/revocation per purchase and own-order access. Name the authorized staging or direct reservation path used to prove standalone admission before payment integration. For future offers with content or cohort grants, attribute their own justification and preserve independent grants | P09a-3 first fulfillment writer, Phase 08b/08c first affected access or admission, and Phase 07 before its first applicable billing consumer | Open |
-| M8 — recoverable commerce | Agree purchase-time terms, seller and channel, provider payment/refund/transfer semantics, order/booking/delivery/payable/payout reconciliation, duplicate/late events, ambiguous outcomes, disputes and loss allocation. Approve any scoped background workflow or bounded operator recovery with audit and replay rules | Marketplace and Phase 09 payment owner, before first affected order, money or recovery writer | Open |
-| M9 — participation | Keep plan eligibility, seller approval, listing consent and suspension distinct. Decide effect on new sales, existing reservations and outstanding money. Use existing entitlement governance for any new keys | P09a-0/2, before first registry/admission/activation consumer | Open |
-| M10 — launch readiness | Name the supported pilot topology and applicable Phase 11 security, privacy, recovery, support and runbook proofs | Phase 11 and P09a-4, verified before live sales | Open |
-| M11 — pilot evidence | Name a segment, invited supply, offer and fee hypotheses, owners, sample/window and numeric stop/go thresholds for availability, fulfilled purchases, repeat bookings, support, refunds and contribution | P09a-0 defines measurement plan; P09a-4 records thresholds before live sales and results before scope expansion | Open |
+| M7 — attributed access | Bind purchase, booking, participant and own-order access. Decide current authority checks, active removal and reconnect bounds, evidence when provider attendance events are missing, and the authorized non-commerce reservation used to prove the early handoff. Attribute future course/cohort grants separately and preserve independent grants | 08b/08c before affected access, callback or admission, P09a-3 before fulfillment, Phase 07 before an applicable marketplace course grant | Open |
+| M8 — recoverable commerce | Agree purchase terms, provider account and object binding, confirmation, delivery evidence and release conditions, buyer/seller status, payment/refund/transfer semantics, replay, reconciliation, loss allocation and recovery owner with authority and audit | Marketplace and Phase 09 payment owner, before first affected order, money or recovery writer | Open |
+| M9 — participation | Distinguish buyer eligibility, plan eligibility, seller approval, listing consent and safety suspension. Name the stop-sales and reopening authorities and apply a disposition to new sales, in-flight holds and payments, confirmed reservations and outstanding money. Use existing entitlement governance for any new keys | P09a-0/2 before first affected registry, eligibility or activation consumer, and P09a-3 before its confirmation path | Open |
+| M10 — launch readiness | Name the supported topology, applicable production controls, bounded release, access, accessibility, recovery, support and launch operator evidence | P09a-0 identifies changes that affect delivery design. Phase 11 and P09a-4 verify launch qualification before real sales | Open |
+| M11 — pilot evidence | Name the segment, invited supply, offer/fee hypotheses, measurement owners, denominators and capture, sample/window and numeric thresholds for availability, fulfilled purchases, repeat bookings, support, refunds and contribution | P09a-0 defines the measurement plan. Accept the applicable capture contract under M5 before first instrumentation, freeze thresholds before live sales and record results before expansion | Open |
 
 ### Proposed packets
 
 | Packet | Contents | Entry or activation boundary |
 |---|---|---|
-| P09a-0 | Decision scope, verified feasibility and sequencing record, named owners and required ADRs | Preparation can start during Phase 03 closeout. Close with the verified Phase 03 baseline, M1 answer and approved boundaries for downstream decision passes |
+| P09a-0 | Decision scope, verified feasibility and sequencing record with ADR-0049 disposition, named owners and the first delivery log entry | Preparation can start during Phase 03 closeout. Record the verified Phase 03 baseline and an explicit proceed, re-scope or stop outcome. Proceed requires accepted ADR-0049 and M1 with the approved scope. Downstream gates remain separate. |
 | P09a-1 | Approved public profile/listing projection and basic discovery, with a bounded test or staging audience | P09a-0 scope and applicable M3/M5/M6 decisions before first affected code. Public activation also requires P09a-2 admission and withdrawal and applicable host and readiness decisions. Booking-backed offers require M2 before their first writer |
 | P09a-2 | Individual and institutional seller application, moderation, staff/support permissions and participation control | P09a-0 scope and applicable M4/M5/M9 decisions. Coordinate the public projection and publication handoff with P09a-1 |
-| P09a-3 | Single-seller standalone lesson offer/checkout, shared booking capacity, attributed delivery, refunds, payables, payouts and reconciliation | Applicable M1/M2/M7/M8 decisions and the Phases 08a/08b/08c/09 subsets above. Qualify full success and failure flows using controlled provider inputs before live operation |
-| P09a-4 | Launch qualification, bounded live pilot and decision on expansion | Prior packets qualified, M10/M11 accepted and launch proofs verified for the actual pilot |
+| P09a-3 | Single-seller standalone lesson offer/checkout, shared booking capacity, attributed delivery, refunds, payables, payouts and reconciliation | Cross-phase first-writer decisions above and the accepted 08a/08b/08c/09 handoffs before their use. Qualify full success and failure flows with controlled provider inputs before live operation. |
+| P09a-4 | Launch qualification, bounded live pilot and decision on expansion | Prepare production proofs in parallel. Admitting real sales requires prior packets qualified, M10/M11 accepted and launch proofs verified for the actual pilot. |
 
 A manual matching or referral experiment can test demand separately. Its results
 count as discovery evidence. Completion of the paid pilot requires actual marketplace
@@ -143,9 +169,13 @@ checkout and verifiable teaching delivery.
 
 ## Completion Criteria
 
-- An admitted individual instructor and an admitted institution can each list and
-  sell the approved lesson format if both seller types pass feasibility. Any narrower
-  scope is documented and explicitly approved before live use.
+### Pre-live journey proof
+
+- Exercise each admitted seller path. An independent instructor can publish and teach
+  under their approved authority. In the institution case, use a publisher and an
+  assigned instructor who are distinct people, with the eligible seller/payee clearly
+  identified. Publishing authority alone confers no room access. An unassigned tutor
+  and a buyer who fails pilot eligibility are refused even through a direct route.
 - An institution's existing site path works independently of its marketplace
   participation. Qualify the relevant site and direct booking paths when they
   participate in shared capacity. Full institution-site CMS and storefront closure
@@ -155,14 +185,45 @@ checkout and verifiable teaching delivery.
   with audited permissions and scoped access.
 - Two attempts through the marketplace and an admitted direct booking path for the
   same instructor and time can produce at most one confirmed booking. Exercise each
-  path without requiring the full Phase 09 storefront checkout. A different buyer
-  cannot reuse that booking to join the session.
+  path using a qualified staging or direct producer if needed. An eligible buyer
+  cannot tie up extra slots by sending separate holds beyond their accepted limit.
+- The buyer sees the contractual seller, assigned instructor, duration, start time
+  in an identifiable zone, total price/currency and change/refund terms before
+  commitment. The receipt, order view and authorized notices preserve those terms
+  and the agreed time across locale, offset changes and rescheduling. A cancelled
+  return or pending provider response shows the actual state and a safe recovery
+  path under the same order. Returning from the payment provider is insufficient
+  evidence of payment or confirmation.
 - Buyer and instructor can attend from their portals through their scoped admission.
-  The authorized booking, attendance/delivery outcome and purchase are traceable.
+  A different buyer cannot reuse the booking. Test an issued token and an active
+  connection when a booking or assignment is revoked. The purchase, delivery
+  decision and seller settlement are traceable.
+- The authenticated buyer can return from their own booking history or the offer
+  and complete a second purchase for a new slot. The two reservations, orders and
+  settlements remain independently attributable.
 - Expired holds, cancellations, no-shows, ambiguous or reordered provider outcomes,
-  failed delivery and post-payout refunds have tested recovery or escalation.
-- Provider, seller-type and processing-purpose proofs pass for the actual market and
-  the applicable Phase 11 launch proofs pass before real sales.
+  failed delivery, missing attendance and post-payout refunds have tested recovery
+  or escalation. Exercise eligibility withdrawal or a stop-sales act while payment
+  is in flight. Confirmed bookings and outstanding liabilities follow the accepted
+  disposition, including preservation of the refund and settlement paths.
+- Demonstrate the critical buyer, seller and support operations in the admitted UI
+  locales, including discovery, checkout and return, session entry and recovery.
+  Capture keyboard, focus and assistive-technology evidence and the applicable
+  browser checks under [Accessibility Standards](../standards/16-accessibility.md)
+  and [ADR-0027](../decisions/0027-frontend-i18n.md). Include the hold timeout,
+  payment return and recovery states. Qualify the actual provider flow used in
+  the pilot, including any approved alternative path.
+- Provider, seller-type and processing-purpose proofs pass for the selected market
+  under the approved test conditions.
+
+### Live pilot evidence
+
+- Before admitting real sales, verify the applicable
+  [Phase 11 launch proofs](phase-11-production-hardening.md#marketplace-pilot-production-readiness)
+  and accepted M10/M11 decisions on the release that runs the pilot.
+- Verify the first bounded production purchases after activation, including actual
+  delivery and settlement. Review discrepancies under the approved support and
+  stop-sales policy before opening further admissions under the pilot.
 - Pilot results compare pre-agreed thresholds for availability, fulfilled purchases,
   second booking and measured contribution. Scope expansion requires a positive,
   explicit decision.
@@ -182,8 +243,15 @@ checkout and verifiable teaching delivery.
 
 ## Phase Exit Decision
 
-Close the pilot with the exact scope delivered, accepted first-consumer contracts,
-launch and delivery evidence, financial and operational recovery evidence and a
-dated stop/go decision. A stopped experiment can close with its findings. Expanding
-to another segment, seller type, jurisdiction, lesson format or deployment topology
-requires its own evidence and approved boundaries.
+Record the exact outcome in the delivery log.
+
+- **Stop or re-scope before launch.** Preserve feasibility findings, the decision and
+  the stage actually reached. A new scope returns to its affected gates before
+  implementation or activation resumes.
+- **Conclude a launched pilot.** Preserve the actual scope, accepted contracts,
+  launch and delivery evidence, unresolved liabilities and recovery ownership, and a
+  dated decision based on M11. An early operational stop retains these responsibilities.
+
+Expanding to another segment, seller type, jurisdiction, lesson format or deployment
+topology requires positive pilot evidence relevant to the expansion and its own
+approved boundaries.

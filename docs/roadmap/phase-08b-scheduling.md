@@ -50,6 +50,9 @@ contracts when that offer type is enabled.
   availability to one authoritative scheduling context. Conflict decisions disclose
   availability and booking outcomes within scope. Private schedules and rosters remain
   within their original tenant and organization policies.
+- M2 sets the bounded occupancy rule for concurrent holds per admitted buyer and
+  the point where expired holds cease to count. Enforce it at the authoritative
+  reservation boundary across concurrent requests and distinct operation keys.
 - Approve the reservation and payment handoff before its first writer. Use durable
   references and idempotent transitions. Payment calls run outside the reservation
   transaction. Before checkout exists, use controlled confirmation and timeout
@@ -63,6 +66,12 @@ contracts when that offer type is enabled.
   A standalone booking can be proved with no course or cohort attached. Before an exposed
   booking writer, the owning decision also names the exact seller delivery scope, eligible
   learner and instructor, authorization and audit contracts.
+
+Before the first person-referencing booking or availability writer, classify the
+stored references and register the participant and locator under
+[ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+Decide export, erasure and retained reconciliation evidence at that writer. Use
+the accepted lifecycle for cancelling or reconciling a reservation or paid booking.
 
 ### Notifications Wiring
 

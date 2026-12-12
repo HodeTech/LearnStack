@@ -56,16 +56,37 @@ triggers requalification of the affected controls.
 | Control | Evidence required before live sales |
 |---|---|
 | Deployment and recovery | Staging and reproducible release, rollback and health checks. Restore a backup on a fresh instance and verify booking, order and applicable entitlement integrity, including reconciliation of external effects after restore. |
-| Authentication, isolation and privacy | Qualify applicable [authentication activation checks](#tenant-authentication-production-activation), real roles, secrets, host admission, and protected browser and data paths. Prove tenant/organization isolation with the app role and verify the separate public projection, staff access, audit and data-request contracts. |
-| Commerce and capacity safety | Exercise duplicate events, late or failed confirmation, provider uncertainty, refunds and payout/dispute recovery with the selected provider. Demonstrate ownership and reconciliation across reservation, payment, delivery and settlement and exercise the stop-sales mechanism. |
-| Classroom and support | Verify real join and reconnect across expected network conditions, access revocation, attendance and known provider failure. Exercise support, cancellations, failed delivery, refund and escalation runbooks. Document recording policy and requalify applicable consent/storage controls before enabling recording. |
-| Operations and measurement | Demonstrate monitoring, alerts, operational owners and bounded pilot capacity. Publish a working dashboard and recovery drills for failed jobs, stalled or ambiguous payments and bookings, provider outages and classroom cost or availability. |
+| Authentication, isolation and privacy | Qualify applicable [authentication activation checks](#tenant-authentication-production-activation), real roles, secrets, host admission, and protected browser and data paths. Prove tenant/organization isolation with the app role and verify public projection, staff access, audit and [marketplace data rights](#marketplace-data-rights-readiness). |
+| Commerce and capacity safety | Exercise provider binding and recovery, late or failed confirmation, refunds and disputes with the selected provider. An authorized operator stops new sales while holds, confirmed bookings and financial remedies follow the accepted M9 policy. Reopening requires the recorded authority and disposition. |
+| Classroom and support | Verify join and reconnect across expected networks, including already issued tokens and active connections after revocation. Prove how missing or conflicting attendance is resolved for delivery and settlement. Exercise support, cancellation, failed delivery, refund and escalation runbooks. |
+| Product and operational evidence | Run [the critical localized and accessible journeys](phase-09a-course-marketplace-pilot.md#pre-live-journey-proof) on the release under test. Prove monitoring, alerts, bounded pilot capacity, measurement capture and recovery for failed jobs, uncertain payments and bookings, and classroom outages. |
 
 The applicable portions of the security, data, observability, deployment and classroom
 sections below supply that evidence. The pilot uses only qualified capabilities.
 Independent installation support, optional recording activation and infrastructure
 adapters follow their own obligations and demand triggers. Pilot readiness and the
 P09a commercial and operational decision must both pass before admitting real sales.
+
+### Marketplace data rights readiness
+
+Before a person-referencing marketplace writer admits real data, the M5 decision
+names the data authority, request entry and applicable participant, locator and
+retained-copy responsibilities. The existing closure path in
+[ADR-0107 § 7](../decisions/0107-data-request-fulfillment-and-account-closure.md#7-global-account-closure)
+collects Membership groups. It does not establish a rights path for a person whose
+only data is a marketplace application, order or support record. If the first
+writer needs a separately admitted central rights path, bring the applicable work
+from Phase 11 forward under an explicit decision before that writer. This leaves
+the existing global-self trigger for other accounts governed by ADR-0107.
+
+Exercise the approved export, erasure and closure behavior for an applicant or
+buyer who has no Membership where that state is admitted. Also exercise a person
+who has both marketplace and institution data. Tenant requests remain bounded to
+their scope. Apply applicable financial holds across the authorized closure scope,
+preserve the authorized records needed to resolve outstanding liabilities and
+prove that a late financial callback cannot reopen the account or restore access.
+The [privacy contract](../architecture/34-course-marketplace-scoping.md#privacy-residency-and-media)
+owns the policy choices and the relationship to the Phase 03 boundary.
 
 ### Demand-gated building blocks
 

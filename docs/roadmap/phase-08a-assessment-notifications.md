@@ -152,7 +152,6 @@ retry policy; P03-4 does not assume the full engine is already running.
 ### Notification Use Cases
 
 - Invitation sent.
-- Password reset.
 - Course enrollment.
 - Lesson reminder.
 - Assessment completed.
@@ -161,6 +160,8 @@ retry policy; P03-4 does not assume the full engine is already running.
 
 Each use case is driven by an integration event consumed from the outbox, not by a direct
 call from the originating module. The producing module enqueues; Notifications consumes.
+Keycloak retains password reset and verification delivery under
+[ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md#current-provider-email-and-verification).
 The transport claims the shared inbox before constructing consumers, under
 [Phase 02b](phase-02b-events-auth.md). That deduplicates event handling; provider
 idempotency/reconciliation must separately prevent duplicate external delivery.
@@ -170,8 +171,12 @@ idempotency/reconciliation must separately prevent duplicate external delivery.
 Qualify one booking-shaped transactional email end to end on the Phase 02b
 infrastructure: a scoped event reaches the durable consumer, the accepted locale and
 template resolve, and the job calls the provider with a stable operation identity.
-Demonstrate restored authority, observable retry and terminal failure, and recovery from
-redelivery and ambiguous provider outcomes. Use a scoped integration fixture until
+Demonstrate restored authority and observable retry or terminal failure. Redelivery
+of a known successful submission reproduces the receipt. Prove separately that a
+missing SMTP final reply is quarantined and triggers no second send without positive
+evidence, under [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md#confined-external-provider-source).
+Show submission acceptance separately from inbox delivery. Use a scoped integration
+fixture until
 [Phase 08b](phase-08b-scheduling.md#notifications-wiring) owns the real producer.
 
 This handoff supplies the email, template resolution, and delivery-status path.
@@ -182,6 +187,15 @@ platform-originated marketplace notice needs [Phase 09a's accepted purpose, reci
 and sender scope](phase-09a-course-marketplace-pilot.md#decision-register) before its
 producer. A platform-host request alone confers no access to a seller's templates or
 learner data.
+
+Before the first person-referencing notification writer, register its participant
+and locator and classify delivery receipts, recipient references and retained copies
+under [ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants).
+The first notification decision also owns the applicable restriction and objection
+handling under [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context)
+and [Data Protection](../architecture/23-data-protection.md#right-to-restriction-of-processing).
+Distinguish transactional notices from marketing and record which restrictions and
+preferences each consumer enforces before enqueue and send.
 
 ### Background Jobs
 
@@ -241,8 +255,9 @@ this phase consumes that foundation and adds no runner.
   including the per-organization override and the locale fallback.
 - A tenant admin creates and edits a notification template in the Admin Studio, including
   a per-organization override, with no code change.
-- A notification consumer that receives the same integration event twice sends one
-  message.
+- Redelivery after a known accepted provider submission produces one submission
+  receipt and no second send. An unknown submission outcome remains visible and
+  does not trigger an automatic resend.
 - Background jobs preserve tenant context; retry and failure behaviour is observable in
   metrics and logs.
 - MUST-class audit entries exist for attempt graded, score published, and template

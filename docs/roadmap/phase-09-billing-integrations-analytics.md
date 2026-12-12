@@ -64,10 +64,10 @@ consumption outside the platform.
 
 - Provider abstraction behind `IPaymentProvider`, per the adapter pattern in
   [06-extension-model.md](../architecture/06-extension-model.md).
-- Webhook endpoint convention: signature-verified, idempotent on
-  `(provider, event_id)`, tenant derived from the stored provider account and never
-  from the payload — the same rules the classroom webhook follows in
-  [Phase 08c](phase-08c-classroom.md).
+- Storefront webhook processing verifies the configured endpoint and signature,
+  deduplicates within the verified provider scope and matches the provider object
+  to a stored order. Resolve the tenant through the stored account and order under
+  the storefront contract. Incoming tenant identifiers grant no authority.
 - Payment status mapping from provider vocabulary into LearnStack's.
 - Tenant-specific provider configuration; provider credentials read through
   `ISecretProvider`, never from tenant rows.
@@ -89,6 +89,15 @@ identity and reconciliation after unknown or duplicate outcomes. An accepted han
 may use a distinct adapter for marketplace-specific operations such as seller transfers.
 The manual storefront adapter proves the local lifecycle. Live marketplace payments
 need evidence against their selected provider and contract.
+
+For marketplace callbacks, an authenticated merchant account can serve more than
+one seller. Under M8, match the verified endpoint, account and environment plus
+the stored provider operation to the authoritative order, seller and channel.
+Reconcile the amount, currency and payee with the agreed purchase or settlement
+terms before applying an effect. Browser return is an observation. Unknown or
+mismatched provider facts produce no scoped business change and follow the
+approved reconciliation path. Exercise this with both duplicate events and valid
+events for a different order, seller or provider environment.
 
 Phase 09a owns central marketplace order, refund, dispute, payable and payout state.
 Institution storefronts retain their Phase 09 orders. The same purchase has one
@@ -275,6 +284,12 @@ decision rule. That rule reads its inputs from the reports built here — withou
 has no way to fire.
 
 ### Analytics
+
+Before the first analytics ingestion writer, decide how it enforces the applicable
+[restriction and objection rules](../architecture/23-data-protection.md#right-to-restriction-of-processing)
+under [ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md#context).
+Phase 09a can qualify [pilot measurement](../architecture/34-course-marketplace-scoping.md#pilot-evidence)
+from the minimum admitted source facts. Full reporting remains a Phase 09 deliverable.
 
 Event groups:
 

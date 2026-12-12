@@ -89,7 +89,9 @@ The flow:
    Standalone admission uses the approved booking and current participant authority.
    Course-linked admission also checks the applicable course grant.
 3. The client connects to LiveKit OSS via WebRTC (`wss://livekit.<tenant-domain>`), using TURN relay only when direct connectivity is blocked.
-4. LiveKit emits webhooks (`participant_joined`, `track_published`, `room_finished`, etc.); LearnStack records them as `LiveSessionEvent` rows.
+4. LiveKit emits webhooks. LearnStack verifies them, binds them to the stored room
+   and participant and records admitted facts as `LiveSessionEvent` rows under the
+   [Phase 08c callback contract](../roadmap/phase-08c-classroom.md#provider-webhooks).
 5. Optional recording: LearnStack triggers a LiveKit Egress job; the Egress worker writes the composite recording to S3/SeaweedFS, and LearnStack stores `LiveRecording` metadata.
 
 ## Provider-Agnostic Core
@@ -220,7 +222,8 @@ A working self-hosted deployment needs:
 4. **Egress workers** — separate containers, started on demand by LiveKit when a recording is requested.
 5. **Object storage** — S3 or SeaweedFS with a `recordings/` bucket.
 6. **Monitoring** — LiveKit exports Prometheus metrics; Grafana dashboards are available upstream.
-7. **Webhooks** — `https://api.<domain>/webhooks/livekit` with HMAC signature verification.
+7. **Webhooks** — configure the target and signing key against the
+   [Phase 08c verification and room-binding contract](../roadmap/phase-08c-classroom.md#provider-webhooks).
 
 The local development setup runs all of these in `infra/compose/livekit.yml`. Production hardening is covered in [Phase 11](../roadmap/phase-11-production-hardening.md).
 
