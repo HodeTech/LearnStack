@@ -20,17 +20,25 @@ public sealed class PlatformAdmission
     /// <summary>The longest an admission may wait between the gate and the scope entry.</summary>
     public static TimeSpan MaximumAge { get; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The one route whose platform inspection records an exact closure target.</summary>
+    public const string ClosureBlockersRoute = "/api/platform/v1/data-requests/{requestId}/closure-blockers";
+
     private int _consumed;
 
     private PlatformAdmission(
-        PlatformOperatorWitness operatorWitness, PlatformOperation operation, string? ticket, DateTimeOffset issuedAt)
+        PlatformOperatorWitness operatorWitness, PlatformOperation operation, string? ticket, DateTimeOffset issuedAt,
+        Guid? closureBlockersTarget)
     {
         ArgumentNullException.ThrowIfNull(operatorWitness);
         ArgumentNullException.ThrowIfNull(operation);
+        if (closureBlockersTarget is { } target && (target == Guid.Empty || target.Version != 7
+            || target == Identifiers.TenantId.PlatformSentinel.Value || !ReferenceEquals(operation, PlatformOperations.DataRequestInspect)))
+            throw new ArgumentOutOfRangeException(nameof(closureBlockersTarget));
         Operator = operatorWitness;
         Operation = operation;
         Ticket = ticket;
         IssuedAt = issuedAt;
+        ClosureBlockersTarget = closureBlockersTarget;
     }
 
     /// <summary>The authenticated operator.</summary>
@@ -44,6 +52,9 @@ public sealed class PlatformAdmission
 
     /// <summary>When the gate minted this admission.</summary>
     public DateTimeOffset IssuedAt { get; }
+
+    /// <summary>The verified request identifier for the exact closure blocker read.</summary>
+    public Guid? ClosureBlockersTarget { get; }
 
     /// <summary>
     /// Spends the admission; true for exactly one caller. The platform scope calls it on entry,
@@ -64,7 +75,8 @@ public sealed class PlatformAdmission
             PlatformOperatorWitness operatorWitness,
             PlatformOperation operation,
             string? ticket,
-            DateTimeOffset issuedAt) =>
-            new(operatorWitness, operation, ticket, issuedAt);
+            DateTimeOffset issuedAt,
+            Guid? closureBlockersTarget = null) =>
+            new(operatorWitness, operation, ticket, issuedAt, closureBlockersTarget);
     }
 }

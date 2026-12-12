@@ -231,18 +231,25 @@ public sealed partial class AccountClosureFinalizeTests(SchemaFixture schema)
         var admission = Admission();
 
         var owner = kit.Owner(removal: removal);
-        var inspect = TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect, ticket: "CHG-101",
+        var inspect = TestPlatformAdmissions.ClosureBlockers(world.Closure, ticket: "CHG-101",
             correlationId: "blockers-" + Guid.NewGuid().ToString("N"));
         var inspection = await owner.ReadBlockersAsync(inspect, world.Closure);
         inspection.Outcome.Should().Be(ClosureBlockerOutcome.Found);
         inspection.Blockers.Should().Equal(new ClosureBlocker(TenantB, null,
             variant switch { "running" => "erasure_pending", "snapshot_short" => "erasure_scope_short", _ => "erasure_required" },
             variant is "running" or "snapshot_short" ? world.Erasures[TenantWideB] : null));
-        (await kit.AuditAsync(inspect.Operator.CorrelationId!)).Should().ContainSingle()
-            .Which.Metadata.Should().Contain("CHG-101").And.NotContain(world.Person.ToString("D"));
-        (await owner.ReadBlockersAsync(TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect), world.SecondClosure))
+        var row = (await kit.AuditAsync(inspect.Operator.CorrelationId!)).Should().ContainSingle().Which;
+        (row.Operation, row.Class, row.Type).Should().Be(("platform.data_request.inspect", "Must", "ReadSensitive"));
+        row.Metadata.Should().Contain("CHG-101").And.NotContain(world.Person.ToString("D"));
+        var target = JsonNode.Parse(row.Metadata)!["target"]!;
+        target["method"]!.GetValue<string>().Should().Be("GET");
+        target["route"]!.GetValue<string>().Should().Be(PlatformAdmission.ClosureBlockersRoute);
+        target["request_id"]!.GetValue<string>().Should().Be(world.Closure.ToString("D"));
+        var wrongTarget = () => owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.Closure), world.SecondClosure);
+        await wrongTarget.Should().ThrowAsync<ArgumentException>();
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.SecondClosure), world.SecondClosure))
             .Outcome.Should().Be(ClosureBlockerOutcome.NotBegun);
-        (await owner.ReadBlockersAsync(TestPlatformAdmissions.Admission(PlatformOperations.DataRequestInspect), world.Erasures[TenantWideA]))
+        (await owner.ReadBlockersAsync(TestPlatformAdmissions.ClosureBlockers(world.Erasures[TenantWideA]), world.Erasures[TenantWideA]))
             .Outcome.Should().Be(ClosureBlockerOutcome.NotFound);
 
         var result = await owner.FinalizeAsync(admission, world.Closure);

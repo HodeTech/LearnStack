@@ -3,6 +3,8 @@ import type { components } from './generated/schema.js';
 import type { AppError } from './response-policy.js';
 
 export type MembershipDetail = components['schemas']['MembershipDetailResponse'];
+export type RevokedMembershipErasureTarget =
+  components['schemas']['RevokedMembershipErasureTarget'];
 export type OwnMembershipProfile = components['schemas']['OwnMembershipProfileResponse'];
 export type RoleDirectory = components['schemas']['RoleDirectoryResponse'];
 export type RoleDetail = components['schemas']['RoleDetailResponse'];
@@ -82,6 +84,7 @@ export const ADMINISTRATION_GET_CONTRACTS = Object.freeze({
   '/api/v1/tenancy/membership-field-consents/own/history': 'ListOwnMembershipFieldConsents',
   '/api/v1/identity/organization-memberships': 'ListOrganizationMemberships',
   '/api/v1/identity/memberships/{id}': 'GetMembershipDetail',
+  '/api/v1/identity/memberships/{id}/erasure-target': 'ReadRevokedMembershipForErasure',
   '/api/v1/identity/me/profile': 'GetOwnMembershipProfile',
   '/api/v1/identity/me/contexts': 'ListOwnMembershipContexts',
   '/api/v1/identity/me/capabilities': 'GetOwnCapabilities',

@@ -558,13 +558,14 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 284 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 312 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
   - [P03-11 Step 1 — Review round 1 corrections (2026-12-12)](#p03-11-step-1--review-round-1-corrections-2026-12-12) — 20 lines
   - [P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-1--review-round-2-and-local-closeout-2026-12-12) — 20 lines
   - [P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)](#p03-11-step-2--hold-ordering-and-bounded-recovery-2026-12-12) — 29 lines
+  - [P03-11 Step 2 — Review round 1 corrections (2026-12-12)](#p03-11-step-2--review-round-1-corrections-2026-12-12) — 28 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27164,3 +27165,31 @@ PostgreSQL and API integration cases passed. All 15 Contract and 304
 focused Unit cases passed, together with the final four recovery API
 rechecks and documentation lint. The integrated exit proof still
 requires the current open pull request's complete layout pair.
+
+### P03-11 Step 2 — Review round 1 corrections (2026-12-12)
+
+Two independent reviewers checked the initial recovery commit. The native
+cast removed the overflow but discarded the epoch. The Role and Tenant
+insertion guards now retain the full `xid8`. Their read paths
+compare it directly with the current transaction and decline creation
+authority for older rows. A disposable PostgreSQL control plants matching
+low bits in a different epoch and checks the retained Tenant still needs
+its fence. The migration census pins the replacement heads and refused
+reversals. An export whose hold clears now has a test of the same durable
+job's second attempt after rollback and backoff.
+
+The gate binds the closure ID to the one blocker route. The scope commits
+the MUST sensitive read, with method, route template and request ID,
+before running the readiness query. An open erasure with a short snapshot
+takes precedence over an outstanding export. Settling that erasure lets
+fan-out withdraw the export. The served document declares the closed
+reasons and 256-group bound. The revoked Membership read has no-store on
+both success and refusal. Its SDK wrapper checks the returned ID and
+closed response fields. The invitation proof includes a pending offer to
+the same mailbox as an earlier confirmed acceptance.
+
+Release compilation, all 5,116 Unit and 15 Contract tests, SDK typecheck
+and all 288 SDK tests passed. The focused storage census passed 117 cases
+and the final focused Architecture run passed 26 cases. The v2 change
+is carried on the local development branch as part of the integrated
+P03-11 release.

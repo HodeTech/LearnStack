@@ -199,14 +199,14 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
 
     internal sealed record AuditRow(
         Guid Tenant, string Module, string Operation, string? Reason, Guid? Actor, string? EntityType, string? EntityId,
-        string Before, string After, string Metadata);
+        string Before, string After, string Metadata, string Class, string Type);
 
     internal async Task<List<AuditRow>> AuditAsync(string correlation)
     {
         await using var platform = await OpenAsync(Database.PlatformConnectionString);
         await using var command = new NpgsqlCommand("""
             SELECT tenant_id, module, operation, reason, actor_user_id, entity_type, entity_id, before_state::text,
-                after_state::text, metadata::text
+                after_state::text, metadata::text, operation_class, operation_type
             FROM audit_log WHERE correlation_id = @c ORDER BY timestamp, id
             """, platform);
         command.Parameters.AddWithValue("c", correlation);
@@ -218,7 +218,8 @@ internal sealed class AccountClosureBeginKit : IAsyncDisposable
                 reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetGuid(4), reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? string.Empty : reader.GetString(7),
-                reader.IsDBNull(8) ? string.Empty : reader.GetString(8), reader.IsDBNull(9) ? string.Empty : reader.GetString(9)));
+                reader.IsDBNull(8) ? string.Empty : reader.GetString(8), reader.IsDBNull(9) ? string.Empty : reader.GetString(9),
+                reader.GetString(10), reader.GetString(11)));
         }
 
         return rows;

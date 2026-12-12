@@ -100,6 +100,48 @@ public sealed partial class DataExportExecutionTests
         await writer.RollbackAsync();
     }
 
+    [Fact]
+    public async Task A_cleared_early_hold_rolls_back_and_the_next_attempt_collects_normally()
+    {
+        await using var database = await OpenDatabaseAsync();
+        var hold = new ExportHold(gateFinalRead: true) { Active = true };
+        var participant = new GateParticipant();
+        participant.Release.TrySetResult();
+        await using var host = Host(services =>
+        {
+            services.AddSingleton<IDataRequestHoldSource>(hold);
+            services.AddSingleton<IUserDataParticipant>(participant);
+        });
+        var request = await FileExportAsync(SchemaFixture.TenantA, null, PersonA, LearnerMembershipA);
+        var earlier = await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA);
+        var job = await SubmitAsync(SchemaFixture.TenantA, null, request);
+        var run = RunAsync(host.Services, job);
+        try
+        {
+            await hold.FinalRead.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            hold.Active = false;
+        }
+        finally
+        {
+            hold.Release.TrySetResult();
+        }
+
+        var decision = await run;
+        decision.CommitAcknowledged.Should().BeFalse();
+        decision.Decision.Disposition.Should().Be(BackgroundJobFailureDisposition.Retry);
+        participant.Entered.Task.IsCompleted.Should().BeFalse();
+        var untouched = await RequestAsync(SchemaFixture.TenantA, null, request);
+        untouched.Status.Should().Be("requested");
+        untouched.Refusal.Should().BeNull();
+        (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(earlier);
+
+        var retry = await RetryAfterKnownRollbackAsync(host.Services, database, job, decision);
+        retry.CommitAcknowledged.Should().BeTrue();
+        retry.Receipt.NormalAttemptOrdinal.Should().Be(2);
+        participant.Entered.Task.IsCompletedSuccessfully.Should().BeTrue();
+        (await RequestAsync(SchemaFixture.TenantA, null, request)).Status.Should().Be("completed");
+    }
+
     private sealed class ExportHold(bool gateFinalRead = false) : IDataRequestHoldSource
     {
         private int calls;

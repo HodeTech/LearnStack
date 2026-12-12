@@ -110,6 +110,8 @@ public sealed class DataRequestOperatorOperations(IPlatformAdminScope scope) : I
         PlatformAdmission admission, DataRequestInspectionQuery query, CancellationToken cancellationToken = default)
     {
         RequireOperation(admission, PlatformOperations.DataRequestInspect);
+        if (admission.ClosureBlockersTarget is not null)
+            throw new ArgumentException("The closure admission is bound to one request.", nameof(admission));
         ArgumentNullException.ThrowIfNull(query);
         var state = Enum.IsDefined(query.State)
             ? query.State

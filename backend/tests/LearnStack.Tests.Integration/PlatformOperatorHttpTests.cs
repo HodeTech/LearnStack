@@ -481,12 +481,25 @@ public sealed partial class PlatformOperatorHttpTests : IAsyncLifetime
             operatorDocument.Should().Contain(route, "the contract is the only client the operator surface has");
         }
 
+        using var document = JsonDocument.Parse(operatorDocument);
+        var root = document.RootElement;
+        var blockers = root.GetProperty("paths").GetProperty(PlatformAdmission.ClosureBlockersRoute).GetProperty("get")
+            .GetProperty("responses");
+        blockers.GetProperty("404").GetProperty("description").GetString().Should().Contain("another kind");
+        blockers.GetProperty("409").GetProperty("description").GetString().Should().Contain("scheduled");
+        var blockerList = blockers.GetProperty("200").GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema").GetProperty("properties").GetProperty("blockers");
+        blockerList.GetProperty("maxItems").GetInt32().Should().Be(ClosureLimits.MaximumParticipantGroups);
+        var blockerFields = blockerList.GetProperty("items").GetProperty("properties");
+        blockerFields.EnumerateObject().Select(field => field.Name).Should()
+            .BeEquivalentTo(["tenantId", "organizationId", "reason", "erasureRequestId"]);
+        blockerFields.GetProperty("reason").GetProperty("enum").EnumerateArray().Select(reason => reason.GetString()).Should()
+            .BeEquivalentTo(["erasure_required", "erasure_pending", "erasure_scope_short", "export_outstanding"]);
+
         tenantDocument.Should().NotContain("/api/platform", "the tenant contract is pinned and untouched (ADR-0101 § 4)");
 
         // What a client author needs: a title, no Host-derived servers, the bearer scheme and its token
         // profile, a security requirement on the operation, and every status an operator can meet.
-        using var document = JsonDocument.Parse(operatorDocument);
-        var root = document.RootElement;
         root.GetProperty("info").GetProperty("title").GetString().Should().Be("LearnStack Platform Operator API");
         root.TryGetProperty("servers", out var servers).Should().BeFalse("servers would be derived from the caller's Host header");
         _ = servers;

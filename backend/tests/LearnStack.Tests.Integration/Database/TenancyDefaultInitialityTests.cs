@@ -92,6 +92,31 @@ public sealed class TenancyDefaultInitialityTests(SchemaFixture schema)
     }
 
     [Fact]
+    public async Task A_retained_row_from_a_different_epoch_with_the_same_low_bits_requires_the_tenant_fence()
+    {
+        await using var database = await DisposableSchemaDatabase.CreateAsync(schema.Postgres);
+        var graph = await CreateRetainedGraphAsync(database, edited: false);
+        await using var app = await OpenAppAsync(database);
+        await using var transaction = await app.BeginTransactionAsync();
+        await using var xact = new NpgsqlCommand("SELECT pg_current_xact_id()::text::bigint", app, transaction);
+        var current = (long)(await xact.ExecuteScalarAsync())!;
+        var alias = current >= (1L << 32) ? current - (1L << 32) : current + (1L << 32);
+
+        // Only the disposable fixture may fabricate an epoch alias on the already retained row.
+        await schema.Postgres.ExecuteAsSuperuserAsync($"""
+            SET session_replication_role = replica;
+            UPDATE public.tenants SET creation_xact_id='{alias.ToString(System.Globalization.CultureInfo.InvariantCulture)}'::xid8
+            WHERE id='{graph.Tenant:D}';
+            """, new NpgsqlConnectionStringBuilder(database.MigrationConnectionString).Database);
+        await AnnounceAsync(app, transaction, graph.Tenant);
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => AssignDefaultAsync(app, transaction, graph));
+        Assert.Equal("P0311", refused.SqlState);
+        await transaction.RollbackAsync();
+        Assert.Null((await ReadAsync(database, graph)).DefaultOrganizationId);
+    }
+
+    [Fact]
     public async Task Retained_NULL_initiality_refusal_prevents_an_unfenced_default_and_fenced_archive_from_both_committing()
     {
         await using var database = await DisposableSchemaDatabase.CreateAsync(schema.Postgres);

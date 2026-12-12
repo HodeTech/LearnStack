@@ -75,6 +75,10 @@ public interface IPlatformOperatorGate
         PlatformOperation operation,
         string? ticket,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Admits the data-request read with one exact closure target bound into its audit entry.</summary>
+    ValueTask<PlatformAdmissionResult> AdmitClosureBlockersAsync(PlatformOperatorWitness operatorWitness,
+        Guid requestId, string? ticket, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The held grants of the operator population (ADR-0101 § 6).</summary>

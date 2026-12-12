@@ -212,7 +212,8 @@ public sealed partial class AccountClosureOperatorOperations
         PlatformAdmission admission, Guid closureRequestId, CancellationToken cancellationToken = default)
     {
         RequireOperation(admission, PlatformOperations.DataRequestInspect);
-        ArgumentOutOfRangeException.ThrowIfEqual(closureRequestId, Guid.Empty);
+        if (admission.ClosureBlockersTarget != closureRequestId)
+            throw new ArgumentException("The closure read requires its exact admitted request.", nameof(closureRequestId));
         try
         {
             await using var handle = await scope.EnterAsync(admission, cancellationToken);
@@ -601,10 +602,11 @@ public sealed partial class AccountClosureOperatorOperations
         var blockers = required.Where(group => !Erased(group)).Select(group =>
         {
             var current = newest.TryGetValue(group, out var erasure) && erasure.Open ? erasure : null;
-            var reason = outstanding.Contains(group) ? "export_outstanding" : current switch
+            var reason = current switch
             {
-                null => "erasure_required",
                 { Covers: false } => "erasure_scope_short",
+                _ when outstanding.Contains(group) => "export_outstanding",
+                null => "erasure_required",
                 _ => "erasure_pending",
             };
             return new ClosureBlocker(group.TenantId.Value, group.OrganizationId?.Value, reason, current?.Id);

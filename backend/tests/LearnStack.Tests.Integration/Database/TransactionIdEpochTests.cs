@@ -25,14 +25,13 @@ public sealed class TransactionIdEpochTests(SchemaFixture fixture)
             await using var definition = new NpgsqlCommand("SELECT pg_get_functiondef(@name::regprocedure)", app);
             definition.Parameters.AddWithValue("name", function);
             var sql = (string)(await definition.ExecuteScalarAsync())!;
-            sql.Should().Contain("pg_current_xact_id()::xid").And.NotContain("pg_current_xact_id()::text::xid");
+            sql.Should().Contain("creation_xact_id").And.Contain("pg_current_xact_id()").And.NotContain(".xmin");
         }
 
-        // This xid8 is normal transaction 4 in the next epoch.
-        await using var cast = new NpgsqlCommand("SELECT '4294967300'::xid8::xid::text", app);
-        (await cast.ExecuteScalarAsync()).Should().Be("4");
-        cast.CommandText = "SELECT '4294967300'::xid8::text::xid";
-        var refusal = await Assert.ThrowsAsync<PostgresException>(() => cast.ExecuteScalarAsync());
-        refusal.SqlState.Should().Be(PostgresErrorCodes.NumericValueOutOfRange);
+        await using var check = new NpgsqlCommand("""
+            SELECT '4294967300'::xid8::xid = '4'::xid8::xid
+               AND '4294967300'::xid8 <> '4'::xid8
+            """, app);
+        (await check.ExecuteScalarAsync()).Should().Be(true, "the native short cast loses the epoch while the stored full xid preserves it");
     }
 }

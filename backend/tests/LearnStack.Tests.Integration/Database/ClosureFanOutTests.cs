@@ -309,7 +309,7 @@ public sealed partial class ClosureFanOutTests(SchemaFixture fixture)
     /// The person's User Active to Closing on the platform role, under the closure's fences as Begin's acquirer takes them:
     /// the User key, then each participant tenant's key ascending, all transaction-scoped and exclusive.
     /// </summary>
-    private async Task CloseAsync(Guid user)
+    private async Task<Guid> CloseAsync(Guid user)
     {
         var database = _database!;
         var closure = await InsertDueClosureAsync(database.AppConnectionString, database.MigrationConnectionString,
@@ -324,6 +324,7 @@ public sealed partial class ClosureFanOutTests(SchemaFixture fixture)
         await ExecuteAsync(platform, transaction, "UPDATE public.users SET status='Closing' WHERE id=@user", ("user", user));
         await FulfillClosureAsync(platform, transaction, closure);
         await transaction.CommitAsync();
+        return closure;
     }
 
     /// <summary>The API composition over the disposable database, with the operator's grant held or withheld.</summary>

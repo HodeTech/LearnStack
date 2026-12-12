@@ -158,7 +158,7 @@ public sealed class TenancyAuditCatalogSource : IAuditCatalogSource
             // result row, whose module is `audit` because the operator result write refuses `identity`
             // (ADR-0044 Amendment 17, ADR-0108 § 1).
             .DeclareOffPath(
-                "platform.data_request.inspect", OperationType.SecurityEvent, OperationClass.Must)
+                "platform.data_request.inspect", OperationType.ReadSensitive, OperationClass.Must)
             .DeclareOffPath(
                 "audit.redaction.apply", OperationType.SecurityEvent, OperationClass.Must)
             // The two operator closure operations of ADR-0107 § 7, whose rows name the platform sentinel tenant: Begin's

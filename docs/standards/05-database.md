@@ -5113,11 +5113,12 @@ their independent bounded ownership after caller cancellation.
 The closed `ContextualIdentityStorageControl` saves one complete Role or Membership
 graph on that owner. During only that tracked save it suspends EF's automatic
 savepoints, restoring the previous flag in `finally`; every save failure poisons
-the whole unit. No partial repair or save retry is admitted. This lets the finite
-initial-Role guard verify its tuple's `xmin` against the current top transaction
-both during mutation and after `SaveChanges`, without a released-subtransaction
-lock or snapshot heuristic. Ordinary module contexts and global binding saves
-retain automatic savepoints. The exact adapter/caller census and real success,
+the whole unit. No partial repair or save retry is admitted. The Role's insertion
+trigger stamps the full `xid8` in `creation_xact_id` and preserves it on every
+update. Both initial-Role guards compare that witness with the current top
+transaction. Retained rows that predate the witness have no fresh-creation
+authority. Ordinary module contexts and global binding saves retain automatic
+savepoints. The exact adapter/caller census and real success,
 constraint-failure and cancellation controls prove restoration, full rollback
 and the unchanged sibling-context default. The common coordinator still owns
 physical commit and central MUST durability.
@@ -5321,9 +5322,10 @@ same Tenant's Active, nondeleted Organization. Initial provisioning retains its
 untouched version-zero creation shape and temporary NULL/default sequence in
 one transaction. Every retained NULL-default Tenant UPDATE, including an
 unchanged-default no-op or version/stamp reset, requires the exclusive fence
-before returning. A tuple's current-transaction `xmin` alone does not prove
-INSERT-first origin; the preceding retained update cannot manufacture that
-exception without the fence. Deployment preflight refuses an invalid established default
+before returning. The Tenant insertion trigger stamps the full transaction ID in
+`creation_xact_id`. Updates preserve it. Initial completion compares that value
+with the current `xid8`, so frozen rows with matching low bits from another epoch
+cannot reuse the creation exception. Deployment preflight refuses an invalid established default
 without repair. The migration owner temporarily disables the two tables' RLS
 under transaction-held DDL locks to inspect retained rows, restores ENABLE/FORCE
 before commit, and rolls the whole change back on refusal. Runtime queries never

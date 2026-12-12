@@ -89,7 +89,20 @@ public sealed partial class BoundedAdministrationHttpTests(PublicReadFixture par
             JsonSerializer.Serialize(new { roleIds = new[] { learnerRole } }), updatedProfile, Key());
         var suspended = await MutateAsync(client, token, "PUT", memberPath + "/status", "{\"status\":\"Suspended\"}", assigned, Key());
         var active = await MutateAsync(client, token, "PUT", memberPath + "/status", "{\"status\":\"Active\"}", suspended, Key());
+        using (var hiddenTarget = await SendAsync(client, token, memberPath + "/erasure-target"))
+        {
+            Assert.True(hiddenTarget.Headers.CacheControl?.NoStore);
+            await ProblemAsync(hiddenTarget, HttpStatusCode.NotFound, "not_found");
+        }
         await MutateAsync(client, token, "PUT", memberPath + "/status", "{\"status\":\"Revoked\"}", active, Key());
+        using (var erasureTarget = await SendAsync(client, token, memberPath + "/erasure-target"))
+        {
+            Assert.True(erasureTarget.Headers.CacheControl?.NoStore);
+            var summary = await JsonAsync(erasureTarget);
+            Assert.Equal(["membershipId", "revokedAt", "status"], summary.EnumerateObject().Select(field => field.Name).Order());
+            Assert.Equal(learner, summary.GetProperty("membershipId").GetString());
+            Assert.Equal("Revoked", summary.GetProperty("status").GetString());
+        }
 
         // Remove only a nonkernel write grant. Current disclosure remains permitted.
         using (var current = await SendAsync(client, token, "/api/v1/identity/roles/" + role))

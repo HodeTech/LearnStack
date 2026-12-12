@@ -104,7 +104,7 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
         (await CountAsync(connection, AuditFunctionQuery)).Should().Be(2L);
         (await CountAsync(connection, EducationFunctionQuery)).Should().Be(3L);
         (await CountAsync(connection, InboxFunctionQuery)).Should().Be(1L);
-        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(34L,
+        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(35L,
             "current Identity also installs three provider definers, one target transition guard, the federation connection guard, the operator subject resolver, the authority key guard, "
             + "the four data-request guards with their chunk and completed-export completeness checks, the retained own data-request scope definer, "
             + "the request guard's User status witness and the delayed provider mirror's subject status");
@@ -192,7 +192,7 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
     private const string TenancyReversibleHead = "20261017210806_grant_job_lifecycle_projection";
     private const string PlatformReversibleHead = "20261017231821_index_background_job_control_quarantines";
     private const string IdentityReversibleHead = "20261028155736_add_identity_self_entry";
-    private const string IdentityClosureReceiptHead = "20261211234500_force_closure_receipt_row_security";
+    private const string IdentityEpochSafeHead = "20261212080110_bind_identity_role_creation_transaction";
     private const string CustomizationReversibleHead = "20260906100809_create_customization_schema";
 
     public async Task AssertCurrentHeadsRefuseReversalAsync()
@@ -251,15 +251,23 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
             .block_readmitted_administrator_erasure().DownOperations;
         readmittedErasure.Should().Throw<NotSupportedException>()
             .WithMessage("Blocked administrator erasure receipts require a reviewed forward migration.");
+        Action exportHold = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.admit_export_hold_refusal().DownOperations;
+        exportHold.Should().Throw<NotSupportedException>().WithMessage("Blocked export receipts require a reviewed forward migration.");
+        Action identityEpoch = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.bind_identity_role_creation_transaction().DownOperations;
+        identityEpoch.Should().Throw<NotSupportedException>().WithMessage("Identity transaction witnesses require a reviewed forward migration.");
+        Action tenancyEpoch = () => _ = new LearnStack.Modules.Tenancy.Infrastructure.Persistence.Migrations.bind_tenant_creation_transaction().DownOperations;
+        tenancyEpoch.Should().Throw<NotSupportedException>().WithMessage("Tenancy transaction witnesses require a reviewed forward migration.");
+        Action closureWitness = () => _ = new LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations.require_account_closure_witness().DownOperations;
+        closureWitness.Should().Throw<NotSupportedException>().WithMessage("User closure witnesses require a reviewed forward migration.");
 
         foreach (var (context, immediate, historical, head, reason) in new (DbContext, string, string, string, string)[]
         {
-            (tenancy, "20261029112940_guard_retained_tenancy_defaults", TenancyReversibleHead,
-                "20261109230237_membership_field_consent_evidence", "Retained consent evidence requires a reviewed forward migration."),
+            (tenancy, "20261109230237_membership_field_consent_evidence", TenancyReversibleHead,
+                "20261212080110_bind_tenant_creation_transaction", "Tenancy transaction witnesses require a reviewed forward migration."),
             (platform, "20261120120000_grant_platform_delivery_inspection", PlatformReversibleHead,
                 "20261122160000_add_data_request_protected_receipts", "Retained data request receipts require a reviewed forward migration."),
-            (identity, IdentityClosureReceiptHead, IdentityReversibleHead,
-                "20261212004700_use_elapsed_time_for_export_expiry", "Export expiry requires a reviewed forward migration."),
+            (identity, IdentityEpochSafeHead, IdentityReversibleHead,
+                "20261212080200_require_account_closure_witness", "User closure witnesses require a reviewed forward migration."),
             (customization, CustomizationReversibleHead, CustomizationReversibleHead,
                 "20261109230218_membership_custom_field_definitions", "Retained custom field definitions require a reviewed forward migration."),
         })

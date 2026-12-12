@@ -109,7 +109,9 @@ internal static partial class PlatformOperatorEndpoints
         IAccountClosureOperatorOperations operations, ILoggerFactory loggers, CancellationToken cancellationToken)
     {
         var operation = PlatformOperations.DataRequestInspect;
-        var (refusal, admission) = await AdmitAsync(http, gate, operation, ticket, cancellationToken);
+        var validId = IsOperatorId(requestId);
+        var (refusal, admission) = await AdmitAsync(http, gate, operation, ticket, cancellationToken,
+            validId ? requestId : null);
         if (refusal is not null)
         {
             return refusal;
@@ -120,7 +122,7 @@ internal static partial class PlatformOperatorEndpoints
             return InvalidParameter(http, "query");
         }
 
-        if (!IsOperatorId(requestId))
+        if (!validId)
         {
             return Problem(http, StatusCodes.Status404NotFound, "lockey_not_found");
         }

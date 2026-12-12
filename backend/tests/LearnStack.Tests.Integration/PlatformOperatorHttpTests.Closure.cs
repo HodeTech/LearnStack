@@ -33,6 +33,7 @@ public sealed partial class PlatformOperatorHttpTests
         var (admission, requestId) = _closures.BlockerCalls.Should().ContainSingle().Which;
         requestId.Should().Be(Guid.Parse(ClosureRequest));
         admission.Operation.Should().BeSameAs(PlatformOperations.DataRequestInspect);
+        admission.ClosureBlockersTarget.Should().Be(requestId);
         admission.Operation.Permission.Should().Be(PlatformPermissions.DataRequestRead);
         admission.Ticket.Should().Be("CHG-21");
         (await Call(HttpMethod.Get, BlockersPath + "?ticket=A&ticket=B", Valid())).StatusCode.Should().Be(HttpStatusCode.BadRequest);

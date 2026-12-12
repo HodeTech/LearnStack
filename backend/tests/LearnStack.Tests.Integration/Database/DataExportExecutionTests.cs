@@ -188,22 +188,7 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
         (await ArtifactsAsync(SchemaFixture.TenantA, null, PersonA)).Should().BeEquivalentTo(before,
             "the previous artifact and ciphertext survive and no new artifact is left behind");
 
-        var dispatcher = host.Services.GetRequiredKeyedService<PrivilegedDataSource>(OutboxDispatcherDataSource.Key);
-        var control = new PostgresBackgroundJobControlStore(dispatcher, host.Services.GetRequiredService<BackgroundJobDefinitionRegistry>(),
-            host.Services.GetRequiredService<BackgroundJobRuntimeOptions>(), host.Services.GetRequiredService<IGuidFactory>());
-        var rollback = await control.FinishKnownRollbackAsync(BackgroundJobExecutionIdentity.FromReceipt(failed.Receipt), failed.Decision);
-        rollback.ThrowIfFailed();
-        rollback.CommitAcknowledged.Should().BeTrue();
-        rollback.Value!.Phase.Should().Be("pending");
-        rollback.Value.WakeGeneration.Should().Be(2);
-        var routing = host.Services.GetRequiredService<PostgresBackgroundJobRoutingStore>();
-        (await routing.TryClaimAsync(job, 2)).Should().BeNull("backoff still gates the retry");
-        await using (var connection = await PostgresFixture.OpenAsync(database.OutboxConnectionString))
-            await SchemaQueries.ExecuteAsync(connection, null,
-                "UPDATE background_jobs SET available_after=clock_timestamp() WHERE id=@id", ("id", job.Value));
-        var retry = await routing.TryClaimAsync(job, 2);
-        retry.Should().NotBeNull();
-        var retried = await RunAsync(host.Services, retry!);
+        var retried = await RetryAfterKnownRollbackAsync(host.Services, database, job, failed);
         var again = await RunAsync(host.Services, await SubmitAsync(SchemaFixture.TenantA, null, request));
 
         retried.CommitAcknowledged.Should().BeTrue();
@@ -389,6 +374,31 @@ public sealed partial class DataExportExecutionTests(SchemaFixture fixture)
 
     private async Task<JobBusinessExecutionResult> RunAsync(IServiceProvider services, BackgroundJobId job) =>
         await RunAsync(services, await DataExportTestKit.RoutingClaim.ClaimAsync(_database!.OutboxConnectionString, job));
+
+    private static async Task<JobBusinessExecutionResult> RetryAfterKnownRollbackAsync(IServiceProvider services,
+        DisposableSchemaDatabase database, BackgroundJobId job, JobBusinessExecutionResult failure)
+    {
+        failure.KnownRollback.Should().BeTrue();
+        var dispatcher = services.GetRequiredKeyedService<PrivilegedDataSource>(OutboxDispatcherDataSource.Key);
+        var control = new PostgresBackgroundJobControlStore(dispatcher, services.GetRequiredService<BackgroundJobDefinitionRegistry>(),
+            services.GetRequiredService<BackgroundJobRuntimeOptions>(), services.GetRequiredService<IGuidFactory>());
+        var rollback = await control.FinishKnownRollbackAsync(BackgroundJobExecutionIdentity.FromReceipt(failure.Receipt), failure.Decision);
+        rollback.ThrowIfFailed();
+        rollback.CommitAcknowledged.Should().BeTrue();
+        rollback.Value!.Phase.Should().Be("pending");
+        rollback.Value.WakeGeneration.Should().Be(2);
+        var routing = services.GetRequiredService<PostgresBackgroundJobRoutingStore>();
+        (await routing.TryClaimAsync(job, 2)).Should().BeNull("backoff still gates the retry");
+        await using (var connection = await PostgresFixture.OpenAsync(database.OutboxConnectionString))
+        {
+            await SchemaQueries.ExecuteAsync(connection, null,
+                "UPDATE background_jobs SET available_after=clock_timestamp() WHERE id=@id", ("id", job.Value));
+        }
+
+        var retry = await routing.TryClaimAsync(job, 2);
+        retry.Should().NotBeNull();
+        return await RunAsync(services, retry!);
+    }
 
     private static async Task<JobBusinessExecutionResult> RunAsync(IServiceProvider services, BackgroundJobRoutingClaim claim)
     {
