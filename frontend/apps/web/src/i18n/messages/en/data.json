@@ -131,6 +131,7 @@
   "next": {
     "export_requested": "We are preparing your file. This usually takes a few minutes; come back to this page later to see when it is ready.",
     "export_ready": "Your file is ready. Download it before the date shown.",
+    "export_blocked": "No new file was created. Any earlier file keeps its original expiry date.",
     "export_gone": "This file can no longer be downloaded. Ask for a new copy if you need one.",
     "erasure_scheduled": "Erasure starts after the time shown. You can cancel it until then.",
     "erasure_due": "The waiting time has ended and erasure starts shortly. It can no longer be cancelled.",

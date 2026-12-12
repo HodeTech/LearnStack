@@ -128,6 +128,23 @@ const erasurePage = (membershipId: string | null = uiMember.membershipId): PageV
 });
 
 describe('Studio data requests: the list (ADR-0106 §§ 6, 13)', () => {
+  it.each(['en', 'tr'])('explains a stopped export without erasure wording (%s)', (locale) => {
+    const stopped = exported({
+      status: 'blocked',
+      lastRefusal: 'blocked_hold',
+      artifact: null,
+      completedAt: null,
+    });
+    const { document } = documentFor(detail(stopped), inLocale(locale));
+    const text = document.body.textContent!;
+    expect(text).toContain(
+      locale === 'tr' ? 'Yeni dosya oluşturulmadı.' : 'No new file was created.',
+    );
+    expect(text).not.toContain(
+      locale === 'tr' ? 'hiçbir şey silinmeden' : 'before anything was erased',
+    );
+  });
+
   it.each(['en', 'tr'])(
     'names the subject, the status and the filer without a form (%s)',
     (locale) => {

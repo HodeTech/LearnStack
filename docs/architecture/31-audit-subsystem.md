@@ -1353,8 +1353,8 @@ CREATE INDEX ix_audit_log_tenant_id_tenant_level_person_reference
 -- the global branch adds only its exact confined owner evidence functions.
 ```
 
-**Seven indexes, and deliberately not the org-scoped template's
-`(tenant_id, organization_id)`.** The canonical template carries
+**Nine secondary indexes.** The seven baseline indexes above are joined by the
+[two partial subject export indexes](../modules/audit/README.md#subject-data-export). The canonical template carries
 `ix_<table>_tenant_id_organization_id` so the organization arm of the policy has an
 index to read. This table does not take it. Every read the admin API issues is
 tenant-scope — `audit.event.read` is a Tenant-scope permission
@@ -1390,7 +1390,7 @@ the same reason.
 The primary key is `audit_log_pkey` rather than `pk_audit_log`, because
 [ADR-0033](../decisions/0033-audit-durability-model.md) and
 [ADR-0016](../decisions/0016-audit-log-subsystem.md) both write it that way and two
-Accepted records fix a name. The three `CHECK`s and the seven indexes take the standard's
+Accepted records fix a name. The three `CHECK`s and the seven baseline indexes take the standard's
 `ck_<table>_<rule>` and `ix_<table>_<columns>` forms, and so does the `TRUNCATE`
 trigger; the only other divergence on this table is `audit_log_append_only_guard`, which
 two Accepted records fix in the same way.

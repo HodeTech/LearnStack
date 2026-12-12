@@ -217,6 +217,81 @@ const environmentText = (values: Record<string, string>) =>
     .map(([key, value]) => `${key}='${value}'`)
     .join('\n') + '\n';
 
+it.each(['retained reuse', 'different rings', 'different witness', 'dangling symlink'])(
+  'refuses a local API projection with %s before any migration child or write',
+  (kind) => {
+    const files = fixture();
+    const local = join(files.root, '.env');
+    const web = join(files.root, 'frontend/apps/web/.env.local');
+    mkdirSync(dirname(web), { recursive: true });
+    const ring = (old: string) =>
+      JSON.stringify({
+        active: 'current',
+        keys: { current: randomBytes(32).toString('base64'), old },
+      });
+    const source = environmentText({
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      ...(kind === 'different rings'
+        ? { DataExport__KeyRing: ring(randomBytes(32).toString('base64')) }
+        : {}),
+    });
+    const projection = environmentText(
+      kind === 'different witness'
+        ? { DataExport__AuditWitnessKey: randomBytes(32).toString('base64') }
+        : {
+            DataExport__KeyRing: ring(
+              kind === 'retained reuse'
+                ? authority.DataExport__AuditWitnessKey
+                : randomBytes(32).toString('base64'),
+            ),
+          },
+    );
+    writeFileSync(local, source, { mode: 0o600 });
+    if (kind === 'dangling symlink') symlinkSync('absent', web);
+    else writeFileSync(web, projection, { mode: 0o600 });
+    writeFileSync(join(files.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+      mode: 0o700,
+    });
+    const { result, calls } = files.run({ ConnectionStrings__Migration: '' });
+    expect(result.status).not.toBe(0);
+    expect(calls).toEqual([]);
+    expect(existsSync(join(files.root, 'actions'))).toBe(false);
+    expect(readFileSync(local, 'utf8') === source).toBe(true);
+    if (kind !== 'dangling symlink') expect(readFileSync(web, 'utf8') === projection).toBe(true);
+    const output = result.stdout + result.stderr;
+    expect(output).toContain(kind === 'dangling symlink' ? 'preflight/private_file' : 'one source');
+    expect(output).not.toContain(authority.DataExport__AuditWitnessKey);
+    expect(output).not.toContain(projection);
+  },
+);
+
+it.each(['ambient', 'other file', 'schema only'])(
+  'does not consult the local API projection for %s migration',
+  (kind) => {
+    const files = fixture();
+    const web = join(files.root, 'frontend/apps/web/.env.local');
+    mkdirSync(dirname(web), { recursive: true });
+    symlinkSync('absent', web);
+    const deployment = { ConnectionStrings__Migration: migrationConnection, ...authority };
+    const file = kind === 'other file' ? 'deployment.env' : '.env';
+    writeFileSync(
+      join(files.root, file),
+      environmentText(
+        kind === 'schema only' ? { ConnectionStrings__Migration: migrationConnection } : deployment,
+      ),
+      { mode: 0o600 },
+    );
+    const { result, calls } = files.run(
+      kind === 'ambient'
+        ? deployment
+        : { ConnectionStrings__Migration: '', LEARNSTACK_COMPOSE_ENV_FILE: file },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls.some((call) => call.args[0]?.endsWith('.dll'))).toBe(kind !== 'schema only');
+  },
+);
+
 for (const source of ['ambient', 'file']) {
   it.each(['active', 'retained', 'malformed'])(
     `refuses a %s encryption key conflict in the ${source} deployment before every child`,

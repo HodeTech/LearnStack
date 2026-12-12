@@ -1,5 +1,6 @@
 export const repositoryRoot: string;
 export function readComposeEnvironmentFile(path: string): string;
+export function readLocalWebProjection(file: string, root?: string): string;
 export function composeSelectionFailure(error: unknown): string | undefined;
 export function composeSelection(
   mode: string,

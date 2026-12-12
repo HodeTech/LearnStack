@@ -52,6 +52,7 @@ function exactExportSettings(source, values) {
 /** Seed and demo share one explicit private-file setting with the deployment child. */
 export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '') {
   const key = 'DataExport__AuditWitnessKey';
+  if (source.includes('\0') || webSource.includes('\0')) throw invalidConfiguration();
   const projection = parseEnv(webSource);
   const rings = [values, ambient, projection].map(input => input.DataExport__KeyRing)
     .filter(value => value !== undefined);

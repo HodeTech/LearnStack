@@ -53,6 +53,10 @@ transaction.
    private root file (mode `0600`) and retain it across runs. When the ring
    is available, `make migrate`, `make seed` and `make demo` check the witness
    against the active and every retained encryption key before deployment.
+   With the default local `.env`, these checks include the optional private
+   `frontend/apps/web/.env.local` projection. Repeated settings must agree
+   across both files and the process environment. An explicitly selected
+   deployment file or complete ambient migration uses no local projection.
    The migration child never receives the ring. If the encryption ring is in
    separate custody, have its owner verify key separation privately before
    running migrations. A first installation persists the witness key in

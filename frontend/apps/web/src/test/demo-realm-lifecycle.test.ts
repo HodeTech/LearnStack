@@ -1395,6 +1395,26 @@ describe('private configuration refuses launch before commands', () => {
     },
   );
 
+  it.each(['web witness', 'ambient witness', 'invalid ring'])(
+    'refuses a fresh local demo with %s before creating the root environment or running setup',
+    (kind) => {
+      const f = fixture();
+      const key = randomBytes(32).toString('base64');
+      if (kind === 'web witness')
+        writePrivateFileSync(
+          join(f.root, 'frontend/apps/web/.env.local'),
+          `DataExport__AuditWitnessKey=${key}\n`,
+        );
+      if (kind === 'ambient witness') Object.assign(f.env, { DataExport__AuditWitnessKey: key });
+      if (kind === 'invalid ring') Object.assign(f.env, { DataExport__KeyRing: '{}' });
+      const result = execute(f, 'demo', 'preflight', 'local', true);
+      expect(result.exitCode).toBe(1);
+      expect(result.commands).toEqual([]);
+      expect(existsSync(join(f.root, '.data'))).toBe(false);
+      expect(existsSync(join(f.root, '.env'))).toBe(false);
+    },
+  );
+
   it.each(['witness conflict', 'retained reuse'])(
     'rejects a web projection with %s before demo preparation',
     (kind) => {
@@ -1419,6 +1439,51 @@ describe('private configuration refuses launch before commands', () => {
       expect(result.commands).toEqual([]);
       expect(existsSync(join(f.root, '.data'))).toBe(false);
       expect(readFileSync(file, 'utf8') === f.source).toBe(true);
+    },
+  );
+
+  it.each(['retained reuse', 'witness conflict', 'fresh witness conflict'])(
+    'refuses a local API projection with %s before make seed runs any setup command or writes',
+    (kind) => {
+      const f = fixture();
+      const file = join(f.root, '.env');
+      const web = join(f.root, 'frontend/apps/web/.env.local');
+      const ring = JSON.stringify({
+        active: 'current',
+        keys: {
+          current: randomBytes(32).toString('base64'),
+          old: f.values.DataExport__AuditWitnessKey,
+        },
+      });
+      const projection =
+        kind === 'retained reuse'
+          ? `DataExport__KeyRing='${ring}'\n`
+          : `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}\n`;
+      if (kind !== 'fresh witness conflict') writePrivateFileSync(file, f.source);
+      writePrivateFileSync(web, projection);
+      writeFileSync(
+        join(f.root, 'Makefile'),
+        readFileSync(new URL('../../../../../Makefile', import.meta.url)),
+      );
+      writeFileSync(join(f.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+        mode: 0o700,
+      });
+      const result = spawnSync('make', ['seed'], {
+        cwd: f.root,
+        env: f.env,
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('realm: preflight/configuration');
+      for (const value of [...f.canaries, projection, ring])
+        expect(result.stdout + result.stderr).not.toContain(value);
+      expect(existsSync(join(f.root, 'actions'))).toBe(false);
+      expect(existsSync(join(f.root, '.data'))).toBe(false);
+      if (kind === 'fresh witness conflict') expect(existsSync(file)).toBe(false);
+      else expect(readFileSync(file, 'utf8') === f.source).toBe(true);
+      expect(readFileSync(web, 'utf8') === projection).toBe(true);
     },
   );
 

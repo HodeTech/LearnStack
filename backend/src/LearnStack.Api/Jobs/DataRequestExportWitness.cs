@@ -50,7 +50,7 @@ internal sealed class DataRequestExportWitness(IUnitOfWork unit, SubjectExportSi
                         parameters, typeof(DataExportJobParameters), BackgroundJobPayloadKind.Parameters))
                     throw Refused();
 
-                await new InvitationEmailDatabasePrivacy(unit).RequireAsync(cancellationToken).ConfigureAwait(false);
+                await new InvitationEmailDatabasePrivacy(unit).RequireForSubjectExportAsync(cancellationToken).ConfigureAwait(false);
                 if (RequireAttempt(subject.Group) != attempt) throw Refused();
                 _nonce = nonce;
             }

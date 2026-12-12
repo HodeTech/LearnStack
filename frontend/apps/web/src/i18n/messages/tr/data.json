@@ -131,6 +131,7 @@
   "next": {
     "export_requested": "Dosyanızı hazırlıyoruz. Bu genellikle birkaç dakika sürer; hazır olup olmadığını görmek için daha sonra bu sayfaya dönün.",
     "export_ready": "Dosyanız hazır. Gösterilen tarihten önce indirin.",
+    "export_blocked": "Yeni dosya oluşturulmadı. Önceki bir dosya varsa son indirme tarihi değişmedi.",
     "export_gone": "Bu dosya artık indirilemiyor. İhtiyacınız varsa yeni bir kopya isteyin.",
     "erasure_scheduled": "Silme işlemi gösterilen zamandan sonra başlar. O zamana kadar iptal edebilirsiniz.",
     "erasure_due": "Bekleme süresi doldu ve silme işlemi birazdan başlayacak. Artık iptal edilemez.",

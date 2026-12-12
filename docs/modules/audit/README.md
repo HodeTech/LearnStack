@@ -467,7 +467,8 @@ Two budget-shaped facts that are not latency:
   retention purge in this packet, deliberately — audit correctness cannot be added later
   and audit scale can, and the platform has no rows yet to scale
   ([ADR-0028's 2026-09-07 amendment](../../decisions/0028-audit-log-partition-management.md)).
-- **Seven indexes, still not the template's `(tenant_id, organization_id)`.** The
+- **Nine secondary indexes.** The two partial [subject export indexes](#subject-data-export)
+  extend the seven baseline indexes. The
   canonical organization-scoped template carries an index on
   `(tenant_id, organization_id)`; this table does not take it, because it is a write
   cost paid on every row for a predicate arm the shipped readers do not take. The

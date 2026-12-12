@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { composeProcessEnvironment, composeSelection, composeSelectionFailure, repositoryRoot } from './compose.mjs';
+import { composeProcessEnvironment, composeSelection, composeSelectionFailure, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
@@ -20,7 +20,8 @@ async function selectedConfiguration(selected) {
   const source = await readRealmEnvironmentFile(selected.file);
   const values = parseEnv(source);
   if (!values.ConnectionStrings__Default) refuse('preflight', 'configuration');
-  try { auditWitnessEnvironment(source, values); }
+  const webSource = readLocalWebProjection(selected.file, selected.cwd);
+  try { auditWitnessEnvironment(source, values, process.env, webSource); }
   catch { refuse('preflight', 'configuration'); }
   // Reuse migration's measured Npgsql alias/quoted-value parser. The credential
   // reaches only stdin, never argv, logs or the parser's environment.

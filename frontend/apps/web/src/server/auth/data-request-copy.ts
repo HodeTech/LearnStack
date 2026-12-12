@@ -114,6 +114,7 @@ export const dataRequestKeys = [
   'next.export_requested',
   'next.export_ready',
   'next.export_gone',
+  'next.export_blocked',
   'next.erasure_scheduled',
   'next.erasure_due',
   'next.erasure_fulfilling',

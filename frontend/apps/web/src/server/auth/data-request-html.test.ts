@@ -650,6 +650,19 @@ describe('truthful next steps on the person’s requests', () => {
     },
   );
 
+  it.each(['en', 'tr'] as const)('explains an export stopped by a hold (%s)', (locale) => {
+    const copy = locale === 'tr' ? tr : en;
+    const stopped = base({
+      status: 'blocked',
+      lastRefusal: 'blocked_hold',
+      updatedAt: '2026-11-19T10:00:00Z',
+    });
+    const text = articleText(render(listed([stopped]), locale), 0);
+    expect(text).toContain(copy.next.export_blocked);
+    expect(text).toContain(copy.blocked_reason.blocked_hold);
+    expect(text).not.toContain(copy.next.blocked);
+  });
+
   it('names why an erasure stopped and what the person can do', () => {
     const blocked = (lastRefusal: OwnDataRequest['lastRefusal']) =>
       base({ kind: 'erasure', status: 'blocked', lastRefusal, updatedAt: '2026-11-19T10:00:00Z' });

@@ -640,7 +640,9 @@ export function renderDataRequestDocument(
               : item.status === 'failed'
                 ? 'next.failed'
                 : item.status === 'blocked'
-                  ? 'next.blocked'
+                  ? item.kind === 'export'
+                    ? 'next.export_blocked'
+                    : 'next.blocked'
                   : item.kind === 'export'
                     ? item.status === 'completed'
                       ? artifact?.readable

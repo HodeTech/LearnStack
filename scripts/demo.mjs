@@ -15,8 +15,8 @@ import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { composeProcessEnvironment, composeSelection, repositoryRoot } from './compose.mjs';
-import { createDevelopmentEnvironment, developmentEnvironment } from './development-env.mjs';
+import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
+import { developmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -46,10 +46,8 @@ const seederDll = join(
 
 // The compiled ingress parser is unavailable until after restore and build.
 // Check the private root and optional web projection before either can be changed.
-async function preflightAuditWitness(source) {
-  const path = join(appRoot, '.env.local');
-  const webSource = existsSync(path) ? await readRealmEnvironmentFile(path) : '';
-  auditWitnessEnvironment(source, parseEnv(source), process.env, webSource);
+function preflightAuditWitness(source) {
+  auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
 }
 
 class DemoSetupCancellation extends Error {
@@ -297,11 +295,17 @@ export async function startDemo(mode) {
         return Math.min(bound, workflowDeadline - Date.now());
       });
     }
-    if (mode === 'local' && existsSync(rootEnv)) {
-      const source = await readRealmEnvironmentFile(rootEnv);
+    let pendingLocalEnvironment;
+    if (mode === 'local') {
+      // Check the exact candidate before creating the lock or running any setup command.
+      if (!existsSync(rootEnv))
+        pendingLocalEnvironment = developmentEnvironment(
+          readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
+        );
+      const source = pendingLocalEnvironment ?? (await readRealmEnvironmentFile(rootEnv));
       realmEnvironment(source);
       eventReaderEnvironment(source);
-      await preflightAuditWitness(source);
+      preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
     }
     mkdirSync(join(repositoryRoot, '.data'), { recursive: true });
@@ -444,11 +448,13 @@ export async function startDemo(mode) {
         { timeout: 15000 },
       );
     } else {
-      createDevelopmentEnvironment(rootEnv, join(repositoryRoot, '.env.example'));
+      // If a competing setup created the file after preflight, leave it untouched.
+      if (pendingLocalEnvironment !== undefined)
+        writeFileSync(rootEnv, pendingLocalEnvironment, { flag: 'wx', mode: 0o600 });
       const source = await readRealmEnvironmentFile(rootEnv);
       realmEnvironment(source);
       eventReaderEnvironment(source);
-      await preflightAuditWitness(source);
+      preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
       await run('node', ['scripts/public-local.mjs', 'prepare'], 'Private local preparation');
     }

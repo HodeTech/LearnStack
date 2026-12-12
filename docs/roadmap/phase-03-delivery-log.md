@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 418 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 444 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -569,6 +569,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)](#p03-11-step-2--review-round-2-and-recovery-closeout-2026-12-12) — 36 lines
   - [P03-11 Step 3 — Signed subject Audit export (2026-12-12)](#p03-11-step-3--signed-subject-audit-export-2026-12-12) — 37 lines
   - [P03-11 Step 3 — Review round 1 corrections (2026-12-12)](#p03-11-step-3--review-round-1-corrections-2026-12-12) — 33 lines
+  - [P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)](#p03-11-step-3--review-round-2-and-projection-closeout-2026-12-12) — 26 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27302,3 +27303,29 @@ manifest. Its exact controller list now includes the Step 2 read.
 The setup checks passed 457 web and 135 Node cases. The personal
 receipt and request checks passed 49 web cases. Web type checks, lint
 and formatting passed. All 5,133 Unit tests passed.
+
+### P03-11 Step 3 — Review round 2 and projection closeout (2026-12-12)
+
+Three fresh reviewers traced the deployed projection, job and personal
+receipt flows, and signing-key installation. The export privacy check
+preserves caller cancellation and retryable database failures. Unsafe
+server settings still refuse the operation. The live job tests commit
+cancellation on a separate connection after signing either page two or
+the final count. Both runs roll back. A new attempt of the same job
+commits exactly one no-op success record, issues no proof and preserves
+the previous artifact and its chunk digest.
+
+Both locales now distinguish a blocked export from a blocked erasure on
+personal and Studio receipts. The Audit index inventory includes the
+two projection indexes. Default local setup checks the private web
+projection before installing the signing key, even on the first run
+without a root environment file. Separate deployments and schema-only
+migration retain their source selection.
+
+The CI Release build had zero warnings and errors. All 5,139 Unit tests
+and 98 focused Integration tests passed, including the applied database
+census. Nine job-owner and mutation checks passed on the corrected
+source. The setup checks passed 470 web and 135 Node tests. The
+receipt and native HTTP checks passed 86 tests and the catalogue checks
+passed 26. Type checking, lint and documentation checks passed. Full
+integrated verification remains part of Step 5.

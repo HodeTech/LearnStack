@@ -63,6 +63,16 @@ function lifecycleOnly(args) {
 
 /** Qualify the selected private source before its first content read. */
 export function readComposeEnvironmentFile(path) {
+  return readPrivateEnvironmentFile(path, false);
+}
+
+/** Only the default local API combines the root file with the optional web projection. */
+export function readLocalWebProjection(file, root = repositoryRoot) {
+  if (resolve(root, file) !== resolve(root, '.env')) return '';
+  return readPrivateEnvironmentFile(resolve(root, 'frontend/apps/web/.env.local'), true);
+}
+
+function readPrivateEnvironmentFile(path, optional) {
   const maximumBytes = 256 * 1024;
   let descriptor;
   try {
@@ -86,6 +96,8 @@ export function readComposeEnvironmentFile(path) {
     if (Buffer.byteLength(source) > maximumBytes) refuse('preflight', 'configuration');
     return source;
   } catch (error) {
+    // Only absence is optional. O_NOFOLLOW also rejects dangling symlinks.
+    if (optional && descriptor === undefined && error?.code === 'ENOENT') return '';
     if (error instanceof RealmError) throw error;
     refuse('preflight', error?.code === 'ELOOP' ? 'private_file' : 'configuration');
   }

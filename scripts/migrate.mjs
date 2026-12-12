@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { composeProcessEnvironment, readComposeEnvironmentFile } from './compose.mjs';
-import { publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
+import { composeProcessEnvironment, readComposeEnvironmentFile, readLocalWebProjection } from './compose.mjs';
+import { auditWitnessEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
 
 const connectionKey = 'ConnectionStrings__Migration';
@@ -13,21 +13,24 @@ const keys = [connectionKey, ...deploymentKeys];
 class MigrationConfigurationError extends Error {}
 const configurationFailure = () => new MigrationConfigurationError('Migration configuration refused: use one source for ConnectionStrings__Migration, the identity authority pair and DataExport__AuditWitnessKey (32 bytes in canonical base64), or supply only the connection for schema-only migration. No migration was attempted.');
 
-function fileConfiguration(path) {
+function fileConfiguration(environment, root) {
+  const path = resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env');
   if (!existsSync(path)) return {};
   const source = readComposeEnvironmentFile(path);
   if (source.includes('\0')) throw configurationFailure();
   const parsed = parseEnv(source);
-  // A schema-only migration has no signing key to compare and needs no API settings.
-  for (const key of parsed.DataExport__AuditWitnessKey === undefined ? keys : [...keys, 'DataExport__KeyRing']) {
+  for (const key of keys) {
     const canonical = [...source.matchAll(new RegExp(`^${key}=`, 'gm'))].length;
     const assignments = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=`, 'gm'))].length;
     if (canonical !== assignments || canonical > 1 || (canonical === 1 && !parsed[key]))
       throw configurationFailure();
   }
-  if (parsed.DataExport__AuditWitnessKey !== undefined
-      && !validAuditWitnessKey(parsed.DataExport__AuditWitnessKey, parsed.DataExport__KeyRing))
-    throw configurationFailure();
+  // A schema-only migration has no signing key to compare and needs no API settings.
+  if (parsed.DataExport__AuditWitnessKey !== undefined) {
+    const webSource = readLocalWebProjection(path, root);
+    try { auditWitnessEnvironment(source, parsed, environment, webSource); }
+    catch { throw configurationFailure(); }
+  }
   return Object.fromEntries(keys.filter(key => parsed[key] !== undefined).map(key => [key, parsed[key]]));
 }
 
@@ -42,16 +45,16 @@ export function migrationConfiguration(environment = process.env, root = process
     // Complete ambient deployment input needs no file. Schema-only ambient input
     // must not silently inherit or discard a file's deployment settings.
     if (!deploymentKeys.some(key => ambient[key] !== undefined)) {
-      const file = fileConfiguration(resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env'));
+      const file = fileConfiguration(environment, root);
       if (deploymentKeys.some(key => file[key] !== undefined)) throw configurationFailure();
-    }
+    } else if (!validAuditWitnessKey(ambient.DataExport__AuditWitnessKey, environment.DataExport__KeyRing))
+      throw configurationFailure();
     selected = ambient;
   } else {
-    selected = fileConfiguration(resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env'));
+    selected = fileConfiguration(environment, root);
   }
   if (!selected[connectionKey] || (deploymentKeys.some(key => selected[key] !== undefined)
-      && (!deploymentKeys.every(key => selected[key])
-        || !validAuditWitnessKey(selected.DataExport__AuditWitnessKey, environment.DataExport__KeyRing)))
+      && !deploymentKeys.every(key => selected[key]))
       || keys.some(key => selected[key] !== undefined && (!selected[key].trim() || /[\r\n\0]/.test(selected[key]))))
     throw configurationFailure();
   return Object.freeze(selected);
