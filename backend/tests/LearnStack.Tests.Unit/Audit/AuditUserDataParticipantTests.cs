@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using FluentAssertions;
 using LearnStack.Modules.Audit.Infrastructure.DataRequests;
 using LearnStack.Modules.Audit.Infrastructure.Persistence.Migrations;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -235,7 +236,7 @@ public sealed partial class AuditUserDataParticipantTests
 
     private static AuditUserDataParticipant.AuditRow Row(string entityType = "Membership", string? entityId = null, Guid? actor = null,
         string? ip = null, string? agent = null, string? before = null, string? after = null, string? changes = null) =>
-        new(Guid.CreateVersion7(), new DateTime(2026, 11, 22, 9, 0, 0, DateTimeKind.Utc), "identity",
+        new(AuditEntryId.From(Guid.CreateVersion7()), new DateTime(2026, 11, 22, 9, 0, 0, DateTimeKind.Utc), "identity",
             entityType == "Invitation" ? "identity.invitation.create" : "identity.membership.change_status", "success",
             entityType, entityId, actor, ip, agent, before, after, changes);
 

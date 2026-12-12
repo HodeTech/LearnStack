@@ -1,20 +1,63 @@
+import { timingSafeEqual } from 'node:crypto';
+import { parseEnv } from 'node:util';
+
 const invalidConfiguration = () => new Error('Local demo database configuration is invalid');
 
+/** Compare decoded bytes, including retained versions and equivalent base64 spellings. */
+function distinctFromEncryptionKeys(witness, ringText) {
+  if (ringText === undefined) return true; // Deployment owners may hold the ring separately.
+  if (typeof ringText !== 'string' || Buffer.byteLength(ringText) > 8192) return false;
+  const ring = JSON.parse(ringText);
+  if (!ring?.keys || typeof ring.keys !== 'object' || Array.isArray(ring.keys)
+      || typeof ring.active !== 'string' || !Object.hasOwn(ring.keys, ring.active)) return false;
+  const keys = Object.values(ring.keys);
+  // The closed ring has two root properties plus one per label. Its strings
+  // contain no colons. Refuse duplicate members that JSON.parse would collapse.
+  if (keys.length > 4 || ringText.split(':').length !== keys.length + 3) return false;
+  for (const encoded of keys) {
+    if (typeof encoded !== 'string') return false;
+    const compact = encoded.replace(/[ \t\r\n]/g, '');
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(compact)) return false;
+    const key = Buffer.from(compact, 'base64');
+    try { if (timingSafeEqual(witness, key)) return false; }
+    finally { key.fill(0); }
+  }
+  return true;
+}
+
 /** Reject a malformed deployment selection before any build, migration or stack action. */
-export function validAuditWitnessKey(value) {
+export function validAuditWitnessKey(value, ringText) {
   if (typeof value !== 'string' || value.length !== 44) return false;
   const bytes = Buffer.from(value, 'base64');
-  try { return bytes.length === 32 && bytes.toString('base64') === value; }
+  try {
+    return bytes.length === 32 && bytes.toString('base64') === value
+      && distinctFromEncryptionKeys(bytes, ringText);
+  } catch { return false; } // JSON parse errors may contain private input.
   finally { bytes.fill(0); }
 }
 
+// parseEnv accepts aliases and silently trims or replaces assignments. The local
+// API requires exact single-line assignments, even in its optional projection.
+function exactExportSettings(source, values) {
+  for (const key of ['DataExport__AuditWitnessKey', 'DataExport__KeyRing']) {
+    const assignments = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=.*$`, 'gm'))];
+    const value = values[key];
+    if (assignments.length !== (value === undefined ? 0 : 1)) return false;
+    if (value !== undefined && ![value, "'" + value + "'", '"' + value + '"']
+      .some(raw => assignments[0][0] === key + '=' + raw)) return false;
+  }
+  return true;
+}
+
 /** Seed and demo share one explicit private-file setting with the deployment child. */
-export function auditWitnessEnvironment(source, values, ambient = process.env) {
+export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '') {
   const key = 'DataExport__AuditWitnessKey';
-  if ([...source.matchAll(/^DataExport__AuditWitnessKey=/gm)].length !== 1
-      || [...source.matchAll(/^[ \t]*(?:export[ \t]+)?DataExport__AuditWitnessKey[ \t]*=/gm)].length !== 1
-      || !validAuditWitnessKey(values[key])
-      || (ambient[key] !== undefined && ambient[key] !== values[key])) throw invalidConfiguration();
+  const projection = parseEnv(webSource);
+  const rings = [values, ambient, projection].map(input => input.DataExport__KeyRing)
+    .filter(value => value !== undefined);
+  if (!exactExportSettings(source, values) || !exactExportSettings(webSource, projection)
+      || [ambient, projection].some(input => input[key] !== undefined && input[key] !== values[key])
+      || new Set(rings).size > 1 || !validAuditWitnessKey(values[key], rings[0])) throw invalidConfiguration();
   return { [key]: values[key] };
 }
 

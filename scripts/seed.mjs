@@ -20,6 +20,8 @@ async function selectedConfiguration(selected) {
   const source = await readRealmEnvironmentFile(selected.file);
   const values = parseEnv(source);
   if (!values.ConnectionStrings__Default) refuse('preflight', 'configuration');
+  try { auditWitnessEnvironment(source, values); }
+  catch { refuse('preflight', 'configuration'); }
   // Reuse migration's measured Npgsql alias/quoted-value parser. The credential
   // reaches only stdin, never argv, logs or the parser's environment.
   let role;
@@ -34,8 +36,6 @@ async function selectedConfiguration(selected) {
   realmEnvironment(source);
   eventReaderEnvironment(source);
   seedAuthorityEnvironment(source);
-  try { auditWitnessEnvironment(source, values); }
-  catch { refuse('preflight', 'configuration'); }
   await developmentBackchannelConfiguration({ source });
   for (const key of ['ConnectionStrings__Default', 'ConnectionStrings__Migration'])
     if (!values[key] || (process.env[key] !== undefined && process.env[key] !== values[key]))

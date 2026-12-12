@@ -421,6 +421,28 @@ public sealed class DataRequestServiceTests
             CancellationToken.None)).Should().Be("not_found");
     }
 
+    [Theory]
+    [InlineData(DataRequestOrigin.Self)]
+    [InlineData(DataRequestOrigin.Administrator)]
+    public async Task Only_the_subject_sees_personal_audit_counts_and_both_roles_see_group_counts(DataRequestOrigin origin)
+    {
+        var harness = new Harness();
+        var request = harness.Completed(origin, [new("audit.entries", 5, 11), new("identity.invitations_issued", 1, 3)]);
+        var audit = new DataExportTruncationView("audit.entries", 5, 11);
+        var invitations = new DataExportTruncationView("identity.invitations_issued", 1, 3);
+        DataExportTruncationView[] visible = origin == DataRequestOrigin.Self ? [invitations] : [audit, invitations];
+
+        var admin = harness.Caller(Administrator, DataRequestRole.Administrator);
+        var detail = (await harness.Service.GetAsync(admin, request.Id.Value, CancellationToken.None)).Value!;
+        var list = (await harness.Service.ListAsync(admin, "identity.data_request.list", null, 20, CancellationToken.None)).Value!;
+        detail.Artifact!.Truncations.Should().Equal(visible);
+        list.Items.Single().Artifact!.Truncations.Should().Equal(visible);
+
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var own = (await harness.Service.GetAsync(subject, request.Id.Value, CancellationToken.None)).Value!;
+        own.Artifact!.Truncations.Should().Equal(audit, invitations);
+    }
+
     /// <summary>
     /// Only a stored requested export can be displayed failed, so only its job phase is read: a completed export, or
     /// one stored failed or cancelled, never changes and costs no job read.
@@ -919,7 +941,8 @@ public sealed class DataRequestServiceTests
         });
 
         /// <summary>A completed export about the subject with a readable two-chunk artifact.</summary>
-        public DataSubjectRequest Completed(DataRequestOrigin origin = DataRequestOrigin.Self)
+        public DataSubjectRequest Completed(DataRequestOrigin origin = DataRequestOrigin.Self,
+            IReadOnlyCollection<DataExportTruncation>? truncations = null)
         {
             var group = new DataRequestScopeGroup(Tenant, null);
             var request = (origin == DataRequestOrigin.Self
@@ -928,8 +951,8 @@ public sealed class DataRequestServiceTests
                 : DataSubjectRequest.FileForSubject(DataSubjectRequestId.From(Guid.CreateVersion7()), DataRequestKind.Export, Administrator,
                     Subject, group, [SubjectMembership], At)).Value!;
             request.StartFulfilling(At, UserId.SystemActor).IsSuccess.Should().BeTrue();
-            var artifact = DataExportArtifact.Create(DataExportArtifactId.From(Guid.CreateVersion7()), request, 200_000, "v1", At,
-                UserId.SystemActor).Value!;
+            var artifact = DataExportArtifact.Create(DataExportArtifactId.From(Guid.CreateVersion7()), request, 200_000, "v1",
+                truncations ?? [], At, UserId.SystemActor).Value!;
             request.Complete([], At, UserId.SystemActor).IsSuccess.Should().BeTrue();
             Store.Requests.Add(request);
             Store.Artifacts[request.Id] = new DataRequestArtifactRow(artifact, true);

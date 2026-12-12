@@ -17,7 +17,14 @@ import { parseEnv } from 'node:util';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import {
+  auditWitnessEnvironment,
+  developmentSeederRuntimeEnvironment,
+  validAuditWitnessKey,
+} from '../../../../../scripts/demo-database.mjs';
 import { demoFailureMessage } from '../../../../../scripts/demo.mjs';
+import { developmentEnvironment } from '../../../../../scripts/development-env.mjs';
+import { parseLocalEnvironment } from '../server/ingress';
 
 function writePrivateFileSync(path: string, source: Parameters<typeof writeFileSync>[1]) {
   writeFileSync(path, source, { mode: 0o600 });
@@ -1314,6 +1321,107 @@ DemoProcesses.prototype.dispose = async function() {
 });
 
 describe('private configuration refuses launch before commands', () => {
+  it('generates independent witness keys and confines each to the selected deployment', () => {
+    const template = readFileSync(new URL('../../../../../.env.example', import.meta.url), 'utf8');
+    const source = developmentEnvironment(template);
+    const values = parseLocalEnvironment(source);
+    const key = values.DataExport__AuditWitnessKey!;
+    expect(validAuditWitnessKey(key)).toBe(true);
+    expect(key !== parseEnv(developmentEnvironment(template)).DataExport__AuditWitnessKey).toBe(
+      true,
+    );
+    expect(
+      Buffer.from(key, 'base64').equals(
+        Buffer.from(values.AccountRemoval__ClientSecret!, 'base64url'),
+      ),
+    ).toBe(false);
+    expect(auditWitnessEnvironment(source, values, {}).DataExport__AuditWitnessKey === key).toBe(
+      true,
+    );
+    expect(() => developmentEnvironment(source)).toThrow();
+    expect(() => auditWitnessEnvironment(template, parseEnv(template), {})).toThrow();
+    expect(() =>
+      auditWitnessEnvironment(source + '\nexport DataExport__AuditWitnessKey=' + key, values, {}),
+    ).toThrow();
+    expect(validAuditWitnessKey(key.slice(0, -2) + 'B=')).toBe(false);
+    expect(validAuditWitnessKey(Buffer.alloc(33).toString('base64'))).toBe(false);
+    expect(developmentSeederRuntimeEnvironment(values, values)).not.toHaveProperty(
+      'DataExport__AuditWitnessKey',
+    );
+  });
+
+  it.each([
+    'missing',
+    'invalid',
+    'ambient conflict',
+    'active reuse',
+    'retained reuse',
+    'ambient ring reuse',
+  ])(
+    'rejects witness %s before local demo or seed performs any command or file preparation',
+    (kind) => {
+      const f = fixture();
+      const key = f.values.DataExport__AuditWitnessKey!;
+      let source = f.source;
+      if (kind === 'missing') source = source.replace(`DataExport__AuditWitnessKey=${key}\n`, '');
+      if (kind === 'invalid') source = source.replace(key, key.slice(0, -1));
+      if (kind === 'ambient conflict')
+        Object.assign(f.env, { DataExport__AuditWitnessKey: randomBytes(32).toString('base64') });
+      if (kind.endsWith('reuse')) {
+        const ring = JSON.stringify({
+          active: 'current',
+          keys: {
+            current: kind === 'active reuse' ? key : randomBytes(32).toString('base64'),
+            old: kind === 'active reuse' ? randomBytes(32).toString('base64') : ' ' + key,
+          },
+        });
+        if (kind === 'ambient ring reuse') Object.assign(f.env, { DataExport__KeyRing: ring });
+        else source += `DataExport__KeyRing='${ring}'\n`;
+      }
+      // Even the role parser must wait for custody preflight.
+      writeFileSync(join(f.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+        mode: 0o700,
+      });
+      for (const subject of ['seed', 'demo'] as const) {
+        const file = join(f.root, subject === 'seed' ? 'selected.env' : '.env');
+        writePrivateFileSync(file, source);
+        const result = execute(f, subject, 'preflight', 'local', true);
+        expect(result.exitCode).toBe(1);
+        expect(result.commands).toEqual([]);
+        expect(existsSync(join(f.root, 'actions'))).toBe(false);
+        expect(existsSync(join(f.root, '.data'))).toBe(false);
+        expect(readFileSync(file, 'utf8') === source).toBe(true);
+      }
+    },
+  );
+
+  it.each(['witness conflict', 'retained reuse'])(
+    'rejects a web projection with %s before demo preparation',
+    (kind) => {
+      const f = fixture();
+      const file = join(f.root, '.env');
+      writePrivateFileSync(file, f.source);
+      const ring = JSON.stringify({
+        active: 'current',
+        keys: {
+          current: randomBytes(32).toString('base64'),
+          old: f.values.DataExport__AuditWitnessKey,
+        },
+      });
+      writePrivateFileSync(
+        join(f.root, 'frontend/apps/web/.env.local'),
+        kind === 'witness conflict'
+          ? `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}\n`
+          : `DataExport__KeyRing='${ring}'\n`,
+      );
+      const result = execute(f, 'demo', 'preflight', 'local', true);
+      expect(result.exitCode).toBe(1);
+      expect(result.commands).toEqual([]);
+      expect(existsSync(join(f.root, '.data'))).toBe(false);
+      expect(readFileSync(file, 'utf8') === f.source).toBe(true);
+    },
+  );
+
   it.each(
     [
       'missing',

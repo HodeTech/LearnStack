@@ -22,7 +22,7 @@ public sealed partial class OutboxDispatchConventionTests
         ("LearnStack.Api.PublicReads.PublicSiteController", ["Get", "Head"]),
         ("LearnStack.Api.PublicReads.PublicEducationController", ["Catalog", "HeadCatalog", "Course", "HeadCourse", "Lesson", "HeadLesson"]),
         ("LearnStack.Api.Account.AccountController", ["GetSite"]),
-        ("LearnStack.Api.Identity.MembershipsController", ["List", "Get", "SetProfile", "ReplaceRoles", "ChangeStatus"]),
+        ("LearnStack.Api.Identity.MembershipsController", ["List", "Get", "ReadErasureTarget", "SetProfile", "ReplaceRoles", "ChangeStatus"]),
         ("LearnStack.Api.Identity.NativeSessionAdmissionController", ["Admit"]),
         ("LearnStack.Api.Identity.OrganizationMembershipsController", ["List"]),
         ("LearnStack.Api.Identity.OwnMembershipController", ["GetProfile", "SetProfile", "Contexts", "Capabilities"]),

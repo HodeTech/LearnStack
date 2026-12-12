@@ -43,8 +43,8 @@
   },
   "export": {
     "title": "Get a copy of your data",
-    "description": "We prepare one file with the data this institution holds about you here: your membership and profile, the answers you gave and your consents, the invitations you received or sent (other people's addresses are left out), and records of activity that concern you.",
-    "audit_note": "The activity records in the file are the ones this branch or institution can show. They are not your complete history across the institution.",
+    "description": "Your file covers your membership, profile, answers and consents here. It lists only invitations you sent or accepted here. Other people's email addresses are left out.",
+    "audit_note": "When you ask for a copy, we look for activity records about you across the institution, including other branches. We also include limited details about the creation of your account and any recorded attempts to create it.",
     "timing": "The file is usually ready within minutes. You can then download it for 7 days. When a new copy is ready, the previous file is deleted.",
     "action": "Ask for a copy",
     "active": "A copy is already being prepared. You can ask again once it is finished."
@@ -161,6 +161,8 @@
   "artifact": {
     "download": "Download your file",
     "download_hint": "The file is a structured text file in JSON format. Each download is recorded.",
+    "audit_scope": "Check audit_scope in the file to see which activity records it covers. In version 2, this section also tells you if a limit left records out.",
+    "membership_limit": "If you see membership_limit, the number of current and past memberships exceeded the limit. The file omits all activity records and no total is shown here. Older files (schema_version 1) have narrower coverage.",
     "delete": "Delete this file now",
     "delete_hint": "Once deleted, nobody can download the file any more, including you.",
     "truncated": "Some parts of the file were shortened to keep it within its size limit:",

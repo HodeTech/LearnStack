@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using FluentAssertions;
 using LearnStack.Api.Jobs;
 using LearnStack.Application.Jobs;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Jobs;
@@ -67,7 +68,7 @@ public sealed partial class DataExportExecutionTests
     }
 
     private sealed record WitnessPage(UserDataSubject Subject, Guid Nonce, int Ordinal, DateTime? Timestamp,
-        Guid? Id, bool Finish, SubjectExportProof Proof)
+        AuditEntryId? Id, bool Finish, SubjectExportProof Proof)
     {
         public override string ToString() => nameof(WitnessPage);
     }
@@ -82,7 +83,7 @@ public sealed partial class DataExportExecutionTests
         private WitnessPage? _first;
 
         public async Task<SubjectExportProof> SignAsync(UserDataSubject subject, Guid nonce, int ordinal,
-            DateTime? afterTimestamp, Guid? afterId, bool finish, CancellationToken cancellationToken)
+            DateTime? afterTimestamp, AuditEntryId? afterId, bool finish, CancellationToken cancellationToken)
         {
             var transaction = (NpgsqlTransaction)unit.Transaction!;
             var connection = (NpgsqlConnection)unit.Connection;
@@ -131,8 +132,14 @@ public sealed partial class DataExportExecutionTests
             await RejectAsync(transaction, "unsigned request substitution", page with { Subject = other });
             await RejectAsync(transaction, "wrong backend", page, xid, pid + 1);
             await RejectAsync(transaction, "different xid epoch", page, xid ^ (1UL << 32), pid);
-            await RejectAsync(transaction, "wrong job", page with { Proof = proof with { JobId = Guid.CreateVersion7() } }, xid, pid);
-            await RejectAsync(transaction, "wrong attempt", page with { Proof = proof with { AttemptId = Guid.CreateVersion7() } }, xid, pid);
+            await RejectAsync(transaction, "wrong job", page with
+            {
+                Proof = proof with { JobId = BackgroundJobId.From(Guid.CreateVersion7()) },
+            }, xid, pid);
+            await RejectAsync(transaction, "wrong attempt", page with
+            {
+                Proof = proof with { AttemptId = BackgroundJobAttemptId.From(Guid.CreateVersion7()) },
+            }, xid, pid);
             await RejectAsync(transaction, "another pending self request", page with { Subject = other }, xid, pid);
             await RejectAsync(transaction, "expired proof", page with { Proof = proof with { ExpiresMicroseconds = 1 } }, xid, pid);
             await RejectAsync(transaction, "beyond deadline", page with
@@ -157,7 +164,7 @@ public sealed partial class DataExportExecutionTests
             var pid = transaction.Connection!.ProcessID;
             await RejectAsync(transaction, "already consumed ordinal", _first!);
             await RejectAsync(transaction, "skipped ordinal", page with { Ordinal = page.Ordinal + 1 }, xid, pid);
-            await RejectAsync(transaction, "changed cursor id", page with { Id = Guid.CreateVersion7() }, xid, pid);
+            await RejectAsync(transaction, "changed cursor id", page with { Id = AuditEntryId.From(Guid.CreateVersion7()) }, xid, pid);
             await RejectAsync(transaction, "changed cursor timestamp", page with
             {
                 Timestamp = page.Timestamp!.Value.AddTicks(TimeSpan.TicksPerMicrosecond),
@@ -181,8 +188,7 @@ public sealed partial class DataExportExecutionTests
             observation.Stage = label;
             if (xid is { } transactionId)
             {
-                var attempt = new SubjectExportAttempt(BackgroundJobId.From(page.Proof.JobId),
-                    BackgroundJobAttemptId.From(page.Proof.AttemptId), "{}", DateTimeOffset.UnixEpoch);
+                var attempt = new SubjectExportAttempt(page.Proof.JobId, page.Proof.AttemptId, "{}", DateTimeOffset.UnixEpoch);
                 page = page with
                 {
                     Proof = signer.Sign(attempt, page.Subject, pid, transactionId, page.Nonce, page.Ordinal,
@@ -215,15 +221,15 @@ public sealed partial class DataExportExecutionTests
                     @job, @attempt, @request, @tenant, @organization, @nonce, @ordinal,
                     @after_time, @after_id, @expires_us, @finish, @signature)
                 """, transaction.Connection!, transaction);
-            command.Parameters.AddWithValue("job", page.Proof.JobId);
-            command.Parameters.AddWithValue("attempt", page.Proof.AttemptId);
+            command.Parameters.AddWithValue("job", page.Proof.JobId.Value);
+            command.Parameters.AddWithValue("attempt", page.Proof.AttemptId.Value);
             command.Parameters.AddWithValue("request", page.Subject.RequestId);
             command.Parameters.AddWithValue("tenant", page.Subject.Group.TenantId.Value);
             command.Parameters.AddWithValue("organization", NpgsqlDbType.Uuid, (object?)page.Subject.Group.OrganizationId?.Value ?? DBNull.Value);
             command.Parameters.AddWithValue("nonce", page.Nonce);
             command.Parameters.AddWithValue("ordinal", page.Ordinal);
             command.Parameters.AddWithValue("after_time", NpgsqlDbType.TimestampTz, (object?)page.Timestamp ?? DBNull.Value);
-            command.Parameters.AddWithValue("after_id", NpgsqlDbType.Uuid, (object?)page.Id ?? DBNull.Value);
+            command.Parameters.AddWithValue("after_id", NpgsqlDbType.Uuid, (object?)page.Id?.Value ?? DBNull.Value);
             command.Parameters.AddWithValue("expires_us", page.Proof.ExpiresMicroseconds);
             command.Parameters.AddWithValue("finish", page.Finish);
             command.Parameters.AddWithValue("signature", NpgsqlDbType.Bytea, page.Proof.Signature);

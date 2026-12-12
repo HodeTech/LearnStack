@@ -2,6 +2,7 @@ using FluentAssertions;
 using LearnStack.Api.Jobs;
 using LearnStack.Application.Jobs;
 using LearnStack.Infrastructure.DataProtection;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Jobs;
@@ -53,10 +54,10 @@ public sealed class DataRequestExportWitnessTests
         var timestamp = DateTime.UnixEpoch.AddTicks(17356896001234560L);
 
         var proof = signer.Sign(attempt, subject, 12345, 0xf1234567abcdef00UL, Id(6), organization ? 1 : 0,
-            organization ? timestamp : null, organization ? Id(7) : null, 1735689611000000L, organization);
+            organization ? timestamp : null, organization ? AuditEntryId.From(Id(7)) : null, 1735689611000000L, organization);
 
-        proof.JobId.Should().Be(attempt.JobId.Value);
-        proof.AttemptId.Should().Be(attempt.AttemptId.Value);
+        proof.JobId.Should().Be(attempt.JobId);
+        proof.AttemptId.Should().Be(attempt.AttemptId);
         proof.ExpiresMicroseconds.Should().Be(1735689611000000L);
         proof.Signature.Should().Equal(Convert.FromHexString(digest));
         proof.ToString().Should().Be(nameof(SubjectExportProof));

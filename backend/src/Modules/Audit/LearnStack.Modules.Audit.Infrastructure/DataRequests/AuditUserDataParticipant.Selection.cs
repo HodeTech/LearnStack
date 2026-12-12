@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using Npgsql;
 using NpgsqlTypes;
@@ -16,7 +17,7 @@ public sealed partial class AuditUserDataParticipant
     private sealed class Selection(UserDataSubject subject)
     {
         public IReadOnlySet<Guid> Aliases { get; } = Own(subject);
-        public (DateTime Timestamp, Guid Id)? Cursor { get; set; }
+        public (DateTime Timestamp, AuditEntryId Id)? Cursor { get; set; }
         public long Included { get; set; }
         public bool OverBound { get; set; }
         public UserDataExportAppend Stop { get; set; } = UserDataExportAppend.Appended;
@@ -29,7 +30,7 @@ public sealed partial class AuditUserDataParticipant
         {
             await using var command = Command(PageSql, subject);
             command.Parameters.AddWithValue("after_timestamp", NpgsqlDbType.TimestampTz, selection.Cursor?.Timestamp ?? FirstPageTimestamp);
-            command.Parameters.AddWithValue("after_id", selection.Cursor?.Id ?? FirstPageId);
+            command.Parameters.AddWithValue("after_id", selection.Cursor?.Id.Value ?? FirstPageId);
             command.Parameters.AddWithValue("page", Page);
             var rows = await ExecuteAsync(token => ReadPageAsync(command, subject, writer, selection, token), cancellationToken)
                 .ConfigureAwait(false);
@@ -76,15 +77,15 @@ public sealed partial class AuditUserDataParticipant
                 {
                     CommandTimeout = (int)StatementBudget.TotalSeconds,
                 };
-                command.Parameters.AddWithValue("job", proof.JobId);
-                command.Parameters.AddWithValue("attempt", proof.AttemptId);
+                command.Parameters.AddWithValue("job", proof.JobId.Value);
+                command.Parameters.AddWithValue("attempt", proof.AttemptId.Value);
                 command.Parameters.AddWithValue("request", subject.RequestId);
                 command.Parameters.AddWithValue("tenant", subject.Group.TenantId.Value);
                 command.Parameters.AddWithValue("organization", NpgsqlDbType.Uuid, (object?)subject.Group.OrganizationId?.Value ?? DBNull.Value);
                 command.Parameters.AddWithValue("nonce", nonce);
                 command.Parameters.AddWithValue("ordinal", ordinal);
                 command.Parameters.AddWithValue("after_time", NpgsqlDbType.TimestampTz, (object?)selection.Cursor?.Timestamp ?? DBNull.Value);
-                command.Parameters.AddWithValue("after_id", NpgsqlDbType.Uuid, (object?)selection.Cursor?.Id ?? DBNull.Value);
+                command.Parameters.AddWithValue("after_id", NpgsqlDbType.Uuid, (object?)selection.Cursor?.Id.Value ?? DBNull.Value);
                 command.Parameters.AddWithValue("expires_us", proof.ExpiresMicroseconds);
                 command.Parameters.AddWithValue("finish", finish);
                 command.Parameters.AddWithValue("signature", NpgsqlDbType.Bytea, proof.Signature);
@@ -136,7 +137,7 @@ public sealed partial class AuditUserDataParticipant
                 return 0;
             }
 
-            var id = reader.GetGuid(0);
+            var id = AuditEntryId.From(reader.GetGuid(0));
             var timestamp = DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc);
             selection.Cursor = (timestamp, id);
             if (++rows > Page)

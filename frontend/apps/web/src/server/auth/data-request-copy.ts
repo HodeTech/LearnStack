@@ -135,6 +135,8 @@ export const dataRequestKeys = [
   'failure.execution_failed',
   'artifact.download',
   'artifact.download_hint',
+  'artifact.audit_scope',
+  'artifact.membership_limit',
   'artifact.delete',
   'artifact.delete_hint',
   'artifact.truncated',

@@ -5,7 +5,9 @@ using LearnStack.Infrastructure.Email;
 using LearnStack.Infrastructure.Jobs;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.Modules.Identity.Application.DataRequests;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Persistence;
 using Npgsql;
 using NpgsqlTypes;
@@ -25,7 +27,7 @@ internal sealed class DataRequestExportWitness(IUnitOfWork unit, SubjectExportSi
     private int _signing;
 
     public async Task<SubjectExportProof> SignAsync(UserDataSubject subject, Guid nonce, int ordinal,
-        DateTime? afterTimestamp, Guid? afterId, bool finish, CancellationToken cancellationToken)
+        DateTime? afterTimestamp, AuditEntryId? afterId, bool finish, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subject);
         cancellationToken.ThrowIfCancellationRequested();
@@ -34,7 +36,7 @@ internal sealed class DataRequestExportWitness(IUnitOfWork unit, SubjectExportSi
         {
             if (subject.Kind != DataRequestKind.Export || subject.Origin != DataRequestOrigin.Self
                 || subject.RequestId.Version != 7 || nonce == Guid.Empty || ordinal < 0 || ordinal != _nextOrdinal
-                || (afterTimestamp is null) != (afterId is null) || afterId == Guid.Empty
+                || (afterTimestamp is null) != (afterId is null) || !StronglyTypedId.IsAssignedWhenPresent(afterId)
                 || afterTimestamp is { } timestamp && (timestamp.Kind != DateTimeKind.Utc || timestamp.Ticks % TimeSpan.TicksPerMicrosecond != 0)
                 || (ordinal == 0 ? finish || afterId is not null : nonce != _nonce || !finish && afterId is null))
                 throw Refused();

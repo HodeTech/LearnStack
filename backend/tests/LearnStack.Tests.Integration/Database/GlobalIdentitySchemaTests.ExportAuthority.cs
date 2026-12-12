@@ -7,6 +7,23 @@ namespace LearnStack.Tests.Integration.Database;
 public sealed partial class GlobalIdentitySchemaTests
 {
     [Fact]
+    public async Task Audit_bootstrap_preserves_an_existing_crypto_installation_and_refuses_an_incompatible_namespace()
+    {
+        await using var isolated = await DisposableSchemaDatabase.CreateAsync(fixture.Postgres, applyMigrations: false);
+        var database = new NpgsqlConnectionStringBuilder(isolated.MigrationConnectionString).Database!;
+        await fixture.Postgres.InstallAuditExportOwnerAsync(database);
+        await fixture.Postgres.ExecuteAsSuperuserAsync("CREATE SCHEMA other_crypto; ALTER EXTENSION pgcrypto SET SCHEMA other_crypto;", database);
+        var install = () => fixture.Postgres.InstallAuditExportOwnerAsync(database);
+        await install.Should().ThrowAsync<InvalidOperationException>().WithMessage("Superuser statement failed (SQLSTATE 55000).");
+        await using var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(isolated.MigrationConnectionString);
+        (await ScalarAsync<bool>(owner, null, """
+            SELECT extnamespace='other_crypto'::regnamespace FROM pg_extension WHERE extname='pgcrypto'
+            """)).Should().BeTrue("bootstrap must not move or recreate an independently managed extension");
+        await fixture.Postgres.ExecuteAsSuperuserAsync("ALTER EXTENSION pgcrypto SET SCHEMA audit_export_crypto;", database);
+        await install();
+    }
+
+    [Fact]
     public async Task Only_the_confined_projection_owner_can_read_the_verifier_key_and_subject_columns()
     {
         await using var owner = (NpgsqlConnection)await PostgresFixture.OpenAsync(fixture.Postgres.MigrationConnectionString);

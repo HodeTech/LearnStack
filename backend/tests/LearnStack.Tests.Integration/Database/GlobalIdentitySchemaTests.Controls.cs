@@ -297,7 +297,7 @@ public sealed partial class GlobalIdentitySchemaTests
         var privateFunctions = await SchemaQueries.ReadStringsAsync(owner, """
             SELECT p.proname FROM pg_proc p WHERE p.pronamespace='audit_export_private'::regnamespace ORDER BY p.proname
             """, null);
-        if (!privateFunctions.SequenceEqual(["membership_allowed", "read_page", "row_allowed"]))
+        if (!privateFunctions.SequenceEqual(["membership_allowed", "read_page", "verified_scope"]))
             issues.Add("audit_export_private:function-census");
 
         foreach (var function in expected)
@@ -336,7 +336,7 @@ public sealed partial class GlobalIdentitySchemaTests
                 var permittedGrantees = function.Name is "fn_identity_lock_held" or "fn_identity_contextual_lock_key"
                     or "fn_tenancy_tenant_created_in_xact"
                     ? new[] { "learnstack_app", "learnstack_platform" }
-                    : function.Name == "row_allowed" ? new[] { "learnstack_app", "learnstack_audit_export", "learnstack_identity_rebind" }
+                    : function.Name == "verified_scope" ? new[] { "learnstack_app", "learnstack_audit_export", "learnstack_identity_rebind" }
                     : function.Name is "fn_jobs_verify_subject_export_attempt" or "fn_identity_verify_subject_export_request"
                         or "read_page" ? new[] { "learnstack_audit_export" }
                     : function.AppCallable ? new[] { "learnstack_app" }
@@ -424,7 +424,7 @@ public sealed partial class GlobalIdentitySchemaTests
             return new CanonicalFunction(name, schema + "." + name + "(" + string.Join(',', types) + ")",
                 string.Join(", ", parameters),
                 match.Groups["returns"].Value.ToLowerInvariant(), attributes.Contains("SECURITY DEFINER", StringComparison.Ordinal),
-                name is "fn_audit_read_subject_export" or "row_allowed" or "membership_allowed"
+                name is "fn_audit_read_subject_export" or "verified_scope" or "membership_allowed"
                     || Regex.IsMatch(sql, @"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\." + Regex.Escape(name)
                     + @"\([^;]*?\)\s+TO\s+learnstack_app\s*;", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(5)),
                 match.Groups["body"].Value, match.Value, triggers,
@@ -462,7 +462,7 @@ public sealed partial class GlobalIdentitySchemaTests
                 : function.Name.StartsWith("fn_invitation_", StringComparison.Ordinal) ? EntryForbiddenFunctionBody()
                 : function.Name is "fn_identity_creation_attempt_admission" or "fn_identity_self_membership_scopes" or "fn_identity_invitation_entry" or "fn_tenancy_own_field_consent_scope"
                     or "fn_identity_own_data_request_scopes" or "fn_data_request_administrator_standing"
-                    or "fn_audit_read_subject_export" or "read_page"
+                    or "fn_audit_read_subject_export" or "read_page" or "verified_scope"
                 ? EntryForbiddenFunctionBody()
                 : globalNames.Contains(function.Name) ? ForbiddenFunctionBody() : ContextualForbiddenFunctionBody();
             forbidden.IsMatch(function.Body).Should().BeFalse(
@@ -484,6 +484,15 @@ public sealed partial class GlobalIdentitySchemaTests
                     p_job, p_attempt, p_request, p_tenant, p_org, p_nonce, p_ordinal, p_after, p_after_id, p_expires, p_finish, p_mac);
             END
             """);
+        // The row policy reads a single active, owner-private sequence. Its only source is this
+        // transaction's temporary relation. Pin the complete selector independently of the migration.
+        functions.Single(function => function.Name == "verified_scope").Body.Trim().Should().Be("""
+            BEGIN
+                IF current_user<>'learnstack_audit_export' OR session_user<>'learnstack_app' THEN RETURN; END IF;
+                RETURN QUERY SELECT s.tenant,s.person,s.binding,s.authority,s.members FROM pg_temp.ls_audit_export_sequence s
+                    WHERE s.active AND s.pid=pg_backend_pid() AND s.xid=pg_current_xact_id_if_assigned();
+            END
+            """);
         const string Page = "(uuid,uuid,uuid,uuid,uuid,uuid,integer,timestamp with time zone,uuid,bigint,boolean,bytea)";
         const string Envelope = """
             TABLE(row_id uuid, at_time timestamptz, module_name text, operation_name text, result_code text,
@@ -499,7 +508,7 @@ public sealed partial class GlobalIdentitySchemaTests
             ("audit_export_private.read_page" + Page, Envelope, false, false),
             // PostgreSQL checks EXECUTE at policy initialization. App still has no USAGE on this schema.
             ("audit_export_private.membership_allowed(uuid,uuid)", "boolean", false, true),
-            ("audit_export_private.row_allowed(uuid,uuid,uuid,text,text,text,text,text,text,text,jsonb)", "boolean", false, true),
+            ("audit_export_private.verified_scope()", "TABLE(tenant uuid, person uuid, binding text, authority uuid, members text[])", false, true),
         })
         {
             var function = functions.Single(candidate => candidate.Signature == signature);

@@ -18,12 +18,16 @@ function fileConfiguration(path) {
   const source = readComposeEnvironmentFile(path);
   if (source.includes('\0')) throw configurationFailure();
   const parsed = parseEnv(source);
-  for (const key of keys) {
+  // A schema-only migration has no signing key to compare and needs no API settings.
+  for (const key of parsed.DataExport__AuditWitnessKey === undefined ? keys : [...keys, 'DataExport__KeyRing']) {
     const canonical = [...source.matchAll(new RegExp(`^${key}=`, 'gm'))].length;
     const assignments = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=`, 'gm'))].length;
     if (canonical !== assignments || canonical > 1 || (canonical === 1 && !parsed[key]))
       throw configurationFailure();
   }
+  if (parsed.DataExport__AuditWitnessKey !== undefined
+      && !validAuditWitnessKey(parsed.DataExport__AuditWitnessKey, parsed.DataExport__KeyRing))
+    throw configurationFailure();
   return Object.fromEntries(keys.filter(key => parsed[key] !== undefined).map(key => [key, parsed[key]]));
 }
 
@@ -46,7 +50,8 @@ export function migrationConfiguration(environment = process.env, root = process
     selected = fileConfiguration(resolve(root, environment.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env'));
   }
   if (!selected[connectionKey] || (deploymentKeys.some(key => selected[key] !== undefined)
-      && (!deploymentKeys.every(key => selected[key]) || !validAuditWitnessKey(selected.DataExport__AuditWitnessKey)))
+      && (!deploymentKeys.every(key => selected[key])
+        || !validAuditWitnessKey(selected.DataExport__AuditWitnessKey, environment.DataExport__KeyRing)))
       || keys.some(key => selected[key] !== undefined && (!selected[key].trim() || /[\r\n\0]/.test(selected[key]))))
     throw configurationFailure();
   return Object.freeze(selected);
@@ -74,7 +79,8 @@ function run(args, cwd, env, quiet = false) {
 /** Make owns the ordered project list; each child receives only its own credential. */
 export function migrate(projects, environment = process.env, root = process.cwd()) {
   // Preserve the credential-role refusal before reading any unrelated file.
-  if (environment[connectionKey]) validateRole(environment[connectionKey], root, environment);
+  if (environment[connectionKey] && !deploymentKeys.some(key => environment[key] !== undefined))
+    validateRole(environment[connectionKey], root, environment);
   const configuration = migrationConfiguration(environment, root);
   validateRole(configuration[connectionKey], root, environment);
   const prerequisites = { ...publicSeederEnvironment(undefined, environment), ...composeProcessEnvironment(environment) };

@@ -1,5 +1,8 @@
 using System.Text.Json;
+using LearnStack.Infrastructure.Messaging;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
+using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Tenancy;
@@ -395,9 +398,14 @@ public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantCo
         {
             return await statement(budget.Token).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is NpgsqlException
-            || failure is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        catch (Exception failure) when (OperatorRecoveryFaults.IsTransientDatabaseFault(failure, cancellationToken))
         {
+            unit.MarkRollbackOnly();
+            throw new InfrastructureException("Audit export read unavailable.");
+        }
+        catch (NpgsqlException)
+        {
+            // An explicit database refusal (including an invalid witness) is not a transient outage.
             unit.MarkRollbackOnly();
             throw new InvalidOperationException("Audit export read unavailable.");
         }
@@ -430,7 +438,7 @@ public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantCo
     }
 
     /// <summary>One selected row, read and dropped page by page.</summary>
-    public sealed record AuditRow(Guid Id, DateTime Timestamp, string Module, string Operation, string Outcome, string? EntityType,
+    public sealed record AuditRow(AuditEntryId Id, DateTime Timestamp, string Module, string Operation, string Outcome, string? EntityType,
         string? EntityId, Guid? Actor, string? IpAddress, string? UserAgent, string? BeforeState, string? AfterState, string? Changes,
         bool IsSentinel = false, bool IsOwnMembership = false)
     {

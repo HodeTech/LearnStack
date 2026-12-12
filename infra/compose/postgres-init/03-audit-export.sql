@@ -4,6 +4,15 @@
 BEGIN;
 DO $bootstrap$
 BEGIN
+    IF EXISTS (SELECT FROM pg_extension e WHERE e.extname='pgcrypto'
+               AND (e.extnamespace IS DISTINCT FROM to_regnamespace('audit_export_crypto')
+                    OR e.extowner<>current_user::regrole))
+        OR EXISTS (SELECT FROM pg_namespace n WHERE
+            (n.nspname='audit_export_crypto' AND n.nspowner<>current_user::regrole)
+            OR (n.nspname='audit_export_private' AND n.nspowner<>'learnstack_migration'::regrole)) THEN
+        RAISE EXCEPTION 'Audit export requires administrator-owned pgcrypto in audit_export_crypto and migration-owned audit_export_private. Verify the existing installation before retrying.'
+            USING ERRCODE='55000';
+    END IF;
     EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO learnstack_audit_export', current_database());
 END $bootstrap$;
 CREATE SCHEMA IF NOT EXISTS audit_export_private AUTHORIZATION learnstack_migration;

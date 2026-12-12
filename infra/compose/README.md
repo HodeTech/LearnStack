@@ -76,8 +76,8 @@ fresh `postgres-data` volume**:
 | Script | Creates |
 |---|---|
 | `postgres-init/01-create-keycloak-db.sql` | the `keycloak` database Keycloak stores its realm state in |
-| `postgres-init/02-create-roles.sql` | the four baseline database roles plus ADR-0097’s confined `learnstack_identity_ingress` and ADR-0104’s confined `learnstack_identity_rebind` logins, reading passwords from `LEARNSTACK_*_PW` in the environment |
-| `postgres-init/03-audit-export.sql` | the confined Audit export role, private schema, `pgcrypto` and projection entry point |
+| `postgres-init/02-create-roles.sql` | the four baseline roles, the confined `learnstack_identity_ingress` and `learnstack_identity_rebind` logins, and the `NOLOGIN` projection role `learnstack_audit_export`. Login passwords come from `LEARNSTACK_*_PW` in the environment. |
+| `postgres-init/03-audit-export.sql` | per-database Audit export grants, private schema, `pgcrypto` and projection entry point |
 
 **A volume created before Phase 02a Packet 6 has no roles**, and nothing will
 tell you: init scripts do not re-run, `make dev` reports healthy, and the first
@@ -107,7 +107,11 @@ Before upgrading an existing database, have the database administrator apply
 `02-create-roles.sql` as above and then `03-audit-export.sql` in the application
 database. For a local volume, recreate the PostgreSQL container with the current
 Compose settings first, preserving its data. Run the second script with the same
-database administrator account.
+database administrator account. If the database already uses `pgcrypto`,
+verify that this account owns it and its `audit_export_crypto` schema.
+An incompatible owner or installation in another schema stops bootstrap
+with SQLSTATE `55000`. Have the database administrator review existing
+consumers before any change. Bootstrap leaves the existing extension in place.
 
 ```bash
 docker compose --env-file .env -f infra/compose/dev.yml exec -T postgres \
@@ -115,9 +119,10 @@ docker compose --env-file .env -f infra/compose/dev.yml exec -T postgres \
   < infra/compose/postgres-init/03-audit-export.sql
 ```
 
-The administrator runs the script to provision `learnstack_audit_export` without
-login, install `pgcrypto` under `audit_export_crypto` and prepare private storage
-and the projection entry point. Continue with [Audit witness key provisioning](../../docs/runbooks/data-export.md#provision-the-audit-witness-key)
+The roles script creates `learnstack_audit_export` at cluster scope.
+In each application database the next script grants its privileges, installs
+`pgcrypto` under `audit_export_crypto` and prepares private storage and the
+projection entry point. Continue with [Audit witness key provisioning](../../docs/runbooks/data-export.md#provision-the-audit-witness-key)
 before starting the upgraded API.
 
 ### Identity connections and realm setup

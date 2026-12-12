@@ -766,7 +766,10 @@ export function renderDataRequestDocument(
                 hidden('requestId', item.id) +
                 '<p>' +
                 text('artifact.download_hint') +
+                '</p><p>' +
+                text('artifact.audit_scope') +
                 '</p>' +
+                (item.origin === 'self' ? '<p>' + text('artifact.membership_limit') + '</p>' : '') +
                 entryDeadline('download') +
                 '<button type="submit"' +
                 named('download') +

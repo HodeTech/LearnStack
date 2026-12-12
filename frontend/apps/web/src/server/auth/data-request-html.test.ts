@@ -611,6 +611,45 @@ const leaves = (catalogue: object, prefix = ''): [string, string][] =>
   );
 
 describe('truthful next steps on the person’s requests', () => {
+  it.each([
+    [
+      'en',
+      en,
+      'sent or accepted',
+      'across the institution',
+      /limited details.*creation of your account/,
+      'no total',
+    ],
+    [
+      'tr',
+      tr,
+      'gönderdikleriniz veya kabul ettikleriniz',
+      'kurum genelinde',
+      /Hesabınızın oluşturulması.*sınırlı bilgi/,
+      'sayısı gösterilmez',
+    ],
+  ] as const)(
+    'explains personal export coverage and limits on %s receipts even without counts',
+    (locale, copy, invitations, reach, creation, omitted) => {
+      const initial = render({}, locale).querySelector('section[aria-labelledby="export-title"]')!;
+      for (const phrase of [invitations, reach]) expect(initial.textContent).toContain(phrase);
+      expect(initial.textContent).toMatch(creation);
+
+      const available = everyState()[1]!;
+      const personal = { ...available, artifact: { ...available.artifact!, truncations: [] } };
+      const administered = { ...available, origin: 'administrator' as const };
+      // Older pages have no request form. The download still needs guidance when no total is available.
+      const document = render(listed([personal, administered], { olderPage: true }), locale);
+      const download = articles(document)[0]!.querySelector('form[action$="download"]')!;
+      for (const phrase of ['audit_scope', 'schema_version 1', 'membership_limit', omitted])
+        expect(download.textContent).toContain(phrase);
+      expect(articleText(document, 0)).not.toContain(copy.artifact.part_total);
+      expect(articleText(document, 1)).toContain(copy.artifact.audit_scope);
+      expect(articleText(document, 1)).toContain(copy.artifact.part_total);
+      expect(articleText(document, 1)).not.toContain('membership_limit');
+    },
+  );
+
   it('names why an erasure stopped and what the person can do', () => {
     const blocked = (lastRefusal: OwnDataRequest['lastRefusal']) =>
       base({ kind: 'erasure', status: 'blocked', lastRefusal, updatedAt: '2026-11-19T10:00:00Z' });

@@ -43,8 +43,8 @@
   },
   "export": {
     "title": "Verilerinizin bir kopyasını alın",
-    "description": "Bu kurumun burada sizinle ilgili tuttuğu verileri tek bir dosyada hazırlarız: üyeliğiniz ve profiliniz, verdiğiniz yanıtlar ve rızalarınız, aldığınız ya da gönderdiğiniz davetler (başka kişilerin e-posta adresleri dosyaya eklenmez) ve sizinle ilgili işlem kayıtları.",
-    "audit_note": "Dosyadaki işlem kayıtları, bu şubenin ya da kurumun gösterebildiği kayıtlardır. Kurumdaki geçmişinizin tamamı değildir.",
+    "description": "Dosyanız buradaki üyeliğinizi, profilinizi, yanıtlarınızı ve rızalarınızı kapsar. Davetlerden yalnızca burada gönderdikleriniz veya kabul ettikleriniz listelenir. Başka kişilerin e-posta adresleri dosyaya eklenmez.",
+    "audit_note": "Kendiniz için kopya istediğinizde sizinle ilgili işlem kayıtlarını diğer şubeler de dahil olmak üzere kurum genelinde ararız. Hesabınızın oluşturulması ve kayda geçen hesap oluşturma girişimleri hakkında da sınırlı bilgi ekleriz.",
     "timing": "Dosya genellikle birkaç dakika içinde hazır olur. Ardından 7 gün boyunca indirebilirsiniz. Yeni bir kopya hazır olduğunda önceki dosya silinir.",
     "action": "Kopya iste",
     "active": "Şu anda bir kopya hazırlanıyor. Hazırlık tamamlandıktan sonra yeniden isteyebilirsiniz."
@@ -161,6 +161,8 @@
   "artifact": {
     "download": "Dosyanızı indir",
     "download_hint": "Dosya, JSON biçiminde yapılandırılmış bir metin dosyasıdır. Her indirme kayıt altına alınır.",
+    "audit_scope": "Dosyanın hangi işlem kayıtlarını kapsadığını görmek için audit_scope bölümüne bakın. İkinci sürümde bu bölüm, bir sınır nedeniyle dışarıda kalan kayıtlar olup olmadığını da gösterir.",
+    "membership_limit": "membership_limit ifadesi, mevcut ve geçmiş üyeliklerinizin sayısının sınırı aştığını gösterir. Bu durumda dosyada hiçbir işlem kaydı yer almaz ve burada toplam işlem kaydı sayısı gösterilmez. Eski dosyaların (schema_version 1) kapsamı daha dardır.",
     "delete": "Bu dosyayı şimdi sil",
     "delete_hint": "Dosya silindikten sonra siz de dahil hiç kimse onu indiremez.",
     "truncated": "Dosyanın bazı bölümleri boyut sınırını aşmaması için kısaltıldı:",

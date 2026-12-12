@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 385 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 418 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -568,6 +568,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 2 — Review round 1 corrections (2026-12-12)](#p03-11-step-2--review-round-1-corrections-2026-12-12) — 28 lines
   - [P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)](#p03-11-step-2--review-round-2-and-recovery-closeout-2026-12-12) — 36 lines
   - [P03-11 Step 3 — Signed subject Audit export (2026-12-12)](#p03-11-step-3--signed-subject-audit-export-2026-12-12) — 37 lines
+  - [P03-11 Step 3 — Review round 1 corrections (2026-12-12)](#p03-11-step-3--review-round-1-corrections-2026-12-12) — 33 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27268,3 +27269,36 @@ page and an exact count. The architecture guard now admits the one
 migration call and rejects a planted delegate. Seven targeted Architecture
 checks and all 15 Contract tests passed. Broader checks and both review
 rounds follow this implementation commit.
+
+### P03-11 Step 3 — Review round 1 corrections (2026-12-12)
+
+Three independent reviewers checked database selection, execution and
+deployment. The initial expanded PostgreSQL run passed 608 cases. The
+focused Architecture rerun passed 91. The wider architecture sweep also
+identified the missing `ReadErasureTarget` action in the independent job
+manifest. Its exact controller list now includes the Step 2 read.
+
+- Page each Audit branch before deduplication. Seek each Membership in
+  its own index order. The [branch measurements](../modules/audit/README.md#subject-data-export)
+  include the tradeoff for interleaved Memberships. Only the close count
+  filters duplicate actors. A statement can initialize the verified
+  scope without a temporary-table query per candidate row. The applied
+  function census pins that helper's complete body.
+- Use the SharedKernel job, attempt and Audit entry IDs through the signing
+  contract. Preserve the transient database error classification for
+  dependency timeouts. An invalid signature remains a separate refusal.
+- Group administrators no longer see the wider personal Audit entry
+  counts on either receipt view. Subject counts and group-filed export
+  counts remain available. Personal request and download text in both
+  locales explains invitation attribution, the reach of Audit events
+  and the file's authoritative coverage record. A Membership census
+  omission carries no invented count.
+- Compare available active and retained artifact keys before installing
+  the immutable signing key. Check private demo settings before any
+  command or file change. The deployment materials document separate
+  custody and pre-existing extension prerequisites. The bootstrap stops
+  on an incompatible `pgcrypto` installation without moving it.
+
+The setup checks passed 457 web and 135 Node cases. The personal
+receipt and request checks passed 49 web cases. Web type checks, lint
+and formatting passed. All 5,133 Unit tests passed.

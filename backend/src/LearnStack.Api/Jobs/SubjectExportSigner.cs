@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using LearnStack.Application.Jobs;
 using LearnStack.Infrastructure.DataProtection;
+using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Secrets;
 
@@ -29,7 +30,7 @@ internal sealed class SubjectExportSigner : IDisposable
     }
 
     internal SubjectExportProof Sign(SubjectExportAttempt attempt, UserDataSubject subject, int backendPid, ulong transactionId,
-        Guid nonce, int ordinal, DateTime? afterTimestamp, Guid? afterId, long expiresMicroseconds, bool finish)
+        Guid nonce, int ordinal, DateTime? afterTimestamp, AuditEntryId? afterId, long expiresMicroseconds, bool finish)
     {
         // PostgreSQL int4send, int8send and uuid_send all use network order. The domain has no terminator.
         ReadOnlySpan<byte> domain = "learnstack.audit.subject-export.v1"u8;
@@ -48,13 +49,13 @@ internal sealed class SubjectExportSigner : IDisposable
         WriteUuid(fields[97..], nonce);
         BinaryPrimitives.WriteInt32BigEndian(fields[113..], ordinal);
         BinaryPrimitives.WriteInt64BigEndian(fields[117..], afterTimestamp is { } timestamp ? UnixMicroseconds(timestamp) : 0);
-        WriteUuid(fields[125..], afterId ?? Guid.Empty);
+        WriteUuid(fields[125..], afterId?.Value ?? Guid.Empty);
         BinaryPrimitives.WriteInt64BigEndian(fields[141..], expiresMicroseconds);
         fields[149] = finish ? (byte)1 : (byte)0;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return new(attempt.JobId.Value, attempt.AttemptId.Value, expiresMicroseconds, HMACSHA256.HashData(_key, input));
+            return new(attempt.JobId, attempt.AttemptId, expiresMicroseconds, HMACSHA256.HashData(_key, input));
         }
     }
 

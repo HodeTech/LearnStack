@@ -2,31 +2,42 @@ namespace LearnStack.Infrastructure.Audit;
 
 internal static class SubjectExportPage
 {
-    // The three tenant branches are disjoint. Check actor first so a row about the same actor is counted
-    // once. The sentinel is in a fourth, disjoint tenant. RLS independently checks all four predicates.
+    // Limit each ordered seek before deduplication. An actor's own changes often match two branches.
+    // Filtering them before LIMIT would scan the entire remaining entity history on every page.
     private const string Actor = "a.tenant_id=p_tenant AND a.actor_user_id=v.subject";
-    private const string Person = """
-        a.tenant_id=p_tenant AND a.entity_type='User' AND a.entity_id=v.subject::text
-            AND a.actor_user_id IS DISTINCT FROM v.subject
-        """;
-    private const string Member = """
-        a.tenant_id=p_tenant AND a.entity_type='Membership' AND a.entity_id=ANY(v.membership_ids)
-            AND a.actor_user_id IS DISTINCT FROM v.subject
-        """;
+    private const string Person = "a.tenant_id=p_tenant AND a.entity_type='User' AND a.entity_id=v.subject::text";
+    private const string Member = "a.tenant_id=p_tenant AND a.entity_type='Membership'";
     private const string Global = """
         a.tenant_id='00000000-0000-7000-8000-000000000002'::uuid AND a.operation='identity.user.create'
             AND a.identity_creation_subject_key=v.subject_key
         """;
+    private const string Below = """ AND (a."timestamp",a.id)<(seek_at,seek_id)""";
 
-    private static string Branches(bool count)
+    private static string Page(string predicate) => $"""
+        (SELECT a.id,a."timestamp" FROM public.audit_log a WHERE {predicate}{Below}
+            ORDER BY a."timestamp" DESC,a.id DESC LIMIT 200)
+        """;
+
+    // Each Membership is a distinct leading index key. Bound even a skewed history per Membership
+    // before merging. The outer UNION therefore receives at most 200 keys from this branch too.
+    private static readonly string Candidates = $"""
+        {Page(Actor)}
+        UNION {Page(Person)}
+        UNION (
+            SELECT hit.id,hit."timestamp" FROM unnest(v.membership_ids) AS ids(member_id)
+            CROSS JOIN LATERAL {Page(Member + " AND a.entity_id=ids.member_id")} AS hit
+            ORDER BY hit."timestamp" DESC,hit.id DESC LIMIT 200)
+        UNION {Page(Global)}
+        """;
+
+    // Count only after a cap. Here the branches must be disjoint without materializing the entire tail.
+    private static readonly string Tail = string.Join("\nUNION ALL\n", new[]
     {
-        var columns = count ? "count(*) AS n" : "a.id,a.\"timestamp\"";
-        var order = count ? "" : "ORDER BY a.\"timestamp\" DESC,a.id DESC LIMIT 200";
-        return string.Join("\nUNION ALL\n", new[] { Actor, Person, Member, Global }.Select(predicate => $"""
-            (SELECT {columns} FROM public.audit_log a WHERE {predicate}
-                AND (a."timestamp",a.id)<(seek_at,seek_id) {order})
-            """));
-    }
+        Actor,
+        Person + " AND a.actor_user_id IS DISTINCT FROM v.subject",
+        Member + " AND a.entity_id=ANY(v.membership_ids) AND a.actor_user_id IS DISTINCT FROM v.subject",
+        Global,
+    }.Select(predicate => $"SELECT count(*) AS n FROM public.audit_log a WHERE {predicate}{Below}"));
 
     internal static readonly string Sql = $$"""
         CREATE FUNCTION audit_export_private.read_page(
@@ -121,7 +132,7 @@ internal static class SubjectExportPage
                     total_count:=s.seen;
                     IF NOT s.exhausted THEN
                         SELECT s.seen+sum(tail.n) INTO total_count FROM (
-                            {{Branches(count: true)}}
+                            {{Tail}}
                         ) tail;
                     END IF;
                 END IF;
@@ -138,7 +149,7 @@ internal static class SubjectExportPage
             FOR r IN
                 WITH selected AS MATERIALIZED (
                     SELECT * FROM (
-                        {{Branches(count: false)}}
+                        {{Candidates}}
                     ) candidates ORDER BY "timestamp" DESC,id DESC LIMIT 200
                 )
                 SELECT a.id,a."timestamp",a.module,a.operation,a.outcome,a.entity_type,

@@ -897,7 +897,12 @@ classification; the OpenAPI document owns the exact wire shapes.
   export can store an artifact between that read and the insert.
 - **Receipts.** Identity, kind, origin, status, timestamps, the recorded refusal or
   failure code, the closed retained-reference kinds and counts, and the artifact's
-  status, expiry, byte and chunk counts and truncation statement. A request whose job is
+  status, expiry, byte and chunk counts and truncation statement. The subject sees every
+  stored truncation count. For a self-filed export the administrator's list and detail
+  views omit `audit.entries` because it can count activity outside the group. Other
+  collection counts and every count on administrator-filed exports remain visible.
+  This projection applies regardless of file version and leaves stored receipts and
+  encrypted files unchanged. A request whose job is
   dead is displayed `failed` (`execution_failed`) without a write, and an artifact past
   its expiry is displayed `expired`. The administrator's view adds the frozen Membership
   identifiers and `requestedByYou`; neither view holds content, a key version or the
@@ -1126,7 +1131,11 @@ record names a person, it writes one closed word instead:
   final scope record. The bundle also reports included and total entry counts.
   Above 4,096 tenant Memberships a personal request omits all Audit entries,
   sets `complete` to false and reports `membership_limit` with limit 4,096.
-  No total is available in that case. Verification failure rolls back the job.
+  No total is available in that case, so neither the bundle's top-level
+  `truncated` nor the receipt carries an `audit.entries` count. Each download
+  points to `sections.audit.audit_scope[0]` for coverage. In version 1,
+  `complete` was always false and personal exports had narrower reach.
+  Verification failure rolls back the job.
 - **A cap truncates, whatever the ceiling.** The builder clamps every declared section
   and collection cap to half of `DataExport:MaxBytes`, so at the 1 MiB minimum the audit
   section and `invitations_issued` still truncate, stated in `truncated` and on the

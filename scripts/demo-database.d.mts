@@ -1,3 +1,10 @@
+export function validAuditWitnessKey(value: unknown, ringText?: string): boolean;
+export function auditWitnessEnvironment(
+  source: string,
+  values: Record<string, string | undefined>,
+  ambient?: Partial<NodeJS.ProcessEnv>,
+  webSource?: string,
+): { DataExport__AuditWitnessKey: string };
 export function validateDemoDatabaseConfiguration(values: Record<string, string> | null | undefined): void;
 export function authorizationSourceEnvironment(values: Record<string, string> | null | undefined): Record<string, string>;
 export function developmentSeederRuntimeEnvironment(

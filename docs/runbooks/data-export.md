@@ -50,7 +50,13 @@ transaction.
    encoding in the deployment secret store. Keep this key independent of
    every encryption key. For local development, `make .env` fills the blank
    template field on first creation. Add the key explicitly to an existing
-   private root file (mode `0600`) and retain it across runs.
+   private root file (mode `0600`) and retain it across runs. When the ring
+   is available, `make migrate`, `make seed` and `make demo` check the witness
+   against the active and every retained encryption key before deployment.
+   The migration child never receives the ring. If the encryption ring is in
+   separate custody, have its owner verify key separation privately before
+   running migrations. A first installation persists the witness key in
+   PostgreSQL before any API startup check can refuse reuse.
 3. Supply `DataExport__AuditWitnessKey` with the
    [migration connection and authority pair](../modules/identity/README.md#global-implementation-and-deployment)
    from one source. Run `make migrate` without putting secrets on the command
@@ -78,10 +84,22 @@ The person files and downloads on `/account/data`
 ([Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests)):
 through a live session for that session's group, or through the retained entry for any
 group where they hold or held a Membership, of any status. Each request shows its status
-and next step; an available export shows when it stops being available, its size, any
-part that was shortened at a cap, and a download and a delete button. The download
-arrives as one `data-export.json` file, relayed by the BFF chunk by chunk; how it
-resumes, pauses and gives up is owned by
+and next step. An available export shows its expiry, size, counts for collections
+shortened by a byte cap, and buttons to download or delete the file.
+
+The download is one `data-export.json` file. Direct the person to
+`sections.audit.audit_scope[0]` for coverage. In version 2 a personal request
+can include the person's activity across the institution and limited details of
+account creation and attempts. Other sections stay in the selected group,
+including invitations the person sent or accepted. An administrator-filed
+export stays in the group throughout. Version 1 files keep their original scope.
+
+In version 2 check `complete` and, if false, `truncated.reason` in that scope
+record. For `section_bytes`, the person sees the included and total counts.
+For `membership_limit`, all activity records are omitted and no total is
+available. A receipt without a count therefore cannot confirm complete coverage.
+
+The BFF relays the file chunk by chunk. How it resumes, pauses and gives up is owned by
 [Frontend Architecture § Subject data requests](../standards/07-frontend-architecture.md#subject-data-requests),
 and [Capacity](#capacity) lists what that means for operations. A download that fails
 after it began ends as a failed browser download, never as a short file shown complete;

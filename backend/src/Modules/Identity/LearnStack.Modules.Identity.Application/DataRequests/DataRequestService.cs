@@ -507,6 +507,10 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         var status = DataRequestFailureReconciler.EffectiveStatus(request.Kind, request.Status, phase);
         var failure = request.FailureReason
             ?? (status == DataRequestStatus.Failed && request.Status != DataRequestStatus.Failed ? DataRequestFailureReason.ExecutionFailed : null);
+        // A personal export can count Audit rows outside the administrator's group (ADR-0109).
+        // The receipt has no bundle schema version, so apply this rule to every personal export.
+        var hideAuditCounts = caller.Role == DataRequestRole.Administrator
+            && request.Kind == DataRequestKind.Export && request.Origin == DataRequestOrigin.Self;
         return new DataRequestView(request.Id.Value, DataRequestCodes.Kinds.ToCode(request.Kind), DataRequestCodes.Origins.ToCode(request.Origin),
             DataRequestCodes.Statuses.ToCode(status), request.CreatedAt, request.UpdatedAt, request.CompletedAt, request.ExecuteAt,
             request.LastRefusal is { } refusal ? DataRequestCodes.Refusals.ToCode(refusal) : null,
@@ -518,7 +522,9 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
                 DataRequestCodes.ArtifactStatuses.ToCode(artifact.Readable || artifact.Artifact.Status != DataExportArtifactStatus.Available
                     ? artifact.Artifact.Status : DataExportArtifactStatus.Expired),
                 artifact.Artifact.ExpiresAt, artifact.Artifact.PurgedAt, artifact.Artifact.ByteCount, artifact.Artifact.ChunkCount,
-                artifact.Artifact.Truncations.Select(item => new DataExportTruncationView(item.Collection, item.Included, item.Total)).ToArray(),
+                artifact.Artifact.Truncations
+                    .Where(item => !hideAuditCounts || !string.Equals(item.Collection, "audit.entries", StringComparison.Ordinal))
+                    .Select(item => new DataExportTruncationView(item.Collection, item.Included, item.Total)).ToArray(),
                 artifact.Artifact.Version, artifact.Readable),
             request.Version,
             request.RequesterUserId == caller.Actor,

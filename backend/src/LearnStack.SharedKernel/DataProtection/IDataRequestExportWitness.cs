@@ -1,3 +1,6 @@
+using LearnStack.SharedKernel.Audit;
+using LearnStack.SharedKernel.Jobs;
+
 namespace LearnStack.SharedKernel.DataProtection;
 
 /// <summary>
@@ -7,11 +10,11 @@ namespace LearnStack.SharedKernel.DataProtection;
 public interface IDataRequestExportWitness
 {
     Task<SubjectExportProof> SignAsync(UserDataSubject subject, Guid nonce, int ordinal, DateTime? afterTimestamp,
-        Guid? afterId, bool finish, CancellationToken cancellationToken);
+        AuditEntryId? afterId, bool finish, CancellationToken cancellationToken);
 }
 
 /// <summary>Single-use evidence for the database projection. Never log or persist it.</summary>
-public sealed record SubjectExportProof(Guid JobId, Guid AttemptId, long ExpiresMicroseconds, byte[] Signature)
+public sealed record SubjectExportProof(BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, long ExpiresMicroseconds, byte[] Signature)
 {
     public override string ToString() => nameof(SubjectExportProof);
 }

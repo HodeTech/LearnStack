@@ -217,6 +217,45 @@ const environmentText = (values: Record<string, string>) =>
     .map(([key, value]) => `${key}='${value}'`)
     .join('\n') + '\n';
 
+for (const source of ['ambient', 'file']) {
+  it.each(['active', 'retained', 'malformed'])(
+    `refuses a %s encryption key conflict in the ${source} deployment before every child`,
+    (kind) => {
+      const files = fixture();
+      const witness = authority.DataExport__AuditWitnessKey;
+      const ring =
+        kind === 'malformed'
+          ? '{"keys":"' + witness
+          : JSON.stringify({
+              active: 'current',
+              keys: {
+                current: kind === 'active' ? witness : randomBytes(32).toString('base64'),
+                old: kind === 'retained' ? ' ' + witness : randomBytes(32).toString('base64'),
+              },
+            });
+      const complete = {
+        ConnectionStrings__Migration: migrationConnection,
+        ...authority,
+        DataExport__KeyRing: ring,
+      };
+      if (source === 'file')
+        writeFileSync(join(files.root, '.env'), environmentText(complete), { mode: 0o600 });
+      writeFileSync(join(files.root, 'bin/awk'), '#!/bin/sh\ntouch actions\nexit 17\n', {
+        mode: 0o700,
+      });
+      const { result, calls } = files.run(
+        source === 'ambient' ? complete : { ConnectionStrings__Migration: '' },
+      );
+      expect(result.status).not.toBe(0);
+      expect(calls).toEqual([]);
+      expect(existsSync(join(files.root, 'actions'))).toBe(false);
+      expect(result.stdout + result.stderr).toContain('one source');
+      expect(result.stdout + result.stderr).not.toContain(witness);
+      expect(result.stdout + result.stderr).not.toContain(ring);
+    },
+  );
+}
+
 it.each([
   'Username=learnstack_app',
   'UID=learnstack_app',
@@ -246,7 +285,17 @@ it.each(['ambient', 'file'] as const)(
   'installs one complete %s selection with confined child environments',
   (source) => {
     const files = fixture();
-    const complete = { ConnectionStrings__Migration: migrationConnection, ...authority };
+    const complete = {
+      ConnectionStrings__Migration: migrationConnection,
+      ...authority,
+      DataExport__KeyRing: JSON.stringify({
+        active: 'current',
+        keys: {
+          current: randomBytes(32).toString('base64'),
+          old: randomBytes(32).toString('base64'),
+        },
+      }),
+    };
     writeFileSync(
       join(files.root, '.env'),
       environmentText(
@@ -263,7 +312,6 @@ it.each(['ambient', 'file'] as const)(
     const { result, calls } = files.run({
       ...(source === 'ambient' ? complete : { ConnectionStrings__Migration: '' }),
       KEYCLOAK_ADMIN_PASSWORD: 'private-keycloak-canary',
-      DataExport__KeyRing: 'private-ring-canary',
       ConnectionStrings__Default: 'private-app-canary',
       UNRELATED_PRIVATE_VALUE: 'private-unrelated-canary',
     });

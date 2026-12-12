@@ -447,7 +447,8 @@ public sealed partial class OutboxDispatchConventionTests
              (BoundaryApi, ExportWitness, "SignAsync"), (BoundaryApi, ExportWitness, "SignAsync")]);
         Cap(BoundaryApi, ExportSigner, "Sign", "LearnStack.SharedKernel.DataProtection.SubjectExportProof",
             [ExportAttempt, "LearnStack.SharedKernel.DataProtection.UserDataSubject", "System.Int32", "System.UInt64",
-             "System.Guid", "System.Int32", "System.Nullable`1<System.DateTime>", "System.Nullable`1<System.Guid>", "System.Int64", "System.Boolean"],
+             "System.Guid", "System.Int32", "System.Nullable`1<System.DateTime>",
+             "System.Nullable`1<LearnStack.SharedKernel.Audit.AuditEntryId>", "System.Int64", "System.Boolean"],
             [(BoundaryApi, ExportWitness, "SignAsync")]);
         Cap(InfrastructureAssembly, JobPostgresParticipant, "CaptureCommitBudgetAsync", BoundaryTask, [BoundaryCancellation],
             [(InfrastructureAssembly, JobPostgresParticipant, "FenceAsync"), (InfrastructureAssembly, JobPostgresParticipant, "FencePrepareAsync"),

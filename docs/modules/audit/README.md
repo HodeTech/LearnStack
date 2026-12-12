@@ -408,12 +408,25 @@ platform-bypass code path on, and the one a compliance query filters for.
 confines the personal export to a signed transaction on the live job.
 The [database contract](../../standards/05-database.md#subject-export-projection-and-hold-ordering)
 owns admission. The [bundle contract](../identity/README.md#export-bundle-sections)
-owns reach and truncation. The projection reads four disjoint sets of keys.
-It selects actor rows first, excludes those actors from the User and Membership
-entity branches, and merges matched global creation events by the same
-descending timestamp and ID. Each branch supplies at most 200 keys to a
-page of at most 200 rows. A short page establishes the total. When a full
-page crosses the byte cap, the signed close counts the remaining keys.
+owns reach and truncation. The projection merges the subject's actor, User
+and Membership entity rows and matched global creation events. Each branch
+contributes up to 200 newest keys. The Membership branch first seeks by
+each verified Membership ID and merges up to 200 keys per ID into its
+200-key result. The final union removes duplicate timestamp and ID pairs
+before returning the newest 200. A short page establishes the total. When
+a full page crosses the byte cap, the signed close counts the remaining
+keys once, excluding overlaps in the count alone.
+
+A synthetic PostgreSQL 18.4 check used the projection policy with 40,000
+overlapping actor and User rows, 40,000 rows for four Memberships and
+50,000 unrelated rows. Excluding overlapping actors before paging
+filtered all 40,000 User rows on the first page (6.78 ms). Limiting
+before deduplication read 201 index rows (0.40 ms). The Membership
+branch traded a single tenant scan (0.37 ms on this interleaved data)
+for four ordered index seeks (0.73 ms, 201 rows each). This keeps work
+per Membership independent of intervening unrelated rows. These are
+individual branch plans, excluding the network and the job runtime.
+
 The job allows 15 seconds per statement. Group administrator exports and
 erasure reference counts retain their ordinary connection and scope.
 

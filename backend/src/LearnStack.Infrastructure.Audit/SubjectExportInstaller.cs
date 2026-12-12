@@ -25,36 +25,36 @@ public static class SubjectExportInstaller
             outcome,entity_type,entity_id,actor_user_id,ip_address,user_agent,before_state,after_state,changes,metadata,identity_creation_subject_key)
             ON public.audit_log TO learnstack_audit_export;
 
-        CREATE FUNCTION audit_export_private.row_allowed(
-            p_tenant uuid, p_org uuid, p_actor uuid, p_kind text, p_entity text, p_module text, p_operation text,
-            p_type text, p_class text, p_result text, p_metadata jsonb)
-        RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $allowed$
+        -- Uncorrelated policy subqueries can initialize once per scan. Re-reading a 4,096-element
+        -- census for every candidate row would turn an indexed page into thousands of private reads.
+        CREATE FUNCTION audit_export_private.verified_scope()
+        RETURNS TABLE(tenant uuid, person uuid, binding text, authority uuid, members text[])
+        LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $scope$
         BEGIN
-            IF current_user<>'learnstack_audit_export' OR session_user<>'learnstack_app' THEN RETURN false; END IF;
-            RETURN EXISTS (
-                SELECT 1 FROM pg_temp.ls_audit_export_sequence s
-                WHERE s.active AND s.pid=pg_backend_pid() AND s.xid=pg_current_xact_id_if_assigned()
-                AND ((p_tenant=s.tenant AND (p_actor=s.person OR (p_kind='User' AND p_entity=s.person::text)
-                    OR (p_kind='Membership' AND p_entity=ANY(s.members))))
-                    OR (p_tenant='00000000-0000-7000-8000-000000000002'::uuid AND p_org IS NULL
-                        AND p_module='identity' AND p_operation='identity.user.create'
-                        AND p_type='SecurityEvent' AND p_class='Must' AND p_kind='User'
-                        AND (p_result IN ('failed','indeterminate') OR (p_result='success' AND p_entity=s.person::text))
-                        AND p_metadata->>'identity_source' IN ('identity-bootstrap','identity-seed-adoption')
-                        AND p_metadata->>'identity_subject_key'=s.binding
-                        AND p_metadata->>'identity_authority_id'=s.authority::text)));
-        END $allowed$;
-        REVOKE ALL ON FUNCTION audit_export_private.row_allowed(uuid,uuid,uuid,text,text,text,text,text,text,text,jsonb)
-            FROM PUBLIC;
-        -- PostgreSQL checks function EXECUTE while initializing even an unselected branch. The application and
-        -- rebind roles cannot resolve private names (no schema USAGE) and the invoker itself rejects both.
-        GRANT EXECUTE ON FUNCTION audit_export_private.row_allowed(uuid,uuid,uuid,text,text,text,text,text,text,text,jsonb)
+            IF current_user<>'learnstack_audit_export' OR session_user<>'learnstack_app' THEN RETURN; END IF;
+            RETURN QUERY SELECT s.tenant,s.person,s.binding,s.authority,s.members FROM pg_temp.ls_audit_export_sequence s
+                WHERE s.active AND s.pid=pg_backend_pid() AND s.xid=pg_current_xact_id_if_assigned();
+        END $scope$;
+        REVOKE ALL ON FUNCTION audit_export_private.verified_scope() FROM PUBLIC;
+        -- PostgreSQL checks EXECUTE even for an unselected branch. These login roles have no private
+        -- schema USAGE and the invoker returns no scope unless the projection is already active.
+        GRANT EXECUTE ON FUNCTION audit_export_private.verified_scope()
             TO learnstack_app,learnstack_identity_rebind,learnstack_audit_export;
 
         ALTER POLICY audit_log_isolation ON public.audit_log
         USING (CASE WHEN current_user='learnstack_audit_export' THEN
-            audit_export_private.row_allowed(tenant_id,organization_id,actor_user_id,entity_type,entity_id,module,
-                operation,operation_type,operation_class,outcome,metadata)
+            (tenant_id=(SELECT s.tenant FROM audit_export_private.verified_scope() s) AND (
+                actor_user_id=(SELECT s.person FROM audit_export_private.verified_scope() s)
+                OR (entity_type='User' AND entity_id=(SELECT s.person::text FROM audit_export_private.verified_scope() s))
+                OR (entity_type='Membership' AND entity_id IN (SELECT unnest(s.members) FROM audit_export_private.verified_scope() s))))
+            OR (tenant_id='00000000-0000-7000-8000-000000000002'::uuid AND organization_id IS NULL
+                AND module='identity' AND operation='identity.user.create'
+                AND operation_type='SecurityEvent' AND operation_class='Must' AND entity_type='User'
+                AND (outcome IN ('failed','indeterminate') OR (outcome='success'
+                    AND entity_id=(SELECT s.person::text FROM audit_export_private.verified_scope() s)))
+                AND metadata->>'identity_source' IN ('identity-bootstrap','identity-seed-adoption')
+                AND metadata->>'identity_subject_key'=(SELECT s.binding FROM audit_export_private.verified_scope() s)
+                AND metadata->>'identity_authority_id'=(SELECT s.authority::text FROM audit_export_private.verified_scope() s))
         ELSE
             (tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid
              AND (organization_id IS NULL OR organization_id = NULLIF(current_setting('app.organization_id',true),'')::uuid
