@@ -158,24 +158,35 @@ public sealed class PostgresFixture : IAsyncLifetime
             throw;
         }
 
-        var script = await File.ReadAllTextAsync(RepositoryPath.RolesScript());
-        await _container.CopyAsync(System.Text.Encoding.UTF8.GetBytes(script), ContainerScriptPath);
+        await BootstrapAsync(_container, CancellationToken.None);
+    }
 
-        // ON_ERROR_STOP so a failure here fails the fixture rather than leaving a
-        // half-provisioned cluster that produces a confusing error in the first
-        // test that touches it.
-        var result = await _container.ExecAsync(
-        [
-            "psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", Database, "-f", ContainerScriptPath,
-        ]);
+    // The independent native supervisor database needs exactly the same
+    // administrator bootstrap before it can run the full migration inventory.
+    // Keep the scripts in separate psql sessions, as in the Compose entry point.
+    internal static async Task BootstrapAsync(PostgreSqlContainer container, CancellationToken token,
+        Action<string>? reportStage = null)
+    {
+        await RunAsync("postgres_role", RepositoryPath.RolesScript(), ContainerScriptPath);
+        await RunAsync("postgres_audit_export", RepositoryPath.AuditExportScript(), "/tmp/03-audit-export.sql");
 
-        if (result.ExitCode != 0)
+        async Task RunAsync(string stage, string source, string destination)
         {
-            throw new InvalidOperationException(
-                $"Provisioning the database roles failed (exit {result.ExitCode}).{Environment.NewLine}"
-                + $"{result.Stderr}{Environment.NewLine}{result.Stdout}");
+            reportStage?.Invoke(stage + "_script_read");
+            var script = await File.ReadAllBytesAsync(source, token);
+            reportStage?.Invoke(stage + "_script_copy");
+            await container.CopyAsync(script, destination, ct: token);
+            reportStage?.Invoke(stage + "_exec");
+            var result = await container.ExecAsync(
+                ["psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", Database, "-f", destination], token);
+            if (result.ExitCode == 0) return;
+
+            // Provider output may include fixture material. Expose only the
+            // fixed setup stage and the documented psql exit categories.
+            var suffix = result.ExitCode switch { 1 => "_exit_1", 2 => "_exit_2", 3 => "_exit_3", _ => "_exit_other" };
+            reportStage?.Invoke(stage + suffix);
+            throw new InvalidOperationException("PostgreSQL bootstrap failed at " + stage + suffix);
         }
-        await InstallAuditExportOwnerAsync(Database);
     }
 
     internal async Task InstallAuditExportOwnerAsync(string database) =>

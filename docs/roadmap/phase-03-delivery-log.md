@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 769 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 793 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -580,6 +580,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 6 — Integrated exit evidence (2026-12-12)](#p03-11-step-6--integrated-exit-evidence-2026-12-12) — 50 lines
   - [P03-11 Step 6 — Review round 1 corrections (2026-12-12)](#p03-11-step-6--review-round-1-corrections-2026-12-12) — 37 lines
   - [P03-11 Step 6 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-6--review-round-2-and-local-closeout-2026-12-12) — 33 lines
+  - [P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)](#p03-11-pr-49--native-postgresql-setup-2026-12-12) — 24 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27664,3 +27665,27 @@ discovery found 11,340 cases, 6,653 non-Docker and 4,687 Integration
 (31 native, 4,656 ordinary). Each layout selected the exact assigned
 identities for every Architecture and ordinary Integration shard.
 The two maximum filter sizes remained 32,280 and 39,423 bytes.
+
+### P03-11 PR 49 — Native PostgreSQL setup (2026-12-12)
+
+[PR #49](https://github.com/HodeTech/LearnStack/pull/49) opened from
+`development` at `b677ee3e` against `be82bf19`. The first tested merge
+`547eed1c` shared tree `44752460` with the head. The
+[native job](https://github.com/HodeTech/LearnStack/actions/runs/48984376300/job/150664339394)
+recorded 23 failed generation cases, seven passed fatal-process cases
+and one passed generation control. A local run of the direct callback
+case failed at `postgres_migrations`. The isolated database ran the roles
+script but lacked the ADR-0109 administrator bootstrap required before
+migration. The job did not reach its time limit.
+
+Both the ordinary fixture and the isolated generation harness now use
+one ordered bootstrap. It executes the two repository scripts in separate
+psql sessions before migrations and reports only bounded failure stages.
+The native child still receives only its own outbox connection. Its
+network, process, time and cleanup constraints are unchanged.
+
+The same direct callback test then passed locally. A separate Release
+run passed all 31 native cases in 3 minutes 3 seconds with zero skips.
+The 26 targeted role and Audit bootstrap cases, both Docker trait
+Architecture tests and 43 assignment-result controls also passed.
+Hosted qualification requires a fresh pair on the corrected source.
