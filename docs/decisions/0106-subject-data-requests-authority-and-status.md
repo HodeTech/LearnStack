@@ -264,3 +264,16 @@ The canonical User fence orders hold writes and execution commitments.
 a scoped organization-label read, a batched ticket read and native
 interactive re-entry to § 9. The earlier record describes its original
 operation set. The status, authority model and original Decision stay intact.
+
+### Amendment 3 — Closure and receipt boundaries (2026-12-12)
+
+[ADR-0111](0111-closure-job-eligibility-and-erasure-receipts.md)
+revises §§ 3, 7 and 8. A readable export prevents an administrator
+replacement. The person can replace it. An export confirmed to belong to
+a Closing or Closed subject takes the requested to cancelled transition
+before publication, including after collection. An indeterminate check
+aborts the attempt. Keep the hold contract of Amendment 2 for an Active
+subject. Reading a dead job can show failure while the request still
+occupies the slot. Refiling locks the request and confirms that failure
+before recording both transitions through fulfilling to failed. This
+applies to a requested export or due scheduled erasure only.

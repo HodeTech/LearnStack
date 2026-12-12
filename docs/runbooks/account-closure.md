@@ -71,13 +71,13 @@ admits no session, and no in-product status remains
   the lists are oldest due first and cannot be filtered by tenant or person.
 - **Restoring a deleted account.** Once Finalize's provider step deleted the person's
   identity-provider account, nothing here recreates it.
-- **Two delayed consumers that do not read the account's status.** Between a Begin and
-  the erasure job of a group, an invitation e-mail the person issued in that group may
-  still be sent (the job then revokes the invitation, and its acceptance is refused),
-  and an export the person filed before the Begin may still store its artifact (the job
-  then withdraws it). You need do nothing: the group's erasure job ends both. Closing
-  them needs a read of the person's account status in those two jobs, which
-  [Phase 03](../roadmap/phase-03-identity-admin.md) owns.
+- **Recall of prepared mail.** An invitation delivery plan committed
+  before Begin may still reach SMTP and record its outcome. Acceptance
+  requires current admission. [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+  stops new plans after Begin and cancels pending exports of the person
+  before publication. Existing artifacts retain their withdrawal path.
+  A failed check retries through the job runtime. Do not resend an
+  invitation or recreate a request to compensate.
 - **A tenant where the person never held a Membership.** A refused invitation
   can leave an actor row there. Finalize covers Membership tenants and the
   platform sentinel. The other tenant's row retains the actor reference,

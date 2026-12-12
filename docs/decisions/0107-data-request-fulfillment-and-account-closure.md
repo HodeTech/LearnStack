@@ -496,3 +496,24 @@ durable evidence. It adds the matching User lifecycle witness to § 7 and
 the exact blocker read of § 8. [ADR-0110](0110-bounded-export-download-and-retained-continuation.md)
 extends § 4 with named batch reads of existing encrypted chunks.
 The original Decision and stored artifacts retain their history.
+
+### Amendment 3 — Closure and receipt boundaries (2026-12-12)
+
+[ADR-0111](0111-closure-job-eligibility-and-erasure-receipts.md)
+revises §§ 1, 4 and 6–9. The Identity erasure job commits its sole
+domain write set, participant reports and required audit in one
+transaction. A failed attempt leaves no committed participant checkpoint.
+The privileged Audit operation stays separate. A new writing participant
+requires a durable handoff. Unconsumed ticket reads may repeat or use
+another valid index. The successful terminal read consumes the ticket
+with its audit. The relay still reads in order.
+
+Begin serializes with invitation preparation and export publication,
+including an administrator's export. Work planned before Begin can
+still reach SMTP. Preparation after Begin refuses. A pending export
+of the inactive subject is cancelled at the locked decision. Prior
+artifacts retain their existing withdrawal rules. The two record-bound
+status reads add no column grants. The exact inspection, update and
+reporting limits in ADR-0111 replace broader descriptions in this record.
+The operator receives the act's totals, the ordinary reader receives
+group counts, and the administrator can observe only the local fan-out.

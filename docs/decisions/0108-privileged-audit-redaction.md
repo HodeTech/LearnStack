@@ -214,3 +214,14 @@ The selection, retained references, six-column grant and commit boundary
 continue to follow §§ 3–9. The global identity creation guard already requires
 the actor fields to be NULL on creation attempts. The
 [erasure runbook](../runbooks/data-erasure.md) describes the result.
+
+### Amendment 2 — Closure and receipt boundaries (2026-12-12)
+
+[ADR-0111](0111-closure-job-eligibility-and-erasure-receipts.md)
+reconciles §§ 3, 6 and 8. Final group counts replace the preliminary
+Audit counts on completion. The operator retains wider results and
+unscoped evidence. Closure intent uses per-tenant detail through 200
+tenants and totals above that limit. Uncounted retained categories
+remain in the explanation. No missing count establishes deletion or
+a zero total. The class-specific retention schedule applies to the
+underlying records. Amendment 1 still governs actor fields.

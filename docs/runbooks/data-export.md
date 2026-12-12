@@ -318,6 +318,13 @@ parameters.
 
 ## A download that lost its last chunk
 
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+keeps the relay in order. While the ticket is still usable, the server
+allows a repeated or different valid index or range. Access remains
+bound to the current caller. If closure Begin commits before publication,
+the current export is cancelled, including an administrator's request.
+A previous artifact follows the existing withdrawal path.
+
 Serving the final chunk consumes the ticket on the same transaction. A client that
 never received that response (a dropped connection) finds the ticket consumed: it mints
 a new ticket and reads the final index again. Each such mint counts against the ticket

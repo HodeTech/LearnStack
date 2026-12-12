@@ -1285,6 +1285,23 @@ run by the [account closure runbook](../../runbooks/account-closure.md).
   makes the answer incomplete, and the operator repeats Begin. A repeat on a
   `fulfilling` closure fences, judges and writes nothing and fans out again.
 
+#### Pending work at Begin
+
+Under [ADR-0111](../../decisions/0111-closure-job-eligibility-and-erasure-receipts.md),
+the invitation delivery job rechecks the exact pending generation, current
+job and stored inviter before returning a plan. It takes the shared Tenant
+fence first. An inactive inviter gives the obsolete-plan result. A plan
+that committed earlier may reach SMTP, and its outcome remains recordable.
+Acceptance always checks current admission.
+
+For both origins the export job observes the requested subject before
+collection and checks eligibility again at publication. The latter follows
+the exclusive User fence, shared Tenant fence and request lock. Verify the
+same request version. Only confirmed inactivity cancels an otherwise
+current export. Leave previous files intact and create no new file, ticket
+or purge job. Loss of a signed read during collection rolls back and retries.
+See [Database Standards](../../standards/05-database.md#closure-eligibility-for-delayed-work).
+
 #### Closure fan-out (P03-10 Step 3)
 
 The per-group half of a closure's Begin

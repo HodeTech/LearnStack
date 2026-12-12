@@ -221,6 +221,16 @@ same way, and a deadlock between them answers `503` too: repeat it.
 
 ## Reading the result
 
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+keeps the initial erasure and participant reports in one business
+transaction. A failed attempt rolls back all of them. Inspection cannot
+release a dead job's slot. Refiling rechecks the old job under lock.
+At completion final group counts replace preliminary Audit counts.
+A missing count for transport, execution, idempotency, invitation envelopes
+or external copies says nothing about physical removal. Consult the
+[retention schedule](../standards/18-audit-coverage.md#retention)
+for each class. Phase 11 owns physical purge.
+
 The response, and the result row's `after_state`, hold closed counts and never a person
 identifier: `rows_selected`, `redacted` per column (`ip_address`, `user_agent`,
 `actor_email`, `before_state`, `after_state`, `changes`) and `retained` per kind. The

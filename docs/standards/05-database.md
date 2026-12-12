@@ -6929,6 +6929,29 @@ chain is pinned in `MigrationRollbackTests`. Every arrow reads its witnesses in 
 the connection that writes: the subject's User status, the request's own state and the
 advisory fences that connection holds. None of them trusts a flag a caller passes.
 
+### Closure eligibility for delayed work
+
+[ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+admits two Boolean Identity projections in `public`. Both are owned by
+`learnstack_migration`, run as SECURITY DEFINER with `search_path=pg_catalog`
+and qualified objects, have no PUBLIC execute and admit only
+`learnstack_app` among runtime roles. Keep column privileges, existing
+owner read policies and the trigger-only User witness unchanged.
+
+| Function | Exact evidence | Commitment |
+|---|---|---|
+| `fn_identity_invitation_prepare_allowed(uuid,uuid,uuid)` | Pending invitation, current generation and delivery job, stored inviter | Read after the shared Tenant fence and invitation row lock in Prepare. |
+| `fn_identity_export_publish_allowed(uuid)` | Requested export and stored subject, either origin | Observe before collection. Decide again after exclusive User, shared Tenant and request locks, in that order. |
+
+Require a writable READ COMMITTED transaction, exact tenant and nullable
+organization, no widening or ambient subject selector. Check session
+and owner. Derive the User from the scoped record. Active permits work.
+Only confirmed Closing or Closed can refuse for inactivity. A stale row
+requires the ordinary stale-work check. Unknown evidence for a current
+record or a failed read aborts work. Read in a separate statement after
+a wait. Begin's exclusive Tenant fences order Prepare and its exclusive
+User fence orders publication. Hold neither across SMTP or collection.
+
 ### The closure's fences
 
 A closure's fences are the subject's User key and the key of every tenant in which the

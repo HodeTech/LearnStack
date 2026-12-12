@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 550 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 561 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -573,6 +573,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 4 — Bounded downloads and fresh retained entry (2026-12-12)](#p03-11-step-4--bounded-downloads-and-fresh-retained-entry-2026-12-12) — 37 lines
   - [P03-11 Step 4 — Review round 1 corrections (2026-12-12)](#p03-11-step-4--review-round-1-corrections-2026-12-12) — 44 lines
   - [P03-11 Step 4 — Review round 2 and retained access closeout (2026-12-12)](#p03-11-step-4--review-round-2-and-retained-access-closeout-2026-12-12) — 25 lines
+  - [P03-11 — Closure job decision before implementation (2026-12-12)](#p03-11--closure-job-decision-before-implementation-2026-12-12) — 11 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27438,3 +27439,14 @@ and a failed stream followed by a verified 64 MiB restart. The browser
 checks use seeded data and automation. Human observations under C20
 remain distinct. The additional closure decision and integrated proof
 have separate commits.
+
+### P03-11 — Closure job decision before implementation (2026-12-12)
+
+Tracing P03-10 item 59 found a window between closure Begin and group
+cleanup for a new invitation plan and a pending export. The maintainer
+approved [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+on 12 December. This acceptance precedes the migration and writers.
+The decision also reconciles the transaction, replacement, ticket, grant
+and report contracts of ADR-0106 through ADR-0108. It leaves SMTP plans
+committed before Begin deliverable. Step 5 covers the two delayed jobs
+and their database contract. The final integrated proof follows separately.

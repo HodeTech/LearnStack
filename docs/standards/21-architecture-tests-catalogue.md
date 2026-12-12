@@ -2749,6 +2749,16 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   this census's subject; it has its own leg,
   [the closure fences rule](#the_closure_fences_are_taken_by_one_platform_acquirer_user_first_then_each_tenant_ascending_for_the_transaction).
 
+#### `Closure_Eligibility_Reads_Are_Confined_To_The_Two_Job_Owners`
+
+- **Asserts:** the two [ADR-0111](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md)
+  projections have the exact Identity job and store callers. Plant a
+  missing call and a substitution. Verify physical ownership, function
+  configuration, runtime grants, scoped stale facts and both commit orders.
+- **Type:** Architecture with PostgreSQL integration companions.
+- **Status:** **Registered.**
+- **Phase:** 03.
+
 #### `The_Closure_Fences_Are_Taken_By_One_Platform_Acquirer_User_First_Then_Each_Tenant_Ascending_For_The_Transaction`
 
 - **Asserts:** in the production IL, the methods that derive both a User and a Tenant
