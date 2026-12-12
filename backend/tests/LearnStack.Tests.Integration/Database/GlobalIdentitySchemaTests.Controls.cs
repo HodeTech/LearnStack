@@ -323,6 +323,7 @@ public sealed partial class GlobalIdentitySchemaTests
                 // The two lock observers read only the calling backend's own pg_locks rows; the closure's users trigger
                 // exception and request-guard arrows call them as learnstack_platform (ADR-0107 § 8).
                 var permittedGrantees = function.Name is "fn_identity_lock_held" or "fn_identity_contextual_lock_key"
+                    or "fn_tenancy_tenant_created_in_xact"
                     ? new[] { "learnstack_app", "learnstack_platform" }
                     : function.AppCallable ? new[] { "learnstack_app" }
                     : function.Name is "fn_identity_provider_event_accept" or "fn_identity_provider_event_claim" or "fn_identity_provider_event_retire"
@@ -381,13 +382,15 @@ public sealed partial class GlobalIdentitySchemaTests
         var tenancySql = string.Join("\n", tenancyMigrations.Migrations.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .SelectMany(pair => tenancyMigrations.CreateMigration(pair.Value, tenancy.Database.ProviderName!).UpOperations
                 .OfType<SqlOperation>().Select(operation => operation.Sql))
-            .Where(statement => statement.Contains("fn_tenancy_own_field_consent_scope", StringComparison.Ordinal)));
-        var consentScope = EffectiveFunctionDeclarations(tenancySql)
-            .Where(match => match.Groups["name"].Value.Equals("fn_tenancy_own_field_consent_scope", StringComparison.OrdinalIgnoreCase))
+            .Where(statement => statement.Contains("fn_tenancy_own_field_consent_scope", StringComparison.Ordinal)
+                || statement.Contains("fn_tenancy_capture_tenant_creation", StringComparison.Ordinal)));
+        var tenancyFunctions = EffectiveFunctionDeclarations(tenancySql)
+            .Where(match => match.Groups["attributes"].Value.Contains("SECURITY DEFINER", StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        consentScope.Should().ContainSingle("the compiled Tenancy migration owns the exact consent scope definer");
+        tenancyFunctions.Select(match => match.Groups["name"].Value).Should().BeEquivalentTo(
+            ["fn_tenancy_own_field_consent_scope", "fn_tenancy_capture_tenant_creation", "fn_tenancy_tenant_created_in_xact"]);
         sql += "\n" + tenancySql;
-        var functions = identityAndProviderFunctions.Concat(consentScope).Select(match =>
+        var functions = identityAndProviderFunctions.Concat(tenancyFunctions).Select(match =>
         {
             var name = match.Groups["name"].Value.ToLowerInvariant();
             var parameters = FunctionParameters(match);
@@ -412,10 +415,10 @@ public sealed partial class GlobalIdentitySchemaTests
                     : attributes.Contains("STABLE", StringComparison.Ordinal) ? "s" : "v",
                 attributes.Contains("STRICT", StringComparison.Ordinal));
         }).OrderBy(function => function.Name, StringComparer.Ordinal).ToArray();
-        functions.Should().HaveCount(43, "the closed set includes three provider definers, one target transition guard, the federation connection guard, the operator resolver, the identity authority key guard, "
+        functions.Should().HaveCount(47, "the closed set includes four creation receipt functions, three provider definers, one target transition guard, the federation connection guard, the operator resolver, the identity authority key guard, "
             + "the four data-request guards, their chunk and completed-export completeness checks, three canonical parent-scope checks, the retained own data-request scope definer, "
             + "the request guard's User status witness, the delayed provider mirror's subject status and the erasure administrator standing read");
-        functions.Count(function => function.Definer).Should().Be(20);
+        functions.Count(function => function.Definer).Should().Be(24);
         functions.Single(function => function.Name == "fn_data_request_administrator_standing").Signature
             .Should().Be("public.fn_data_request_administrator_standing(uuid,uuid)");
         functions.Single(function => function.Name == "fn_data_request_administrator_standing").ReturnType
@@ -429,8 +432,8 @@ public sealed partial class GlobalIdentitySchemaTests
         functions.Single(function => function.Name == "fn_tenancy_own_field_consent_scope").Signature
             .Should().Be("public.fn_tenancy_own_field_consent_scope(uuid,uuid,uuid,text,uuid,uuid,integer)",
                 nameof(MembershipFieldConsentStorageTests.Definer_scope_is_subject_and_host_capped_with_a_closed_bounded_interface));
-        functions.SelectMany(function => function.Triggers).Should().HaveCount(40,
-            "the data-request functions add four mutation guards, three deferred completeness triggers (the chunk pair and the "
+        functions.SelectMany(function => function.Triggers).Should().HaveCount(42,
+            "the Role and Tenant triggers capture insertions and the data-request functions add four mutation guards, three deferred completeness triggers (the chunk pair and the "
             + "completed export's artifact) and three parent-scope triggers; the closure adds no trigger");
         var globalNames = EffectiveFunctionDeclarations(migrationSql[0])
             .Select(match => match.Groups["name"].Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);

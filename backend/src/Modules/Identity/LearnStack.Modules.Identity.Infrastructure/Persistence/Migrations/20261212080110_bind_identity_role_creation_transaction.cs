@@ -8,43 +8,53 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations;
 [Migration("20261212080110_bind_identity_role_creation_transaction")]
 public sealed class bind_identity_role_creation_transaction : Migration
 {
-    protected override void Up(MigrationBuilder migrationBuilder) =>
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
         migrationBuilder.Sql("""
-            ALTER TABLE public.roles ADD COLUMN creation_xact_id xid8;
-            CREATE FUNCTION public.fn_identity_role_creation_xact() RETURNS trigger
-                LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $guard$
+            DO $preflight$
             BEGIN
-                IF TG_OP = 'INSERT' THEN
-                    NEW.creation_xact_id := pg_current_xact_id();
-                ELSIF NEW.creation_xact_id IS DISTINCT FROM OLD.creation_xact_id THEN
-                    RAISE EXCEPTION 'Identity Role creation transaction cannot change.' USING ERRCODE='23514';
+                IF NOT has_database_privilege(current_user, current_database(), 'TEMPORARY') THEN
+                    RAISE EXCEPTION 'Reapply the database role bootstrap before migrating creation witnesses.';
                 END IF;
+            END $preflight$;
+
+            CREATE FUNCTION public.fn_identity_capture_role_creation() RETURNS trigger
+                LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $guard$
+            BEGIN
+                IF TG_RELID <> 'public.roles'::regclass OR TG_OP <> 'INSERT' THEN
+                    RAISE EXCEPTION 'Identity Role creation witness source refused.' USING ERRCODE='23514';
+                END IF;
+                IF to_regclass('pg_temp.ls_role_creations') IS NULL THEN
+                    CREATE TEMP TABLE pg_temp.ls_role_creations
+                        (id uuid PRIMARY KEY, xact_id xid8 NOT NULL) ON COMMIT DROP;
+                ELSIF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid=to_regclass('pg_temp.ls_role_creations')
+                    AND relowner=current_user::regrole AND relnamespace=pg_my_temp_schema()
+                    AND relpersistence='t' AND relkind='r') THEN
+                    RAISE EXCEPTION 'Identity Role creation witness storage refused.' USING ERRCODE='23514';
+                END IF;
+                INSERT INTO pg_temp.ls_role_creations (id, xact_id) VALUES (NEW.id, pg_current_xact_id());
                 RETURN NEW;
             END $guard$;
-            REVOKE ALL ON FUNCTION public.fn_identity_role_creation_xact() FROM PUBLIC;
-            CREATE TRIGGER tg_roles_creation_xact BEFORE INSERT OR UPDATE ON public.roles
-                FOR EACH ROW EXECUTE FUNCTION public.fn_identity_role_creation_xact();
+            REVOKE ALL ON FUNCTION public.fn_identity_capture_role_creation() FROM PUBLIC;
+            CREATE TRIGGER tg_roles_a_capture_creation AFTER INSERT ON public.roles
+                FOR EACH ROW EXECUTE FUNCTION public.fn_identity_capture_role_creation();
 
-            DO $migration$
-            DECLARE
-                guard regprocedure;
-                definition text;
-                previous constant text := 'role.xmin = pg_current_xact_id()::text::xid';
-                witness constant text := 'COALESCE(role.creation_xact_id = pg_current_xact_id(), false)';
+            CREATE FUNCTION public.fn_identity_role_created_in_xact(target uuid) RETURNS boolean
+                LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $guard$
             BEGIN
-                FOREACH guard IN ARRAY ARRAY[
-                    'public.fn_identity_complete_graph_guard()'::regprocedure,
-                    'public.fn_identity_contextual_mutation_guard()'::regprocedure
-                ] LOOP
-                    definition := pg_get_functiondef(guard);
-                    IF cardinality(string_to_array(definition, previous)) <> 2 THEN
-                        RAISE EXCEPTION 'The installed Identity transaction witness differs from its expected definition.';
-                    END IF;
-                    EXECUTE replace(definition, previous, witness);
-                END LOOP;
-            END
-            $migration$;
+                IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid=to_regclass('pg_temp.ls_role_creations')
+                    AND relowner=current_user::regrole AND relnamespace=pg_my_temp_schema()
+                    AND relpersistence='t' AND relkind='r') THEN
+                    RETURN false;
+                END IF;
+                RETURN EXISTS (SELECT 1 FROM pg_temp.ls_role_creations
+                    WHERE id=target AND xact_id=pg_current_xact_id());
+            END $guard$;
+            REVOKE ALL ON FUNCTION public.fn_identity_role_created_in_xact(uuid) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION public.fn_identity_role_created_in_xact(uuid) TO learnstack_app;
             """);
+        ContextualIdentityStorageDdl.BindRoleCreation(migrationBuilder);
+    }
 
     protected override void Down(MigrationBuilder migrationBuilder) =>
         throw new NotSupportedException("Identity transaction witnesses require a reviewed forward migration.");

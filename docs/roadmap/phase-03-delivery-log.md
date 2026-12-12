@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 312 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 348 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -566,6 +566,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 Step 1 — Review round 2 and local closeout (2026-12-12)](#p03-11-step-1--review-round-2-and-local-closeout-2026-12-12) — 20 lines
   - [P03-11 Step 2 — Hold ordering and bounded recovery (2026-12-12)](#p03-11-step-2--hold-ordering-and-bounded-recovery-2026-12-12) — 29 lines
   - [P03-11 Step 2 — Review round 1 corrections (2026-12-12)](#p03-11-step-2--review-round-1-corrections-2026-12-12) — 28 lines
+  - [P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)](#p03-11-step-2--review-round-2-and-recovery-closeout-2026-12-12) — 36 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27193,3 +27194,39 @@ and all 288 SDK tests passed. The focused storage census passed 117 cases
 and the final focused Architecture run passed 26 cases. The v2 change
 is carried on the local development branch as part of the integrated
 P03-11 release.
+
+### P03-11 Step 2 — Review round 2 and recovery closeout (2026-12-12)
+
+The second pair of reviewers checked the operator and SDK boundaries, mixed
+blockers, the hold and closure transactions and the inherited creation
+exceptions. The mixed erasure and export case already exercises the
+required precedence in `ClosureFanOutTests`. Two corrections followed.
+
+- A logical restore can reuse a persisted transaction ID in a different
+  cluster. Role and Tenant creation now use migration-owner temporary
+  receipts from actual insertions. A receipt requires the current backend
+  and full transaction ID. It disappears at commit or rollback and adds
+  no durable field to the restored data. Reapply the
+  [role bootstrap](../standards/05-database.md#database-roles) before
+  upgrading an existing database. The app and platform roles retain no
+  temporary-table creation privilege in the deployed database.
+- The exact blocker inspection commits the general platform security
+  event and its target-specific sensitive-read row together before the
+  read. A failed second write rolls back both. The structural test checks
+  the inspection's read, fence and reread separately from the two
+  Finalize acquisitions, with three additional planted departures.
+
+The applied-function census compares the final compiled SQL bodies, owners,
+grants and trigger callers. It caught a redundant platform grant on the
+Identity receipt verifier, which was removed. The PostgreSQL proof covers
+a populated upgrade, equal low transaction-ID bits in different epochs,
+caller-owned temporary relations, rollback and connection reuse. CI-style
+Release compilation passed without warnings. All 5,116 Unit and 15 Contract
+tests passed. The expanded integration run passed 664 cases, followed by
+7 focused checks including the independent epoch control. All 90 focused
+Architecture cases passed on the corrected source. Documentation lint passed.
+
+The split recorded at Step 2 leaves the signed Audit projection as Step 3,
+retained access and the product journeys as Step 4, and the integrated
+exit proof as Step 5. The acceptance criteria and hosted evidence
+requirements are unchanged.

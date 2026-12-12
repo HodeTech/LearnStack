@@ -53,7 +53,7 @@ public sealed partial class IdentityMembershipTests
             await store.ValidateGraphAsync();
             unit.IsRollbackOnly.Should().BeFalse();
             (await ScalarAsync<bool>((NpgsqlConnection)unit.Connection, (NpgsqlTransaction)unit.Transaction!,
-                "SELECT creation_xact_id=pg_current_xact_id() FROM public.roles WHERE id=@id", ("id", id.Value))).Should().BeTrue();
+                "SELECT public.fn_identity_role_created_in_xact(@id)", ("id", id.Value))).Should().BeTrue();
         }
         else if (outcome == "constraint")
         {

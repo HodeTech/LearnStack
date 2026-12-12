@@ -102,6 +102,12 @@ public sealed class IdentityPlatformFenceConventionTests
     }
 
     [Theory]
+    [InlineData("inspection without the User fence", "var fences = await PlatformIdentityFences.AcquireUserAsync(handle, subject, cancellationToken);",
+        "var fences = (PlatformIdentityFenceSet)null!;")]
+    [InlineData("inspection skips the fenced read", "var current = await handle.QueryAsync(ReadBlockerRequest, [id], ReadBlockerClosure, cancellationToken);",
+        "var current = found;")]
+    [InlineData("inspection takes a second lock", "var fences = await PlatformIdentityFences.AcquireUserAsync(handle, subject, cancellationToken);",
+        "var fences = await PlatformIdentityFences.AcquireUserAsync(handle, subject, cancellationToken); await PlatformIdentityFences.AcquireUserAsync(handle, subject, cancellationToken);")]
     [InlineData("no second acquisition", "var again = await PlatformIdentityFences.AcquireAsync(handle, request.Subject, request.Tenant, cancellationToken);",
         "var again = fences;")]
     [InlineData("the first acquisition after the checkpoint", "var fences = await PlatformIdentityFences.AcquireUserAsync(handle, request.Subject, cancellationToken);",
@@ -132,13 +138,26 @@ public sealed class IdentityPlatformFenceConventionTests
     /// </summary>
     private static List<string> FinalizeViolations(string source)
     {
-        var code = SourceText.WithoutWhitespace(SourceText.WithoutComments(source));
+        var all = SourceText.WithoutWhitespace(SourceText.WithoutComments(source));
         var violations = new List<string>();
+        var inspectionStart = all.IndexOf("publicasyncTask<ClosureBlockerInspection>ReadBlockersAsync(", StringComparison.Ordinal);
+        var finalizeStart = all.IndexOf("publicasyncTask<ClosureFinalizeResult>FinalizeAsync(", StringComparison.Ordinal);
+        if (inspectionStart < 0 || finalizeStart <= inspectionStart) return ["missing inspection or Finalize boundary"];
+        var inspection = all[inspectionStart..finalizeStart];
+        const string InspectUser = "awaitPlatformIdentityFences.AcquireUserAsync(handle,subject,cancellationToken);";
+        const string Read = "awaithandle.QueryAsync(ReadBlockerRequest,[id],ReadBlockerClosure,cancellationToken);";
+        var fence = inspection.IndexOf(InspectUser, StringComparison.Ordinal);
+        var current = inspection.LastIndexOf(Read, StringComparison.Ordinal);
+        if (CountOf(inspection, "PlatformIdentityFences.Acquire") != 1 || CountOf(inspection, Read) != 2
+            || inspection.IndexOf(Read, StringComparison.Ordinal) >= fence || fence >= current
+            || current >= inspection.IndexOf("awaitReadinessAsync(handle,subject,floor,fences.Groups,cancellationToken);", StringComparison.Ordinal))
+            violations.Add("inspection must read the subject, acquire the User fence once, reread and check readiness");
+        var code = all.Remove(inspectionStart, finalizeStart - inspectionStart);
         const string AcquireUser = "awaitPlatformIdentityFences.AcquireUserAsync(handle,request.Subject,cancellationToken);";
         const string Acquire = "awaitPlatformIdentityFences.AcquireAsync(handle,request.Subject,request.Tenant,cancellationToken);";
         if (CountOf(code, AcquireUser) != 1 || CountOf(code, Acquire) != 1 || CountOf(code, "PlatformIdentityFences.Acquire") != 2)
             violations.Add("Finalize takes the User fence alone once and every fence once, through the acquirer, once a transaction");
-        if (System.Text.RegularExpressions.Regex.IsMatch(code, "advisory|IdentityAdvisoryLockKey", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        if (System.Text.RegularExpressions.Regex.IsMatch(all, "advisory|IdentityAdvisoryLockKey", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             violations.Add("Finalize takes no advisory key and derives no lock key itself");
 
         string[] order =

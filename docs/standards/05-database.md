@@ -1026,6 +1026,15 @@ the fence omits and without which the grants add nothing: measured,
 an **unset** variable leaves the placeholder unbound and aborts init rather than
 creating a passwordless superuser-adjacent role — failing loud is the point.
 
+Only the migration owner receives `TEMPORARY` for the transaction-local
+Role and Tenant creation receipts. The bootstrap revokes that privilege
+from the runtime roles. Before upgrading an existing database, reapply
+the role script as its administrator with the deployment's current role
+configuration. The creation migrations refuse a missing owner grant.
+[ADR-0073](../decisions/0073-scoped-membership-and-identity-data-foundation.md)
+and [ADR-0042](../decisions/0042-tenant-provisioning-cross-aggregate-transaction.md) retain their
+original creation boundaries.
+
 The shipped script also creates the two confined roles after the four, with the same
 shape and `NOINHERIT NOBYPASSRLS` (`ingress_pw` and `rebind_pw`), converges their
 attributes, revokes every membership either holds or is granted, and adds both to the
@@ -1052,6 +1061,7 @@ CREATE ROLE learnstack_outbox_admin LOGIN PASSWORD :'outbox_pw'    BYPASSRLS;
 \getenv db POSTGRES_DB
 GRANT CONNECT ON DATABASE :"db"
     TO learnstack_migration, learnstack_app, learnstack_platform, learnstack_outbox_admin;
+GRANT TEMPORARY ON DATABASE :"db" TO learnstack_migration;
 
 -- Since PostgreSQL 15 the public schema no longer grants CREATE to PUBLIC, and the
 -- schema is owned by pg_database_owner. Without the CREATE grant below the first
@@ -5113,11 +5123,15 @@ their independent bounded ownership after caller cancellation.
 The closed `ContextualIdentityStorageControl` saves one complete Role or Membership
 graph on that owner. During only that tracked save it suspends EF's automatic
 savepoints, restoring the previous flag in `finally`; every save failure poisons
-the whole unit. No partial repair or save retry is admitted. The Role's insertion
-trigger stamps the full `xid8` in `creation_xact_id` and preserves it on every
-update. Both initial-Role guards compare that witness with the current top
-transaction. Retained rows that predate the witness have no fresh-creation
-authority. Ordinary module contexts and global binding saves retain automatic
+the whole unit. No partial repair or save retry is admitted. The Role's `AFTER INSERT` trigger records its ID and full
+`xid8` in an owner-private temporary table with `ON COMMIT DROP`.
+Only an actual insertion issues a receipt. Both initial-Role guards query
+`fn_identity_role_created_in_xact`, executable by the app role. The capture
+and verification functions use the migration owner and a fixed
+`pg_catalog` search path. Both check the local temporary schema,
+relation kind and owner. Neither commit nor rollback leaves a receipt.
+A retained Role cannot regain initial authority after logical restore,
+connection reuse or a transaction ID wrap. Ordinary module contexts and global binding saves retain automatic
 savepoints. The exact adapter/caller census and real success,
 constraint-failure and cancellation controls prove restoration, full rollback
 and the unchanged sibling-context default. The common coordinator still owns
@@ -5322,10 +5336,12 @@ same Tenant's Active, nondeleted Organization. Initial provisioning retains its
 untouched version-zero creation shape and temporary NULL/default sequence in
 one transaction. Every retained NULL-default Tenant UPDATE, including an
 unchanged-default no-op or version/stamp reset, requires the exclusive fence
-before returning. The Tenant insertion trigger stamps the full transaction ID in
-`creation_xact_id`. Updates preserve it. Initial completion compares that value
-with the current `xid8`, so frozen rows with matching low bits from another epoch
-cannot reuse the creation exception. Deployment preflight refuses an invalid established default
+before returning. The Tenant `AFTER INSERT` trigger uses the same
+transaction-local receipt rules as Role creation, in a separate
+Tenancy-owned temporary relation. The application and platform writers
+can call `fn_tenancy_tenant_created_in_xact` to check the exact ID on
+their own backend. They cannot issue a receipt or retain it for a later
+transaction. Deployment preflight refuses an invalid established default
 without repair. The migration owner temporarily disables the two tables' RLS
 under transaction-held DDL locks to inspect retained rows, restores ENABLE/FORCE
 before commit, and rolls the whole change back on refusal. Runtime queries never
@@ -5753,7 +5769,9 @@ definer and the fifteenth logical tenant setter, implemented by the same four ph
 writers. The [User status witness](#the-user-status-witness) of the data-request guard
 is the eighteenth definer; it adds no logical tenant setter. The
 [delayed mirror's subject status](#the-delayed-mirrors-subject-status) is the nineteenth
-definer; it adds no logical tenant setter either. The operator act executor
+definer. Administrator standing adds one, and the transaction-local
+Role and Tenant receipts each add a capture trigger function and a verifier.
+None of these functions adds a logical tenant setter. The operator act executor
 that installs an operator act's resolved context is a fifth logical writer of the
 context accessor, beside the four of
 [ADR-0036 Amendment 2](../decisions/0036-tenant-resolution-trusted-inputs.md) (the Hub

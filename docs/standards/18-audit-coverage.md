@@ -257,8 +257,12 @@ will raise them — which this standard requires it to do.
   and carry no ticket and no tenant-authored text. The operator data-request
   operations of [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md)
   § 8 and [ADR-0108](../decisions/0108-privileged-audit-redaction.md) are `(off-path)`
-  too: `platform.data_request.inspect` is audited by the platform scope's entry row,
-  and `audit.redaction.apply` writes one result row under the request's real tenant,
+  too. The platform scope records its security entry for every inspection. An
+  exact closure blocker read also requires a `platform.data_request.inspect`
+  sensitive-read row in the same transaction before disclosure, with the target
+  method, route template and request ID
+  ([ADR-0109](../decisions/0109-subject-data-request-scope-and-recovery.md)).
+  `audit.redaction.apply` writes one result row under the request's real tenant,
   with no actor, no ticket and the operator attribution in `metadata`, on the
   transaction that redacts the audit rows and completes the request. A global account
   closure's acts are `(off-path)` in the same way, and their rows name the platform

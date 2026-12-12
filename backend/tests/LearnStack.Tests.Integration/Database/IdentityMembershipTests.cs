@@ -261,6 +261,8 @@ public sealed partial class IdentityMembershipTests(IdentityMembershipFixture fi
             (await validate.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("P0304");
             await bad.RollbackAsync();
         }
+        const string noReceipt = "SELECT to_regclass('pg_temp.ls_role_creations') IS NULL AND NOT public.fn_identity_role_created_in_xact(@id)";
+        (await ScalarAsync<bool>(app, null, noReceipt, ("id", role))).Should().BeTrue("the failed graph rolled back");
         await using (var initial = await app.BeginTransactionAsync())
         {
             await ScopeAsync(app, initial, tenant);
@@ -269,8 +271,12 @@ public sealed partial class IdentityMembershipTests(IdentityMembershipFixture fi
                 "INSERT INTO public.roles(id,tenant_id,built_in_key,permission_scope,created_at,created_by) VALUES(@role,@tenant,'Instructor','Tenant',clock_timestamp(),@actor)",
                 ("role", role), ("tenant", tenant), ("actor", UserId.SystemActor.Value));
             await ExecuteAsync(app, initial, "SET CONSTRAINTS ALL IMMEDIATE");
+            (await ScalarAsync<bool>(app, initial, "SELECT public.fn_identity_role_created_in_xact(@id)", ("id", role))).Should().BeTrue();
+            await using var peer = await OpenAsync();
+            (await ScalarAsync<bool>(peer, null, noReceipt, ("id", role))).Should().BeTrue();
             await initial.CommitAsync();
         }
+        (await ScalarAsync<bool>(app, null, noReceipt, ("id", role))).Should().BeTrue("the same connection outlived the transaction");
         await using var repair = await app.BeginTransactionAsync();
         await ScopeAsync(app, repair, tenant);
         await LockAsync(app, repair, tenant, null, false);

@@ -352,8 +352,10 @@ request, a completed closure or a request of another kind returns `404`.
 | `erasure_required` | Repeat Begin to start an erasure for this group. |
 | `export_outstanding` | Repeat Begin to resume the group's erasure and export withdrawal. Check the group's recorded request outcome before retrying Finalize. |
 
-The read records the ticket on its required platform entry audit. The
-response contains request and group identifiers and closed reason codes.
+The scope commits the general platform entry and the sensitive-read audit
+together before the query. The latter records the method, route template and
+closure request ID. Both carry the supplied ticket. If either write fails,
+neither row commits and no blocker data is returned.
 
 ## Finalize
 

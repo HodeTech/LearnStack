@@ -104,10 +104,10 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
         (await CountAsync(connection, AuditFunctionQuery)).Should().Be(2L);
         (await CountAsync(connection, EducationFunctionQuery)).Should().Be(3L);
         (await CountAsync(connection, InboxFunctionQuery)).Should().Be(1L);
-        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(35L,
+        (await CountAsync(connection, IdentityFunctionQuery)).Should().Be(36L,
             "current Identity also installs three provider definers, one target transition guard, the federation connection guard, the operator subject resolver, the authority key guard, "
             + "the four data-request guards with their chunk and completed-export completeness checks, the retained own data-request scope definer, "
-            + "the request guard's User status witness and the delayed provider mirror's subject status");
+            + "the request guard's User status witness the delayed provider mirror's subject status and the Role creation capture and verification functions");
         await _fixture.AssertCurrentHeadsRefuseReversalAsync();
         await EducationSchemaSeed.SeedAsync(_fixture.Postgres.AppConnectionString);
         await using var app = await PostgresFixture.OpenAsync(_fixture.Postgres.AppConnectionString);

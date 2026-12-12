@@ -149,6 +149,11 @@ GRANT CONNECT ON DATABASE :"db"
     TO learnstack_migration, learnstack_app, learnstack_platform, learnstack_outbox_admin, learnstack_identity_ingress,
        learnstack_identity_rebind;
 
+-- Transaction-scoped creation receipts belong only to the trigger owner.
+REVOKE TEMPORARY ON DATABASE :"db" FROM learnstack_app, learnstack_platform, learnstack_outbox_admin,
+    learnstack_identity_ingress, learnstack_identity_rebind;
+GRANT TEMPORARY ON DATABASE :"db" TO learnstack_migration;
+
 -- Since PostgreSQL 15 the public schema no longer grants CREATE to PUBLIC, and
 -- the schema is owned by pg_database_owner. Without the CREATE grant below the
 -- first migration fails with "permission denied for schema public" — and the

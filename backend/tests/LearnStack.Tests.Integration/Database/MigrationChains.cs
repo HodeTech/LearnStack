@@ -53,10 +53,14 @@ internal static class MigrationChains
         return ApplyAsync(migrationConnectionString, platformTargetMigration, identityTargetMigration);
     }
 
+    public static Task ApplyBeforeCreationWitnessesAsync(string migrationConnectionString) =>
+        ApplyAsync(migrationConnectionString, null, "20261212080036_admit_export_hold_refusal",
+            "20261109230237_membership_field_consent_evidence");
+
     private static async Task ApplyAsync(string migrationConnectionString, string? platformTargetMigration,
-        string? identityTargetMigration = null)
+        string? identityTargetMigration = null, string? tenancyTargetMigration = null)
     {
-        await ApplyTenancyAsync(migrationConnectionString);
+        await ApplyTenancyAsync(migrationConnectionString, tenancyTargetMigration);
 
         await using (var platform = new PlatformDbContext(
             Options<PlatformDbContext>(migrationConnectionString, PlatformDbContextFactory.HistoryTable)))
@@ -101,12 +105,13 @@ internal static class MigrationChains
     }
 
     /// <summary>Installs the shared scope function before a dependent chain is tested alone.</summary>
-    public static async Task ApplyTenancyAsync(string migrationConnectionString)
+    public static async Task ApplyTenancyAsync(string migrationConnectionString, string? targetMigration = null)
     {
         await using var tenancy = new TenancyDbContext(
             Options<TenancyDbContext>(migrationConnectionString, TenancyDbContextFactory.HistoryTable),
             StaticTenantContextAccessor.Unresolved);
-        await tenancy.Database.MigrateAsync();
+        if (targetMigration is null) await tenancy.Database.MigrateAsync();
+        else await tenancy.GetService<IMigrator>().MigrateAsync(targetMigration);
     }
 
     /// <summary>The history table every chain declares, for a fixture that counts them.</summary>

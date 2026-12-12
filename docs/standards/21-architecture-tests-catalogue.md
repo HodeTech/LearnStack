@@ -2787,6 +2787,9 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   `AcquireAsync` once, names no advisory lock and derives no lock key, and in order
   takes the User fence alone, redacts, writes its intent checkpoint, calls the
   provider, takes every fence and only then moves the User to Closed.
+  The separate [blocker inspection](../decisions/0109-subject-data-request-scope-and-recovery.md)
+  reads the subject, takes the User fence once, reads the same request
+  again and evaluates readiness under that fence.
 - **Why it matters:** the first transaction moves no User and no request, so the User
   key alone keeps its participant set fixed and no participant tenant's identity writes
   wait for its redaction; its key ends at the checkpoint's commit, so a Finalize that
@@ -2796,7 +2799,7 @@ Implemented requires nonempty production subjects and dirty/clean controls.
 - **Source:**
   [ADR-0107](../decisions/0107-data-request-fulfillment-and-account-closure.md) § 7;
   [Database Standards § The closure's fences](05-database.md#the-closures-fences).
-- **Type:** xUnit — source scan with five planted departures
+- **Type:** xUnit — source scan with eight planted departures
   (`The_Finalize_Census_Finds_A_Planted_Departure`); the behaviour is proven on
   PostgreSQL by `AccountClosureFinalizeTests`, whose second transaction the `users`
   trigger exception refuses without its own keys. **Kind:** structural.

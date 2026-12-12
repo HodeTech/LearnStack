@@ -28,20 +28,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence.Migrations
                 table: "data_subject_requests",
                 sql: "((kind = 'export' AND status IN ('requested','fulfilling','completed','blocked','failed','cancelled'))\nOR (kind = 'erasure' AND status IN ('scheduled','fulfilling','awaiting_privileged_step','completed','blocked','failed','cancelled'))\nOR (kind = 'closure' AND status IN ('scheduled','fulfilling','completed','cancelled'))) IS TRUE");
 
-            migrationBuilder.Sql("""
-                DO $migration$
-                DECLARE
-                    definition text;
-                    old_arrow constant text := $arrow$(OLD.status = 'fulfilling' AND NEW.status IN ('completed','failed'))))$arrow$;
-                    new_arrow constant text := $arrow$(OLD.status = 'fulfilling' AND NEW.status IN ('completed','failed','blocked'))))$arrow$;
-                BEGIN
-                    definition := pg_get_functiondef('public.fn_identity_data_request_guard()'::regprocedure);
-                    IF cardinality(string_to_array(definition, old_arrow)) <> 2 THEN
-                        RAISE EXCEPTION 'The installed export guard differs from the expected transition.';
-                    END IF;
-                    EXECUTE replace(definition, old_arrow, new_arrow);
-                END $migration$;
-                """);
+            AccountClosureStorageDdl.AdmitExportHoldRefusal(migrationBuilder);
         }
 
         /// <inheritdoc />
