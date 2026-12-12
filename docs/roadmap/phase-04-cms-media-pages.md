@@ -1,16 +1,15 @@
 # Phase 04: Headless CMS, Page Builder, and Media Library
 
-> **Status (2026-12-03).** Entry preparation is complete; no implementation packet has
-> started. Phase 04 waits behind [Phase 03](phase-03-identity-admin.md)'s exit decision.
-> When Phase 03 exits, the decision register below is re-verified against `HEAD` before
-> the first decision pass, per [Decision Timing](README.md#decision-timing); gate state
-> lives in that register. The
-> [entry preparation](phase-04-delivery-log.md#entry-preparation-2026-12-03) records the
-> reconciliation and the maintainer's rendering boundary with Phase 06.
+> **Status (2026-12-12).** Entry preparation is complete. The
+> [Phase 03 exit](phase-03-identity-admin.md) satisfies the preceding phase
+> dependency. The [baseline check](phase-04-delivery-log.md#phase-03-exit-baseline-2026-12-12)
+> records the inherited contracts. No implementation packet has started.
+> Follow the [execution order](README.md#execution-order-after-phase-03) and
+> recheck the decision register against the current source when opening P04-1.
 >
 > | Packet | Title | State |
 > |---|---|---|
-> | P04-0 | Entry preparation | Complete — [reconciliation](phase-04-delivery-log.md#entry-preparation-2026-12-03) |
+> | P04-0 | Entry preparation | Complete — [reconciliation](phase-04-delivery-log.md#entry-preparation-2026-12-03) and [baseline check](phase-04-delivery-log.md#phase-03-exit-baseline-2026-12-12) |
 > | P04-1 | Customization lifecycle and protected writers | Not started |
 > | P04-2 | Tenant-defined page blocks | Not started |
 > | P04-3 | Content entries | Not started |
@@ -97,7 +96,7 @@ route activation is not the only decision boundary.
 
 | Packet | Result | Dependencies | Gates before the first affected writer |
 |---|---|---|---|
-| P04-0 | Reconciled plan, rendering boundary with Phase 06, packet boundaries, decision register and proof ownership | Phase 03 in progress; re-verified at its exit | Documentation preparation only; no runtime authority |
+| P04-0 | Reconciled plan, rendering boundary with Phase 06, packet boundaries, decision register and proof ownership | Recheck the baseline at Phase 03 exit | Documentation preparation only |
 | P04-1 | Customization revision lifecycle (revise, publish, deprecate, delete, rename and stranding guards), the first protected non-Seed Customization writers and their permission keys, the closed field-type and `x-language` sets, and the content-type Studio editor | Phase 03 exit | Phase 03 G20 before the first assignable key; G1, G3, G9, G12, G13 (Customization part), G14 (Customization part), G24 (first screen) |
 | P04-2 | `TenantPageBlock` aggregate and migration, this phase's Tier-1 block keys, the page-block quota, its cache family and the page-block editor | P04-1 | G2, G13 (page-block keys), G23 (its table), G24 (its editor) |
 | P04-3 | Content module: `ContentEntry` with draft and published states, translations and references, instance migration and the validating bulk importer, DSAR participation, module spec and entry editors | P04-1 | G4, G5, G13 (Content part), G14 (Content part), G19 (content-limit part), G21 (Content part), G23 (its tables), G24 (its editors) |
@@ -127,12 +126,11 @@ acceptance and vehicle.
 **Inherited dependency.**
 [Phase 03 G20](phase-03-identity-admin.md#the-decision-register) asks how the closed
 administration grant contract grows when the pinned OpenAPI gate refuses every further
-assignable permission key. Follow the gate state and any explicit transfer at
-Phase 03 exit. The accepted answer binds the first affected writer across the CMS
-and [marketplace](phase-09a-course-marketplace-pilot.md#inputs-and-timing) lanes.
-P04-1 is the first such consumer in this phase. If Phase 03 assigns the open gate
-to Phase 04, carry its row here and publish the answer for any earlier affected
-marketplace writer before it can proceed.
+assignable permission key. The Phase 03 register retains this decision.
+The first packet across CMS and [marketplace](phase-09a-course-marketplace-pilot.md#inputs-and-timing)
+to add an assignable key or change the grant unions must obtain and apply
+the maintainer's decision before the change. P04-1 is the first such consumer
+in this phase.
 
 | Gate | Question | Existing boundary / required answer | First consumer | Vehicle | Status |
 |---|---|---|---|---|---|
@@ -159,15 +157,15 @@ marketplace writer before it can proceed.
 | G21 | How do this phase's person-referencing stores join DSAR? | [ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants): every module that adds a table holding a person reference registers a participant and a locator before its first writer, and the census covers every classified module; ADR-0107's implementation notes put each new table in the durable asynchronous store inventory or its exclusion list; [Data Protection](../architecture/23-data-protection.md) expects this phase's first PII categories. Uploaded bytes, file names and EXIF/GPS need a classification and an export and erasure treatment | First person-referencing table per module (P04-3, P04-4, P04-6) | Data Protection and module specs; ADR-0107 amendment if the contract changes | Open |
 | G22 | Who owns the tenant-side custom-domain submission surface? | [ADR-0022](../decisions/0022-custom-domain-tls.md), [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) (`POST /api/v1/internal/tenants/{id}/custom-domains` through `IHubTenantSync`) and [Architecture 27](../architecture/27-custom-domain-tls.md) §§ 8 and 11 place a Studio submission screen in this phase; [Phase 06 § screen ownership](phase-06-renderer-admin-studio.md#admin-studio--screen-ownership) places registration in the operator portal and gives Studio read-only status. Neither `IHubTenantSync` nor the Hub endpoint is implemented. Decide the owner with the Hub | Any tenant custom-domain surface; answered no later than P04-6's decision pass, so that a surface assigned here lands in a named packet before exit | ADR-0022 amendment with the Hub, or a packet under the existing ADRs; the Phase 06 row | Open |
 | G23 | Which new aggregates are `[OrganizationScoped]`? | Decides columns, RLS policies ([Database Standards](../standards/05-database.md)) and query filters for every new table; slug keys stay flat ([§ Localization and Slug Uniqueness](#localization-and-slug-uniqueness)) | Each first migration, P04-2 to P04-7 | Database Standards table classes; module specs | Open |
-| G24 | How do this phase's Studio editors and uploads reach the API? | The native BFF admits closed unions (`BFF_POST_PATHS`, `NativeOperation`, `PageView`) under 16 KiB input and 256 KiB response bounds and per-visitor budgets; each earlier Studio surface was admitted by its own decision ([ADR-0078](../decisions/0078-native-session-scope-and-self-entry.md), [ADR-0079](../decisions/0079-bounded-identity-administration.md)); [Frontend Architecture § Admin Studio](../standards/07-frontend-architecture.md#admin-studio) leaves data-heavy editors to their owning phase's admission | P04-1 first CMS Studio screen; each later editor packet for its own operations (P04-2 to P04-4, P04-6); upload part P04-6 | New ADR in the ADR-0078/0079 class | Open |
+| G24 | How do this phase's Studio editors and uploads reach the API? | The native BFF admits closed unions (`BFF_POST_PATHS`, `NativeOperation`, `PageView`) with 16 KiB input, 256 KiB default responses and per-visitor budgets ([ADR-0078](../decisions/0078-native-session-scope-and-self-entry.md), [ADR-0079](../decisions/0079-bounded-identity-administration.md)). [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md#download-contract) allows 1.5 MiB only for two export batch responses. [Frontend Architecture § Admin Studio](../standards/07-frontend-architecture.md#admin-studio) requires separate admission for data-heavy editors. | P04-1 first CMS Studio screen and each later editor in P04-2 to P04-4 and P04-6, including uploads | New ADR in the ADR-0078/0079 class | Open |
 | G25 | Which real subjects and journeys prove phase exit? | Every deliverable and criterion with actual subjects on both seed tenants, the [vertical-slice](../architecture/19-mvp-vertical-slice.md) re-run, inherited catalogue obligations without skips or empty censuses, accessibility evidence per UI packet and complete source-bound CI evidence, indexed in a `phase-04-exit-evidence.md`. The [seed-tenant workflow](../../.claude/skills/seed-tenant/SKILL.md) expects this phase's CMS shapes in the Seeder, which converges through the request pipeline; decide which shapes it seeds for the two tenants and which stay test fixtures | The first packet that seeds a CMS shape; P04-9; packets retain their own proof | Phase package and exit evidence index | Open |
 | G26 | How does CI absorb this phase's suites and fixtures? | [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md) records twelve ordinary shards as the Accepted upper count; fixture images are pulled inside a bounded setup window; no object-storage or ffmpeg fixture exists | The first packet whose suites exceed the accepted shard plan or add a fixture image | ADR-0063/0105 successor where a bound changes; the shard plan | Open |
 
 ### Entry and activation boundaries
 
-- P04-1 opens only after Phase 03 exits and this register is re-verified. Its first
-  commit accepts G1, G3, G9, G12, the Customization parts of G13 and G14 and the
-  first-screen part of G24; Phase 03 G20 is Accepted before its first assignable key.
+- Re-verify this register before P04-1's decision pass. Its first commit records
+  acceptance of G1, G3, G9, G12, the Customization parts of G13 and G14 and the
+  first-screen part of G24. Apply Phase 03 G20 before the first affected change.
 - No table, permission key, active sink, public route, job definition or Studio screen
   lands before its gate is Accepted. A dormant adapter or an unused migration is a first
   writer.

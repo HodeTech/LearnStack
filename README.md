@@ -43,11 +43,12 @@ publish, teach and get paid. Expansion depends on what the pilot proves.
 - **Available in the local demo.** Explore the English school and yoga studio,
   each with its own branding, locales, catalog, course pages and lesson pages.
   [Two-site delivery](docs/roadmap/phase-02d-walking-skeleton.md)
-- **Tenant account and admin foundations.** Tenant isolation, identity and initial
-  Studio and account workflows are implemented. See the
-  [Phase 03 status](docs/roadmap/phase-03-identity-admin.md) for delivery details.
-- **On the roadmap.** Shared portals, booking, the in-app classroom and paid
-  marketplace checkout are planned.
+- **Account and administration.** [Phase 03](docs/roadmap/phase-03-identity-admin.md)
+  delivers tenant membership, roles, invitations, Studio administration,
+  personal data requests and account closure.
+- **Next decision.** [Marketplace pilot feasibility](docs/roadmap/phase-09a-course-marketplace-pilot.md)
+  covers one paid, scheduled one-to-one lesson and the seller and payment
+  arrangements needed to deliver it. Booking, classroom and checkout remain planned.
   [Execution order](docs/roadmap/README.md#execution-order-after-phase-03)
 
 ## Quickstart

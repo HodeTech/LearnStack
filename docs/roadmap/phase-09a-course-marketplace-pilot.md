@@ -60,17 +60,17 @@ owns proposed domain, data, operations and recovery boundaries.
 
 ### Inputs and timing
 
-- P09a-0 can prepare alongside final [Phase 03](phase-03-identity-admin.md)
-  closure. Its implementation decisions use the verified Phase 03 baseline
-  and [Decision Timing](README.md#decision-timing). On entry, create the Phase 09a
+- P09a-0 starts from the [verified Phase 03 baseline](phase-03-exit-evidence.md#phase-exit-conditions)
+  under [Decision Timing](README.md#decision-timing). On entry, create the Phase 09a
   delivery log for the dated scope, gate and evidence records, link it from Status
-  and generate its index with `make docs-index`. An implementation go decision needs explicit ADR-0049
-  acceptance and named downstream owners. Each downstream gate still closes before
+  and generate its index with `make docs-index`. Proceeding requires explicit
+  acceptance of ADR-0049 and M1 for the selected scope, with named downstream
+  owners. Each downstream gate still closes before
   its own affected writer or activation.
   Before a Marketplace operation adds an assignable permission key or changes the
-  closed administration-grant unions, apply the accepted
-  [Phase 03 G20 disposition](phase-03-identity-admin.md#the-decision-register)
-  through its named owner. Marketplace staff admission remains a separate decision.
+  closed administration-grant unions, obtain and apply the maintainer's
+  [Phase 03 G20 decision](phase-03-identity-admin.md#the-decision-register).
+  Marketplace staff admission remains a separate decision.
 - P09a-1 and P09a-2 can develop against an agreed public projection/admission
   boundary and show approved test data on staging. Live public activation requires
   both the public-read contract and working seller admission, moderation, consent
@@ -145,7 +145,7 @@ the applicable gate consequences.
 
 | Packet | Contents | Entry or activation boundary |
 |---|---|---|
-| P09a-0 | Decision scope, verified feasibility and sequencing record with ADR-0049 disposition, named owners and the first delivery log entry | Preparation can start during Phase 03 closeout. Record the verified Phase 03 baseline and an explicit proceed, re-scope or stop outcome. Proceed requires accepted ADR-0049 and M1 with the approved scope. Downstream gates remain separate. |
+| P09a-0 | Decision scope, verified feasibility and sequencing record with ADR-0049 disposition, named owners and the first delivery log entry | Record the verified Phase 03 baseline and an explicit proceed, re-scope or stop outcome. Proceed requires accepted ADR-0049 and M1 with the approved scope. Downstream gates remain separate. |
 | P09a-1 | Approved public profile/listing projection and basic discovery, with a bounded test or staging audience | P09a-0 scope and applicable M3/M5/M6 decisions before first affected code. Public activation also requires P09a-2 admission and withdrawal and applicable host and readiness decisions. Booking-backed offers require M2 before their first writer |
 | P09a-2 | Individual and institutional seller application, moderation, staff/support permissions and participation control | P09a-0 scope and applicable M4/M5/M9 decisions. Coordinate the public projection and publication handoff with P09a-1 |
 | P09a-3 | Single-seller standalone lesson offer/checkout, shared booking capacity, attributed delivery, refunds, payables, payouts and reconciliation | Cross-phase first-writer decisions above and the accepted 08a/08b/08c/09 handoffs before their use. Qualify full success and failure flows with controlled provider inputs before live operation. |

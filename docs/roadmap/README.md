@@ -43,14 +43,14 @@ not deferred to the showcase phase.
 
 ## Execution Order After Phase 03
 
-**Start with the [Phase 09a decision pass](phase-09a-course-marketplace-pilot.md#proposed-packets)
-once [Phase 03 exits](phase-03-identity-admin.md#phase-exit-decision).** Phase 03
-closure is the planning baseline. Its own Status block and exit evidence determine
-actual closure. Feasibility preparation can use the Phase 03 closeout window.
+**Start with the [Phase 09a decision pass](phase-09a-course-marketplace-pilot.md#proposed-packets).**
+Use the [verified Phase 03 baseline](phase-03-exit-evidence.md#phase-exit-conditions)
+to scope the pilot and its dependencies.
 Phase 09a and [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md)
 remain Proposed. Contract acceptance and the applicable first-writer gates
-control which implementation can start, including the Phase 03 G20 disposition
-before any affected administration-grant change.
+control which implementation can start. Resolve
+[Phase 03 G20](phase-03-identity-admin.md#the-decision-register) before the
+first affected administration-grant change across either track.
 
 The first product milestone is one paid, scheduled, standalone online one-to-one
 lesson delivered in LearnStack. The initial planning scope is one seller per
@@ -95,8 +95,8 @@ work eligible under its own entry conditions.
   — **complete and merged — 2026-10-25**. Its Status block owns packet state and
   links the merge closeout and individual exit evidence.
 - [Phase 03: Identity Domain, Authorization, and Admin Foundation](phase-03-identity-admin.md)
-  — its Status block owns current packet state. Its packet plan and decision
-  register define dependencies and first-writer boundaries. The
+  — **complete and merged — 2026-12-12** through PR #49. Its Status block
+  links the packet closeouts. The
   [exit evidence](phase-03-exit-evidence.md) maps each condition to its proof.
 - [Phase 04: Headless CMS, Page Builder, and Media Library](phase-04-cms-media-pages.md)
   — its Status block owns packet state; its decision register holds the gates each

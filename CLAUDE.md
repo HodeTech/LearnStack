@@ -43,12 +43,15 @@ repository holds only LearnStack's side of the boundary, in
 
 ## What state this is in
 
-**Phase 01, Phase 02a, Phase 02d and Phase 02b are complete; Phase 03 is in progress.**
+**Phases 01, 02a, 02d, 02b and 03 are complete.** The
+[execution order](docs/roadmap/README.md#execution-order-after-phase-03)
+prioritizes the [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md)
+scope and feasibility decisions. The pilot remains Proposed.
 [Phase 02d](docs/roadmap/phase-02d-walking-skeleton.md) owns the two-tenant walking
 skeleton. [Phase 02b](docs/roadmap/phase-02b-events-auth.md) owns the delivered
 events, background jobs, API authentication and session baseline.
-[Phase 03](docs/roadmap/phase-03-identity-admin.md) owns identity, membership and authorization work; its Status block records
-current packet state. Acceptance of a contract does not complete its implementation.
+[Phase 03](docs/roadmap/phase-03-identity-admin.md) supplies the identity,
+membership, authorization and account administration baseline.
 [Phase 06](docs/roadmap/phase-06-renderer-admin-studio.md) owns the full
 renderer/Studio expansion.
 
@@ -83,11 +86,13 @@ For any task, read in this order:
 5. [docs/standards/00-principles.md](docs/standards/00-principles.md) — the beliefs every other standard descends from.
 6. [docs/glossary.md](docs/glossary.md) — terminology; the single source of truth for project-specific terms.
 
-Then read the current phase and the completed baselines it stands on:
+Then read the relevant plan and the completed baselines it stands on:
 
-- [docs/roadmap/phase-03-identity-admin.md](docs/roadmap/phase-03-identity-admin.md) —
-  **the current phase**. Read its identity,
-  membership, authorization and first-writer decisions before planning code.
+- [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md) — pilot scope and
+  decision register under [ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md).
+- [Phase 04](docs/roadmap/phase-04-cms-media-pages.md) — CMS and media entry conditions.
+- [Phase 03](docs/roadmap/phase-03-identity-admin.md) — identity and authorization.
+  Read G20 before changing assignable permissions or grant unions.
 - [docs/roadmap/phase-02b-events-auth.md](docs/roadmap/phase-02b-events-auth.md) —
   complete. Its Status block owns packet state; its decision register owns
   gate state and links each Accepted decision package in the delivery log, which is
