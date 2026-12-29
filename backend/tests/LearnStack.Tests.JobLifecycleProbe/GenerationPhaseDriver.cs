@@ -307,7 +307,12 @@ internal static class GenerationPhaseDriver
     private sealed class RefusingAuditCatalog : IAuditCatalog
     {
         public IReadOnlyCollection<AuditCatalogEntry> All => [];
-        public bool TryGet(Type requestType, out AuditRegistration registration) => throw Refused();
+        public bool TryGet(Type requestType, out AuditRegistration registration)
+        {
+            // Admission snapshots the catalogue at construction. No synthetic request is admitted.
+            registration = null!;
+            return false;
+        }
         public bool TryGetOffPath(string operation, out AuditCatalogEntry entry) => throw Refused();
     }
 }

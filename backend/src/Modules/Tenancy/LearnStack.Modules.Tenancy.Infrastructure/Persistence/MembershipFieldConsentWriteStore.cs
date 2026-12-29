@@ -50,12 +50,11 @@ public sealed class MembershipFieldConsentWriteStore(TenancyDbContext db, IIdent
         {
             var state = await ReadStateAsync(_tuple, cancellationToken);
             var decision = MembershipFieldConsentTransition.Decide(state.Current, state.LatestGrant,
-                aggregate.PredecessorSequence, aggregate.PredecessorId, aggregate.State, DateTimeOffset.MaxValue);
+                aggregate.PredecessorSequence, aggregate.PredecessorId, aggregate.State);
             if (decision != MembershipFieldConsentTransitionDecision.Append)
                 throw new MembershipFieldConsentStorageException(decision switch
                 {
                     MembershipFieldConsentTransitionDecision.Stale => MembershipFieldConsentStorageFailure.Stale,
-                    MembershipFieldConsentTransitionDecision.GrantCooldown => MembershipFieldConsentStorageFailure.Cooldown,
                     _ => MembershipFieldConsentStorageFailure.State,
                 });
             RequirePlan(_plan);

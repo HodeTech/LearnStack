@@ -34,7 +34,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Jobs/HangfireSql/*.sql" />
     <!-- Distribute shared LGPL assemblies and the matching source/notice/replacement kit. -->
-    <Content Include="../../../third-party/hangfire/**/*" Link="third-party/hangfire/%(RecursiveDir)%(Filename)%(Extension)"
+    <Content Include="../../../third-party/hangfire/**/*"
+             Exclude="../../../third-party/hangfire/qualification/**;../../../third-party/hangfire/**/__pycache__/**"
+             Link="third-party/hangfire/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

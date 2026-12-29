@@ -139,6 +139,7 @@ public sealed partial class AuditRedactionCanaryTests
     private static List<CanaryRow> Batched(Guid tenant, Guid foreign)
     {
         var subject = Text(Subject);
+        var mixed = subject.Replace("c0de", "c0De", StringComparison.Ordinal);
         var administrator = Text(OtherPerson);
         var start = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-1), DateTimeKind.Utc);
         start = start.AddTicks(-(start.Ticks % TimeSpan.TicksPerMillisecond));
@@ -160,8 +161,8 @@ public sealed partial class AuditRedactionCanaryTests
                 null, Selected: true, null, null, null)
             { At = at };
         CanaryRow Payload(string label, DateTime at, int noise = 0) =>
-            new(label, tenant, null, OtherPerson, "Course", Guid.CreateVersion7().ToString("D"), Course(subject, noise),
-                Course(subject, noise), null, null, Selected: true, null, null, null)
+            new(label, tenant, null, OtherPerson, "Course", Guid.CreateVersion7().ToString("D"), Course(mixed, noise),
+                Course(mixed, noise), null, null, Selected: true, null, null, null)
             { At = at };
         CanaryRow Entity(string label, DateTime at, Guid membership) =>
             new(label, tenant, null, OtherPerson, "Membership", Text(membership),

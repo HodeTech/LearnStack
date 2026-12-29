@@ -61,4 +61,31 @@ public sealed class ProviderEventCompositionTests
         provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
             .Where(registration => registration.Name == ProviderEventMirrorHealth.Name).Should().ContainSingle();
     }
+
+    [Theory]
+    [InlineData("Retry:Enabled", "true")]
+    [InlineData("Retry:MaxRetryAttempts", "1")]
+    [InlineData("Timeout:Enabled", "false")]
+    [InlineData("Timeout:TotalSeconds", "5.1")]
+    [InlineData("CircuitBreaker:Enabled", "false")]
+    [InlineData("CircuitBreaker:MinimumThroughput", "101")]
+    [InlineData("Bulkhead:MaxConcurrency", "2")]
+    [InlineData("Bulkhead:QueueLength", "1")]
+    public void Unsafe_mirror_overrides_are_refused_at_startup(string option, string value)
+    {
+        Action register = () => Register(option, value);
+        register.Should().Throw<InvalidOperationException>().WithMessage("*mirror policy*");
+    }
+
+    [Theory]
+    [InlineData("Timeout:TotalSeconds", "2.5")]
+    [InlineData("CircuitBreaker:MinimumThroughput", "5")]
+    public void Bounded_mirror_overrides_compose(string option, string value) => Register(option, value);
+
+    private static void Register(string option, string value)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [$"Resilience:identityEvents:{option}"] = value }).Build();
+        new ServiceCollection().AddLearnStackProviderEventMirror(configuration);
+    }
 }

@@ -320,7 +320,9 @@ public sealed class HangfireSharedComponentTests
         {
             worker.RequestStop();
             component.Release.Set();
-            await Eventually(() => worker.Snapshot.ActualJoined && !worker.Snapshot.OwnsResources);
+            await worker.Completion.WaitAsync(TestWait);
+            worker.Snapshot.ActualJoined.Should().BeTrue();
+            worker.Snapshot.OwnsResources.Should().BeFalse();
         }
 
         component.NativeThread!.IsAlive.Should().BeFalse();
@@ -329,6 +331,30 @@ public sealed class HangfireSharedComponentTests
         component.Invocations.Should().Be(1);
         var disposedToken = () => component.Token.WaitHandle;
         disposedToken.Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public async Task Fault_between_invocations_closes_the_lane_and_allows_shutdown_without_a_timeout()
+    {
+        var component = new FailingComponent();
+        var worker = Worker(component, HangfireSharedComponentKind.Expiration, new FaultDuringBackoffTimeProvider());
+        worker.Start();
+
+        await worker.Completion.WaitAsync(TestWait);
+        await worker.StopAsync(CancellationToken.None).WaitAsync(TestWait);
+        component.Invocations.Should().Be(1);
+        worker.Snapshot.State.Should().Be(HangfireSharedComponentState.CleanupFault);
+        worker.Snapshot.Outcome.Should().Be(HangfireSharedComponentOutcome.Failed);
+        worker.Snapshot.OwnsResources.Should().BeFalse();
+        worker.Snapshot.IsHealthy.Should().BeFalse();
+    }
+
+    private sealed class FaultDuringBackoffTimeProvider : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            dueTime == HangfireSharedComponentWorker.FailureBackoff
+                ? throw new InvalidOperationException("Fixture backoff timer failure")
+                : base.CreateTimer(callback, state, dueTime, period);
     }
 
     private static BackgroundJobRuntimeGate Gate() => new(BackgroundJobInfrastructureRegistry.CreateDefault());

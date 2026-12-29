@@ -20,7 +20,8 @@ public sealed class JobAuditReconciliationTests
     public async Task Every_MUST_intent_reports_its_refused_standalone_acquisition_without_replacing_the_business_refusal()
     {
         string[] operations = ["tenancy.tenant.provision", "tenancy.organization.create"];
-        var catalog = new FakeCatalog(operations.Select(operation => AuditPipelineHarness.Entry(operation)).ToArray());
+        var catalog = new FakeCatalog(operations.Select(operation => AuditPipelineHarness.Entry(operation)).ToArray())
+        { RequestType = typeof(JobAuditReconciliationTests) };
         var capture = new AuditStateCapture();
         var owner = JobApplicationSourceOwner.Create();
         using var binding = owner.Enter();

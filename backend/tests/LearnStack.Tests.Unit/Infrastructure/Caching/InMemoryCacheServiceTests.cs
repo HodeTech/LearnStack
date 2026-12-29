@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using FluentAssertions;
 using LearnStack.Infrastructure.Caching;
 using LearnStack.SharedKernel.Caching;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Time;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -28,11 +29,11 @@ public sealed class InMemoryCacheServiceTests
         MeterServices.GetRequiredService<IMeterFactory>();
 
     private static readonly DateTimeOffset Origin = new(2026, 8, 24, 9, 0, 0, TimeSpan.Zero);
-    private static readonly Guid Tenant = Guid.Parse("018f4d40-0000-7000-8000-00000000000a");
-    private static readonly Guid OtherTenant = Guid.Parse("018f4d40-0000-7000-8000-00000000000b");
+    private static readonly TenantId Tenant = TenantId.From(Guid.Parse("018f4d40-0000-7000-8000-00000000000a"));
+    private static readonly TenantId OtherTenant = TenantId.From(Guid.Parse("018f4d40-0000-7000-8000-00000000000b"));
 
-    private static string Key(Guid tenant = default) =>
-        CacheKey.ForTenant(tenant == default ? Tenant : tenant, "tenancy", "settings");
+    private static string Key(TenantId? tenant = null) =>
+        CacheKey.ForTenant(tenant ?? Tenant, "tenancy", "settings");
 
     [Fact]
     public async Task A_Miss_Is_Default_Not_An_Error()
@@ -350,7 +351,7 @@ public sealed class InMemoryCacheServiceTests
         await cache.GetAsync<string>(Key());
         await cache.RemoveAsync(Key());
         await cache.GetAsync<string>(
-            CacheKey.ForTenant(Tenant, "tenancy", OtherTenant.ToString()));
+            CacheKey.ForTenant(Tenant, "tenancy", OtherTenant.Value.ToString()));
 
         using var release = new SemaphoreSlim(0);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -376,8 +377,8 @@ public sealed class InMemoryCacheServiceTests
             measurement.CacheName == "tenancy:settings"
             || measurement.CacheName == "other");
         measurements.Should().OnlyContain(measurement =>
-            !measurement.CacheName.Contains(Tenant.ToString(), StringComparison.Ordinal)
-            && !measurement.CacheName.Contains(OtherTenant.ToString(), StringComparison.Ordinal));
+            !measurement.CacheName.Contains(Tenant.Value.ToString(), StringComparison.Ordinal)
+            && !measurement.CacheName.Contains(OtherTenant.Value.ToString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -653,7 +654,7 @@ public sealed class InMemoryCacheServiceTests
             return Task.FromResult("fresh");
         });
 
-        await Task.Delay(TimeSpan.FromMilliseconds(50));
+        next.IsCompleted.Should().BeFalse();
         calls.Should().Be(1, "the replacement waits for actual terminality");
 
         release.Release();
@@ -676,20 +677,24 @@ public sealed class InMemoryCacheServiceTests
         using var release = new SemaphoreSlim(0);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var inFlight = cache.GetOrSetAsync(Key(), async _ =>
         {
             entered.TrySetResult();
             await release.WaitAsync(TestTimeout, CancellationToken.None);
+            finished.TrySetResult();
             return "before-the-remove";
         });
 
         await entered.Task.WaitAsync(TestTimeout);
         await cache.RemoveAsync(Key());
 
-        var afterwards = cache.GetOrSetAsync(
-            Key(), _ => Task.FromResult("after-the-remove"));
+        var afterwards = cache.GetOrSetAsync(Key(), _ =>
+        {
+            finished.Task.IsCompleted.Should().BeTrue("the superseded factory must have finished first");
+            return Task.FromResult("after-the-remove");
+        });
 
-        await Task.Delay(TimeSpan.FromMilliseconds(50));
         afterwards.IsCompleted.Should().BeFalse(
             "the replacement must not overlap the superseded factory");
 
@@ -703,76 +708,28 @@ public sealed class InMemoryCacheServiceTests
     [Fact]
     public async Task A_Faulted_Flight_Nobody_Awaits_Leaves_No_Unobserved_Exception()
     {
-        // The correlated failure: a factory faults when a dependency is down,
-        // and a dependency being down is exactly when clients time out and
-        // disconnect. With every caller gone nobody awaits the task, so its
-        // exception goes unobserved and TaskScheduler.UnobservedTaskException
-        // fires — with no request, no span and no correlation id attached, and
-        // a host configured with ThrowUnobservedTaskExceptions terminates on it.
-        // Measured on the shape this reproduces: 20 of 20 abandoned faulted
-        // flights raised the event without the observation, 0 of 20 with it.
-        //
-        // The event is process-global and xUnit runs classes in parallel, so
-        // only this test's own sentinel is counted. Several rounds are run
-        // because the event fires on FINALIZATION, which one collection does
-        // not reliably reach.
-        const string Sentinel = "learnstack-cache-unobserved-probe";
-        var mine = new ConcurrentBag<Exception>();
-
-        void Handler(object? sender, UnobservedTaskExceptionEventArgs e)
+        var (cache, _) = New();
+        using var abandoning = new CancellationTokenSource();
+        var fail = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var abandoned = cache.GetOrSetAsync(Key(), _ =>
         {
-            if (e.Exception.Flatten().InnerExceptions
-                .Any(inner => inner.Message == Sentinel))
-            {
-                mine.Add(e.Exception);
-                e.SetObserved();
-            }
-        }
+            entered.TrySetResult();
+            return fail.Task;
+        }, null, abandoning.Token);
 
-        TaskScheduler.UnobservedTaskException += Handler;
-        try
-        {
-            for (var round = 0; round < 10; round++)
-            {
-                var (cache, _) = New();
-                using var fail = new SemaphoreSlim(0);
-                using var abandoning = new CancellationTokenSource();
-                var entered = new TaskCompletionSource(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
+        await entered.Task.WaitAsync(TestTimeout);
+        await abandoning.CancelAsync();
+        await ((Func<Task>)(() => abandoned)).Should().ThrowAsync<OperationCanceledException>();
+        cache.ObservedFaults.Should().Be(0);
+        fail.SetException(new InvalidOperationException("Abandoned factory failed."));
 
-                var abandoned = cache.GetOrSetAsync<string>(Key(), async _ =>
-                {
-                    entered.TrySetResult();
-                    await fail.WaitAsync(TestTimeout, CancellationToken.None);
-                    throw new InvalidOperationException(Sentinel);
-                }, null, abandoning.Token);
-
-                await entered.Task.WaitAsync(TestTimeout);
-                await abandoning.CancelAsync();
-                await ((Func<Task>)(() => abandoned))
-                    .Should().ThrowAsync<OperationCanceledException>();
-
-                fail.Release();
-                await Task.Delay(TimeSpan.FromMilliseconds(50));
-            }
-
-            for (var collection = 0; collection < 4; collection++)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(300));
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-
-            mine.Should().BeEmpty("the flight observes its own fault");
-        }
-        finally
-        {
-            TaskScheduler.UnobservedTaskException -= Handler;
-        }
+        // Observe a positive receipt from the owner's fault handler. A green
+        // result does not depend on whether a task happened to be finalized.
+        using var deadline = new CancellationTokenSource(TestTimeout);
+        while (cache.ObservedFaults == 0 || cache.InFlightCount != 0)
+            await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
+        cache.ObservedFaults.Should().Be(1);
     }
 
     [Fact]

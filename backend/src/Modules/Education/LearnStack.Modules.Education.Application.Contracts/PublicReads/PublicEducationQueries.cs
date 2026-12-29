@@ -8,7 +8,7 @@ namespace LearnStack.Modules.Education.Application.Contracts.PublicReads;
 
 /// <summary>Raw bounded transport values; no tenant or organization selector.</summary>
 public sealed record PublicReadInput(
-    string? Locale, string? Cursor, string? Limit, string HostDigest, IReadOnlyList<string> InvalidFields);
+    string? Locale, string? Cursor, string? Limit, string HostDigest, IReadOnlyList<string> InvalidFields, bool HeadOnly = false);
 
 [PublicSurface]
 public sealed record GetPublicCoursesQuery(PublicReadInput Input) : IRequest<Result<PublicCourseCatalog>>;

@@ -32,18 +32,18 @@ public sealed class TenantContextFactoryTests
     private static readonly UserId Actor = UserId.From(Guid.Parse("018f4d40-0000-7000-8000-0000000000f1"));
 
     [Theory]
-    [InlineData("host-nil")]
-    [InlineData("host-default")]
-    [InlineData("host-sentinel")]
-    [InlineData("claim-nil")]
-    [InlineData("claim-default")]
-    [InlineData("claim-sentinel")]
-    [InlineData("actor-nil")]
-    [InlineData("actor-default")]
-    [InlineData("actor-system")]
-    [InlineData("orphan-actor")]
-    [InlineData("orphan-organization")]
-    public void Malformed_supplied_identifiers_never_mint_a_resolved_context(string fault)
+    [InlineData("host-nil", false)]
+    [InlineData("host-default", false)]
+    [InlineData("host-sentinel", false)]
+    [InlineData("claim-nil", false)]
+    [InlineData("claim-default", false)]
+    [InlineData("claim-sentinel", false)]
+    [InlineData("actor-nil", false)]
+    [InlineData("actor-default", false)]
+    [InlineData("actor-system", false)]
+    [InlineData("orphan-actor", true)]
+    [InlineData("orphan-organization", true)]
+    public void Malformed_supplied_identifiers_never_mint_a_resolved_context(string fault, bool incoherent)
     {
         var attempt = Authenticated() with { HostTenantId = TenantA, ClaimTenantId = TenantA };
         attempt = fault switch
@@ -62,7 +62,7 @@ public sealed class TenantContextFactoryTests
             _ => throw new ArgumentOutOfRangeException(nameof(fault)),
         };
         TenantContextFactory.Create(attempt).IsFailure.Should().BeTrue();
-        if (attempt.NamesNoTenant) attempt.HasIncoherentClaims.Should().BeTrue();
+        attempt.HasIncoherentClaims.Should().Be(incoherent);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class TenantContextFactoryTests
     }
 
     [Fact]
-    public void Claim_narrowing_preserves_the_tenant_hosts_independent_public_ceiling()
+    public void Row_7_Claim_narrowing_preserves_the_tenant_hosts_independent_public_ceiling()
     {
         var result = TenantContextFactory.Create(Authenticated() with
         {
@@ -122,7 +122,7 @@ public sealed class TenantContextFactoryTests
     }
 
     [Fact]
-    public void Claim_only_and_unresolved_contexts_carry_no_institution_host_scope()
+    public void Rows_13_14_and_15_Claim_only_and_unresolved_contexts_carry_no_institution_host_scope()
     {
         var result = TenantContextFactory.Create(Authenticated() with
         {

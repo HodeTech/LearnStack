@@ -41,7 +41,7 @@ internal sealed class TenantSubjectAdmissionMiddleware(RequestDelegate next, Ten
             context.Features.Set(new TenantSubjectAdmissionProvenance(identity));
             context.Features.Set(outcome);
             if (!outcome.IsAcquired)
-                TenantSubjectAdmissionMetrics.RecordRejected(outcome.Outcome);
+                limiter.Metrics.RecordRejected(outcome.Outcome);
         }
 
         if (outcome.IsAcquired)

@@ -203,8 +203,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("413", "payload_too_large; request bodies are at most 4 KiB."),
             ("429", "rate_limited by the existing visitor/subject admission."),
             ("500", "internal_error without provider, query, identity, ticket or submitted-value diagnostics."),
-            ("503", "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header)."),
-        ], methods);
+            ("503", "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds."),
+        ], methods, requireServiceRetry: false);
         if (contract.Body is not null && contract.Shape is not (Shape.Chunk or Shape.Batch)) operation.Responses["409"] = new OpenApiResponse
         {
             Description = contract.Shape switch
@@ -220,7 +220,6 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             Headers = new Dictionary<string, IOpenApiHeader> { ["Cache-Control"] = new OpenApiHeader { Required = true, Schema = Enum("no-store") } },
             Content = new Dictionary<string, OpenApiMediaType> { ["application/problem+json"] = new() { Schema = Ref(document, "ProblemDetails") } },
         };
-        if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers?.Remove("Retry-After");
         if (operation.Responses[status] is not OpenApiResponse success) return;
         success.Headers ??= new Dictionary<string, IOpenApiHeader>();
         if (contract.Shape is Shape.Create or Shape.Mutation)
@@ -282,8 +281,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             {
                 Name = "limit",
                 In = ParameterLocation.Query,
-                Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1", Maximum = "2147483647", Default = JsonValue.Create(20) },
-                Description = "Canonical positive ASCII decimal Int32, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "1", Default = JsonValue.Create(20) },
+                Description = "Canonical positive ASCII decimal, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
             });
         }
         if (contract.Body is not null)
@@ -345,8 +344,8 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             ("413", "payload_too_large; request bodies are at most 16 KiB."),
             ("429", "rate_limited by the existing visitor/subject admission."),
             ("500", "internal_error without provider, query, identity, ticket or submitted-value diagnostics."),
-            ("503", "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header)."),
-        ], methods);
+            ("503", "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds."),
+        ], methods, requireServiceRetry: false);
         if (contract.Body is not null) operation.Responses["409"] = new OpenApiResponse
         {
             Description = contract.Shape switch
@@ -364,7 +363,6 @@ internal sealed class DataRequestDocumentTransformer : IOpenApiDocumentTransform
             Content = new Dictionary<string, OpenApiMediaType> { ["application/problem+json"] = new() { Schema = Ref(document, "ProblemDetails") } },
         };
         if (contract.Shape is Shape.Chunk or Shape.Batch) operation.Responses.Remove("409");
-        if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers?.Remove("Retry-After");
         if (operation.Responses[status] is not OpenApiResponse success) return;
         success.Headers ??= new Dictionary<string, IOpenApiHeader>();
         if (contract.Shape is Shape.Read or Shape.Create or Shape.Mutation) success.Headers["ETag"] = new OpenApiHeader

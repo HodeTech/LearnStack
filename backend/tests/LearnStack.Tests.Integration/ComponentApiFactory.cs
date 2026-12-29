@@ -106,6 +106,7 @@ public class ComponentApiFactory : IDisposable, IAsyncDisposable
             ConfigureTestHost(builder.WebHost);
             ConstructionOnlyApiFactory.RemoveDispatcher(builder.Services);
             _app = builder.Build();
+            _app.UseBrowserResponseHeaders();
             _app.UseExceptionHandler();
             _app.MapLearnStackClientErrors();
             _app.UseLearnStackCorrelationHeader();

@@ -34,7 +34,7 @@ namespace LearnStack.Modules.Tenancy.Infrastructure.Persistence;
 /// policy says so — so the predicate compares <c>Id</c> rather than a
 /// <c>TenantId</c> column. An earlier version of this paragraph said it got no
 /// filter at all, which the self-keyed branch in <c>TenantQueryFilters</c>
-/// contradicts. Two of the nine entity types genuinely get none, both
+/// contradicts. Two entity types genuinely get none, both
 /// <b>platform-scoped</b>: <see cref="PlatformHostMappings"/>, read in order to
 /// determine the tenant, so a tenant-keyed predicate on it would make host
 /// resolution return zero rows forever; and <see cref="PlatformKillswitches"/>,

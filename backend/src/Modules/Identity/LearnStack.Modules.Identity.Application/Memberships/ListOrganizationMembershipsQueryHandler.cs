@@ -33,7 +33,7 @@ public sealed class ListOrganizationMembershipsQueryHandler(IIdentityAdministrat
         var rows = fetched.Take(pagination.Limit).ToArray();
         var next = fetched.Count > pagination.Limit && rows.Length != 0
             ? MembershipDirectoryCursorCodec.Encode(scope, MembershipId.From(rows[^1].MembershipId)) : null;
-        return Result.Ok(new Page<MembershipDirectoryItem>(rows, new PageInfo(next, null, next is not null, false)));
+        return Result.Ok(new Page<MembershipDirectoryItem>(rows, PageInfo.Forward(next)));
     }
 }
 

@@ -311,7 +311,7 @@ public sealed partial class OpenApiContractTests
                 if (contract.Paged)
                 {
                     expectedParameters["cursor"] = ("query", false, new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 1024 });
-                    var limit = AdminInteger(); limit["default"] = 20;
+                    var limit = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["default"] = 20 };
                     expectedParameters["limit"] = ("query", false, limit);
                 }
                 if (contract.Id == "GetPermissionRegistry") expectedParameters["sourceReleaseVersion"] = ("query", false, new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 3 });
@@ -361,11 +361,11 @@ public sealed partial class OpenApiContractTests
                         if (!AdminLiteralHeader(headers?["Allow"], string.Join(", ", group.Select(value => value.Method.ToUpperInvariant()).Order(StringComparer.Ordinal)), true))
                             errors.Add("administration-headers");
                     }
-                    if (status == "429")
+                    if (status is "429" or "503")
                     {
                         expectedHeaders.Add("Retry-After");
-                        if (headers?["Retry-After"]?["required"]?.GetValue<bool>() != true
-                            || !AdminSchemaMatches(headers["Retry-After"]?["schema"], new JsonObject { ["type"] = "integer", ["minimum"] = 0 }))
+                        if ((headers?["Retry-After"]?["required"]?.GetValue<bool>() ?? false) != (status == "429")
+                            || !AdminSchemaMatches(headers?["Retry-After"]?["schema"], new JsonObject { ["type"] = "integer", ["minimum"] = 0 }))
                             errors.Add("administration-headers");
                     }
                     if (status == success)

@@ -144,8 +144,12 @@ paired API uses loopback HTTP.
 
 [Phase 11](../roadmap/phase-11-production-hardening.md) owns production
 enforcement. The following policy applies to the API and rendered apps,
-including error responses. The current foundation lacks a common header
-policy. CSP requires nonce support across the rendering path.
+including error responses. The API applies the table on success and error paths.
+JSON responses deny all resource loading. The Scalar console uses fresh
+script nonces and same-origin requests, allows inline styles for its UI
+and disables external default fonts. The native invitation, consent and
+data-request pages retain their own CSP. Phase 11 owns nonce coverage
+across the remaining renderer surfaces.
 
 | Header | Value |
 |--------|-------|

@@ -32,7 +32,7 @@ public sealed class DataRequestEntryController(ISender sender, ITenantContext te
         if (result.IsFailure) return result.ToActionResult();
         return Ok(new RetainedDataRequestScopePageResponse(result.Value.Items.Select(group => new RetainedDataRequestScopeResponse(
                 group.TenantId.Value.ToString("D"), group.OrganizationId?.Value.ToString("D"))).ToArray(),
-            new(result.Value.NextCursor, null, result.Value.NextCursor is not null, false)));
+            result.Value.PageInfo));
     }
 
     [HttpGet("scope-label", Name = "ReadRetainedDataRequestScopeLabel")]

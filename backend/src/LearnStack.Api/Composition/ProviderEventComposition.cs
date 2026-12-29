@@ -24,7 +24,15 @@ internal static class ProviderEventComposition
             ["Resilience:identityEvents:Timeout:TotalSeconds"] = "5",
             ["Resilience:identityEvents:Bulkhead:MaxConcurrency"] = "1",
             ["Resilience:identityEvents:Bulkhead:QueueLength"] = "0",
-        }).Build();
+        }).AddConfiguration(configuration).Build();
+        // The mirror owns the retry schedule and serializes provider access. Configuration
+        // can tighten the call deadline and tune the breaker within the shared range.
+        var options = policy.GetSection("Resilience:identityEvents").Get<ResilienceOptions>()!;
+        if (options.Retry.Enabled || options.Retry.MaxRetryAttempts != 0
+            || !options.Timeout.Enabled || options.Timeout.TotalSeconds is not (> 0 and <= 5)
+            || !options.CircuitBreaker.Enabled || !FederationComposition.BreakerInRange(options.CircuitBreaker)
+            || options.Bulkhead is not { MaxConcurrency: 1, QueueLength: 0 })
+            throw new InvalidOperationException("Identity event resilience settings exceed the mirror policy.");
         services.AddProviderResilience<IIdentityEventProvider>(policy, "identityEvents");
         services.TryAddSingleton(sp =>
         {

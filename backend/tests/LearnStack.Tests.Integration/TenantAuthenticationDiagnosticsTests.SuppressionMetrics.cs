@@ -43,7 +43,7 @@ public sealed partial class TenantAuthenticationDiagnosticsTests
             // The Serilog sink batches independently of MeterProvider. Await
             // the actual correlated log while its host still owns that sink;
             // metrics flushing and factory disposal are not delivery receipts.
-            await collector.WaitForLogAsync(correlation, TimeSpan.FromSeconds(8));
+            await collector.WaitForSuppressionLogAsync(correlation, TimeSpan.FromSeconds(8));
         }
 
         var points = collector.MetricPoints.Where(point =>
@@ -60,7 +60,7 @@ public sealed partial class TenantAuthenticationDiagnosticsTests
             });
         collector.Metrics.Should().NotContain(defendedTenant.ToString("D"))
             .And.NotContain(actor.Value.ToString("D")).And.NotContain(correlation);
-        collector.Logs.Should().Contain("audit_budget_exhausted").And.Contain(correlation);
+        collector.HasSuppressionLog(correlation).Should().BeTrue();
     }
 
     private sealed class SuppressionMetricsFactory(string endpoint) : ConstructionOnlyApiFactory

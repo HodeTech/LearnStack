@@ -3,7 +3,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Persistence;
 /// <summary>A source position expiring after HTTP observation stays unaccepted without poisoning forward progress.</summary>
 internal static class ProviderEventWindowDdl
 {
-    internal static readonly string ReplaceAcceptance = ProviderEventReceiptReplayDdl.ReplaceAcceptance.Replace(
+    internal static readonly string ReplaceAcceptance = ProviderEventReceiptReplayDdl.ReplaceAcceptance.ReplaceOnce(
         """
                 RAISE EXCEPTION 'Provider source refused.' USING ERRCODE='23514';
             END IF;
@@ -19,5 +19,5 @@ internal static class ProviderEventWindowDdl
                 RETURN;
             END IF;
             INSERT INTO public.identity_provider_event_receipts
-        """, StringComparison.Ordinal);
+        """);
 }

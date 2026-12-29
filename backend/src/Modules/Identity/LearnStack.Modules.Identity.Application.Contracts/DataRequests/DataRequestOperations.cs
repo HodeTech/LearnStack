@@ -111,7 +111,7 @@ public sealed record CreateOwnDataErasureCommand : IRequest<Result<DataRequestMu
 public sealed record CreateOwnAccountClosureCommand : IRequest<Result<DataRequestMutationResult>>;
 
 /// <summary>The person's own requests in the session's group, newest first.</summary>
-public sealed record ListOwnDataRequestsQuery(string? Cursor = null, int Limit = 20) : IRequest<Result<Page<DataRequestView>>>;
+public sealed record ListOwnDataRequestsQuery(string? Cursor = null, int Limit = CursorPagination.DefaultLimit) : IRequest<Result<Page<DataRequestView>>>;
 
 /// <summary>The person's own request receipt in the session's group.</summary>
 public sealed record GetOwnDataRequestQuery(Guid RequestId) : IRequest<Result<DataRequestView>>;
@@ -174,7 +174,7 @@ public sealed record CreateDataExportForSubjectCommand(Guid MembershipId) : IReq
 public sealed record CreateDataErasureForSubjectCommand(Guid MembershipId) : IRequest<Result<DataRequestMutationResult>>;
 
 /// <summary>The group's export and erasure requests: status and counts only, never content.</summary>
-public sealed record ListDataRequestsQuery(string? Cursor = null, int Limit = 20) : IRequest<Result<Page<DataRequestView>>>;
+public sealed record ListDataRequestsQuery(string? Cursor = null, int Limit = CursorPagination.DefaultLimit) : IRequest<Result<Page<DataRequestView>>>;
 
 /// <summary>One request of the group: status and counts only, never content.</summary>
 public sealed record GetDataRequestQuery(Guid RequestId) : IRequest<Result<DataRequestView>>;
@@ -198,12 +198,8 @@ public sealed record ReadDataRequestReceiptQuery(Guid RequestId) : IRequest<Resu
 // context: a Suspended person, a person whose Membership was revoked and a group where only a request survives are
 // all served. The group a type names is a selection the witness must agree with, never authority of its own.
 
-/// <summary>One page of the subject's retained groups on the real host, in the function's order.</summary>
-/// <remarks><see cref="NextCursor"/> is the last group's key: <c>tenant</c> for the tenant-wide group, else the organization.</remarks>
-public sealed record RetainedDataRequestScopePage(IReadOnlyList<DataRequestScopeGroup> Items, string? NextCursor);
-
 /// <summary>Discovers the groups on the real host where the subject holds or held a Membership or has a request.</summary>
-public sealed record ListRetainedDataRequestScopesQuery(string? Cursor = null, int Limit = 20) : IRequest<Result<RetainedDataRequestScopePage>>;
+public sealed record ListRetainedDataRequestScopesQuery(string? Cursor = null, int Limit = CursorPagination.DefaultLimit) : IRequest<Result<Page<DataRequestScopeGroup>>>;
 
 public sealed record ReadRetainedDataRequestScopeLabelQuery(OrganizationId? OrganizationId)
     : IRequest<Result<RetainedDataRequestScopeLabel>>;
@@ -215,7 +211,7 @@ public sealed record RetainedDataRequestScopeLabel([property: PiiSensitive] stri
 
 /// <summary>The subject's own requests in one retained group, newest first.</summary>
 /// <param name="OrganizationId">The selected group's organization, or <see langword="null"/> for the tenant-wide group.</param>
-public sealed record ListRetainedDataRequestsQuery(OrganizationId? OrganizationId, string? Cursor = null, int Limit = 20)
+public sealed record ListRetainedDataRequestsQuery(OrganizationId? OrganizationId, string? Cursor = null, int Limit = CursorPagination.DefaultLimit)
     : IRequest<Result<Page<DataRequestView>>>;
 
 /// <summary>The subject files an export of their own data in one retained group (ADR-0106 § 3, § 9).</summary>

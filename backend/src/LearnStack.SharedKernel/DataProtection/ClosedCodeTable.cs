@@ -18,6 +18,8 @@ namespace LearnStack.SharedKernel.DataProtection;
 /// silently rename a stored value.
 /// </para>
 /// <para>
+/// SharedKernel owns the stored vocabularies. Modules consume the published tables
+/// but cannot construct a second mapping for an existing wire or database code.
 /// Construction refuses an incomplete or ambiguous table: every defined member exactly once and
 /// every code unique and well formed. A table that is wrong fails at type initialisation, not at
 /// the first row that happens to carry the missing member.

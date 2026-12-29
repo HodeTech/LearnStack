@@ -49,12 +49,13 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
             return await next().ConfigureAwait(false);
         }
 
-        var context = new ValidationContext<TRequest>(request);
         var failures = new List<FluentValidation.Results.ValidationFailure>();
 
         foreach (var validator in _validators)
         {
-            var result = await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
+            // FluentValidation retains failures in the context. Sharing one would
+            // append earlier validators' failures again for every later validator.
+            var result = await validator.ValidateAsync(request, cancellationToken).ConfigureAwait(false);
             if (!result.IsValid)
             {
                 failures.AddRange(result.Errors);
@@ -71,7 +72,7 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
             .ToDictionary(
                 g => g.Key,
                 g => (IReadOnlyList<LocalizedMessage>)g
-                    .Select(f => new LocalizedMessage(NormaliseKey(f.ErrorCode ?? f.ErrorMessage)))
+                    .Select(f => new LocalizedMessage(MessageKey(f.ErrorCode, f.ErrorMessage)))
                     .ToArray(),
                 StringComparer.Ordinal);
 
@@ -82,23 +83,9 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
         return Result.FailFor<TResponse>(error);
     }
 
-    /// <summary>
-    /// FluentValidation error codes are typically rule names ("NotEmpty",
-    /// "EmailValidator"); the API contract requires the
-    /// <see cref="LocalizedMessage.RequiredPrefix"/>. If the validator's
-    /// <c>ErrorCode</c> already starts with <c>lockey_</c> we trust it;
-    /// otherwise we coerce by lower-casing and prefixing so the constructor
-    /// invariant holds.
-    /// </summary>
-    private static string NormaliseKey(string raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return "lockey_validation_failed";
-        }
-
-        return raw.StartsWith(LocalizedMessage.RequiredPrefix, StringComparison.Ordinal)
-            ? raw
-            : LocalizedMessage.RequiredPrefix + raw.ToLowerInvariant();
-    }
+    // WithMessage supplies a localized key even when FluentValidation filled
+    // ErrorCode with a rule name. Never project rule names or raw messages.
+    private static string MessageKey(string? code, string? message) =>
+        LocalizedMessage.IsValidKey(code) ? code :
+        LocalizedMessage.IsValidKey(message) ? message : ValidationFailedKey;
 }

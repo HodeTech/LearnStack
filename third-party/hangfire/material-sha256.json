@@ -10,5 +10,7 @@
   "postgres/COPYING": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
   "postgres/COPYING.LESSER": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
   "postgres/LICENSE.md": "e3388ea0c5d8cb570d6baf32937523640c942a46b99ec509c8ca2e2d1a5c6e46",
-  "cronos/LICENSE": "48e6c7a1b9a9e687391e6613269b4aa81b6c910f8e2bb53bee7a7e86e53b584a"
+  "cronos/LICENSE": "48e6c7a1b9a9e687391e6613269b4aa81b6c910f8e2bb53bee7a7e86e53b584a",
+  "dependency-notices/Npgsql-10.0.0-LICENSE.txt": "2e1d9cc6ed4eb7fe6fa82091846c06b4f58571a2c3b54777db6baeca10dd2d74",
+  "dependency-notices/Microsoft.Extensions-LICENSE.txt": "9d488c3e9c18546f4701192f2f82907d95eb4038a72bd8f9bd6ba3dec64663d8"
 }

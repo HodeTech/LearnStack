@@ -398,6 +398,15 @@ public sealed class TenancyAggregateTests
     }
 
     [Fact]
+    public void Repeating_current_status_preserves_stamp_and_version()
+    {
+        var tenant = NewTenant();
+        var before = (tenant.Version, tenant.UpdatedAt, tenant.UpdatedBy);
+        tenant.ChangeStatus(tenant.Status, Clock, Actor);
+        (tenant.Version, tenant.UpdatedAt, tenant.UpdatedBy).Should().Be(before);
+    }
+
+    [Fact]
     public void An_archived_tenant_is_terminal()
     {
         var tenant = NewTenant();

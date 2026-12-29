@@ -4,6 +4,7 @@ using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Messaging;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.Infrastructure.Messaging;
@@ -16,6 +17,35 @@ public sealed class InProcessEventBusTests
     private static readonly Guid Subject = Guid.Parse("018f4d40-0000-7000-8000-00000000000b");
     private static readonly Guid Organization = Guid.Parse("018f4d40-0000-7000-8000-00000000000c");
     private const string Trace = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+    [Fact]
+    public async Task Cleanup_failure_records_only_a_bounded_event_and_preserves_the_acceptance_failure()
+    {
+        var accessor = new FieldAccessor();
+        var log = new CleanupLog();
+        var bus = Build(new BrokenScope(), accessor, logger: log);
+        var publish = () => bus.PublishAsync(Envelope(New<ActiveEvent>()));
+
+        await publish.Should().ThrowAsync<ScopeProbeException>();
+        accessor.Current.Should().BeNull();
+        log.Events.Should().ContainSingle().Which.Should().Be((LogLevel.Error, "AcceptanceScopeCleanupFailed", (Exception?)null));
+    }
+
+    private sealed class BrokenScope : IServiceScopeFactory, IServiceScope
+    {
+        public IServiceScope CreateScope() => this;
+        public IServiceProvider ServiceProvider => throw new ScopeProbeException();
+        public void Dispose() => throw new InvalidOperationException("Sensitive cleanup detail");
+    }
+
+    private sealed class CleanupLog : ILogger<InProcessEventBus>
+    {
+        public List<(LogLevel Level, string? Name, Exception? Exception)> Events { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Events.Add((level, eventId.Name, exception));
+    }
 
     [Fact]
     public async Task Active_publication_restores_envelope_scope_before_acceptance_scope_creation()
@@ -189,7 +219,7 @@ public sealed class InProcessEventBusTests
 
     private static InProcessEventBus Build(
         IServiceScopeFactory scopes, ITenantContextAccessor accessor,
-        IPartitionSerializer? partitions = null)
+        IPartitionSerializer? partitions = null, ILogger<InProcessEventBus>? logger = null)
     {
         DeclaredHandler.Constructions = 0;
         var descriptors = new ServiceCollection();
@@ -208,7 +238,7 @@ public sealed class InProcessEventBusTests
         [typeof(RetiredEvent).AssemblyQualifiedName!],
         handlers,
         [typeof(ActiveEvent).Assembly]);
-        return new InProcessEventBus(scopes, accessor, partitions ?? new PartitionSerializer(), registry);
+        return new InProcessEventBus(scopes, accessor, partitions ?? new PartitionSerializer(), registry, logger);
     }
 
     private static IntegrationEventEnvelope Envelope(IIntegrationEvent fact) => new(fact, Trace);

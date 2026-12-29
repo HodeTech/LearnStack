@@ -198,12 +198,17 @@ public sealed class AuditExecutionCoordinator(
                 }
                 finally
                 {
-                    if (authorizationEvidence is not null)
-                        await authorizationEvidence.ReconcileBeforeCaptureClearAsync().ConfigureAwait(false);
-                    // The capture owns both attribution and frame ownership. Cleanup is
-                    // scoped to this execution's capture, so another DI scope on the same
-                    // async flow cannot suppress its own reconciliation.
-                    capture.Clear();
+                    try
+                    {
+                        if (authorizationEvidence is not null)
+                            await authorizationEvidence.ReconcileBeforeCaptureClearAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        // The capture owns attribution and frame ownership in this DI scope.
+                        // Even a failed reconciliation must release its snapshots.
+                        capture.Clear();
+                    }
                 }
             }
         }

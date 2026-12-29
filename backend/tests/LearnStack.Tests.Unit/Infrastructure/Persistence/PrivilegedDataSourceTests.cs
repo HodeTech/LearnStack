@@ -45,11 +45,11 @@ public sealed class PrivilegedDataSourceTests
         {
             disposalEntered.SetResult();
             source.Dispose();
+            built.Should().NotBeNull("disposal must join the admitted factory before returning");
         });
         await disposalEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
-            await Task.WhenAny(disposing, Task.Delay(TimeSpan.FromMilliseconds(100)));
             disposing.IsCompleted.Should().BeFalse("disposal must join a factory already building its owned pool");
         }
         finally { release.SetResult(); }

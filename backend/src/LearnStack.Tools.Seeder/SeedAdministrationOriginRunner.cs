@@ -69,11 +69,13 @@ public sealed class SeedAdministrationOriginRunner(Func<ITenantContext?, Service
     public static async Task<ImmutableArray<TenantId>> ReadSelectionAsync(Stream input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var bytes = new byte[513];
         var length = 0;
         while (length < bytes.Length)
         {
-            var read = await input.ReadAsync(bytes.AsMemory(length), cancellationToken);
+            var read = await input.ReadAsync(bytes.AsMemory(length), deadline.Token).AsTask().WaitAsync(deadline.Token);
             if (read == 0) break;
             length += read;
         }

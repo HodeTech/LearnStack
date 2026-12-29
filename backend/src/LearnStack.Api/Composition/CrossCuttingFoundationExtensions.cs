@@ -114,6 +114,11 @@ public static class CrossCuttingFoundationExtensions
         builder.Services.TryAddSingleton<LearnStack.SharedKernel.Identifiers.IGuidFactory,
             LearnStack.SharedKernel.Identifiers.SystemGuidFactory>();
 
+        // Phase 05's expression evaluator receives its deterministic randomness
+        // through this port. Security-sensitive randomness has a separate owner.
+        builder.Services.TryAddSingleton<LearnStack.SharedKernel.Random.IRandom,
+            LearnStack.SharedKernel.Random.SystemRandom>();
+
         // The write path's gate for a tenant-authored JSON Schema (ADR-0043).
         // Singleton because the adapter holds no state: it compiles per call, and
         // ADR-0043 § 6 deletes the cache § 8.2 used to mandate — compiling is

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using LearnStack.Modules.Identity.Application.Contracts.Federation;
 using LearnStack.SharedKernel.Entitlements;
+using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Localization;
@@ -8,6 +9,7 @@ using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
 using LearnStack.SharedKernel.Time;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace LearnStack.Modules.Identity.Application.Federation;
 
@@ -50,8 +52,9 @@ public sealed record FederationConnectionDetail(FederationConnectionView? Connec
 /// and the egress fetcher only between them, when no database transaction is open (ADR-0099). Controllers stay
 /// thin and call this service; nothing else holds <see cref="IFederationProvider"/>.
 /// </summary>
-public sealed class FederationOperationRunner(ISender sender, IFederationProvider provider, IFederationEgressFetcher egress,
-    IFeatureFlags features, ITenantContext context, IGuidFactory ids, IClock clock, FederationOperationBudgets budgets)
+public sealed partial class FederationOperationRunner(ISender sender, IFederationProvider provider, IFederationEgressFetcher egress,
+    IFeatureFlags features, ITenantContext context, IGuidFactory ids, IClock clock, FederationOperationBudgets budgets,
+    ILogger<FederationOperationRunner>? logger = null)
 {
     private const int MaximumUrlLength = 2048;
 
@@ -185,7 +188,8 @@ public sealed class FederationOperationRunner(ISender sender, IFederationProvide
         if (read.Value!.Connection is { Pending: null, Status: FederationConnectionStatus.Active } lapsed
             && !await EntitledAsync(lapsed.Protocol, cancellationToken))
         {
-            await BeginThenWriteAsync(new BeginDisableFederationCommand(lapsed.Version), cancellationToken);
+            var result = await BeginThenWriteAsync(new BeginDisableFederationCommand(lapsed.Version), cancellationToken);
+            ReportCorrection(lapsed.ConnectionId, result);
             read = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
             if (read.IsFailure) return Result<FederationConnectionDetail>.Fail(read.Error!);
         }
@@ -211,11 +215,23 @@ public sealed class FederationOperationRunner(ISender sender, IFederationProvide
         if (!expired && !newDrift && !strayEnabled) return Result.Ok(new FederationConnectionDetail(view, status));
         var reconciled = await StepAsync(new ReconcileFederationConnectionCommand(view.Version, observed, held), cancellationToken);
         if (reconciled.IsFailure) return Result.Ok(new FederationConnectionDetail(view, status));
-        if (reconciled.Value!.Corrective is { } corrective) await ProviderThenCompleteAsync(corrective, null, null, cancellationToken);
+        if (reconciled.Value!.Corrective is { } corrective)
+            ReportCorrection(view.ConnectionId, await ProviderThenCompleteAsync(corrective, null, null, cancellationToken));
         var reread = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
         return reread.IsFailure ? Result<FederationConnectionDetail>.Fail(reread.Error!)
             : Result.Ok(new FederationConnectionDetail(reread.Value!.Connection, status));
     }
+
+    private void ReportCorrection(Guid connectionId, Result<FederationRun> result)
+    {
+        if (logger is null) return;
+        if (result.IsFailure) CorrectionFailed(logger, connectionId, "Refused");
+        else if (result.Value.Receipt.Outcome != FederationResultKind.Applied)
+            CorrectionFailed(logger, connectionId, result.Value.Receipt.Outcome.ToString());
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Federation correction for {ConnectionId} returned {Outcome}.")]
+    private static partial void CorrectionFailed(ILogger logger, Guid connectionId, string outcome);
 
     private async Task<Result<FederationRun>> BeginThenWriteAsync(IRequest<Result<FederationPendingOperation>> begin, CancellationToken cancellationToken)
     {
@@ -368,11 +384,12 @@ public sealed class FederationOperationRunner(ISender sender, IFederationProvide
             ? FederationDigest.Configuration(state.Configuration) : null;
 
     /// <summary>
-    /// Every fault a provider or egress call can raise, cancellation included, except the runtime's fatal ones; the caller
-    /// treats it as an unknown outcome (ADR-0099 § Intent-first operations: "an operation that exceeds a budget is uncertain").
+    /// Only boundary and transport failures settle as uncertain (ADR-0099).
+    /// Programming errors must propagate and leave the pending operation recoverable.
     /// </summary>
     private static bool IsProviderFault(Exception failure) =>
-        failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException or InsufficientExecutionStackException);
+        failure is ProviderException or InfrastructureException or HttpRequestException or IOException
+            or TimeoutException or OperationCanceledException;
 
     /// <summary>The address-class guard over every endpoint the provider will contact; null when all are admitted.</summary>
     private async Task<FederationEgressStatus?> AdmitEndpointsAsync(FederationBrokerConfiguration configuration, CancellationToken cancellationToken)

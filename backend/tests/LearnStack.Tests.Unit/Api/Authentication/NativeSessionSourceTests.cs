@@ -104,7 +104,7 @@ public sealed class NativeSessionSourceTests
             return Task.CompletedTask;
         });
 
-        await middleware.InvokeAsync(http, Hosts(), Policy(), new Clock());
+        await middleware.InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
 
         captured.Should().NotBeNull();
         captured!.Tenant.Should().Be(Tenant);
@@ -153,7 +153,7 @@ public sealed class NativeSessionSourceTests
         }
         var middleware = new NativeSessionSourceMiddleware(_ => throw new InvalidOperationException("Binding I/O cannot run."));
 
-        await middleware.InvokeAsync(http, Hosts(), Policy(), new Clock());
+        await middleware.InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
 
         http.Response.StatusCode.Should().Be(status);
         http.Response.Headers.CacheControl.ToString().Should().Contain("no-store");
@@ -166,7 +166,7 @@ public sealed class NativeSessionSourceTests
         foreach (var mutation in new[] { "host", "subject", "quota", "provenance", "selector", "source", "path", "foreign-request", "cancel" })
         {
             var http = Request();
-            await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), Policy(), new Clock());
+            await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
             var feature = http.Features.Get<NativeSessionSourceFeature>()!;
             var candidate = http;
             switch (mutation)
@@ -213,7 +213,7 @@ public sealed class NativeSessionSourceTests
         }, NullLogger<TenantIdentityBindingAdmissionMiddleware>.Instance);
         var source = new NativeSessionSourceMiddleware(context => binding.InvokeAsync(context, new Resolver(actor)));
 
-        await source.InvokeAsync(http, Hosts(), Policy(), new Clock());
+        await source.InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
 
         dispatched.Should().BeTrue();
     }
@@ -228,7 +228,7 @@ public sealed class NativeSessionSourceTests
         http.Request.Path = path;
         http.Request.Headers.Remove(NativeSessionSourcePolicy.SecretHeader);
         await new NativeSessionSourceMiddleware(_ => throw new InvalidOperationException("Binding cannot run."))
-            .InvokeAsync(http, Hosts(), Policy(), new Clock());
+            .InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
         http.Response.StatusCode.Should().Be(404);
         http.Features.Get<NativeSessionSourceFeature>().Should().BeNull();
     }
@@ -239,7 +239,7 @@ public sealed class NativeSessionSourceTests
         var http = Request();
         http.Request.Headers[NativeSessionSourcePolicy.SecretHeader] = PreviousKey;
         var policy = NativeSessionSourcePolicy.Create(CurrentKey, PreviousKey, "2026-10-28T12:05:00Z", PublicKeys, Now);
-        await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), policy, new Clock());
+        await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), policy, new FixedClock(Now));
         var feature = http.Features.Get<NativeSessionSourceFeature>()!;
         feature.IsCurrent(http).Should().BeTrue();
         http.Request.Headers[NativeSessionSourcePolicy.SecretHeader] = CurrentKey;
@@ -255,7 +255,7 @@ public sealed class NativeSessionSourceTests
         var http = Request();
         http.Request.Path = path;
         http.Request.Headers.Remove(NativeSessionSourcePolicy.TenantHeader);
-        await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), Policy(), new Clock());
+        await new NativeSessionSourceMiddleware(_ => Task.CompletedTask).InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
         var feature = http.Features.Get<NativeSessionSourceFeature>();
         feature.Should().NotBeNull();
         feature!.GlobalOperation.Should().BeSameAs(GlobalSelfOperation.ForPath(http.Request.Path));
@@ -264,7 +264,7 @@ public sealed class NativeSessionSourceTests
 
         http.Request.Headers[NativeSessionSourcePolicy.OrganizationHeader] = Organization.Value.ToString("D");
         await new NativeSessionSourceMiddleware(_ => throw new InvalidOperationException("Selectors are forbidden here."))
-            .InvokeAsync(http, Hosts(), Policy(), new Clock());
+            .InvokeAsync(http, Hosts(), Policy(), new FixedClock(Now));
         http.Response.StatusCode.Should().Be(400);
         http.Features.Get<NativeSessionSourceFeature>().Should().BeNull();
     }
@@ -291,9 +291,7 @@ public sealed class NativeSessionSourceTests
     private static VerifiedProviderSubject Subject() => new("https://issuer.example/realms/learnstack", "subject-canary", null, null, null);
     private static NativeSessionSourcePolicy Policy() => NativeSessionSourcePolicy.Create(CurrentKey, null, null, PublicKeys, Now);
     private static EffectiveHostAccessor Hosts() => new(Options.Create(new TrustedHopOptions { Networks = ["127.0.0.0/8"], Secrets = PublicKeys }));
-    private static string Key(byte start) => WebEncoders.Base64UrlEncode(Enumerable.Range(start, 32).Select(value => (byte)value).ToArray());
-    private sealed class Clock : IClock { public DateTimeOffset UtcNow => Now; }
-    private sealed class Resolver(UserId actor) : ITenantIdentityBindingResolver
+    private static string Key(byte start) => WebEncoders.Base64UrlEncode(Enumerable.Range(start, 32).Select(value => (byte)value).ToArray()); private sealed class Resolver(UserId actor) : ITenantIdentityBindingResolver
     {
         public Task<IdentityBindingResult> ResolveExistingAsync(VerifiedProviderSubject subject,
             CancellationToken cancellationToken = default) => Task.FromResult(IdentityBindingResult.Bound(actor, created: false));

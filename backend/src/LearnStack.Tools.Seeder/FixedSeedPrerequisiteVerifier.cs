@@ -10,7 +10,7 @@ namespace LearnStack.Tools.Seeder;
 internal sealed class FixedSeedPrerequisiteVerifier(FixedSeedPrerequisiteSource source, IUnitOfWork unit,
     IServiceProvider services) : IFixedSeedPrerequisiteVerifier
 {
-    public async Task<bool> VerifyAsync(object request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default)
+    public async Task<bool> VerifyAsync(IFixedSeedPrerequisiteRequest request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default)
     {
         var witness = source.Capture(request, plan);
         if (witness is null || unit is not IFixedSeedPrerequisiteUnitOfWork owner) return false;

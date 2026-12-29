@@ -168,7 +168,7 @@ public sealed partial class TransactionExecutionCoordinator(
         GlobalIdentityCreationReference? creation = null, object? operation = null)
         where TResponse : IResultBase
     {
-        await using var evidenceScope = authorizationEvidence?.BeginExecution();
+        AuthorizationEvidenceCoordinator.ExecutionScope? evidenceScope = null;
         AuthorizationEvidenceCoordinator.CommitBatch? evidenceBatch = null;
         var committing = false;
         var failed = false;
@@ -176,6 +176,7 @@ public sealed partial class TransactionExecutionCoordinator(
 
         try
         {
+            evidenceScope = authorizationEvidence?.BeginExecution();
             BackgroundJobExecutionAdmission.RequireContext(tenantContext, provisioning);
             // Provisioning changes SQL authority only; the ambient accessor stays
             // unresolved. A resolved caller cannot announce another tenant here.
@@ -369,14 +370,16 @@ public sealed partial class TransactionExecutionCoordinator(
 
             if (scope.IsOwner)
             {
+                // COMMIT was acknowledged. Participant bookkeeping cannot undo
+                // that fact or turn durable MUST rows into failed rewrites.
+                capture.MarkCommitted();
+                authorizationEvidence?.RecordOwnerOutcome(evidenceBatch, committed: true);
                 jobCompletion?.Gate.RecordCommitted();
                 admission?.RecordCommitted(unitOfWork);
                 capacityCleanup?.RecordCommitted(unitOfWork);
                 externalCheckpoint?.RecordCommitted(unitOfWork);
                 recipient?.Completion.RecordCommitted(unitOfWork);
                 completion?.Gate.RecordCommitted();
-                capture.MarkCommitted();
-                authorizationEvidence?.RecordOwnerOutcome(evidenceBatch, committed: true);
             }
             return response;
         }
@@ -417,10 +420,19 @@ public sealed partial class TransactionExecutionCoordinator(
         }
         finally
         {
-            if (evidenceBatch is not null && capture.State != AuditIntentState.Committed)
-                authorizationEvidence?.RecordOwnerOutcome(evidenceBatch, committed: false);
-            globalOwner?.RecordOutcome(capture.State);
-            await CleanupFrameAsync(scope, failed);
+            try
+            {
+                if (evidenceBatch is not null && capture.State != AuditIntentState.Committed)
+                    authorizationEvidence?.RecordOwnerOutcome(evidenceBatch, committed: false);
+                globalOwner?.RecordOutcome(capture.State);
+            }
+            finally
+            {
+                // Release the physical owner before reconciling evidence, even
+                // when evidence setup or boundary bookkeeping itself failed.
+                await using var cleanup = evidenceScope;
+                await CleanupFrameAsync(scope, failed);
+            }
         }
     }
 

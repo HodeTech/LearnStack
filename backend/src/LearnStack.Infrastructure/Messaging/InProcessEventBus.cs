@@ -2,6 +2,7 @@ using LearnStack.Application.Jobs;
 using LearnStack.SharedKernel.Messaging;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LearnStack.Infrastructure.Messaging;
 
@@ -14,8 +15,13 @@ public sealed class InProcessEventBus(
     IServiceScopeFactory scopeFactory,
     ITenantContextAccessor tenantAccessor,
     IPartitionSerializer partitions,
-    OutboxEventRegistry registry) : IEventBus
+    OutboxEventRegistry registry,
+    ILogger<InProcessEventBus>? logger = null) : IEventBus
 {
+    private static readonly Action<ILogger, Exception?> LogCleanupFailure = LoggerMessage.Define(
+        LogLevel.Error, new EventId(1, "AcceptanceScopeCleanupFailed"),
+        "Event acceptance scope cleanup failed after an acceptance failure.");
+
     public const string ActivitySourceName = "learnstack.messaging";
 
     public Task PublishAsync(
@@ -78,9 +84,18 @@ public sealed class InProcessEventBus(
                 {
                     await scope.DisposeAsync().ConfigureAwait(false);
                 }
-                catch when (failed)
+                catch (Exception cleanup) when (failed && cleanup is not OutOfMemoryException and not StackOverflowException)
                 {
                     // Preserve the acceptance/COMMIT failure for producer retry.
+                    // Neither provider exception is suitable for diagnostics.
+                    if (logger is not null)
+                    {
+                        try { LogCleanupFailure(logger, null); }
+                        catch (Exception logging) when (logging is not OutOfMemoryException and not StackOverflowException)
+                        {
+                            // A broken sink must not replace the original failure either.
+                        }
+                    }
                 }
             }
         }

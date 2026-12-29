@@ -27,10 +27,10 @@ public sealed record CursorPagination
 
     private readonly int _limit = DefaultLimit;
 
-    public CursorPagination(string? Cursor = null, int Limit = DefaultLimit)
+    public CursorPagination(string? cursor = null, int limit = DefaultLimit)
     {
-        this.Cursor = Cursor;
-        this.Limit = Limit;
+        Cursor = cursor;
+        Limit = limit;
     }
 
     public string? Cursor { get; init; }

@@ -1,18 +1,17 @@
 using FluentValidation;
 using LearnStack.Modules.Identity.Application.Contracts.DataRequests;
 using LearnStack.SharedKernel.DataProtection;
-using LearnStack.SharedKernel.Pagination;
 
 namespace LearnStack.Modules.Identity.Application.DataRequests;
 
-// Shape only: a canonical UUIDv7 target, a non-negative version, a bounded page, a canonical ticket spelling and a
+// Shape only: a canonical UUIDv7 target, a non-negative version, a positive page limit, a canonical ticket spelling and a
 // non-negative chunk index. Authority, scope and state are the handlers'.
 
 internal sealed class ListOwnDataRequestsValidator : AbstractValidator<ListOwnDataRequestsQuery>
 {
     public ListOwnDataRequestsValidator()
     {
-        RuleFor(request => request.Limit).InclusiveBetween(1, CursorPagination.MaxLimit).WithErrorCode("lockey_invalid_value");
+        RuleFor(request => request.Limit).GreaterThan(0).WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Cursor).Must(DataRequestInput.Cursor).WithErrorCode("lockey_invalid_value");
     }
 }
@@ -21,7 +20,7 @@ internal sealed class ListDataRequestsValidator : AbstractValidator<ListDataRequ
 {
     public ListDataRequestsValidator()
     {
-        RuleFor(request => request.Limit).InclusiveBetween(1, CursorPagination.MaxLimit).WithErrorCode("lockey_invalid_value");
+        RuleFor(request => request.Limit).GreaterThan(0).WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Cursor).Must(DataRequestInput.Cursor).WithErrorCode("lockey_invalid_value");
     }
 }

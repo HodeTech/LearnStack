@@ -36,12 +36,11 @@ namespace LearnStack.Infrastructure.Audit;
 /// index-served (<c>ix_audit_log_actor_user_id_timestamp</c>; <c>ix_audit_log_tenant_id_entity_type_entity_id_timestamp</c>
 /// by a skip scan over the entity types). A payload reference has no index, so the tenant's rows are read in batches,
 /// newest first along <c>ix_audit_log_tenant_id_timestamp</c>, each batch one statement: a cheap filter walks each
-/// payload column once for either canonical spelling of the identifiers, and only a row it keeps is rewritten to decide
+/// payload column once for identifiers in any letter case, and only a row it keeps is rewritten to decide
 /// whether a declared path holds one. That test is the redaction itself, so a row is selected for its payload exactly
 /// when the redaction changes its payload. The filter tests the walked strings against the spellings by array
-/// containment for a plan of few identifiers and by a hashed set lookup from <see cref="SetLookupFrom"/> spellings, so a
-/// closure's pass over a tenant where the person holds hundreds of Memberships does not grow with them (about twice an
-/// erasure's pass, measured).
+/// containment for a plan of few identifiers and by a hashed set lookup from <see cref="SetLookupFrom"/> identifiers, so a
+/// closure's pass over a tenant where the person holds hundreds of Memberships does not grow with them.
 /// </para>
 /// <para>
 /// <b>The sentinel pass (ADR-0108 § 4).</b> A closure's Finalize also reaches the platform sentinel tenant, whose rows
@@ -138,17 +137,10 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
     public const int UpdateRows = 1_000;
 
     /// <summary>
-    /// The number of spellings (two for each identifier) from which the cheap payload filter looks each walked string up in
-    /// a hashed set of the spellings instead of testing the walked array for each spelling.
+    /// Keep the measured split at 64 identifiers (formerly 128 lower/upper spellings).
+    /// A large plan relies on PostgreSQL hashing the constant array in a custom plan.
     /// </summary>
-    /// <remarks>
-    /// From measurement on PostgreSQL 18.4 (Audit module performance budget). Over 300,000 rows of one tenant the
-    /// containment test took 2.1 s at six spellings (an erasure of two Memberships) and grew by about 0.03 s for every
-    /// spelling, to 16.7 s at 514 (a closure pass of 256 Memberships), while the set lookup took 4.0 to 5.5 s whatever the
-    /// count, its unnest paid on every row. They cross at about 110 spellings, so below this bound the containment test is
-    /// the cheaper, and above it a closure pass costs a fixed amount, about twice a pass of a few identifiers.
-    /// </remarks>
-    public const int SetLookupFrom = 128;
+    public const int SetLookupFrom = 64;
 
     private const string PlatformRole = "learnstack_platform";
 
@@ -243,21 +235,13 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
     private static readonly string RedactedAfter = Format(RedactState, "a.after_state");
     private static readonly string RedactedChanges = Format(RedactChanges, "a.changes");
 
-    // The cheap filter: one level-bounded walk per payload column for a string equal to either canonical spelling of
-    // an identifier (the capture writes the lower-case one). It reaches every path the grammar can declare (a
-    // property, an element of an array property, a member's property; a changes item's before and after and their
-    // elements) and more, so it only narrows: the rewrite decides. Two forms ask for the same strings, chosen by the
-    // number of spellings (SetLookupFrom); lax mode unwraps an array a filter meets, so the set form may also keep a row
-    // whose identifier sits one level deeper than the containment form sees it, which costs a rewrite and changes no
-    // answer (a canary runs every declared shape under both forms). The containment test asks the walked array for each spelling, so its cost
-    // is the spellings times the strings: the cheapest for an erasure's few identifiers, and about six times the act
-    // for a closure pass with 256 Memberships. The set lookup unnests each walked string once and looks it up in the
-    // spellings, which the statement is planned with as a constant array that PostgreSQL hashes, so its cost does not
-    // grow with the identifiers, at the price of the unnest on every row (Audit module performance budget).
+    // Match the rewrite's lower() on both paths. Collect just strings, never nested documents:
+    // the declared grammar reaches a property, array element or member property, and the
+    // corresponding before/after elements of changes. The rewrite still decides the path and kind.
     private const string MayHoldByContainment = """
-        (jsonb_path_query_array(a.before_state, 'lax $.**{1 to 3}') ?| @spellings
-          OR jsonb_path_query_array(a.after_state, 'lax $.**{1 to 3}') ?| @spellings
-          OR jsonb_path_query_array(a.changes, 'lax $.**{1 to 3}') ?| @spellings)
+        (lower(jsonb_path_query_array(a.before_state, 'lax $.**{1 to 3} ? (@.type() == "string")')::text)::jsonb ?| @spellings
+          OR lower(jsonb_path_query_array(a.after_state, 'lax $.**{1 to 3} ? (@.type() == "string")')::text)::jsonb ?| @spellings
+          OR lower(jsonb_path_query_array(a.changes, 'lax $.**{1 to 3} ? (@.type() == "string")')::text)::jsonb ?| @spellings)
         """;
 
     private const string MayHoldInSet = """
@@ -266,7 +250,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
                 || COALESCE(jsonb_path_query_array(a.after_state, 'lax $.**{1 to 3} ? (@.type() == "string")'), '[]'::jsonb)
                 || COALESCE(jsonb_path_query_array(a.changes, 'lax $.**{1 to 3} ? (@.type() == "string")'), '[]'::jsonb))
             AS v(value)
-            WHERE v.value = ANY(@spellings))
+            WHERE lower(v.value) = ANY(@spellings))
         """;
 
     // A declared path holds an identifier exactly when the redaction would change the row's payload.
@@ -747,7 +731,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
         {
             var selected = new List<(Guid Id, DateTime Timestamp)>();
             await using var command = Command(plan.Pass == AuditRedactionPass.ClosureSentinel ? SentinelSelectionSql
-                : 2 * (1 + _memberships.Length) >= executor._setLookupFrom ? SetSelectionSql : SelectionSql);
+                : 1 + _memberships.Length >= executor._setLookupFrom ? SetSelectionSql : SelectionSql);
             Bind(command, "lower", lower);
             Bind(command, "upper", upper);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -816,7 +800,7 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
             command.Parameters.Add(Texts("users", [_subject]));
             command.Parameters.Add(Texts("memberships", _memberships));
             command.Parameters.Add(Texts("identifiers", identifiers));
-            command.Parameters.Add(Texts("spellings", [.. identifiers, .. identifiers.Select(identifier => identifier.ToUpperInvariant())]));
+            command.Parameters.Add(Texts("spellings", identifiers));
             command.Parameters.AddWithValue("declarations", NpgsqlDbType.Jsonb, executor._declarations);
             command.Parameters.AddWithValue("sentinel", NpgsqlDbType.Text, SensitiveTokenCatalog.RedactedValue);
             return command;

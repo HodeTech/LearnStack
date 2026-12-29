@@ -114,7 +114,7 @@ internal static class ProviderEventStorageDdl
                         AND u.status='Active')));
         """;
 
-    private const string Accept = """
+    internal const string Accept = """
         CREATE FUNCTION public.fn_identity_provider_event_accept(
             p_authority uuid,p_realm text,p_event uuid,p_occurred timestamptz,p_kind text,p_subject bytea)
         RETURNS TABLE (receipt_id uuid,disposition text,accepted boolean,target_count integer)

@@ -281,7 +281,7 @@ public sealed partial class CustomizationProjectionTests
     }
 
     private static string FamilyKey(TenantId tenant, string family, long generation) =>
-        CacheKey.ForTenant(tenant.Value, "customization", family, "v" + generation);
+        CacheKey.ForTenant(tenant, "customization", family, "v" + generation);
 
     internal sealed class CacheProbe : ICacheService, IAsyncDisposable
     {

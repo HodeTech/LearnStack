@@ -53,31 +53,20 @@ public sealed class LoggingBehavior<TRequest, TResponse>(
         using var scope = logger.BeginScope(BuildScope(context, requestName));
 
         var stopwatch = Stopwatch.StartNew();
-        try
-        {
-            var response = await next().ConfigureAwait(false);
-            stopwatch.Stop();
+        // Exceptions pass through to the boundary. AuditLogBehavior owns reconciliation.
+        var response = await next().ConfigureAwait(false);
+        stopwatch.Stop();
 
-            if (response.IsSuccess)
-            {
-                LogSuccess(logger, requestName, stopwatch.ElapsedMilliseconds, null);
-            }
-            else
-            {
-                LogFailure(logger, requestName, response.Error?.Code ?? "<unknown>", stopwatch.ElapsedMilliseconds, null);
-            }
-
-            return response;
-        }
-        catch
+        if (response.IsSuccess)
         {
-            stopwatch.Stop();
-            // Re-throw to preserve the catch / audit / rethrow contract carried
-            // by AuditLogBehavior (step 3). LoggingBehavior is intentionally
-            // silent on exception so AuditLogBehavior owns the failure-audit
-            // path; the L1 handler logs the exception once at the boundary.
-            throw;
+            LogSuccess(logger, requestName, stopwatch.ElapsedMilliseconds, null);
         }
+        else
+        {
+            LogFailure(logger, requestName, response.Error?.Code ?? "<unknown>", stopwatch.ElapsedMilliseconds, null);
+        }
+
+        return response;
     }
 
     private static Dictionary<string, object?> BuildScope(ITenantContext? context, string requestName)

@@ -24,5 +24,5 @@ public sealed record Page<T>(IReadOnlyList<T> Items, PageInfo PageInfo)
 {
     public static Page<T> Empty { get; } = new(
         Array.Empty<T>(),
-        new PageInfo(null, null, HasNext: false, HasPrevious: false));
+        PageInfo.Forward(null));
 }

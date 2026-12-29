@@ -112,7 +112,7 @@ public sealed partial class JobExecutor
                 .Send(request, cancellationToken).ConfigureAwait(false) as IResultBase
                 ?? throw new InvalidOperationException("The registered root returned no Result contract.");
         }
-        catch (Exception caught)
+        catch (Exception caught) when (BackgroundJobControlResources.Catchable(caught))
         {
             failure = caught;
             if (!entryRefused && gate.CommitAcknowledged) cleanupFailed = true;

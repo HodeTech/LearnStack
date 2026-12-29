@@ -10,14 +10,14 @@ namespace LearnStack.Modules.Identity.Domain;
 public sealed class Role : AuditableEntity<RoleId>, IAggregateRoot<RoleId>, ITenantOwned
 {
     private readonly List<RolePermissionGrant> _grants = [];
-    private Role() { }
+    private Role() { Grants = _grants.AsReadOnly(); }
 
     public TenantId TenantId { get; private set; }
     public BuiltInRoleKey BuiltInKey { get; private set; }
     public PermissionScope PermissionScope { get; private set; }
     public int AdoptedReleaseVersion { get; private set; } = IdentityFoundationManifest.Version1.Version;
     public string AdoptedReleaseFingerprint { get; private set; } = IdentityFoundationManifest.Version1.Fingerprint;
-    public IReadOnlyCollection<RolePermissionGrant> Grants => _grants.AsReadOnly();
+    public IReadOnlyCollection<RolePermissionGrant> Grants { get; }
 
     public static Result<Role> Create(RoleId id, TenantId tenantId, BuiltInRoleKey builtInKey,
         PermissionScope permissionScope, DateTimeOffset at, UserId actor)

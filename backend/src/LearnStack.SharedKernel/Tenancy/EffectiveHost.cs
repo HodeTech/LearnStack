@@ -27,8 +27,7 @@ namespace LearnStack.SharedKernel.Tenancy;
 public static class EffectiveHost
 {
     /// <summary>
-    /// The DNS limit. A longer string cannot name a host, so rejecting it
-    /// early keeps every later step working on a bounded input.
+    /// The DNS name limit excludes the optional root dot and port suffix.
     /// </summary>
     public const int MaxLength = 253;
 
@@ -41,7 +40,7 @@ public static class EffectiveHost
     /// </summary>
     public static string? Normalize(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw) || raw.Length > MaxLength)
+        if (raw is null || raw.Length > MaxLength + ".:65535".Length || string.IsNullOrWhiteSpace(raw))
         {
             return null;
         }
@@ -93,6 +92,8 @@ public static class EffectiveHost
                 return null;
             }
         }
+
+        if (withoutTrailingDot.Length > MaxLength) return null;
 
         string ascii;
         try

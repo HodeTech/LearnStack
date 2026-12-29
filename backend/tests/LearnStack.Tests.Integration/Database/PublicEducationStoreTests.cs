@@ -49,7 +49,7 @@ public sealed class PublicEducationStoreTests(PublicReadFixture fixture, ITestOu
         (await read.Store.ReadCatalogAsync("en", null, 101, CancellationToken.None)).Select(row => row.Slug)
             .Should().Equal("foundation", "guided-practice");
         (await read.Store.ReadCourseAsync("branch-conversation", "en", CancellationToken.None)).Should().BeNull();
-        (await read.Store.ReadLessonAsync("branch-conversation", "introductions", "en", CancellationToken.None)).Should().BeNull();
+        (await read.Store.ReadLessonAsync("branch-conversation", "introductions", "en", true, CancellationToken.None)).Should().BeNull();
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class PublicEducationStoreTests(PublicReadFixture fixture, ITestOu
         (await read.Db.Courses.AsNoTracking().AnyAsync(course => course.SlugKey == "branch-conversation")).Should().BeFalse("the normal filter remains intersected");
         (await read.Store.ReadCatalogAsync("en", null, 101, CancellationToken.None)).Select(row => row.Slug)
             .Should().Equal("foundation", "guided-practice");
-        (await read.Store.ReadLessonAsync("branch-conversation", "introductions", "en", CancellationToken.None)).Should().BeNull();
+        (await read.Store.ReadLessonAsync("branch-conversation", "introductions", "en", true, CancellationToken.None)).Should().BeNull();
     }
 
     [Theory]
@@ -159,8 +159,10 @@ public sealed class PublicEducationStoreTests(PublicReadFixture fixture, ITestOu
         catalog.Should().HaveCount(3);
         var parent = (await read.Store.ReadCourseAsync("foundation", "en", CancellationToken.None))!;
         (await read.Store.ReadOutlineAsync(parent.Id, "en", null, 21, CancellationToken.None)).Should().HaveCount(2);
-        (await read.Store.ReadLessonAsync("foundation", "tree-pose", "en", CancellationToken.None)).Should().NotBeNull();
-        (await read.Store.ReadLessonAsync("guided-flow", "bridge-pose", "en", CancellationToken.None)).Should().BeNull();
+        (await read.Store.ReadLessonAsync("foundation", "tree-pose", "en", true, CancellationToken.None)).Should().NotBeNull();
+        (await read.Store.ReadLessonAsync("foundation", "tree-pose", "en", false, CancellationToken.None))!.Body.Should().BeEmpty();
+        (await read.Store.ReadLessonAsync("guided-flow", "bridge-pose", "en", false, CancellationToken.None)).Should().BeNull();
+        (await read.Store.ReadLessonAsync("guided-flow", "bridge-pose", "en", true, CancellationToken.None)).Should().BeNull();
         await read.Store.ReadCatalogAsync("en", new CatalogContinuation(catalog[0].CreatedAt, catalog[0].Id), 21, CancellationToken.None);
         await read.Store.ReadOutlineAsync(parent.Id, "en", new OutlineContinuation(parent.Id, 0, LessonId.From(tenant.Curriculum!.Courses[1].Lessons[0].Id)), 21, CancellationToken.None);
         var samples = read.Observer.Samples.ToArray();

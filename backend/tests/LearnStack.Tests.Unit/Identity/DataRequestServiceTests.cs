@@ -413,12 +413,12 @@ public sealed class DataRequestServiceTests
         var request = harness.Completed();
         var subject = harness.Caller(Subject, DataRequestRole.Subject);
         var ticket = (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).Value!.Ticket;
-        harness.Clock.Now = At + DataRequestLimits.TicketLifetime;
+        harness.Clock.SetUtcNow(At + DataRequestLimits.TicketLifetime);
 
         Code(await harness.Download.ReadChunkAsync(subject, request.Id.Value, ticket, 1, CancellationToken.None)).Should().Be("not_found");
         harness.Artifacts.Served.Should().BeEmpty("an expired ticket never reaches the plaintext");
 
-        harness.Clock.Now = At;
+        harness.Clock.SetUtcNow(At);
         harness.Store.FailConsumption = true;
         await FluentActions.Awaiting(() => harness.Download.ReadChunkAsync(subject, request.Id.Value, ticket, 1, CancellationToken.None))
             .Should().ThrowAsync<InvalidOperationException>();
@@ -512,7 +512,7 @@ public sealed class DataRequestServiceTests
         var dead = harness.Store.Requests.Single();
         harness.Phases.Phase[dead.Id] = DataRequestJobPhase.Dead;
         var lagging = new Harness(harness.Store, harness.Phases);
-        lagging.Clock.Now = At - TimeSpan.FromMinutes(3);
+        lagging.Clock.SetUtcNow(At - TimeSpan.FromMinutes(3));
 
         (await lagging.Service.CreateExportAsync(lagging.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None))
             .IsSuccess.Should().BeTrue();
@@ -731,13 +731,13 @@ public sealed class DataRequestServiceTests
         view.ExecuteAt.Should().Be(At + DataRequestLimits.CancellationWindow);
 
         var early = new Harness(harness.Store, harness.Phases);
-        early.Clock.Now = At.AddHours(1);
+        early.Clock.SetUtcNow(At.AddHours(1));
         var refused = await early.Service.CreateErasureAsync(early.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None);
         refused.Error!.Details!["$"].Single().Key.Should().Be("lockey_request_already_active");
         dead.Status.Should().Be(DataRequestStatus.Scheduled, "a scheduled erasure cannot start, so cannot fail, before its window ends");
 
         var due = new Harness(harness.Store, harness.Phases);
-        due.Clock.Now = At + DataRequestLimits.CancellationWindow + TimeSpan.FromMinutes(1);
+        due.Clock.SetUtcNow(At + DataRequestLimits.CancellationWindow + TimeSpan.FromMinutes(1));
         (await due.Service.CreateErasureAsync(due.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None))
             .IsSuccess.Should().BeTrue();
         dead.Status.Should().Be(DataRequestStatus.Failed);
@@ -899,7 +899,7 @@ public sealed class DataRequestServiceTests
         view.ExecuteAt.Should().Be(At + DataRequestLimits.CancellationWindow);
         harness.Phases.Read.Should().NotContain(request.Id);
 
-        harness.Clock.Now = At + DataRequestLimits.CancellationWindow + TimeSpan.FromHours(1);
+        harness.Clock.SetUtcNow(At + DataRequestLimits.CancellationWindow + TimeSpan.FromHours(1));
         var cancelled = await harness.Service.CancelAsync(harness.Caller(Subject, DataRequestRole.Subject), request.Id.Value, 0, CancellationToken.None);
         cancelled.IsSuccess.Should().BeTrue("a closure stays cancellable after its execution time until its Begin commits");
         request.Status.Should().Be(DataRequestStatus.Cancelled);
@@ -990,7 +990,7 @@ public sealed class DataRequestServiceTests
         public ArtifactCustody Artifacts { get; } = new();
         public SessionBinding Sessions { get; } = new() { Binding = Binding('a') };
         public RecordingAudit Audit { get; } = new();
-        public FixedClock Clock { get; } = new();
+        public FixedClock Clock { get; } = new(At);
         public DataRequestService Service { get; }
         public DataExportDownloadService Download { get; }
         public int Rechecks { get; private set; }
@@ -1269,12 +1269,6 @@ public sealed class DataRequestServiceTests
         public List<object> Designated { get; } = [];
 
         public void Designate<TId>(IAggregateRoot<TId> aggregate) where TId : struct, IStronglyTypedId<Guid> => Designated.Add(aggregate);
-    }
-
-    private sealed class FixedClock : IClock
-    {
-        public DateTimeOffset Now { get; set; } = At;
-        public DateTimeOffset UtcNow => Now;
     }
 
     private sealed class Ids : IGuidFactory

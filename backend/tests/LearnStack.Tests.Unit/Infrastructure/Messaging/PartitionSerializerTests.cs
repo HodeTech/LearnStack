@@ -163,9 +163,8 @@ public sealed class PartitionSerializerTests
                 }
             });
 
-            await Task.Delay(TimeSpan.FromMilliseconds(80));
+            await spawned.WaitAsync(Timeout);
             Interlocked.Decrement(ref inFlight);
-            await spawned;
         }).WaitAsync(Timeout);
 
         overlapped.Should().BeFalse("no unit for a key runs alongside another");
@@ -351,15 +350,24 @@ public sealed class PartitionSerializerTests
         using var releaseSecond = new SemaphoreSlim(0);
 
         var first = serializer.RunSequentiallyFor("k", () => releaseFirst.WaitAsync(Timeout));
-        var second = serializer.RunSequentiallyFor("k", () => releaseSecond.WaitAsync(Timeout));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = serializer.RunSequentiallyFor("k", async () =>
+        {
+            started.TrySetResult();
+            (await releaseSecond.WaitAsync(Timeout)).Should().BeTrue();
+        });
 
         releaseFirst.Release();
         await first.WaitAsync(Timeout);
 
         // The first unit is done and its retirement has had every chance to run;
         // the second is still in flight.
-        var third = serializer.RunSequentiallyFor("k", () => Task.CompletedTask);
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        await started.Task.WaitAsync(Timeout);
+        var third = serializer.RunSequentiallyFor("k", () =>
+        {
+            second.IsCompletedSuccessfully.Should().BeTrue("the second unit must precede the third");
+            return Task.CompletedTask;
+        });
 
         third.IsCompleted.Should().BeFalse(
             "the third unit waits behind the second, which has not finished");
@@ -371,71 +379,16 @@ public sealed class PartitionSerializerTests
     [Fact]
     public async Task A_Failing_Unit_Nobody_Awaits_Leaves_No_Unobserved_Exception()
     {
-        // A publisher is free not to await what RunSequentiallyFor returns.
-        //
-        // The event fires on FINALIZATION, which makes one sighting weak
-        // evidence in both directions — measured, this failed three times
-        // running and then passed six, on identical code. So the scenario is run
-        // twice and only a repeat counts: a broken fault-observation produces
-        // sightings on every attempt, while a straggling finalizer produces them
-        // on one. Clearing and re-measuring without re-running the scenario
-        // would have been worse than useless — with the mechanism broken, the
-        // exceptions have already fired and the second look would be clean.
-        const string Sentinel = "learnstack-partition-unobserved-probe";
+        var serializer = new PartitionSerializer();
+        _ = serializer.RunSequentiallyFor("k", () => Task.FromException(new InvalidOperationException("Abandoned unit failed.")));
 
-        (await MeasureUnobserved(Sentinel) && await MeasureUnobserved(Sentinel))
-            .Should().BeFalse("the chain observes the fault it swallows");
-    }
-
-    /// <summary>
-    /// Runs the abandoned-failing-unit scenario once and reports whether any
-    /// unobserved exception carrying <paramref name="sentinel"/> was raised.
-    /// </summary>
-    /// <remarks>
-    /// The event is process-global and xUnit runs classes in parallel, so only
-    /// this test's own sentinel is counted.
-    /// </remarks>
-    private static async Task<bool> MeasureUnobserved(string sentinel)
-    {
-        var mine = new ConcurrentBag<Exception>();
-
-        void Handler(object? sender, UnobservedTaskExceptionEventArgs e)
+        // The successor chains from the fault observer itself. It can only
+        // start once the observer has consumed the previous unit's exception.
+        await serializer.RunSequentiallyFor("k", () =>
         {
-            if (e.Exception.Flatten().InnerExceptions.Any(inner => inner.Message == sentinel))
-            {
-                mine.Add(e.Exception);
-                e.SetObserved();
-            }
-        }
-
-        TaskScheduler.UnobservedTaskException += Handler;
-        try
-        {
-            for (var round = 0; round < 10; round++)
-            {
-                var serializer = new PartitionSerializer();
-                _ = serializer.RunSequentiallyFor("k", () =>
-                    Task.FromException(new InvalidOperationException(sentinel)));
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
-            }
-
-            for (var collection = 0; collection < 4; collection++)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(300));
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-
-            return !mine.IsEmpty;
-        }
-        finally
-        {
-            TaskScheduler.UnobservedTaskException -= Handler;
-        }
+            serializer.ObservedFaults.Should().Be(1);
+            return Task.CompletedTask;
+        }).WaitAsync(Timeout);
     }
 
     [Fact]

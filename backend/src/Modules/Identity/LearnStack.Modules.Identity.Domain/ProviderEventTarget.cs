@@ -9,7 +9,7 @@ public sealed class ProviderEventTarget : ITenantOwned
 {
     private ProviderEventTarget() { }
 
-    public Guid Id { get; private set; }
+    public ProviderEventTargetId Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public Guid ReceiptId { get; private set; }
     public Guid EventId { get; private set; }

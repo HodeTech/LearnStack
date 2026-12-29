@@ -50,8 +50,10 @@ internal sealed class ProvisionTenantCommandValidator : AbstractValidator<Provis
         // reading Value on an uninitialized Vogen id raises from inside the id type — so
         // without these a client's malformed id is a 500 raised inside the validator, not
         // a refusal.
-        RuleFor(command => command.TenantId).MustBeAssigned();
-        RuleFor(command => command.DefaultOrganizationId).MustBeAssigned();
+        RuleFor(command => command.TenantId).Cascade(CascadeMode.Stop).MustBeAssigned()
+            .Must(id => id.Value.Version == 7).WithErrorCode("lockey_identifier_required");
+        RuleFor(command => command.DefaultOrganizationId).Cascade(CascadeMode.Stop).MustBeAssigned()
+            .Must(id => id.Value.Version == 7).WithErrorCode("lockey_identifier_required");
 
         // Cascade(Stop), because the rules are not independent of the first: the shape
         // predicate runs a regex, and a regex against a null slug throws

@@ -10,7 +10,17 @@ public interface IBackgroundJobOutcome { }
 /// <param name="OperationId">Stable logical-operation identity, preserved across attempts.</param>
 /// <param name="Deadline">Immutable original deadline, including during a fresh, live recovery probe.</param>
 public sealed record BackgroundJobExternalContext(
-    BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, Guid OperationId, DateTimeOffset Deadline);
+    BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, Guid OperationId, DateTimeOffset Deadline)
+{
+    public BackgroundJobId JobId { get; } = JobId.IsInitialized() && JobId.Value.Version == 7
+        ? JobId : throw new ArgumentException("An external call requires its UUIDv7 job.", nameof(JobId));
+    public BackgroundJobAttemptId AttemptId { get; } = AttemptId.IsInitialized() && AttemptId.Value.Version == 7
+        ? AttemptId : throw new ArgumentException("An external call requires its UUIDv7 attempt.", nameof(AttemptId));
+    public Guid OperationId { get; } = OperationId != Guid.Empty
+        ? OperationId : throw new ArgumentException("An external call requires a stable operation.", nameof(OperationId));
+    public DateTimeOffset Deadline { get; } = Deadline != default
+        ? Deadline : throw new ArgumentException("An external call requires its original deadline.", nameof(Deadline));
+}
 
 public enum BackgroundJobExternalState
 {

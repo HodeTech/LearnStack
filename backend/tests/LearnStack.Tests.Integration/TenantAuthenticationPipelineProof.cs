@@ -10,7 +10,7 @@ internal static class TenantAuthenticationPipelineProof
 {
     private static readonly string[] OrderedCalls =
     [
-        "UseLearnStackPublicResponsePolicy", "UseExceptionHandler", "MapLearnStackClientErrors",
+        "UseBrowserResponseHeaders", "UseLearnStackPublicResponsePolicy", "UseExceptionHandler", "MapLearnStackClientErrors",
         "UseLearnStackCorrelationHeader", "UseRateLimiter", "UseLearnStackVisitorAdmission",
         "UseLearnStackRequestBodyLimit", "UseLearnStackHostClassification", "UseAuthentication",
         "UseLearnStackTenantCredentialAdmission", "UseLearnStackTenantSubjectAdmission",
@@ -26,6 +26,7 @@ internal static class TenantAuthenticationPipelineProof
     {
         ["MapLearnStackOpenApi"] = [],
         ["MapLearnStackPlatformOperator"] = [],
+        ["UseBrowserResponseHeaders"] = ["Use"],
         ["UseLearnStackPublicResponsePolicy"] = ["Use"],
         ["MapLearnStackClientErrors"] = ["UseStatusCodePages"],
         ["UseLearnStackCorrelationHeader"] = ["UseMiddleware<CorrelationHeaderMiddleware>"],
@@ -60,6 +61,7 @@ internal static class TenantAuthenticationPipelineProof
 
         foreach (var (first, second) in new[]
                  {
+                     ("UseBrowserResponseHeaders", "UseExceptionHandler"),
                      ("UseLearnStackHostClassification", "UseAuthentication"),
                      ("UseAuthentication", "UseLearnStackTenantCredentialAdmission"),
                      ("UseLearnStackTenantCredentialAdmission", "UseLearnStackTenantResolution"),

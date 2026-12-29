@@ -6,6 +6,8 @@ namespace LearnStack.Modules.Identity.Application.Invitations;
 
 public interface IInvitationAdministrationStore : IAggregateWriteStore<Invitation, InvitationId>
 {
+    /// <summary>Persist every revocation of the locked erasure page in one save.</summary>
+    Task SaveRevocationsAsync(IReadOnlyList<Invitation> page, CancellationToken cancellationToken);
     Task<Invitation?> ReadAsync(InvitationId id, CancellationToken cancellationToken);
     Task<Invitation?> FindLockedAsync(InvitationId id, CancellationToken cancellationToken);
     Task<IReadOnlyList<Invitation>> ListAsync(InvitationId? after, int take, CancellationToken cancellationToken);

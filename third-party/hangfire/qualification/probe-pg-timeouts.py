@@ -9,6 +9,7 @@ import json
 import signal
 import socket
 import struct
+import sys
 import subprocess
 import time
 import uuid
@@ -90,6 +91,7 @@ def main():
     container_id = None
     start_requested = False
     connections = []
+    receipt = {"owned_container_removed": False}
 
     def observe(sql):
         return command("docker", "exec", container_id, "psql", "-U", "postgres",
@@ -152,7 +154,7 @@ def main():
         until(lambda: sessions("AND state='idle in transaction (aborted)'") == "1")
         until(lambda: sessions() == "0")
         connection.close()
-        return {
+        receipt.update({
             "postgres": observe("SHOW server_version"),
             "active_relation_locks": before,
             "aborted_relation_locks": after,
@@ -160,17 +162,26 @@ def main():
             "two_350ms_statements_under_500ms_each_succeeded": True,
             "batch_elapsed_s": round(elapsed, 3),
             "idle_timeout_terminated_aborted_backend": True,
-        }
+        })
+        return receipt
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         for connection in connections:
             connection.close()
         if start_requested:
-            subprocess.run(["docker", "rm", "--force", container_id or name],
-                           capture_output=True, timeout=15, check=True)
+            try:
+                result = subprocess.run(["docker", "rm", "--force", container_id or name],
+                                        capture_output=True, timeout=15, check=False)
+                receipt["owned_container_removed"] = result.returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                receipt["owned_container_removed"] = False
+            if not receipt["owned_container_removed"]:
+                print(f"Check cleanup of owned container {name}", file=sys.stderr)
 
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, interrupted)
-    print(json.dumps(main(), indent=2))
+    result = main()
+    print(json.dumps(result, indent=2))
+    sys.exit(0 if result["owned_container_removed"] else 1)

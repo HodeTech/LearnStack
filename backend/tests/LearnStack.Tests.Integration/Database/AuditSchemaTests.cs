@@ -45,6 +45,29 @@ public sealed class AuditSchemaTests
     private static readonly Guid ProbeTenant = Guid.Parse("dddddddd-1111-7111-8111-111111111111");
 
     [Fact]
+    public async Task Installed_audit_policy_keeps_tenant_global_identity_export_and_rebind_clauses()
+    {
+        await using var connection = await PostgresFixture.OpenAsync(_schema.Postgres.AppConnectionString);
+        await using var command = new NpgsqlCommand("""
+            SELECT qual, with_check FROM pg_policies
+            WHERE schemaname='public' AND tablename='audit_log' AND policyname='audit_log_isolation' AND cmd='ALL'
+            """, (NpgsqlConnection)connection);
+        await using var row = await command.ExecuteReaderAsync();
+        (await row.ReadAsync()).Should().BeTrue();
+        var read = row.GetString(0);
+        var write = row.GetString(1);
+        foreach (var term in new[] { "app.tenant_id", "app.organization_id", "identity.user.create", "identity_subject_key" })
+        {
+            read.Should().Contain(term);
+            write.Should().Contain(term);
+        }
+        read.Should().Contain("app.scope").And.Contain("learnstack_migration")
+            .And.Contain("learnstack_audit_export").And.Contain("audit_export_private.verified_scope");
+        write.Should().Contain("learnstack_app").And.Contain("app.identity_authority_id")
+            .And.Contain("learnstack_identity_rebind").And.Contain("identity.authority.rebind_attempt");
+    }
+
+    [Fact]
     public async Task ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant()
     {
         // The second layer, and the one no table-level assertion can see:

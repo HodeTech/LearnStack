@@ -32,7 +32,8 @@ public sealed class TenantLocaleEligibilityReader(TenancyDbContext context, ITen
         try
         {
             tenant = await context.Tenants.AsNoTracking().Include(row => row.Locales)
-                .SingleOrDefaultAsync(row => row.Id == tenantContext.TenantId && row.DeletedAt == null,
+                .SingleOrDefaultAsync(row => row.Id == tenantContext.TenantId && row.DeletedAt == null
+                    && (row.Status == TenantStatus.Trial || row.Status == TenantStatus.Active),
                     cancellationToken);
         }
         catch (InvalidOperationException failure) when (failure.InnerException is DbException or TimeoutException)

@@ -19,6 +19,7 @@ using LearnStack.Modules.Tenancy.Application.Contracts.Locales;
 using LearnStack.Modules.Tenancy.Application.Contracts.Settings;
 using LearnStack.Modules.Tenancy.Application.Contracts.Tenant;
 using LearnStack.SharedKernel.Permissions;
+using LearnStack.SharedKernel.Platform;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Xunit;
@@ -72,9 +73,14 @@ public sealed partial class OperationPermissionConventionTests
     [Fact]
     public void Permission_Keys_Match_Convention()
     {
-        var keys = Catalog().Definitions.Select(registration => registration.Definition.Key).Distinct(StringComparer.Ordinal).ToArray();
-        keys.Should().NotBeEmpty();
-        foreach (var key in keys) ValidKey(key).Should().BeTrue("Fix: scoped definitions use the closed three-segment convention: " + key);
+        foreach (var (owner, source) in Sources())
+            foreach (var registration in source.Definitions)
+                ValidKey(registration.Definition.Key, owner).Should().BeTrue(
+                    "each permission must name its declaring module {0}: {1}", owner, registration.Definition.Key);
+        foreach (var permission in PlatformPermissions.All)
+            ValidKey(permission.Key, "platform").Should().BeTrue();
+        ValidKey("tenency.setting.write", "tenancy").Should().BeFalse();
+        ValidKey("identity.setting.write", "tenancy").Should().BeFalse();
         foreach (var dirty in new[] { "identity.membership.*", "identity.membership.publish", "Identity.membership.read", "identity..read", "identity.membership.read.extra" })
             ValidKey(dirty).Should().BeFalse();
     }
@@ -312,7 +318,9 @@ public sealed partial class OperationPermissionConventionTests
         return offenders;
     }
 
-    private static bool ValidKey(string value) => Regex.IsMatch(value, @"\A[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.(read|write|delete|admin)\z", RegexOptions.CultureInvariant);
+    private static bool ValidKey(string value, string owner = "identity") =>
+        value.StartsWith(owner + ".", StringComparison.Ordinal)
+        && Regex.IsMatch(value, @"\A[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.(read|write|delete|admin)\z", RegexOptions.CultureInvariant);
 
     private static SortedSet<string> RequestOffenders(ModuleDefinition[] modules, OperationPolicyCatalog catalog)
     {
@@ -335,9 +343,38 @@ public sealed partial class OperationPermissionConventionTests
     }
 
     private static IEnumerable<TypeDefinition> Flatten(TypeDefinition type) => new[] { type }.Concat(type.NestedTypes.SelectMany(Flatten));
-    private static OperationPolicyCatalog Catalog() => new([
-        new TenancyOperationPolicySource(), new CustomizationOperationPolicySource(), new EducationOperationPolicySource(),
-        new IdentityOperationPolicySource(), new BackgroundJobOperationPolicySource()]);
+    private static (string Owner, IOperationPolicySource Source)[] Sources() =>
+    [
+        ("tenancy", new TenancyOperationPolicySource()),
+        ("customization", new CustomizationOperationPolicySource()),
+        ("education", new EducationOperationPolicySource()),
+        ("identity", new IdentityOperationPolicySource()),
+        ("backgroundjobs", new BackgroundJobOperationPolicySource()),
+    ];
+
+    private static OperationPolicyCatalog Catalog() => new(Sources().Select(entry => entry.Source));
+
+    [Fact]
+    public void Custom_field_diagnostic_exclusions_match_the_actual_request_types()
+    {
+        // The Application layer cannot reference module contracts. Join its
+        // string declarations against the registered requests in both directions.
+        var census = typeof(OperationPolicyCatalog).Assembly.GetType(
+            "LearnStack.Application.Persistence.CustomFieldDiagnosticOperations", throwOnError: true)!;
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var declared = (Dictionary<string, string[]>)census.GetField("Requests", flags)!.GetValue(null)!;
+        var contains = census.GetMethod("Contains", flags)!.CreateDelegate<Func<Type, bool>>();
+        var actual = Catalog().All.Select(policy => policy.RequestType)
+            .Where(type => type.Namespace?.EndsWith(".Contracts.CustomFields", StringComparison.Ordinal) == true
+                || type.Namespace?.EndsWith(".Contracts.FieldConsents", StringComparison.Ordinal) == true)
+            .ToArray();
+        actual.Should().NotBeEmpty();
+        declared.SelectMany(pair => pair.Value.Select(name => pair.Key + "." + name))
+            .Should().BeEquivalentTo(actual.Select(type => type.FullName));
+        foreach (var type in actual) contains(type).Should().BeTrue(type.FullName);
+        contains(typeof(GetMembershipDetailQuery)).Should().BeFalse();
+    }
+
     private static void WithProduction(Action<ModuleDefinition[]> action)
     {
         var modules = ProductionAssemblies.All().Select(assembly => ModuleDefinition.ReadModule(assembly.Location)).ToArray();

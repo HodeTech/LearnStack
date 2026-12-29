@@ -15,6 +15,9 @@ public sealed partial class BackgroundJobExecutionAdmission(
     IBackgroundJobRequestCatalog requests,
     IAuditCatalog audit)
 {
+    private readonly FrozenDictionary<Type, RequestSnapshot> _metadata =
+        requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
+
     private static readonly AsyncLocal<Frame?> CurrentFrame = new();
     private static readonly AsyncLocal<RequestFrame?> CurrentRequest = new();
 
@@ -55,9 +58,8 @@ public sealed partial class BackgroundJobExecutionAdmission(
             _ => null,
         };
         if (root is null) throw Denied();
-        var metadata = requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
         var admitted = new Admission(tenantId, organizationId, definition.Scope, root,
-            definition.NestedRequestTypes.Except(definition.RootRequestTypes).ToFrozenSet(), metadata);
+            definition.NestedRequestTypes.Except(definition.RootRequestTypes).ToFrozenSet(), _metadata);
         receipt.Consume();
         var frame = new Frame(admitted, receipt: receipt, unit: unit, completion: completion);
         CurrentFrame.Value = frame;
@@ -195,6 +197,9 @@ public sealed partial class BackgroundJobExecutionAdmission(
     {
         ArgumentNullException.ThrowIfNull(requestType);
         ArgumentNullException.ThrowIfNull(catalog);
+        // The catalog can describe ordinary requests, but cannot grant a
+        // physical transaction mode. The exact framework gate is pinned by
+        // BackgroundJobAdmissionBoundaryTests and checked against every declaration.
         return requestType.IsDefined(typeof(PublicSurfaceAttribute), inherit: false)
             || requestType == typeof(ReadBackgroundJobEnvelopeQuery)
             || requestType == typeof(ReadBackgroundJobExternalStateQuery)
@@ -207,14 +212,13 @@ public sealed partial class BackgroundJobExecutionAdmission(
         ArgumentNullException.ThrowIfNull(claim);
         if (startGate?.Invoke() == false || JobApplicationSourceOwner.IsExternal || CurrentFrame.Value is not null || !ValidTenant(claim.TenantId)
             || !ValidOrganization(claim.OrganizationId)) throw Denied();
-        var metadata = requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
         foreach (var required in BackgroundJobFrameworkRequests.All)
-            if (!metadata.TryGetValue(required.RequestType, out var found) || !found.AuditPermits
+            if (!_metadata.TryGetValue(required.RequestType, out var found) || !found.AuditPermits
                 || found.Classification != required.Classification) throw Denied();
         claim.EnterOnce();
         var admitted = new Admission(claim.TenantId, claim.OrganizationId,
             claim.OrganizationId is null ? BackgroundJobScope.TenantWide : BackgroundJobScope.Organization,
-            typeof(ReadBackgroundJobEnvelopeQuery), Array.Empty<Type>().ToFrozenSet(), metadata);
+            typeof(ReadBackgroundJobEnvelopeQuery), Array.Empty<Type>().ToFrozenSet(), _metadata);
         var frame = new Frame(admitted, claim, startGate: startGate);
         CurrentFrame.Value = frame;
         return new Scope(frame);
@@ -228,14 +232,13 @@ public sealed partial class BackgroundJobExecutionAdmission(
         if (JobApplicationSourceOwner.IsExternal || CurrentFrame.Value is not null || CurrentRequest.Value is not null
             || !ReferenceEquals(command.SourceOwner, JobApplicationSourceOwner.Current)) throw Denied();
         command.SourceOwner.RequireFreshScopeReady();
-        var metadata = requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
-        if (!metadata.TryGetValue(typeof(RecordBackgroundJobCapacityCleanupCommand), out var checkpoint)
+        if (!_metadata.TryGetValue(typeof(RecordBackgroundJobCapacityCleanupCommand), out var checkpoint)
             || !checkpoint.AuditPermits || checkpoint.Classification != BackgroundJobRequestClassification.FrameworkReadWrite)
             throw Denied();
         var recovery = command.Recovery;
         var admitted = new Admission(recovery.TenantId, recovery.OrganizationId,
             recovery.OrganizationId is null ? BackgroundJobScope.TenantWide : BackgroundJobScope.Organization,
-            typeof(RecordBackgroundJobCapacityCleanupCommand), Array.Empty<Type>().ToFrozenSet(), metadata);
+            typeof(RecordBackgroundJobCapacityCleanupCommand), Array.Empty<Type>().ToFrozenSet(), _metadata);
         var frame = new Frame(admitted, unit: unit, capacityCleanup: command);
         CurrentFrame.Value = frame;
         return new Scope(frame);
@@ -268,13 +271,12 @@ public sealed partial class BackgroundJobExecutionAdmission(
             || definition.ProfileRegistration.RootRequestType.Assembly != claim.DeclarationType.Assembly
             || !claim.RecurrenceKey.StartsWith(definition.OwnerModule + ".", StringComparison.Ordinal)) throw Denied();
         command.SourceOwner.RequireFreshScopeReady();
-        var metadata = requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
-        if (!metadata.TryGetValue(typeof(SubmitBackgroundJobRecipientCommand), out var request)
+        if (!_metadata.TryGetValue(typeof(SubmitBackgroundJobRecipientCommand), out var request)
             || !request.AuditPermits || request.Classification != BackgroundJobRequestClassification.FrameworkReadWrite)
             throw Denied();
         claim.EnterOnce();
         var admitted = new Admission(claim.TenantId, claim.OrganizationId, definition.Scope,
-            typeof(SubmitBackgroundJobRecipientCommand), Array.Empty<Type>().ToFrozenSet(), metadata);
+            typeof(SubmitBackgroundJobRecipientCommand), Array.Empty<Type>().ToFrozenSet(), _metadata);
         var frame = new Frame(admitted, unit: unit, recipient: command);
         CurrentFrame.Value = frame;
         return new Scope(frame);
@@ -303,14 +305,13 @@ public sealed partial class BackgroundJobExecutionAdmission(
             || checkpoint.Authority.Run.IsClosed || checkpoint.Gate?.IsClosed == true
             || !ReferenceEquals(checkpoint.Authority.SourceOwner, JobApplicationSourceOwner.Current)) throw Denied();
         checkpoint.Authority.SourceOwner.RequireFreshScopeReady();
-        var metadata = requests.All.ToFrozenDictionary(request => request.RequestType, request => Snapshot(request, audit));
-        if (!metadata.TryGetValue(checkpoint.RequestType, out var request) || !request.AuditPermits
+        if (!_metadata.TryGetValue(checkpoint.RequestType, out var request) || !request.AuditPermits
             || request.Classification != (checkpoint.IsReadOnly ? BackgroundJobRequestClassification.FrameworkReadOnly
                 : BackgroundJobRequestClassification.FrameworkReadWrite)) throw Denied();
         var envelope = checkpoint.Authority;
         var admitted = new Admission(envelope.TenantId, envelope.OrganizationId,
             envelope.OrganizationId is null ? BackgroundJobScope.TenantWide : BackgroundJobScope.Organization,
-            checkpoint.RequestType, Array.Empty<Type>().ToFrozenSet(), metadata);
+            checkpoint.RequestType, Array.Empty<Type>().ToFrozenSet(), _metadata);
         var frame = new Frame(admitted, unit: unit, externalCheckpoint: checkpoint);
         CurrentFrame.Value = frame;
         return new Scope(frame);

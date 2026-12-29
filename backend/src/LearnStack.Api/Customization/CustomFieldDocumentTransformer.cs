@@ -80,8 +80,7 @@ internal sealed class CustomFieldDocumentTransformer : IOpenApiDocumentTransform
              ("404","not_found: foreign, missing or noncovered exact scope/target."),("405","method_not_allowed after earlier admission gates."),
              ("413","payload_too_large: input over the outer byte bound."),("429","rate_limited by existing admission."),
              ("500","internal_error with payload-free diagnostics."),("503","dependency_unavailable or audit_unavailable; no unconfirmed success.")],
-                string.Join(", ", path.Operations.Keys.Select(m => m.Method).Order(StringComparer.Ordinal)));
-            if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers?.Remove("Retry-After");
+                string.Join(", ", path.Operations.Keys.Select(m => m.Method).Order(StringComparer.Ordinal)), requireServiceRetry: false);
             if (c.Body is not null) operation.Responses["409"] = new OpenApiResponse { Headers = new Dictionary<string, IOpenApiHeader> { ["Cache-Control"] = new OpenApiHeader { Required = true, Schema = Literal("no-store") } }, Description = "concurrency_conflict, business_rule_violation, limit_exceeded, request_in_progress, idempotency_key_reuse or idempotency_outcome_unavailable; no automatic retry.", Content = new Dictionary<string, OpenApiMediaType> { ["application/problem+json"] = new() { Schema = Ref("ProblemDetails") } } };
             void Add(string name, IOpenApiSchema schema, bool required = false, ParameterLocation location = ParameterLocation.Query) => operation.Parameters.Add(new OpenApiParameter { Name = name, In = location, Required = required, Schema = schema });
         }

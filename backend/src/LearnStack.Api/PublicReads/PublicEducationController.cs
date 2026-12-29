@@ -21,7 +21,7 @@ public sealed class PublicEducationController(ISender sender) : ApiControllerBas
     [OperationPolicy(typeof(GetPublicCoursesQuery))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> HeadCatalog(CancellationToken cancellationToken) =>
-        (await sender.Send(new GetPublicCoursesQuery(PublicReadTransport.Input(HttpContext, false, false)), cancellationToken)).ToActionResult();
+        (await sender.Send(new GetPublicCoursesQuery(PublicReadTransport.Input(HttpContext, false, false) with { HeadOnly = true }), cancellationToken)).ToActionResult();
     [HttpGet("{slug}", Name = "GetPublicCourse")]
     [OperationPolicy(typeof(GetPublicCourseQuery))]
     [ProducesResponseType<PublicCourseDetail>(StatusCodes.Status200OK)]
@@ -31,7 +31,7 @@ public sealed class PublicEducationController(ISender sender) : ApiControllerBas
     [OperationPolicy(typeof(GetPublicCourseQuery))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> HeadCourse(string slug, CancellationToken cancellationToken) =>
-        (await sender.Send(new GetPublicCourseQuery(slug, PublicReadTransport.Input(HttpContext, true, false)), cancellationToken)).ToActionResult();
+        (await sender.Send(new GetPublicCourseQuery(slug, PublicReadTransport.Input(HttpContext, true, false) with { HeadOnly = true }), cancellationToken)).ToActionResult();
     [HttpGet("{slug}/lessons/{lessonSlug}", Name = "GetPublicLesson")]
     [OperationPolicy(typeof(GetPublicLessonQuery))]
     [ProducesResponseType<PublicLessonDetail>(StatusCodes.Status200OK)]
@@ -41,5 +41,5 @@ public sealed class PublicEducationController(ISender sender) : ApiControllerBas
     [OperationPolicy(typeof(GetPublicLessonQuery))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> HeadLesson(string slug, string lessonSlug, CancellationToken cancellationToken) =>
-        (await sender.Send(new GetPublicLessonQuery(slug, lessonSlug, PublicReadTransport.Input(HttpContext, false, true)), cancellationToken)).ToActionResult();
+        (await sender.Send(new GetPublicLessonQuery(slug, lessonSlug, PublicReadTransport.Input(HttpContext, false, true) with { HeadOnly = true }), cancellationToken)).ToActionResult();
 }

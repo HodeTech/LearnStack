@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace LearnStack.SharedKernel.Localization;
 
@@ -33,14 +35,22 @@ public sealed record LocalizedMessage
     /// </summary>
     public const string RequiredPrefix = "lockey_";
 
+    private static readonly SearchValues<char> CodeCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789_.");
+
+    /// <summary>Tests the backend key namespace and the closed wire-code alphabet.</summary>
+    public static bool IsValidKey([NotNullWhen(true)] string? key) =>
+        key is not null && key.Length > RequiredPrefix.Length
+        && key.StartsWith(RequiredPrefix, StringComparison.Ordinal)
+        && !key.AsSpan(RequiredPrefix.Length).ContainsAnyExcept(CodeCharacters);
+
     public LocalizedMessage(string key, IReadOnlyDictionary<string, string>? @params = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        if (!key.StartsWith(RequiredPrefix, StringComparison.Ordinal))
+        if (!IsValidKey(key))
         {
             throw new ArgumentException(
-                $"Localization key must start with '{RequiredPrefix}'. Got: '{key}'.",
+                $"Localization key requires '{RequiredPrefix}' followed by lowercase letters, digits, underscores or dots.",
                 nameof(key));
         }
 

@@ -393,6 +393,9 @@ public sealed partial class PostgresAuditStore : IAuditStore
         if (entry.ModuleName == "identity" || entry.Operation == GlobalIdentityCreationReference.Operation)
             throw new ArgumentException("Global identity creation cannot use the platform audit seam.", nameof(entry));
 
+        if (!StronglyTypedId.IsAssigned(entry.TenantId) || entry.TenantId != TenantId.PlatformSentinel)
+            throw new ArgumentException("A platform-scope entry must use the platform sentinel.", nameof(entry));
+
         // The caller's connection and the caller's transaction, because the row runs as
         // learnstack_platform under the sentinel tenant and the request's transaction is
         // the wrong lifetime for a record that must outlive it. No announcement is issued

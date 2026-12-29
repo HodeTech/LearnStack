@@ -3,6 +3,7 @@ using LearnStack.Application.DataProtection;
 using LearnStack.SharedKernel.DataProtection;
 using LearnStack.SharedKernel.Identifiers;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.SharedKernel.DataProtection;
@@ -12,6 +13,19 @@ public sealed class DataRequestPortTests
 {
     private static readonly TenantId Tenant = TenantId.From(Guid.CreateVersion7());
     private static readonly UserId Subject = UserId.From(Guid.CreateVersion7());
+
+    [Fact]
+    public async Task AppendAsync_MultipleRootValues_RefusesBeforePublishingBytes()
+    {
+        var writer = Substitute.For<IUserDataExportWriter>();
+        var append = () => UserDataExportRecord.AppendAsync(writer, "items", json =>
+        {
+            json.WriteNumberValue(1);
+            json.WriteNumberValue(2);
+        }, CancellationToken.None).AsTask();
+        await append.Should().ThrowAsync<InvalidOperationException>();
+        writer.ReceivedCalls().Should().BeEmpty();
+    }
 
     [Fact]
     public void A_scope_group_is_a_real_tenant_and_an_optional_real_organization()

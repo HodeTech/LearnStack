@@ -183,10 +183,16 @@ internal static class AdministrationHttpInput
                 if (text.Length > 1024) return false;
                 cursor = text;
             }
-            else if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit)
-                || limit <= 0 || limit.ToString(CultureInfo.InvariantCulture) != text) return false;
+            else
+            {
+                // Validate every digit even after the limit saturates. No
+                // Int32 overflow or arbitrary-precision conversion is needed.
+                if (text[0] == '0' || text.AsSpan().ContainsAnyExceptInRange('0', '9')) return false;
+                limit = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                    ? Math.Min(parsed, CursorPagination.MaxLimit)
+                    : CursorPagination.MaxLimit;
+            }
         }
-        limit = Math.Min(limit, CursorPagination.MaxLimit);
         return true;
     }
 

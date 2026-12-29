@@ -14,6 +14,7 @@ public sealed class FixedSeedContentContinuationSource : ISeedCustomizationConti
 
     public FixedSeedContentContinuationSource()
     {
+        // Both projections restrict the immutable seed rows to tenants with a curriculum.
         _customization = SeedData.All.Where(tenant => tenant.Curriculum is not null)
             .ToImmutableDictionary(tenant => tenant.TenantId, tenant =>
             {

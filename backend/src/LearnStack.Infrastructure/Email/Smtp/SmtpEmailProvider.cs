@@ -43,6 +43,12 @@ public sealed class SmtpEmailProvider : IEmailProvider
         _createClient = createClient;
     }
 
+    internal bool RetainsCleanup(SmtpClient client, MimeMessage message)
+    {
+        lock (_cleanupGate)
+            return _retainedCleanup.Any(pair => ReferenceEquals(pair.Client, client) && ReferenceEquals(pair.Message, message));
+    }
+
     public async Task<EmailSubmissionObservation> SubmitAsync(
         EmailSubmission message,
         CancellationToken cancellationToken = default)

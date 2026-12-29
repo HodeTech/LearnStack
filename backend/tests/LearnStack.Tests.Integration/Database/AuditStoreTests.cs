@@ -433,6 +433,25 @@ public sealed class AuditStoreTests
     }
 
     [Fact]
+    public async Task The_platform_scope_writer_refuses_a_tenant_draft_before_inserting()
+    {
+        var draft = Draft(organizationId: null) with
+        {
+            ModuleName = "platform",
+            Operation = "platform.admin_scope.enter",
+            OperationType = OperationType.PlatformAdmin,
+            Reason = "probe",
+        };
+        await using var dataSource = NpgsqlDataSource.Create(_schema.Postgres.AppConnectionString);
+        var store = Store(new AuditStateCapture(), dataSource);
+        await using var platform = await PostgresFixture.OpenAsync(_schema.Postgres.PlatformConnectionString);
+        await using var transaction = await platform.BeginTransactionAsync();
+
+        var write = () => store.WritePlatformScopeAsync(draft, platform, transaction);
+        await write.Should().ThrowAsync<ArgumentException>().WithParameterName("entry");
+    }
+
+    [Fact]
     public async Task The_platform_scope_row_is_written_on_the_callers_connection()
     {
         // One caller: EnterPlatformAdminScope(reason). The connection and transaction are

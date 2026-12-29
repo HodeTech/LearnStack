@@ -514,11 +514,6 @@ public sealed class PlatformAdminGateTests
             NullLogger<PlatformAdminScope>.Instance);
     }
 
-    private sealed class FixedClock(DateTimeOffset instant) : IClock
-    {
-        public DateTimeOffset UtcNow => instant;
-    }
-
     private sealed class CountingGrants(string issuer, string subject, string[] keys) : IPlatformOperatorGrantSource
     {
         public int Reads { get; private set; }

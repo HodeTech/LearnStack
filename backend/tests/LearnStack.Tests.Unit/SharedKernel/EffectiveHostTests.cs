@@ -24,6 +24,17 @@ public sealed class EffectiveHostTests
         EffectiveHost.Normalize(raw).Should().Be(expected);
 
     [Fact]
+    public void Normalize_FullyQualifiedNameWithPort_BoundsOnlyTheName()
+    {
+        var label = new string('a', 63);
+        var host = string.Join('.', label, label, label, label[..61]);
+        host.Length.Should().Be(EffectiveHost.MaxLength);
+        EffectiveHost.Normalize(host + ":8443").Should().Be(host);
+        EffectiveHost.Normalize(host + ".:65535").Should().Be(host);
+        EffectiveHost.Normalize(host + "a:80").Should().BeNull();
+    }
+
+    [Fact]
     public void A_Unicode_Host_Is_Stored_As_A_Labels()
     {
         // ADR-0036's own example. The row holds the A-label, so the lookup key

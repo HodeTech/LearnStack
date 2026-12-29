@@ -27,15 +27,32 @@ internal sealed partial class TenantAuthenticationDiagnosticCollector : IAsyncDi
     internal string Metrics => Payloads("/opentelemetry.proto.collector.metrics.v1.MetricsService/Export");
     internal string AllPayloads => string.Join('\n', _requests.Select(request => request.Payload));
 
-    internal async Task WaitForLogAsync(string expected, TimeSpan timeout)
+    internal bool HasSuppressionLog(string correlation) => _requests
+        .Where(request => request.Path == "/opentelemetry.proto.collector.logs.v1.LogsService/Export")
+        .SelectMany(request => Nested(request.Data, 1))
+        .SelectMany(resource => Nested(resource, 2))
+        .SelectMany(scope => Nested(scope, 2))
+        .Any(record =>
+        {
+            // OTLP LogRecord.attributes (field 6). Ignore the rendered body and
+            // unrelated structured values such as nested exception metadata.
+            var attributes = Nested(record, 6)
+                .Where(attribute => Text(attribute, 1) is "CorrelationId" or "Reason")
+                .ToDictionary(attribute => Text(attribute, 1),
+                    attribute => ReadAttribute(Nested(attribute, 2).Single()), StringComparer.Ordinal);
+            return Equals(attributes.GetValueOrDefault("CorrelationId"), correlation)
+                && Equals(attributes.GetValueOrDefault("Reason"), "audit_budget_exhausted");
+        });
+
+    internal async Task WaitForSuppressionLogAsync(string correlation, TimeSpan timeout)
     {
         using var deadline = new CancellationTokenSource(timeout);
-        while (!Logs.Contains(expected, StringComparison.Ordinal))
+        while (!HasSuppressionLog(correlation))
         {
             var arrived = Volatile.Read(ref _arrival).Task;
             // Recheck after capturing the notification so an arrival between
             // the first check and the capture cannot leave us waiting forever.
-            if (Logs.Contains(expected, StringComparison.Ordinal)) return;
+            if (HasSuppressionLog(correlation)) return;
             await arrived.WaitAsync(deadline.Token);
         }
     }

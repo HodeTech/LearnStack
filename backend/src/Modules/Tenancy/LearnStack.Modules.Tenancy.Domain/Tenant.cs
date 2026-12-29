@@ -463,6 +463,7 @@ public sealed class Tenant : AuditableEntity<TenantId>, IAggregateRoot<TenantId>
     {
         ArgumentNullException.ThrowIfNull(clock);
         EnsureTransitionAllowed(status);
+        if (status == Status) return;
 
         // Stamped before the field moves. MarkUpdated is the only statement here
         // that can throw — a sentinel timestamp or an unreal actor — and an

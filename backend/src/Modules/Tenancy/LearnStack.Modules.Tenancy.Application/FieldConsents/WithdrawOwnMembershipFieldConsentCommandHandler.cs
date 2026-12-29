@@ -37,7 +37,7 @@ public sealed class WithdrawOwnMembershipFieldConsentCommandHandler(OwnConsentEn
             var state = await store.ReadForAppendAsync(plan, tuple, cancellationToken);
             var expected = MembershipFieldConsentId.From(request.ExpectedEvidenceId);
             var decision = MembershipFieldConsentTransition.Decide(state.Current, state.LatestGrant, request.ExpectedSequence,
-                expected, MembershipFieldConsentState.Withdrawn, DateTimeOffset.MaxValue);
+                expected, MembershipFieldConsentState.Withdrawn);
             if (decision == MembershipFieldConsentTransitionDecision.Unchanged)
             {
                 if (!ReferenceEquals(authorization.For(request, ConsentSubjectPurpose.Withdraw), witness)) return Fail("lockey_forbidden");

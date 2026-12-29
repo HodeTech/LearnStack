@@ -104,15 +104,9 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
             if (connection is null || connection.Id.Value != request.ConnectionId || connection.PendingOperationId?.Value != request.OperationId)
                 return Result.Ok(new FederationOperationReceipt(request.ConnectionId, connection?.Id.Value == request.ConnectionId
                     ? connection.Version : 0, FederationResultKind.Superseded));
-            var outcome = request.Outcome switch
-            {
-                FederationApplyOutcome.Applied => FederationOperationOutcome.Applied,
-                FederationApplyOutcome.Failed => FederationOperationOutcome.Failed,
-                FederationApplyOutcome.Uncertain => FederationOperationOutcome.Uncertain,
-                _ => (FederationOperationOutcome)0,
-            };
-            if (!Enum.IsDefined(outcome) || request.TestAttemptId is { } raw && raw.Version != 7)
+            if (!Enum.IsDefined(request.Outcome) || request.TestAttemptId is { } raw && raw.Version != 7)
                 return Refuse<FederationOperationReceipt>("lockey_validation_failed");
+            var outcome = FederationMapping.Map(request.Outcome);
             var attempt = request.TestAttemptId is { } value ? FederationTestAttemptId.From(value) : (FederationTestAttemptId?)null;
             var completed = connection.Complete(FederationOperationId.From(request.OperationId), outcome, request.ProviderDigest, attempt, now, actor);
             if (completed.IsFailure) return Refuse<FederationOperationReceipt>("lockey_business_rule_violation");
@@ -207,7 +201,7 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
             || !string.Equals(observed, connection.LastProviderDigest, StringComparison.Ordinal));
 
     internal static FederationPendingOperation Pending(FederationConnection connection) => new(connection.Id.Value,
-        connection.PendingOperationId!.Value.Value, (FederationPendingKind)(int)connection.PendingOperationKind!.Value, FederationMapping.Map(connection.Protocol),
+        connection.PendingOperationId!.Value.Value, FederationMapping.Map(connection.PendingOperationKind!.Value), FederationMapping.Map(connection.Protocol),
         connection.Alias, connection.DisplayName, FederationMapping.ProviderEnabled(connection.State), connection.ConfigurationDigest,
         connection.PendingDesiredDigest!, connection.Version);
 
@@ -215,9 +209,9 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
         DateTimeOffset now, UserId actor, CancellationToken cancellationToken)
     {
         var protocol = request.Protocol == FederationBrokerProtocol.Oidc ? FederationProtocol.Oidc : FederationProtocol.Saml;
-        var source = (FederationSourceKind)(int)request.Source;
-        if (!Enum.IsDefined(request.Protocol) || !Enum.IsDefined(source) || !FederationConnection.IsDigest(request.ConfigurationDigest))
+        if (!Enum.IsDefined(request.Protocol) || !Enum.IsDefined(request.Source) || !FederationConnection.IsDigest(request.ConfigurationDigest))
             return Refuse<FederationPendingOperation>("lockey_validation_failed");
+        var source = FederationMapping.Map(request.Source);
         if (connection is null)
         {
             // A unique-per-tenant row turns a racing create into a recoverable conflict.
@@ -357,12 +351,61 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
 }
 
 /// <summary>Dependency-free projections shared by the federation handlers and reads.</summary>
-internal static class FederationMapping
+public static class FederationMapping
 {
     /// <summary>The provider is enabled exactly while a test window is open, the test has passed, or the connection is Active.</summary>
     internal static bool ProviderEnabled(FederationConnectionState state) =>
         state is FederationConnectionState.TestOpen or FederationConnectionState.TestPassed or FederationConnectionState.Active;
 
-    internal static FederationBrokerProtocol Map(FederationProtocol protocol) =>
-        protocol == FederationProtocol.Oidc ? FederationBrokerProtocol.Oidc : FederationBrokerProtocol.Saml;
+    public static FederationBrokerProtocol Map(FederationProtocol value) => value switch
+    {
+        FederationProtocol.Oidc => FederationBrokerProtocol.Oidc,
+        FederationProtocol.Saml => FederationBrokerProtocol.Saml,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    public static FederationConnectionStatus Map(FederationConnectionState value) => value switch
+    {
+        FederationConnectionState.Draft => FederationConnectionStatus.Draft,
+        FederationConnectionState.TestOpen => FederationConnectionStatus.TestOpen,
+        FederationConnectionState.TestPassed => FederationConnectionStatus.TestPassed,
+        FederationConnectionState.Active => FederationConnectionStatus.Active,
+        FederationConnectionState.Disabled => FederationConnectionStatus.Disabled,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    public static FederationPendingKind Map(FederationOperationKind value) => value switch
+    {
+        FederationOperationKind.Configure => FederationPendingKind.Configure,
+        FederationOperationKind.RotateSecret => FederationPendingKind.RotateSecret,
+        FederationOperationKind.Rename => FederationPendingKind.Rename,
+        FederationOperationKind.TestStart => FederationPendingKind.TestStart,
+        FederationOperationKind.Disable => FederationPendingKind.Disable,
+        FederationOperationKind.Delete => FederationPendingKind.Delete,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    public static FederationSource Map(FederationSourceKind value) => value switch
+    {
+        FederationSourceKind.MetadataUrl => FederationSource.MetadataUrl,
+        FederationSourceKind.DiscoveryUrl => FederationSource.DiscoveryUrl,
+        FederationSourceKind.Manual => FederationSource.Manual,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    public static FederationSourceKind Map(FederationSource value) => value switch
+    {
+        FederationSource.MetadataUrl => FederationSourceKind.MetadataUrl,
+        FederationSource.DiscoveryUrl => FederationSourceKind.DiscoveryUrl,
+        FederationSource.Manual => FederationSourceKind.Manual,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    public static FederationOperationOutcome Map(FederationApplyOutcome value) => value switch
+    {
+        FederationApplyOutcome.Applied => FederationOperationOutcome.Applied,
+        FederationApplyOutcome.Failed => FederationOperationOutcome.Failed,
+        FederationApplyOutcome.Uncertain => FederationOperationOutcome.Uncertain,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
 }

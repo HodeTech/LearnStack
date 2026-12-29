@@ -180,7 +180,7 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
                 designated = true;
             }
 
-            await invitations.UpdateAsync(page[0], cancellationToken).ConfigureAwait(false);
+            await invitations.SaveRevocationsAsync(page, cancellationToken).ConfigureAwait(false);
             if (page.Count < InvitationPage)
             {
                 return;

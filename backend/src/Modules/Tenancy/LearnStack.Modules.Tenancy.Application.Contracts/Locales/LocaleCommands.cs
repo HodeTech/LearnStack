@@ -1,3 +1,4 @@
+using LearnStack.SharedKernel.Identity;
 using System.Collections.Immutable;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Results;
@@ -20,7 +21,7 @@ public sealed record TenantLocalesDto(TenantId TenantId, long Version, Immutable
 /// <param name="IsDefault">Explicit promotion; requires enabled membership.</param>
 /// <param name="Sort">Nonnegative presentation order; ties are permitted.</param>
 public sealed record AddTenantLocaleCommand(long ExpectedVersion, string Locale,
-    bool IsEnabled, bool IsDefault, short Sort) : IRequest<Result<TenantLocalesDto>>;
+    bool IsEnabled, bool IsDefault, short Sort) : IRequest<Result<TenantLocalesDto>>, IFixedSeedPrerequisiteRequest;
 /// <summary>Promotes an existing enabled locale in the trusted tenant-wide context.</summary>
 /// <param name="ExpectedVersion">Exact current tenant-root version.</param>
 /// <param name="Locale">Well-formed tag identifying existing canonical membership.</param>

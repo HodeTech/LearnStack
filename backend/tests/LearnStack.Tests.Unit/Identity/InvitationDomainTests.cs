@@ -24,6 +24,8 @@ public sealed class InvitationDomainTests
     private static readonly UserId Invitee = UserId.From(Guid.CreateVersion7());
 
     [Theory]
+    [InlineData("A\u202e\u2066\u200bB\u2028C\u2029D", "A B C D")]
+    [InlineData("A\U000e0001B \U0001f600", "A B \U0001f600")]
     [InlineData("Merkez Sube", "Merkez Sube")]
     [InlineData("Merkez\nSube", "Merkez Sube")]
     [InlineData("  Merkez\r\n\t Sube \u0085 ", "Merkez Sube")]
@@ -260,6 +262,18 @@ public sealed class InvitationDomainTests
             .IsFailure.Should().BeTrue();
         invitation.Version.Should().Be(0);
         invitation.ConsumedVerifierDigest.Should().BeNull();
+    }
+
+    [Fact]
+    public void Clock_regression_after_submission_cannot_revoke_an_invitation()
+    {
+        var invitation = Create(Role());
+        invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted,
+            At.AddMinutes(1), Inviter).IsSuccess.Should().BeTrue();
+        invitation.Revoke(At.AddSeconds(30), Inviter).IsFailure.Should().BeTrue();
+        invitation.Status.Should().Be(InvitationStatus.Pending);
+        invitation.Version.Should().Be(1);
     }
 
     [Fact]

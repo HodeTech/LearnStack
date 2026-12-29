@@ -215,9 +215,17 @@ public sealed class InvitationSmtpStorageFixture : IAsyncLifetime
     public PostgresFixture Postgres { get; } = new();
     public async Task InitializeAsync()
     {
-        await Postgres.InitializeAsync();
-        await MigrationChains.ApplyAllAsync(Postgres.MigrationConnectionString);
-        await BackgroundJobSchemaSeed.SeedTenantsAsync(Postgres.AppConnectionString);
+        try
+        {
+            await Postgres.InitializeAsync();
+            await MigrationChains.ApplyAllAsync(Postgres.MigrationConnectionString);
+            await BackgroundJobSchemaSeed.SeedTenantsAsync(Postgres.AppConnectionString);
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
     }
     public Task DisposeAsync() => Postgres.DisposeAsync();
 }

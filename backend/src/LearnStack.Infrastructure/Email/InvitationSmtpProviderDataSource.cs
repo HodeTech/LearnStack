@@ -13,7 +13,7 @@ public sealed class InvitationSmtpProviderDataSource : IAsyncDisposable
     private readonly NpgsqlDataSource _source;
     private readonly object _gate = new();
     private readonly HashSet<Owner> _owners = [];
-    private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _cleanupConfirmed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _closed;
     private bool _unhealthy;
     public InvitationSmtpProviderDataSource(string connectionString)
@@ -59,18 +59,28 @@ public sealed class InvitationSmtpProviderDataSource : IAsyncDisposable
         lock (_gate)
         {
             _owners.Remove(owner);
-            if (_closed && _owners.Count == 0) _drained.TrySetResult();
+            if (_closed && _owners.Count == 0) _cleanupConfirmed.TrySetResult(true);
         }
     }
-    private void FailedCleanup() { lock (_gate) _unhealthy = true; }
+    private void FailedCleanup()
+    {
+        lock (_gate)
+        {
+            _unhealthy = true;
+            // Wake a shutdown already waiting, too. The failed owner and its
+            // physical resources stay retained. No slot can be reacquired.
+            _cleanupConfirmed.TrySetResult(false);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         lock (_gate)
         {
             _closed = true;
-            if (_owners.Count == 0) _drained.TrySetResult();
+            if (_owners.Count == 0) _cleanupConfirmed.TrySetResult(true);
         }
-        await _drained.Task.ConfigureAwait(false);
+        if (!await _cleanupConfirmed.Task.ConfigureAwait(false)) return;
         await _source.DisposeAsync().ConfigureAwait(false);
     }
 

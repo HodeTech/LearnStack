@@ -35,6 +35,23 @@ public sealed class InMemoryIdempotencyStoreTests
     private const string Key = "01HXIDEMPOTENT0001";
     private const string Fingerprint = "fingerprint-a";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Original_token_cannot_overwrite_or_abandon_a_terminal_claim(bool replayable)
+    {
+        var (store, _) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        (await store.CompleteAsync(Tenant, Key, claim.Token, replayable ? Response(201) : null, default)).Should().BeTrue();
+
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+
+        var replay = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        replay.Outcome.Should().Be(replayable ? IdempotencyClaim.Completed : IdempotencyClaim.Unreplayable);
+        (replay.Stored?.StatusCode).Should().Be(replayable ? 201 : null);
+    }
+
     [Fact]
     public async Task Completed_lookup_is_detached_and_does_not_extend_retention_or_create_a_claim()
     {
@@ -526,19 +543,4 @@ public sealed class InMemoryIdempotencyStoreTests
 
     private static IdempotentResponse Response(int status) =>
         new(status, "application/json", new Dictionary<string, IReadOnlyList<string>>(), [1, 2, 3]);
-
-    /// <summary>
-    /// A clock the race test can advance from one thread while others read it.
-    /// <see cref="FixedClock"/> stores a <see cref="DateTimeOffset"/> in a plain
-    /// field, and reads of one are not atomic — a torn value would make the test
-    /// fail for a reason that has nothing to do with the store.
-    /// </summary>
-    private sealed class AtomicClock(DateTimeOffset origin) : IClock
-    {
-        private long _ticks = origin.UtcTicks;
-
-        public DateTimeOffset UtcNow => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-
-        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
-    }
 }

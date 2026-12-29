@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using LearnStack.Modules.Identity.Application.Contracts.Bindings;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
+using LearnStack.SharedKernel.Pagination;
 
 namespace LearnStack.Modules.Identity.Application.Contracts.Entry;
 
@@ -25,7 +26,7 @@ public sealed class OwnMembershipScopePage : IDisposable
         OwnMembershipScopeWitness.MintingSource? source, bool hasNext = false)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        if (scopes.IsDefault || scopes.Length > 100 || (!binding.IsBound && scopes.Length != 0)
+        if (scopes.IsDefault || scopes.Length > CursorPagination.MaxLimit || (!binding.IsBound && scopes.Length != 0)
             || (scopes.Length != 0 && source is null) || (hasNext && scopes.Length == 0))
             throw new ArgumentException("Own membership page is invalid.");
         Binding = binding;

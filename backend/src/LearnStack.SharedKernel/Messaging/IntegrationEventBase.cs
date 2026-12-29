@@ -55,8 +55,8 @@ public abstract record IntegrationEventBase : IIntegrationEvent
     /// dead-letters.
     /// </para>
     /// <para>
-    /// Non-virtual and sealed by being non-virtual: an override could
-    /// reintroduce exactly the bug it exists to prevent.
+    /// The base implementation is non-virtual and serializes the runtime type.
+    /// A derived member that hides it does not change calls through this base.
     /// </para>
     /// </remarks>
     public string ToPayloadJson() =>

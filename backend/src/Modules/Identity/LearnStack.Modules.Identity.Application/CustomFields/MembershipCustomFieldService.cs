@@ -89,8 +89,11 @@ public sealed class MembershipCustomFieldService(IExactCustomFieldDefinitionRead
         var retained = await definitions.ReadBatchAsync(stored.Select(value => new CustomFieldDefinitionPin(value.DefinitionId, value.SchemaVersion)).ToArray(),
             CustomFieldResolution.ExistingPin, null, cancellationToken);
         // A missing immutable revision cannot safely be reinterpreted as public data.
-        if (retained.Count != stored.Count || retained.Any(definition => !stored.Any(value => value.DefinitionId == definition.DefinitionId
-                && value.SchemaVersion == definition.SchemaVersion && value.ConceptKey == definition.Key)))
+        var pins = new Dictionary<Guid, CustomFieldDefinitionDto>();
+        if (retained.Count != stored.Count || retained.Any(definition => !pins.TryAdd(definition.DefinitionId, definition))
+            || stored.Select(value => value.DefinitionId).Distinct().Count() != stored.Count
+            || stored.Any(value => !pins.TryGetValue(value.DefinitionId, out var definition)
+                || value.SchemaVersion != definition.SchemaVersion || value.ConceptKey != definition.Key))
             return Result<MembershipCustomFieldsDto>.Fail(new Error(LocalizedMessage.Of("lockey_dependency_unavailable")));
         var active = await definitions.ReadActiveForDisplayAsync(cancellationToken);
         var grants = await CurrentAsync(member, retained.Where(definition => definition.PiiCategory == PersonalDataCategory.Sensitive).ToArray(), cancellationToken);
@@ -102,7 +105,7 @@ public sealed class MembershipCustomFieldService(IExactCustomFieldDefinitionRead
         var fields = new List<MembershipCustomFieldDto>();
         foreach (var value in stored)
         {
-            var definition = retained.Single(definition => definition.DefinitionId == value.DefinitionId);
+            var definition = pins[value.DefinitionId];
             var withheld = definition.PiiCategory == PersonalDataCategory.Sensitive
                 && (!grants.TryGetValue(definition.DefinitionId, out var consent) || consent is not { IsGranted: true });
             fields.Add(new(value.ConceptKey, value.DefinitionId, value.SchemaVersion,

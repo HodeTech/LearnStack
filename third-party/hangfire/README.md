@@ -12,8 +12,17 @@ single-file bundle, trimming or NativeAOT is qualified by this packet.
 | Cronos (internally merged into Hangfire.Core) | 0.11.1 | `cronos/corresponding-source.tar.gz`, upstream tag `v0.11.1`, commit `b2050abdf910bf5c3b7262d1a09d2c04c0f56f58`; MIT notice at `cronos/LICENSE` |
 | Newtonsoft.Json | 13.0.4 | MIT; direct pin supersedes the Core dependency floor |
 
-`core/` and `postgres/` include the exact upstream licence files, GPL and LGPL
-texts, and applicable upstream third-party notices. The archives are complete
+The kit retains the upstream licence files and notices. `core/COPYING`
+contains the GPL and `core/COPYING.LESSER` contains the LGPL. PostgreSql
+ships the same LGPL text in both files.
+
+The dependency notices include the [Npgsql licence](dependency-notices/Npgsql-10.0.0-LICENSE.txt)
+from the package source commit `a18021849f244716d3b68eefd705677f131f9ace`
+and the [Microsoft.Extensions notice](dependency-notices/Microsoft.Extensions-LICENSE.txt)
+with the NuGet copyright and .NET MIT terms. The development experiments
+under `qualification/` stay in the repository.
+
+The archives are complete
 `git archive` exports of those exact source commits, including their build/project
 files. The provider's install v3–v23 resources are byte-for-byte copies;
 `script-sha256.json` pins their original bytes. Only migration execution substitutes

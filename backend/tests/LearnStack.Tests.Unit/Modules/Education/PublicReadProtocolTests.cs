@@ -31,10 +31,15 @@ public sealed class PublicReadProtocolTests
         parsed.Should().Be(Anchor);
         var outlineScope = PublicCursorCodec.Scope(Tenant, Organization, Digest, "en", true);
         var outline = new OutlineContinuation(Course, int.MaxValue, Lesson);
-        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, out var child).Should().BeTrue();
+        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, Course, out var child).Should().BeTrue();
         child.Should().Be(outline);
+        var other = CourseId.From(Guid.CreateVersion7());
+        var changed = Decode(PublicCursorCodec.EncodeOutline(outlineScope, outline));
+        changed["parent"] = other.Value.ToString("D");
+        PublicCursorCodec.TryOutline(Encode(changed.ToJsonString()), outlineScope, other, out _).Should().BeFalse();
+        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, other, out _).Should().BeFalse();
         PublicCursorCodec.TryCatalog(raw, outlineScope, out _).Should().BeFalse();
-        PublicCursorCodec.TryOutline(raw, Scope, out _).Should().BeFalse();
+        PublicCursorCodec.TryOutline(raw, Scope, Course, out _).Should().BeFalse();
         // Valid seek positions are not credentials and need not name a stored row.
         var altered = Anchor with { Id = CourseId.From(Guid.NewGuid()), CreatedAt = Anchor.CreatedAt.AddDays(1) };
         PublicCursorCodec.TryCatalog(PublicCursorCodec.EncodeCatalog(Scope, altered), Scope, out var arbitrary).Should().BeTrue();
@@ -97,7 +102,7 @@ public sealed class PublicReadProtocolTests
         var scope = PublicCursorCodec.Scope(Tenant, null, Digest, "en", true);
         var payload = Decode(PublicCursorCodec.EncodeOutline(scope, new OutlineContinuation(Course, 0, Lesson)));
         payload["sort"] = JsonNode.Parse(sort);
-        PublicCursorCodec.TryOutline(Encode(payload.ToJsonString()), scope, out _).Should().BeFalse();
+        PublicCursorCodec.TryOutline(Encode(payload.ToJsonString()), scope, Course, out _).Should().BeFalse();
     }
 
     [Fact]
@@ -125,8 +130,9 @@ public sealed class PublicReadProtocolTests
         {
             var payload = Decode(raw);
             var json = payload.ToJsonString();
+            var boundScope = payload["scope"]!.GetValue<string>();
             var invalidUtf8 = Encoding.UTF8.GetBytes(json);
-            invalidUtf8[json.IndexOf(Scope, StringComparison.Ordinal)] = 0xff;
+            invalidUtf8[json.IndexOf(boundScope, StringComparison.Ordinal)] = 0xff;
             var invalidName = Encoding.UTF8.GetBytes(json);
             invalidName[json.IndexOf("\"v\"", StringComparison.Ordinal) + 1] = 0xff;
             var invalid = new List<string> { Convert.ToBase64String(invalidUtf8).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
@@ -136,11 +142,11 @@ public sealed class PublicReadProtocolTests
                 invalid.Add(Encode(json.Replace($"\"{member.Key}\":{JsonSerializer.Serialize(member.Value!.GetValue<string>())}",
                     $"\"{member.Key}\":\"\\uD800\"", StringComparison.Ordinal)));
             foreach (var token in invalid)
-                if (isOutline) PublicCursorCodec.TryOutline(token, null, out _).Should().BeFalse();
+                if (isOutline) PublicCursorCodec.TryOutline(token, null, Course, out _).Should().BeFalse();
                 else PublicCursorCodec.TryCatalog(token, null, out _).Should().BeFalse();
-            var escapedFirst = "\\u" + ((int)Scope[0]).ToString("x4", System.Globalization.CultureInfo.InvariantCulture);
-            var validEscaping = Encode(json.Replace(Scope, escapedFirst + Scope[1..], StringComparison.Ordinal));
-            if (isOutline) PublicCursorCodec.TryOutline(validEscaping, Scope, out _).Should().BeTrue();
+            var escapedFirst = "\\u" + ((int)boundScope[0]).ToString("x4", System.Globalization.CultureInfo.InvariantCulture);
+            var validEscaping = Encode(json.Replace(boundScope, escapedFirst + boundScope[1..], StringComparison.Ordinal));
+            if (isOutline) PublicCursorCodec.TryOutline(validEscaping, Scope, Course, out _).Should().BeTrue();
             else PublicCursorCodec.TryCatalog(validEscaping, Scope, out _).Should().BeTrue();
         }
     }

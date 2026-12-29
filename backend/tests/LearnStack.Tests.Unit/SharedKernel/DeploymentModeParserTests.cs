@@ -33,7 +33,8 @@ public sealed class DeploymentModeParserTests
     [InlineData("Sass")]
     public void Anything_That_Is_Not_A_Declared_Name_Is_Refused_Ordinals_And_Lists_Included(string? text)
     {
-        DeploymentModeParser.TryParse(text, out _).Should().BeFalse();
+        DeploymentModeParser.TryParse(text, out var mode).Should().BeFalse();
+        Enum.IsDefined(mode).Should().BeFalse();
     }
 
     [Fact]

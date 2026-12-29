@@ -164,7 +164,7 @@ public sealed class DeliveryExecutor(
                 }
             }
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
             if (gate.CommitAcknowledged)
             {

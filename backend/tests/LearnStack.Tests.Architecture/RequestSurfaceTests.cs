@@ -254,8 +254,8 @@ public sealed class RequestSurfaceTests
     /// </summary>
     /// <remarks>
     /// Reads the table's data rows rather than parsing Markdown generally: the section
-    /// holds one table under a fixed heading, and a general parser for a set the corpus
-    /// says ships empty would be more machinery than the rule it serves.
+    /// holds one table under a fixed heading. A new method needs explicit review
+    /// alongside the endpoint and transaction guards.
     /// </remarks>
     private static List<string> EnumeratedPublicSurface()
     {
@@ -272,18 +272,16 @@ public sealed class RequestSurfaceTests
 
         var rows = new List<string>();
 
-        // Skip the header and its separator; stop at the first line that is not a row.
+        lines[header].Should().StartWith("| Request type | Permitted methods |");
         for (var at = header + 2; at < lines.Length && lines[at].StartsWith('|'); at++)
         {
-            var cell = lines[at].Split('|', StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault()?.Trim().Trim('`');
-
-            if (!string.IsNullOrWhiteSpace(cell))
-            {
-                rows.Add(cell);
-            }
+            var cells = lines[at].Split('|', StringSplitOptions.TrimEntries);
+            cells.Length.Should().BeGreaterThanOrEqualTo(4);
+            cells[2].Split(',', StringSplitOptions.TrimEntries).Should().Equal("GET", "HEAD");
+            rows.Add(cells[1].Trim('`'));
         }
 
+        rows.Should().NotBeEmpty().And.OnlyHaveUniqueItems();
         return rows;
     }
 

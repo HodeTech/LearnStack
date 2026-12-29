@@ -15,10 +15,11 @@ describe the dependency direction enforced in the source.
 ```
 backend/
   LearnStack.slnx                          # solution (modern XML format)
-  Directory.Build.props                    # net10.0, nullable, warnings-as-errors
+  Directory.Build.props                    # net10.0, nullable, CI warnings-as-errors
   Directory.Packages.props                 # central package management
   global.json                              # SDK pin
 
+  analyzers/LearnStack.Analyzers/          # internal build analyzer, never packaged
   src/
     LearnStack.SharedKernel/               # ids, results, kernel primitives
     LearnStack.Domain/                     # core domain (cross-module shared)
@@ -26,6 +27,10 @@ backend/
     LearnStack.Application/                # composition pipeline (MediatR + validators)
     LearnStack.Infrastructure/             # EF + cross-cutting infra
     LearnStack.Infrastructure.Audit/       # ADR-0033 audit pipeline plumbing
+    LearnStack.Infrastructure.ErrorTracking/
+    LearnStack.Infrastructure.Observability/
+    LearnStack.Infrastructure.Resilience/
+    LearnStack.Infrastructure.Validation/
     LearnStack.Api/                        # ASP.NET host
     LearnStack.Tools.IdentityAuthorityInstaller/ # deployment-only identity anchor and Audit witness key
     LearnStack.Tools.IdentityAuthorityRebind/    # offline controlled issuer rebind (ADR-0104)
@@ -49,6 +54,9 @@ backend/
     LearnStack.Tests.Integration/          # offline HTTP + real Postgres/Keycloak
     LearnStack.Tests.Architecture/         # NetArchTest + filesystem invariants
     LearnStack.Tests.Contract/
+    LearnStack.Tests.*Probe/               # isolated process proofs
+    Fixtures/                              # shared fixture source
+    AuthorizationEvidenceProof/            # shared barrier harness
 ```
 
 **No `Verticals/` folder** — ADR-0018 supersedes ADR-0011. Tenant-specific shapes live as

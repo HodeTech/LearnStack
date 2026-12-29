@@ -38,6 +38,7 @@ expected = {"Hangfire.Core": "1.8.25", "Hangfire.NetCore": "1.8.25", "Hangfire.P
 source_commits = {"core": "1d4778c23410b365b5f9ce35458202efe0b0f3ea", "postgres": "e0a4001c6627695d61a0eea19d4403882e4cea34", "cronos": "b2050abdf910bf5c3b7262d1a09d2c04c0f56f58"}
 material_paths = {f"{component}/{name}" for component in ("core", "postgres") for name in ("COPYING", "COPYING.LESSER", "LICENSE.md")}
 material_paths |= {"core/NOTICES", "cronos/LICENSE", "dependency-notices/Apache-2.0.txt", "dependency-notices/Dapper-2.0.123-LICENSE.txt", "dependency-notices/Dapper.AOT-1.0.48-LICENSE.txt", "dependency-notices/Newtonsoft.Json-13.0.4-LICENSE.md"}
+material_paths.update({"dependency-notices/Microsoft.Extensions-LICENSE.txt", "dependency-notices/Npgsql-10.0.0-LICENSE.txt"})
 material = manifest("material-sha256.json")
 manifest("script-sha256.json")
 if set(material) != material_paths:

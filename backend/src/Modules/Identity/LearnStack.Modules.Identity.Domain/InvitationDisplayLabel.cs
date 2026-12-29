@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace LearnStack.Modules.Identity.Domain;
@@ -16,14 +17,20 @@ public static class InvitationDisplayLabel
         normalized = string.Empty;
         if (value is null || value.Length is 0 or > MaximumLength) return false;
         var line = new StringBuilder(value.Length);
+        Span<char> encoded = stackalloc char[2];
         var gap = false;
-        foreach (var character in value)
+        foreach (var character in value.EnumerateRunes())
         {
             // A run of controls becomes one space, and only where no space already separates the text.
-            if (char.IsControl(character)) { gap = true; continue; }
-            if (gap && line.Length > 0 && line[^1] != ' ' && character != ' ') line.Append(' ');
+            if (Rune.GetUnicodeCategory(character) is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+            {
+                gap = true;
+                continue;
+            }
+            if (gap && line.Length > 0 && line[^1] != ' ' && character.Value != ' ') line.Append(' ');
             gap = false;
-            line.Append(character);
+            line.Append(encoded[..character.EncodeToUtf16(encoded)]);
         }
         normalized = line.ToString().Trim();
         return normalized.Length > 0;

@@ -13,7 +13,10 @@ public enum DirectoryMembershipStatus { Active = 1, Suspended = 2 }
 /// <summary>The complete administrative directory projection; provider and global profile fields are excluded.</summary>
 public sealed record MembershipDirectoryItem(Guid MembershipId, UserId UserId, OrganizationId? OrganizationId,
     DirectoryMembershipStatus Status, [property: PiiSensitive] string? DisplayName,
-    [property: PiiSensitive] string? PreferredLocale);
+    [property: PiiSensitive] string? PreferredLocale)
+{
+    public override string ToString() => nameof(MembershipDirectoryItem);
+}
 
 public sealed record ListMembershipsQuery(string? Cursor = null, int Limit = CursorPagination.DefaultLimit)
     : IRequest<Result<Page<MembershipDirectoryItem>>>;

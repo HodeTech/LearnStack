@@ -62,7 +62,7 @@ internal sealed class FederationHarness : IDisposable
     internal InMemoryFederationEgressFetcher Egress { get; } = new();
     internal IFeatureFlags Features { get; } = Substitute.For<IFeatureFlags>();
     internal ISender Sender { get; } = Substitute.For<ISender>();
-    internal MovableClock Clock { get; } = new();
+    internal FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 13, 9, 0, 0, TimeSpan.Zero));
     internal IProtectedOperationAuthorizer Authorizer { get; } = Substitute.For<IProtectedOperationAuthorizer>();
     internal IOperationInvocationContext Invocations { get; } = Substitute.For<IOperationInvocationContext>();
     internal IIdentityMutationLocks Locks { get; } = Substitute.For<IIdentityMutationLocks>();
@@ -143,13 +143,6 @@ internal sealed class FederationHarness : IDisposable
             return (Result<T>)result;
         }
         finally { TransactionOpen = false; }
-    }
-
-    internal sealed class MovableClock : IClock
-    {
-        private DateTimeOffset _now = new(2026, 11, 13, 9, 0, 0, TimeSpan.Zero);
-        public DateTimeOffset UtcNow => _now;
-        public void Advance(TimeSpan by) => _now += by;
     }
 
     internal sealed class Ids : IGuidFactory

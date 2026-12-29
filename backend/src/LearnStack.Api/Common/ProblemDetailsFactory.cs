@@ -50,12 +50,8 @@ public static class ProblemDetailsFactory
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        // Status MUST come from HttpStatusMap.For(Exception) so
-        // ProviderException(IsClientError = true) returns 400 instead of
-        // falling through to the carried Error.Code's 503 default. Code +
-        // messageKey still come from the carried Error so the wire shape
-        // stays consistent. Standards 09 § Provider Failures + ADR-0032
-        // § Sub-decision 7.
+        // The carried Error code determines the status for known exceptions.
+        // ProviderException.IsClientError classifies diagnostics only.
         var status = HttpStatusMap.For(exception);
 
         if (exception is LearnStackException known)

@@ -41,7 +41,7 @@ public sealed class CreateSeedMembershipCommandHandler(IMembershipWriteStore sto
 
 internal static class SeedMembershipCreation
 {
-    internal static async Task<Result<Guid>> CreateAsync(object request, Guid membershipId, UserId userId, Guid roleId,
+    internal static async Task<Result<Guid>> CreateAsync(IFixedSeedPrerequisiteRequest request, Guid membershipId, UserId userId, Guid roleId,
         PermissionScope scope, int manifestVersion, string fingerprint, bool firstAdmin,
         IMembershipWriteStore store, IRoleReadStore roles, ITenantContext context,
         ISeedIdentityFoundationAdmission admission, IIdentityScopeLifecycleReader lifecycle,

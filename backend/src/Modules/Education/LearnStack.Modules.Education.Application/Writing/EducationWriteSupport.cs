@@ -10,6 +10,13 @@ namespace LearnStack.Modules.Education.Application.Writing;
 
 internal static class EducationWriteSupport
 {
+    internal static CourseContentAccess? Access(string? value) => value switch
+    {
+        "public" => CourseContentAccess.Public,
+        "enrollment_required" => CourseContentAccess.EnrollmentRequired,
+        _ => null,
+    };
+
     internal static Result<T>? Context<T>(ITenantContext context) => context.IsResolved
         ? null : Code<T>("lockey_tenant_mismatch");
 

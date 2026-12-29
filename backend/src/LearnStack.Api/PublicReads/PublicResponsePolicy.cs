@@ -12,7 +12,8 @@ public static class PublicResponsePolicy
         ArgumentNullException.ThrowIfNull(app);
         return app.Use(async (context, next) =>
         {
-            if (AdministrationHttpSurface.IsPath(context.Request.Path))
+            if (context.Request.Path.StartsWithSegments("/api/platform", StringComparison.OrdinalIgnoreCase)
+                || AdministrationHttpSurface.IsPath(context.Request.Path))
             {
                 context.Response.Headers.CacheControl = "no-store";
                 context.Response.OnStarting(() =>

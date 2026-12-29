@@ -193,7 +193,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // rather than a clobber. Losing that race means the lease expired while
         // the operation ran, which the caller is told about rather than left to
         // assume.
-        if (_entries.TryGetValue((tenantId, key), out var current) && current.Token == token)
+        if (_entries.TryGetValue((tenantId, key), out var current)
+            && current.State == EntryState.Claimed && current.Token == token)
         {
             return Task.FromResult(_entries.TryUpdate(
                 (tenantId, key),
@@ -217,7 +218,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // Fenced for the mirror-image reason: a timed-out attempt releasing
         // "its" key would delete the successor's claim, and two requests would
         // then run the operation concurrently.
-        if (_entries.TryGetValue((tenantId, key), out var current) && current.Token == token)
+        if (_entries.TryGetValue((tenantId, key), out var current)
+            && current.State == EntryState.Claimed && current.Token == token)
         {
             return Task.FromResult(
                 _entries.TryRemove(new KeyValuePair<(TenantId, string), Entry>((tenantId, key), current)));

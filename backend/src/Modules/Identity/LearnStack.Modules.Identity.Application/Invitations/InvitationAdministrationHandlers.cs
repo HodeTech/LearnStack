@@ -113,11 +113,12 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (admission.IsFailure) return Result<Page<InvitationDto>>.Fail(admission.Error);
         var scope = InvitationDirectoryCursorCodec.Scope(context.UserId!.Value, context.TenantId, context.OrganizationId);
         InvitationId? after = null;
-        if (request.Limit is < 1 or > 100 || request.Cursor is not null && !InvitationDirectoryCursorCodec.TryDecode(request.Cursor, scope, out after))
+        if (request.Limit < 1 || request.Cursor is not null && !InvitationDirectoryCursorCodec.TryDecode(request.Cursor, scope, out after))
             return Fail<Page<InvitationDto>>("lockey_validation_failed");
-        var rows = await store.ListAsync(after, request.Limit + 1, cancellationToken);
+        var limit = new CursorPagination(null, request.Limit).Limit;
+        var rows = await store.ListAsync(after, limit + 1, cancellationToken);
         var items = new List<InvitationDto>();
-        var page = rows.Take(request.Limit).ToList();
+        var page = rows.Take(limit).ToList();
         using var pageBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         pageBudget.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -130,8 +131,8 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         { unit.MarkRollbackOnly(); throw new InfrastructureException("Invitation page delivery status unavailable."); }
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
         if (check.IsFailure) return Result<Page<InvitationDto>>.Fail(check.Error);
-        var next = rows.Count > request.Limit ? InvitationDirectoryCursorCodec.Encode(scope, rows[request.Limit - 1].Id) : null;
-        return Result.Ok(new Page<InvitationDto>(items, new PageInfo(next, null, next is not null, false)));
+        var next = rows.Count > limit ? InvitationDirectoryCursorCodec.Encode(scope, rows[limit - 1].Id) : null;
+        return Result.Ok(new Page<InvitationDto>(items, PageInfo.Forward(next)));
     }
     public async Task<Result<InvitationDto>> Handle(GetInvitationQuery request, CancellationToken cancellationToken)
     {
@@ -174,8 +175,14 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
     }
     private InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery) => new(target.Id.Value,
         target.RecipientEmail, target.OrganizationId, target.RoleId.Value, target.PinnedRoleVersion,
-        target.IsExpired(clock.UtcNow) ? "Expired" : target.Status.ToString(), target.ExpiresAt, target.Version,
-        delivery.ToString(),
+        target.Status switch
+        {
+            InvitationStatus.Pending when target.IsExpired(clock.UtcNow) => InvitationDisplayStatus.Expired,
+            InvitationStatus.Pending => InvitationDisplayStatus.Pending,
+            InvitationStatus.Accepted => InvitationDisplayStatus.Accepted,
+            InvitationStatus.Revoked => InvitationDisplayStatus.Revoked,
+            _ => throw new InvalidOperationException("Unexpected invitation state."),
+        }, target.ExpiresAt, target.Version, delivery,
         target.AcceptanceDisposition switch
         {
             InvitationAcceptanceDisposition.Created => "created",

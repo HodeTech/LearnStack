@@ -289,6 +289,4 @@ public sealed class TenantLocaleAdministrationTests
             ?? throw new InvalidOperationException("The test's legacy locale property is absent.");
         property.SetValue(locale, value);
     }
-
-    private sealed record FixedClock(DateTimeOffset UtcNow) : IClock;
 }

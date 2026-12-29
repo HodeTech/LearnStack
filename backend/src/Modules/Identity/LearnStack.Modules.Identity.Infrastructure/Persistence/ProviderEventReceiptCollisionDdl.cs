@@ -8,7 +8,7 @@ internal static class ProviderEventReceiptCollisionDdl
     private static string Replace()
     {
         var previous = ProviderEventProblemIdentityDdl.ReplaceAcceptance;
-        var corrected = previous.Replace(
+        var corrected = previous.ReplaceOnce(
         """
             IF FOUND AND prior.accepted_at IS NOT NULL AND prior.fingerprint=fact_hash THEN
                 RETURN QUERY SELECT prior.id,prior.disposition,true,prior.target_count; RETURN;
@@ -26,7 +26,7 @@ internal static class ProviderEventReceiptCollisionDdl
             IF FOUND AND prior.accepted_at IS NOT NULL THEN
                 RETURN QUERY SELECT prior.id,prior.disposition,true,prior.target_count; RETURN;
             END IF;
-        """, StringComparison.Ordinal);
+        """);
         return corrected != previous ? corrected
             : throw new InvalidOperationException("Provider receipt collision migration source did not match.");
     }

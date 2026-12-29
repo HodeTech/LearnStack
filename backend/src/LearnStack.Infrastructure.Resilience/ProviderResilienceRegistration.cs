@@ -38,8 +38,9 @@ public static class ProviderResilienceRegistration
             .GetSection($"Resilience:{portName}")
             .Get<ResilienceOptions>() ?? new ResilienceOptions();
 
-        services.AddSingleton<IProviderResilience<TPort>>(
-            _ => new ProviderResilience<TPort>(portName, options));
+        // Build once at composition, including Polly's strategy-specific
+        // validation. Invalid settings must fail startup before the first call.
+        services.AddSingleton<IProviderResilience<TPort>>(new ProviderResilience<TPort>(portName, options));
 
         return services;
     }

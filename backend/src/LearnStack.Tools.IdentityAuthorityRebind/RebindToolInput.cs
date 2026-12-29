@@ -60,7 +60,7 @@ internal sealed record RebindToolInput(
         Func<string, string?> environment,
         Func<string?> standardInput,
         IConfiguration configuration,
-        out RebindToolInput? input,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out RebindToolInput? input,
         out string field)
     {
         input = null;

@@ -93,7 +93,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
         ArgumentNullException.ThrowIfNull(delivery);
         if (Status != InvitationStatus.Pending || IsDeleted || Generation == long.MaxValue || Version == long.MaxValue
             || !ValidActor(actor) || !ValidDelivery(delivery) || delivery.GenerationId == GenerationId
-            || delivery.JobId == CurrentDeliveryJobId || at < GenerationCreatedAt || !ValidInstant(at, delivery.LifetimeDays)
+            || delivery.JobId == CurrentDeliveryJobId || !IsMonotonic(at) || !ValidInstant(at, delivery.LifetimeDays)
             || SameDigest(VerifierDigest, delivery.VerifierDigest)
             || !CompatibleRole(role, TenantId, OrganizationId) || role.Id != RoleId || role.Version != PinnedRoleVersion)
             return IdentityFailures.BusinessRule();
@@ -106,7 +106,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
     public Result<None> Revoke(DateTimeOffset at, UserId actor)
     {
         if (Status != InvitationStatus.Pending || IsDeleted || Version == long.MaxValue
-            || !ValidActor(actor) || at < GenerationCreatedAt || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
+            || !ValidActor(actor) || !IsMonotonic(at) || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
         MarkUpdated(at, actor);
         Status = InvitationStatus.Revoked;
         VerifierDigest = null;
@@ -130,7 +130,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
     {
         ArgumentNullException.ThrowIfNull(membership);
         if (Status != InvitationStatus.Pending || IsDeleted || Version == long.MaxValue || IsExpired(databaseNow)
-            || databaseNow < GenerationCreatedAt || databaseNow.Offset != TimeSpan.Zero || !ValidActor(actor) || !MatchesPendingVerifier(digest)
+            || !IsMonotonic(databaseNow) || databaseNow.Offset != TimeSpan.Zero || !ValidActor(actor) || !MatchesPendingVerifier(digest)
             || membership.TenantId != TenantId || membership.OrganizationId != OrganizationId || membership.UserId != actor
             || membership.Status != MembershipStatus.Active || membership.IsDeleted
             || disposition is not (InvitationAcceptanceDisposition.Created or InvitationAcceptanceDisposition.AlreadyMember)
@@ -154,7 +154,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
         if (generation != GenerationId || job != CurrentDeliveryJobId) return Result<None>.Ok(None.Value);
         if (!StronglyTypedId.IsAssigned(receipt) || receipt.Value.Version != 7
             || status is not (InvitationSubmissionStatus.SubmissionAccepted or InvitationSubmissionStatus.Failed)
-            || !StronglyTypedId.IsAssigned(actor) || at < GenerationCreatedAt || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
+            || !StronglyTypedId.IsAssigned(actor) || !IsMonotonic(at) || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
         if (SubmissionReceiptId is { } selected)
             return selected == receipt && SubmissionStatus == status ? Result<None>.Ok(None.Value) : IdentityFailures.BusinessRule();
         if (Version == long.MaxValue || SubmissionStatus != InvitationSubmissionStatus.Queued) return IdentityFailures.BusinessRule();
@@ -170,7 +170,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
         if (generation != GenerationId || job != CurrentDeliveryJobId) return Result<None>.Ok(None.Value);
         if (SubmissionStatus == InvitationSubmissionStatus.Failed && SubmissionReceiptId is null) return Result<None>.Ok(None.Value);
         if (SubmissionStatus != InvitationSubmissionStatus.Queued || SubmissionReceiptId is not null || Version == long.MaxValue
-            || !StronglyTypedId.IsAssigned(actor) || at < GenerationCreatedAt || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
+            || !StronglyTypedId.IsAssigned(actor) || !IsMonotonic(at) || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
         MarkUpdated(at, actor);
         SubmissionStatus = InvitationSubmissionStatus.Failed;
         return Result<None>.Ok(None.Value);
@@ -195,7 +195,8 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
 
     private static bool ValidId(InvitationId id) => StronglyTypedId.IsAssigned(id) && id.Value.Version == 7;
     private static bool ValidActor(UserId actor) => StronglyTypedId.IsAssigned(actor) && actor.Value.Version == 7 && actor != UserId.SystemActor;
-    private static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(c => char.IsAsciiHexDigitLower(c));
+    private static bool ValidDigest([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) => value is { Length: 64 } && value.All(c => char.IsAsciiHexDigitLower(c));
+    private bool IsMonotonic(DateTimeOffset at) => at >= GenerationCreatedAt && at >= (UpdatedAt ?? CreatedAt);
     private static bool ValidInstant(DateTimeOffset at, int days) => at != default && at.Offset == TimeSpan.Zero
         && at <= DateTimeOffset.MaxValue.AddDays(-days);
 
@@ -209,5 +210,5 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
         && string.Equals(delivery.EntryOrigin, origin.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal);
 
     private static bool SameDigest(string? actual, string? supplied) => ValidDigest(actual) && ValidDigest(supplied)
-        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual!), Convert.FromHexString(supplied!));
+        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual), Convert.FromHexString(supplied));
 }

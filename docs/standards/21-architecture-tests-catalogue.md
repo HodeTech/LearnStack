@@ -178,7 +178,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**427 test methods run in
+**428 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -218,8 +218,8 @@ two fifths of its subject is the defect this section is about. It also refuses a
 test class that exists nowhere, because otherwise a renamed or deleted file drops its entries
 out of the subject instead of failing.
 
-**312 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
-The other 120 are no less binding, and most could not live there. The table says where
+**313 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
+The other 121 are no less binding, and most could not live there. The table says where
 and why, and deliberately carries no per-row count: those are the numbers nothing
 recomputes, and the first version of this table claimed "three rules" for a suite
 that holds ten.
@@ -3493,12 +3493,12 @@ which decides identity, multiplicity, capture and classification;
 - **Source:** ADR-0033 § Decision and Amendment 2;
   [ADR-0044 § 5](../decisions/0044-audit-write-path.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Partial**. `AuditPipelineTests.Audit_Survives_Transaction_Rollback`
-  verifies two independent provisioning refusal rows and unchanged business
-  counts. It allows either failed or denied outcomes. The integration suite
-  still owes a two-intent command that flushes business changes and returns
-  `Result.Fail`, proving zero new business rows and exactly one failed row per
-  intent. The commit-uncertainty checks run in
+- **Status:** **Implemented**. `AuditPipelineTests.Audit_Survives_Transaction_Rollback`
+  observes both inserted business rows inside the application-role transaction,
+  returns `Result.Fail` and checks that no business rows survive while exactly
+  one failed row remains per MUST intent.
+  `AuditPipelineTests.Repeated_seed_commands_record_each_refusal_without_changing_committed_rows`
+  also checks repeated refusals against existing data. The commit-uncertainty checks run in
   `AuditStoreTests.The_indeterminate_pair_is_two_rows_under_one_id` and
   `AuditStoreTests.A_duplicate_on_the_standalone_re_write_is_positive_evidence_and_is_swallowed`.
 - **Phase:** 02a (Packet 9), with the outstanding proof owned by the Audit
@@ -6000,8 +6000,9 @@ structural test proves — and what it does not.
   `PublicSurface_Endpoints_Dispatch_Through_The_Pipeline` check verifies exact
   GET/HEAD methods. Controller persistence guards and
   `PublicSurface_Transactions_Refuse_Writes` enforce the no-write boundary.
-- **Manual review:** compare each **Permitted methods** cell to the endpoint
-  and require a reason for any mutation. The table parser only checks names.
+- **Method coverage:** the table parser checks every **Permitted methods**
+  cell against GET and HEAD and rejects duplicate entries. A new method needs
+  a rationale and corresponding changes to the endpoint and transaction proofs.
 - **Phase:** 02a (Packet 7). [Phase 02d](../roadmap/phase-02d-walking-skeleton.md)
   adds the public request types and their endpoint checks.
 

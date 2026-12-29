@@ -17,6 +17,24 @@ namespace LearnStack.Tests.Unit.Identity;
 /// </summary>
 public sealed class FederationCommandHandlerTests
 {
+    [Fact]
+    public void Federation_mappings_preserve_every_live_name_and_refuse_tombstones()
+    {
+        foreach (var value in Enum.GetValues<FederationProtocol>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationConnectionState>().Where(value => value != FederationConnectionState.Deleted))
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationOperationKind>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationSourceKind>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationSource>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationApplyOutcome>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FederationMapping.Map(FederationConnectionState.Deleted));
+    }
+
     private static readonly Uri ChangedToken = new(InMemoryFederationEgressFetcher.Issuer + "/protocol/openid-connect/token-v2");
 
     [Fact]
@@ -265,6 +283,17 @@ public sealed class FederationCommandHandlerTests
         var retry = await harness.Runner().ConfigureAsync(ManualInput(ChangedToken, secret: null), harness.Connection.Version, CancellationToken.None);
         Assert.Equal("validation_failed", retry.Error!.Code);
         Assert.Equal(1, harness.Provider.SecretWrites);
+    }
+
+    [Fact]
+    public async Task Programming_errors_after_begin_leave_the_operation_pending_and_propagate()
+    {
+        using var harness = new FederationHarness();
+        harness.Provider.OnApply = (_, _) => throw new InvalidOperationException();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.Runner().ConfigureAsync(OidcInput(), null, CancellationToken.None));
+        Assert.True(harness.Connection!.HasPendingOperation);
+        Assert.Equal(["begin:BeginConfigureFederationCommand", "provider:apply"], harness.Log);
     }
 
     [Theory]

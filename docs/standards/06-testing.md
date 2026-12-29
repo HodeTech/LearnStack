@@ -78,6 +78,8 @@ flowchart TB
 Text fallback (for renderers without Mermaid support — pyramid base → top):
 
 - **Unit tests** (base layer, widest) — domain + application + UI logic.
+  The Unit assembly also carries the isolated analyzer build proofs marked
+  `Category=Build`. These launch the SDK on disposable projects and run in CI.
 - **Architecture tests** — module boundaries + tenant invariants.
 - **Integration tests** — Testcontainers **Postgres** and pinned Keycloak issuance.
   Other providers arrive with their actual consumers

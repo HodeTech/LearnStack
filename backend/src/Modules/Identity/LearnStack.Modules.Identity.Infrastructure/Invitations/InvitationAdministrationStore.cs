@@ -98,6 +98,17 @@ public sealed class InvitationAdministrationStore(IdentityDbContext db, IUnitOfW
     {
         Admit(); db.Invitations.Add(aggregate); return control.SaveAsync(cancellationToken);
     }
+    public Task SaveRevocationsAsync(IReadOnlyList<Invitation> page, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        Admit();
+        if (page.Count == 0 || page.Any(row => row.Status != InvitationStatus.Revoked
+            || row.TenantId != context.TenantId || row.OrganizationId != context.OrganizationId
+            || db.Entry(row).State == EntityState.Detached))
+            throw new InvalidOperationException("Every invitation must be tracked and revoked in the current group.");
+        return control.SaveAsync(cancellationToken);
+    }
+
     public Task UpdateAsync(Invitation aggregate, CancellationToken cancellationToken = default)
     {
         if (db.Entry(aggregate).State == EntityState.Detached) throw new InvalidOperationException("Invitation must be tracked.");

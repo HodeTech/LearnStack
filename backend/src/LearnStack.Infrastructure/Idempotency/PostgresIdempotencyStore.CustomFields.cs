@@ -19,8 +19,8 @@ public sealed partial class PostgresIdempotencyStore : ICustomFieldIdempotencyMe
                         THEN split_part(fingerprint, ':', 2)
                     WHEN fingerprint COLLATE "C" ~ '^[0-9a-f]{64}$' THEN ''
                     ELSE '?' END
-                FROM public.idempotency_keys WHERE key=@key
-                """, token, ("key", key));
+                FROM public.idempotency_keys WHERE tenant_id=@tenant AND key=@key
+                """, token, ("tenant", tenantId.Value), ("key", key));
             if (id is null) return new CustomFieldIdempotencyKeyMetadata(false, null);
             if (id.Length == 0) return new CustomFieldIdempotencyKeyMetadata(true, null);
             if (CustomFieldIdempotencyFingerprint.ValidKeyId(id))

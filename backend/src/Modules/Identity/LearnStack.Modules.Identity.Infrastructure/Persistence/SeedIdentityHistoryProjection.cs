@@ -1,3 +1,4 @@
+using LearnStack.Modules.Identity.Application.Contracts.Memberships;
 using System.Collections.Immutable;
 using LearnStack.Modules.Identity.Application.Abstractions;
 using LearnStack.Modules.Identity.Application.Contracts.Seeding;
@@ -73,7 +74,13 @@ public sealed class SeedStateReader(IdentityDbContext db, IUnitOfWork unit) : IS
         if (stored is null) return null;
         var row = new MembershipSeedDto(stored.Id, TenantId.From(stored.TenantId),
             stored.OrganizationId is { } organization ? OrganizationId.From(organization) : null, UserId.From(stored.UserId),
-            stored.Status, stored.Version, stored.DeletedAt, Actor(stored.DeletedBy), null, null, [],
+            stored.Status switch
+            {
+                nameof(ManagedMembershipStatus.Active) => ManagedMembershipStatus.Active,
+                nameof(ManagedMembershipStatus.Suspended) => ManagedMembershipStatus.Suspended,
+                nameof(ManagedMembershipStatus.Revoked) => ManagedMembershipStatus.Revoked,
+                _ => null, // Unknown retained state is evidence of a nonconforming installation.
+            }, stored.Version, stored.DeletedAt, Actor(stored.DeletedBy), null, null, [],
             Evidence(stored.CreatedAt, stored.CreatedBy, stored.UpdatedAt, stored.UpdatedBy));
         var profiles = await Query<ProfileProjection>("""
             SELECT display_name AS "DisplayName", preferred_locale AS "PreferredLocale" FROM public.membership_profiles
@@ -94,7 +101,7 @@ public sealed class SeedStateReader(IdentityDbContext db, IUnitOfWork unit) : IS
                AND a.organization_id IS NOT DISTINCT FROM @organization ORDER BY a.role_id
             """, membershipId.Value, true,
             new NpgsqlParameter("capability", row.OrganizationId is null ? "Tenant" : "Organization"),
-            new NpgsqlParameter("historical", row.Status == "Revoked")).ToListAsync(ct);
+            new NpgsqlParameter("historical", row.Status == ManagedMembershipStatus.Revoked)).ToListAsync(ct);
         var roleIds = ImmutableArray.CreateBuilder<Guid>();
         foreach (var assignment in assignments)
         {

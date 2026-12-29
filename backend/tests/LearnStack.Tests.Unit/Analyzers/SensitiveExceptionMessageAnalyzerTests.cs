@@ -221,6 +221,7 @@ public sealed class SensitiveExceptionMessageAnalyzerTests
     }
 
     [Fact]
+    [Trait("Category", "Build")]
     public async Task Two_Word_Only_Source_Addition_Reaches_Runtime_And_The_Compiled_Analyzer()
     {
         const string token = "boundaryprobe";

@@ -92,6 +92,7 @@ builder.Services.AddLearnStackApiVersioning();
 
 var app = builder.Build();
 
+app.UseBrowserResponseHeaders();
 app.UseLearnStackPublicResponsePolicy();
 app.UseExceptionHandler();
 

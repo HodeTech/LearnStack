@@ -1,3 +1,4 @@
+using LearnStack.Modules.Identity.Application.Contracts.Memberships;
 using FluentAssertions;
 using LearnStack.Modules.Identity.Application.Contracts.Seeding;
 using LearnStack.Modules.Identity.Application.Seeding;
@@ -19,10 +20,10 @@ public sealed class WarmSeedEvidenceTests
     private static readonly DateTimeOffset At = new(2026, 10, 28, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData("Active", false)]
-    [InlineData("Suspended", false)]
-    [InlineData("Revoked", true)]
-    public void Valid_edited_empty_profile_and_removed_assignment_are_installed_history(string status, bool revoked)
+    [InlineData(ManagedMembershipStatus.Active, false)]
+    [InlineData(ManagedMembershipStatus.Suspended, false)]
+    [InlineData(ManagedMembershipStatus.Revoked, true)]
+    public void Valid_edited_empty_profile_and_removed_assignment_are_installed_history(ManagedMembershipStatus status, bool revoked)
     {
         var row = Membership() with
         {
@@ -54,7 +55,7 @@ public sealed class WarmSeedEvidenceTests
     {
         var row = Membership() with
         {
-            Status = "Revoked",
+            Status = ManagedMembershipStatus.Revoked,
             Version = 2,
             Evidence = new(At, UserId.SystemActor, At.AddMinutes(1), User)
         };
@@ -104,7 +105,7 @@ public sealed class WarmSeedEvidenceTests
         SeedTenantContinuationEvidence.IsPristinePrefix(row with { AdoptedSeedOriginVersion = 1 }, declaration).Should().BeFalse();
     }
 
-    private static MembershipSeedDto Membership() => new(Member, Tenant, null, User, "Active", 0, null, null,
+    private static MembershipSeedDto Membership() => new(Member, Tenant, null, User, ManagedMembershipStatus.Active, 0, null, null,
         null, null, [Role], new(At, UserId.SystemActor, null, null), GraphIsValid: true);
 
     private static RoleSeedDto Administrator() => new(Role, Tenant, BuiltInRoleKey.TenantAdmin, PermissionScope.Tenant,

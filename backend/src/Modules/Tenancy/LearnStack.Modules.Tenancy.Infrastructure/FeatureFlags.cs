@@ -140,7 +140,7 @@ public sealed class FeatureFlags(
         {
             var sourceOwner = JobApplicationSourceOwner.Current;
             flags = await cache.GetOrSetAsync(
-                CacheKey.ForTenant(tenantId.Value, "tenancy", "feature-flags"),
+                CacheKey.ForTenant(tenantId, "tenancy", "feature-flags"),
                 token => StartTenantFlagsLoadAsync(tenantId, sourceOwner, token),
                 new CacheOptions(TenantFlagTtl),
                 ct).ConfigureAwait(false);

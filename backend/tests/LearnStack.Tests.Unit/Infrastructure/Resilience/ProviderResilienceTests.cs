@@ -2,6 +2,8 @@ using FluentAssertions;
 using LearnStack.Infrastructure.Resilience;
 using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Resilience;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Polly.Timeout;
 using Xunit;
 
@@ -17,6 +19,22 @@ public sealed class ProviderResilienceTests
 {
     private interface ITestPort
     {
+    }
+
+    [Theory]
+    [InlineData("Retry:MaxRetryAttempts", "-1")]
+    [InlineData("Retry:DelaySeconds", "NaN")]
+    [InlineData("Timeout:TotalSeconds", "0")]
+    [InlineData("CircuitBreaker:FailureRatio", "1.1")]
+    [InlineData("CircuitBreaker:MinimumThroughput", "1")]
+    [InlineData("Bulkhead:MaxConcurrency", "0")]
+    [InlineData("Bulkhead:QueueLength", "-1")]
+    public void AddProviderResilience_InvalidPolicy_RefusesAtRegistration(string setting, string value)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Resilience:test:" + setting] = value }).Build();
+        var register = () => new ServiceCollection().AddProviderResilience<ITestPort>(config, "test");
+        register.Should().Throw<ArgumentException>().WithParameterName("options");
     }
 
     [Fact]

@@ -15,7 +15,7 @@ internal sealed class CreateCourseCommandValidator : AbstractValidator<CreateCou
     {
         RuleFor(request => request.CourseId).NotEmpty().WithErrorCode("lockey_identifier_invalid");
         RuleFor(request => request.SlugKey).Must(EducationSlug.IsValid).WithErrorCode("lockey_education_slug_invalid");
-        RuleFor(request => request.ContentAccess).Must(value => value is "public" or "enrollment_required")
+        RuleFor(request => request.ContentAccess).Must(value => EducationWriteSupport.Access(value) is not null)
             .WithErrorCode("lockey_education_content_access_invalid");
         RuleFor(request => request).Must(request =>
                 request.LevelTaxonomyKey is null && request.LevelTaxonomySchemaVersion is null && request.LevelBandKey is null
@@ -42,7 +42,7 @@ internal sealed class AddCourseTranslationCommandValidator : AbstractValidator<A
     public AddCourseTranslationCommandValidator()
     {
         RuleFor(request => request.CourseId).NotEmpty().WithErrorCode("lockey_identifier_invalid");
-        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_concurrency_conflict");
+        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Locale).Must(EducationInput.Locale).WithErrorCode("lockey_education_locale_invalid");
         RuleFor(request => request.Title).Must(EducationInput.Title).WithErrorCode("lockey_education_title_invalid");
         RuleFor(request => request.Summary).Must(value => value is null || JsonValue.IsStorableText(value)).WithErrorCode("lockey_education_summary_invalid");
@@ -55,7 +55,7 @@ internal sealed class AddLessonTranslationCommandValidator : AbstractValidator<A
     public AddLessonTranslationCommandValidator()
     {
         RuleFor(request => request.LessonId).NotEmpty().WithErrorCode("lockey_identifier_invalid");
-        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_concurrency_conflict");
+        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Locale).Must(EducationInput.Locale).WithErrorCode("lockey_education_locale_invalid");
         RuleFor(request => request.Title).Must(EducationInput.Title).WithErrorCode("lockey_education_title_invalid");
         RuleFor(request => request.Slug).Must(EducationSlug.IsValid).WithErrorCode("lockey_education_slug_invalid");
@@ -68,7 +68,7 @@ internal sealed class PublishCourseCommandValidator : AbstractValidator<PublishC
     public PublishCourseCommandValidator()
     {
         RuleFor(request => request.CourseId).NotEmpty().WithErrorCode("lockey_identifier_invalid");
-        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_concurrency_conflict");
+        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_invalid_value");
     }
 }
 
@@ -77,7 +77,7 @@ internal sealed class PublishLessonCommandValidator : AbstractValidator<PublishL
     public PublishLessonCommandValidator()
     {
         RuleFor(request => request.LessonId).NotEmpty().WithErrorCode("lockey_identifier_invalid");
-        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_concurrency_conflict");
+        RuleFor(request => request.ExpectedVersion).Must(value => value is >= 0).WithErrorCode("lockey_invalid_value");
     }
 }
 

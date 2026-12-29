@@ -1,3 +1,4 @@
+using LearnStack.Modules.Identity.Application.Contracts.Memberships;
 using LearnStack.Modules.Identity.Application.Contracts.Seeding;
 using LearnStack.Modules.Identity.Domain;
 using LearnStack.SharedKernel.Identifiers;
@@ -38,15 +39,15 @@ public static class SeedIdentityInstallationEvidence
             && row.RoleIds.All(roleId => roleId != Guid.Empty && roleId.Version == 7)
             && row.RoleIds.Distinct().Count() == row.RoleIds.Length
             && ValidStamps(row.Evidence, row.Version, row.DeletedAt, row.DeletedBy)
-            && (row.Status is "Active" or "Suspended" && row.DeletedAt is null && row.DeletedBy is null
-                || row.Status == "Revoked" && row.DeletedAt is not null && row.DeletedBy is not null)
-            && (row.Version > 0 || row.Status == "Active" && row.DisplayName is null && row.PreferredLocale is null);
+            && (row.Status is ManagedMembershipStatus.Active or ManagedMembershipStatus.Suspended && row.DeletedAt is null && row.DeletedBy is null
+                || row.Status == ManagedMembershipStatus.Revoked && row.DeletedAt is not null && row.DeletedBy is not null)
+            && (row.Version > 0 || row.Status == ManagedMembershipStatus.Active && row.DisplayName is null && row.PreferredLocale is null);
     }
 
     public static bool MembershipIsPristine(MembershipSeedDto row, Guid originalRoleId, string displayName, string preferredLocale)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return row.Status == "Active" && row.DeletedAt is null && row.DeletedBy is null
+        return row.Status == ManagedMembershipStatus.Active && row.DeletedAt is null && row.DeletedBy is null
             && row.RoleIds.Length == 1 && row.RoleIds[0] == originalRoleId
             && ValidStamps(row.Evidence, row.Version, row.DeletedAt, row.DeletedBy)
             && (row.Version == 0 && row.DisplayName is null && row.PreferredLocale is null

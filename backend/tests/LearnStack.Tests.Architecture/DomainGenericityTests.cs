@@ -91,7 +91,8 @@ public sealed partial class DomainGenericityTests
             .And.Contain(nameof(Probes.YogaAsanaProbe.CefrLevel));
 
         using var probe = new GenericityProbeContext();
-        ModelNames(probe).Should().Contain("belt_ranks").And.Contain("kyu_level");
+        ModelNames(probe).Should().Contain("belt_ranks").And.Contain("kyu_level")
+            .And.Contain("asana_rank").And.Contain("cefr_score");
 
         // And the tables no model maps, which the migration leg reads instead.
         MigratedNames().Should().Contain("outbox_messages")
@@ -328,7 +329,8 @@ public sealed partial class DomainGenericityTests
             names.Add(table);
 
             var store = StoreObjectIdentifier.Table(table, entity.GetSchema());
-            names.AddRange(entity.GetProperties()
+            // EF flattens scalar leaves at every depth of table-mapped complex types.
+            names.AddRange(entity.GetFlattenedProperties()
                 .Select(property => property.GetColumnName(store))
                 .OfType<string>());
         }
@@ -565,6 +567,9 @@ public sealed partial class DomainGenericityTests
         {
             builder.Entity<ProbeRank>().ToTable("belt_ranks");
             builder.Entity<ProbeRank>().Property(rank => rank.Level).HasColumnName("kyu_level");
+            var details = builder.Entity<ProbeRank>().ComplexProperty(rank => rank.Details);
+            details.Property(detail => detail.Rank).HasColumnName("asana_rank");
+            details.ComplexProperty(detail => detail.Nested).Property(nested => nested.Score).HasColumnName("cefr_score");
         }
 
         internal sealed class ProbeRank
@@ -572,6 +577,18 @@ public sealed partial class DomainGenericityTests
             public int Id { get; set; }
 
             public int Level { get; set; }
+            public ProbeDetails Details { get; set; } = new();
+        }
+
+        internal sealed class ProbeDetails
+        {
+            public int Rank { get; set; }
+            public ProbeNested Nested { get; set; } = new();
+        }
+
+        internal sealed class ProbeNested
+        {
+            public int Score { get; set; }
         }
     }
 }

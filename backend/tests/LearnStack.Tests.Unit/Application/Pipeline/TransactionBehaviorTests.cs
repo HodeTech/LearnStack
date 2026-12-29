@@ -1,6 +1,7 @@
 using LearnStack.Infrastructure.Jobs;
 using System.Data.Common;
 using FluentAssertions;
+using LearnStack.Application.Audit;
 using LearnStack.Application.Pipeline;
 using LearnStack.Application.Persistence;
 using LearnStack.Application.Messaging;
@@ -622,6 +623,29 @@ public sealed class TransactionBehaviorTests
 
         await act.Should().ThrowAsync<InvalidOperationException>();
 
+        capture.State.Should().Be(AuditIntentState.RolledBack);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EvidenceSetupThrows_RollsBackAndClosesThePhysicalOwner()
+    {
+        var unit = new RecordingUnitOfWork();
+        var producer = new ProducerExecution(unit);
+        var capture = new AuditStateCapture();
+        var store = new RecordingAuditStore();
+        var evidence = new AuthorizationEvidenceCoordinator(store, capture, unit, new HarnessClock(DateTimeOffset.UnixEpoch),
+            new HarnessGuidFactory(), () => throw new InvalidOperationException(), [],
+            NullLogger<AuthorizationEvidenceCoordinator>.Instance);
+        evidence.Dispose();
+        var coordinator = new TransactionExecutionCoordinator(unit, UnresolvedTenantContext.Instance, store, capture,
+            producer, new DomainEventCollector(producer, Substitute.For<IPublisher>()),
+            NullLogger<TransactionExecutionCoordinator>.Instance, authorizationEvidence: evidence);
+
+        var run = () => coordinator.ExecuteAsync(null, TransactionMode.ReadWrite, "test", () => Next(unit, Result.Ok("ok")));
+
+        await run.Should().ThrowAsync<ObjectDisposedException>();
+        unit.HasActiveTransaction.Should().BeFalse();
+        unit.Calls.Should().Equal("begin", "mark-rollback-only", "rollback");
         capture.State.Should().Be(AuditIntentState.RolledBack);
     }
 

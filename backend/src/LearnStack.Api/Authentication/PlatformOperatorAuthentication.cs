@@ -131,9 +131,11 @@ internal sealed class PlatformOperatorEvents(
 
     public override Task TokenValidated(TokenValidatedContext context)
     {
-        // The correlation id is the request's trace when one exists and the server's request
-        // id otherwise, so a result row is never recorded without a handle an operator can use.
-        var correlationId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+        // A server request id is not necessarily a traceparent. Preserve the
+        // request trace when available and mint a valid handle otherwise.
+        var correlationId = Activity.Current?.Id;
+        if (!ActivityContext.TryParse(correlationId, traceState: null, out _))
+            correlationId = $"00-{ActivityTraceId.CreateRandom()}-{ActivitySpanId.CreateRandom()}-00";
         if (health.IsStale())
         {
             context.Fail(new PlatformOperatorProfileException("metadata_stale"));

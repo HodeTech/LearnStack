@@ -1,3 +1,4 @@
+using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Results;
 using MediatR;
 
@@ -11,4 +12,4 @@ public sealed record TenantBrandingDto(Guid SettingId, long Version, string Them
 /// <param name="Theme">Complete closed palette, admitted for safe colors and contrast.</param>
 /// <param name="ExpectedVersion">Null is create-only; an exact version is replace-only.</param>
 public sealed record SetTenantBrandingCommand(Guid SettingId, string Theme, long? ExpectedVersion)
-    : IRequest<Result<TenantBrandingDto>>;
+    : IRequest<Result<TenantBrandingDto>>, IFixedSeedPrerequisiteRequest;

@@ -51,6 +51,7 @@ public sealed class CrossCuttingFoundationHttpTests(CrossCuttingHttpFixture fixt
         var response = await _client.GetAsync(new Uri("/api/v1/test/throw-provider-5xx", UriKind.Relative));
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        response.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
         response.Content.Headers.ContentType?.MediaType
             .Should().Be("application/problem+json");
 

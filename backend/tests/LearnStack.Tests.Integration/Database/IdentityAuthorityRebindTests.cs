@@ -652,7 +652,7 @@ public sealed class IdentityAuthorityRebindTests(PublicReadFixture parent)
             await using var scope = RebindProofSupport.Store();
             var store = new FaultingAuditStore(scope.ServiceProvider.GetRequiredService<IAuditStore>());
             configure?.Invoke(store);
-            return await new IdentityIssuerRebind(store, new SystemClock()).RunAsync(
+            return await new IdentityIssuerRebind(store, new SystemClock(), new SystemGuidFactory()).RunAsync(
                 connection ?? RebindConnection,
                 target ?? new IdentityAuthorityRegistration(_database.Registration.AuthorityId, NewIssuer),
                 admission, realm, lockWait, cancellation);

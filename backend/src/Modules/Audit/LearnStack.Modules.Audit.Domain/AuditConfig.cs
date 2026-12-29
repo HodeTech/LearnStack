@@ -10,9 +10,8 @@ namespace LearnStack.Modules.Audit.Domain;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>It can narrow SHOULD/MAY and can never remove a MUST.</b> The classifier applies
-/// the override and then re-applies the in-process catalogue's MUST floor, so a tenant
-/// may audit more than the baseline and never less
+/// <b>It can narrow SHOULD/MAY and can never remove a MUST.</b> Enabling an
+/// operation keeps its declared tier. Disabling it suppresses a SHOULD or MAY only
 /// (<see href="../../../../../docs/decisions/0033-audit-durability-model.md">ADR-0033</see>).
 /// An attacker who compromises one tenant admin must not be able to switch off the
 /// detector that would catch the next cross-tenant probe.

@@ -59,7 +59,10 @@ public sealed class MembershipsController(ISender sender, ITenantContext tenant)
     {
         if (!AdministrationHttpInput.TryId(id, out var target) || Request.Query.Count != 0
             || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
-        return (await sender.Send(new ReadRevokedMembershipForErasureQuery(target), cancellationToken)).ToActionResult();
+        var result = await sender.Send(new ReadRevokedMembershipForErasureQuery(target), cancellationToken);
+        if (result.IsFailure) return result.ToActionResult();
+        var value = result.Value;
+        return Ok(new RevokedMembershipErasureTarget(value.MembershipId, value.Status.ToString(), value.RevokedAt));
     }
 
     [HttpPut("{id}/profile", Name = "SetMembershipProfile")]
@@ -109,3 +112,5 @@ public sealed class MembershipsController(ISender sender, ITenantContext tenant)
             new ChangeMembershipStatusCommand(target, version, Enum.Parse<ManagedMembershipStatus>(status)), cancellationToken);
     }
 }
+
+public sealed record RevokedMembershipErasureTarget(Guid MembershipId, string Status, DateTimeOffset RevokedAt);

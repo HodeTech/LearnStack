@@ -106,6 +106,10 @@ owns their storage conventions.
 
 ### Data model and invariants
 
+Under [ADR-0050](../../decisions/0050-publication-and-course-content-access.md),
+a published course can gain lessons. The new lesson has its own publication
+state. Its parent must still be live in storage.
+
 - Both roots derive from `AuditableEntity<TId>`, implement `IAggregateRoot<TId>` and
   `IOrganizationScoped`, and carry `[TenantOwned]` and `[OrganizationScoped]`.
   `CourseId` and `LessonId` use the existing Vogen identifier convention.

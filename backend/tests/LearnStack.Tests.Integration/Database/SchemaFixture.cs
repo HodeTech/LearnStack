@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using LearnStack.Infrastructure.Persistence;
 using LearnStack.Modules.Customization.Infrastructure.Persistence;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
@@ -69,142 +70,157 @@ public sealed class SchemaFixture : IAsyncLifetime
     public static readonly string[] KnownTables = SchemaTableClasses.Data;
 
     /// <summary>What tenant A sees with its tenant context set and no organization scope.</summary>
-    public static readonly Dictionary<string, long> RowsVisibleToTenantA = new(StringComparer.Ordinal)
-    {
-        ["tenants"] = 1,
-        ["organizations"] = 2,
-        ["tenant_domains"] = 1,
-        ["tenant_locales"] = 1,
-        // Three rows exist; two are organization-scoped and invisible without
-        // app.organization_id. Org_X_cannot_read_Org_Y_within_TenantA reads those.
-        ["tenant_settings"] = 1,
-        ["tenant_feature_flags"] = 1,
-        ["platform_entitlement_cache"] = 1,
-        ["platform_host_to_tenant"] = 1,
-        ["outbox_messages"] = 1,
-        ["idempotency_keys"] = 1,
-        ["event_deliveries"] = 1,
-        ["inbox_messages"] = 1,
-        ["tenant_content_types"] = 1,
-        ["tenant_custom_field_defs"] = 1,
-        ["membership_field_consents"] = 1,
-        ["tenant_level_taxonomies"] = 1,
-        ["tenant_level_taxonomy_items"] = 1,
-        ["customization_generations"] = 1,
-        // Two rows exist. One is organization-scoped and invisible without
-        // app.organization_id, exactly as tenant_settings' pair is — audit_log is the
-        // second org-scoped table in the schema and the only one whose rows a tenant
-        // never writes directly.
-        ["audit_log"] = 1,
-        ["audit_config"] = 1,
-        // Platform-scoped and deliberately tenant-blind: one switch, visible to both
-        // tenants and to a request with no tenant at all. The only row in the schema for
-        // which "no tenant context ⇒ zero rows" is false on purpose.
-        ["platform_killswitches"] = 1,
-        ["courses"] = 1,
-        ["lessons"] = 1,
-        ["course_translations"] = 1,
-        ["lesson_translations"] = 1,
-    };
+    public static readonly FrozenDictionary<string, long> RowsVisibleToTenantA;
 
     /// <summary>What tenant B sees with its tenant context set.</summary>
-    public static readonly Dictionary<string, long> RowsVisibleToTenantB = new(StringComparer.Ordinal)
-    {
-        ["tenants"] = 1,
-        ["organizations"] = 1,
-        ["tenant_domains"] = 1,
-        ["tenant_locales"] = 1,
-        ["tenant_settings"] = 1,
-        ["tenant_feature_flags"] = 1,
-        ["platform_entitlement_cache"] = 1,
-        ["platform_host_to_tenant"] = 1,
-        ["outbox_messages"] = 1,
-        ["idempotency_keys"] = 1,
-        ["event_deliveries"] = 1,
-        ["inbox_messages"] = 1,
-        ["tenant_content_types"] = 1,
-        ["tenant_custom_field_defs"] = 1,
-        ["membership_field_consents"] = 1,
-        ["tenant_level_taxonomies"] = 1,
-        ["tenant_level_taxonomy_items"] = 1,
-        ["customization_generations"] = 1,
-        ["audit_log"] = 1,
-        // Two: the second is tenant B's alone, and AuditConfigServiceTests asks tenant A
-        // about that slug to prove a scoped read from a leaking one.
-        ["audit_config"] = 2,
-        // Platform-scoped and deliberately tenant-blind: one switch, visible to both
-        // tenants and to a request with no tenant at all. The only row in the schema for
-        // which "no tenant context implies zero rows" is false on purpose.
-        ["platform_killswitches"] = 1,
-        ["courses"] = 1,
-        ["lessons"] = 1,
-        ["course_translations"] = 1,
-        ["lesson_translations"] = 1,
-    };
+    public static readonly FrozenDictionary<string, long> RowsVisibleToTenantB;
 
     static SchemaFixture()
     {
+        Dictionary<string, long> tenantA = new(StringComparer.Ordinal)
+        {
+            ["tenants"] = 1,
+            ["organizations"] = 2,
+            ["tenant_domains"] = 1,
+            ["tenant_locales"] = 1,
+            // Three rows exist; two are organization-scoped and invisible without
+            // app.organization_id. Org_X_cannot_read_Org_Y_within_TenantA reads those.
+            ["tenant_settings"] = 1,
+            ["tenant_feature_flags"] = 1,
+            ["platform_entitlement_cache"] = 1,
+            ["platform_host_to_tenant"] = 1,
+            ["outbox_messages"] = 1,
+            ["idempotency_keys"] = 1,
+            ["event_deliveries"] = 1,
+            ["inbox_messages"] = 1,
+            ["tenant_content_types"] = 1,
+            ["tenant_custom_field_defs"] = 1,
+            ["membership_field_consents"] = 1,
+            ["tenant_level_taxonomies"] = 1,
+            ["tenant_level_taxonomy_items"] = 1,
+            ["customization_generations"] = 1,
+            // Two rows exist. One is organization-scoped and invisible without
+            // app.organization_id, exactly as tenant_settings' pair is — audit_log is the
+            // second org-scoped table in the schema and the only one whose rows a tenant
+            // never writes directly.
+            ["audit_log"] = 1,
+            ["audit_config"] = 1,
+            // Platform-scoped and deliberately tenant-blind: one switch, visible to both
+            // tenants and to a request with no tenant at all. The only row in the schema for
+            // which "no tenant context ⇒ zero rows" is false on purpose.
+            ["platform_killswitches"] = 1,
+            ["courses"] = 1,
+            ["lessons"] = 1,
+            ["course_translations"] = 1,
+            ["lesson_translations"] = 1,
+        };
+
+        Dictionary<string, long> tenantB = new(StringComparer.Ordinal)
+        {
+            ["tenants"] = 1,
+            ["organizations"] = 1,
+            ["tenant_domains"] = 1,
+            ["tenant_locales"] = 1,
+            ["tenant_settings"] = 1,
+            ["tenant_feature_flags"] = 1,
+            ["platform_entitlement_cache"] = 1,
+            ["platform_host_to_tenant"] = 1,
+            ["outbox_messages"] = 1,
+            ["idempotency_keys"] = 1,
+            ["event_deliveries"] = 1,
+            ["inbox_messages"] = 1,
+            ["tenant_content_types"] = 1,
+            ["tenant_custom_field_defs"] = 1,
+            ["membership_field_consents"] = 1,
+            ["tenant_level_taxonomies"] = 1,
+            ["tenant_level_taxonomy_items"] = 1,
+            ["customization_generations"] = 1,
+            ["audit_log"] = 1,
+            // Two: the second is tenant B's alone, and AuditConfigServiceTests asks tenant A
+            // about that slug to prove a scoped read from a leaking one.
+            ["audit_config"] = 2,
+            // Platform-scoped and deliberately tenant-blind: one switch, visible to both
+            // tenants and to a request with no tenant at all. The only row in the schema for
+            // which "no tenant context implies zero rows" is false on purpose.
+            ["platform_killswitches"] = 1,
+            ["courses"] = 1,
+            ["lessons"] = 1,
+            ["course_translations"] = 1,
+            ["lesson_translations"] = 1,
+        };
+
         foreach (var table in SchemaTableClasses.InvitationProvider)
         {
-            RowsVisibleToTenantA[table] = SchemaTableClasses.SelectDenied;
-            RowsVisibleToTenantB[table] = SchemaTableClasses.SelectDenied;
+            tenantA[table] = SchemaTableClasses.SelectDenied;
+            tenantB[table] = SchemaTableClasses.SelectDenied;
         }
-        RowsVisibleToTenantA["users"] = 0;
-        RowsVisibleToTenantB["users"] = 0;
+        tenantA["users"] = 0;
+        tenantB["users"] = 0;
         // Contextual subjects need an admitted immutable global authority; this
         // platform read exposes no User row without its exact self announcement.
-        RowsVisibleToTenantA["identity_authority"] = 1;
-        RowsVisibleToTenantB["identity_authority"] = 1;
-        RowsVisibleToTenantA["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
-        RowsVisibleToTenantB["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
-        RowsVisibleToTenantA["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
-        RowsVisibleToTenantB["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
+        tenantA["identity_authority"] = 1;
+        tenantB["identity_authority"] = 1;
+        tenantA["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
+        tenantB["identity_creation_capacity"] = SchemaTableClasses.SelectDenied;
+        tenantA["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
+        tenantB["account_closure_finalization_receipts"] = SchemaTableClasses.SelectDenied;
         foreach (var table in SchemaTableClasses.IdentityContextual)
         {
-            RowsVisibleToTenantA[table] = table == "roles" ? 8 : table == "role_permission_grants" ? 7 : 2;
-            RowsVisibleToTenantB[table] = table == "roles" ? 8 : table == "role_permission_grants" ? 7 : 1;
+            tenantA[table] = table == "roles" ? 8 : table == "role_permission_grants" ? 7 : 2;
+            tenantB[table] = table == "roles" ? 8 : table == "role_permission_grants" ? 7 : 1;
         }
-        RowsVisibleToTenantA["identity_provider_event_targets"] = 0;
-        RowsVisibleToTenantB["identity_provider_event_targets"] = 0;
+        tenantA["identity_provider_event_targets"] = 0;
+        tenantB["identity_provider_event_targets"] = 0;
         foreach (var table in SchemaTableClasses.ProviderIngress)
         {
-            RowsVisibleToTenantA[table] = SchemaTableClasses.SelectDenied;
-            RowsVisibleToTenantB[table] = SchemaTableClasses.SelectDenied;
+            tenantA[table] = SchemaTableClasses.SelectDenied;
+            tenantB[table] = SchemaTableClasses.SelectDenied;
         }
         // DataRequestSchemaSeed: each tenant's tenant-wide completed export, its artifact, ticket and chunk.
         // Tenant A's two organization exports and tenant B's organization request need app.organization_id.
         foreach (var table in SchemaTableClasses.IdentityDataRequest)
         {
-            RowsVisibleToTenantA[table] = 1;
-            RowsVisibleToTenantB[table] = 1;
+            tenantA[table] = 1;
+            tenantB[table] = 1;
         }
         foreach (var table in SchemaTableClasses.JobTenant)
         {
-            RowsVisibleToTenantA[table] = table == "background_job_reservations" ? 3 : 1;
-            RowsVisibleToTenantB[table] = table == "background_job_reservations" ? 2 : 1;
+            tenantA[table] = table == "background_job_reservations" ? 3 : 1;
+            tenantB[table] = table == "background_job_reservations" ? 2 : 1;
         }
         foreach (var table in SchemaTableClasses.Control.Concat(SchemaTableClasses.Vendor))
         {
-            RowsVisibleToTenantA[table] = SchemaTableClasses.SelectDenied;
-            RowsVisibleToTenantB[table] = SchemaTableClasses.SelectDenied;
+            tenantA[table] = SchemaTableClasses.SelectDenied;
+            tenantB[table] = SchemaTableClasses.SelectDenied;
         }
+
+        RowsVisibleToTenantA = tenantA.ToFrozenDictionary(StringComparer.Ordinal);
+        RowsVisibleToTenantB = tenantB.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     public PostgresFixture Postgres { get; } = new();
 
     public async Task InitializeAsync()
     {
-        await Postgres.InitializeAsync();
+        try
+        {
+            await Postgres.InitializeAsync();
 
-        await MigrationChains.ApplyAllAsync(Postgres.MigrationConnectionString);
+            await MigrationChains.ApplyAllAsync(Postgres.MigrationConnectionString);
 
-        await SeedAsync();
-        await SeedDeliveryAsync();
-        await EducationSchemaSeed.SeedAsync(Postgres.AppConnectionString);
-        await BackgroundJobSchemaSeed.SeedAsync(Postgres.AppConnectionString, Postgres.OutboxConnectionString);
-        await HangfireSchemaSeed.SeedAsync(Postgres.OutboxConnectionString);
-        await IdentityMembershipFixture.SeedSchemaAsync(Postgres.MigrationConnectionString, Postgres.AppConnectionString);
-        await CustomFieldFoundationSchemaSeed.SeedAsync(Postgres.AppConnectionString);
+            await SeedAsync();
+            await SeedDeliveryAsync();
+            await EducationSchemaSeed.SeedAsync(Postgres.AppConnectionString);
+            await BackgroundJobSchemaSeed.SeedAsync(Postgres.AppConnectionString, Postgres.OutboxConnectionString);
+            await HangfireSchemaSeed.SeedAsync(Postgres.OutboxConnectionString);
+            await IdentityMembershipFixture.SeedSchemaAsync(Postgres.MigrationConnectionString, Postgres.AppConnectionString);
+            await CustomFieldFoundationSchemaSeed.SeedAsync(Postgres.AppConnectionString);
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync() => await Postgres.DisposeAsync();

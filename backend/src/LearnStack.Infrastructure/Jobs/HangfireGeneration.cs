@@ -379,7 +379,7 @@ internal sealed class HangfireGeneration : PoolHangfireLifecycle
             await _constructorReturned.Task.ConfigureAwait(false);
             await _startAssigned.Task.ConfigureAwait(false);
             if (_startInvocation is not null) await _startInvocation.ConfigureAwait(false);
-            while (_constructor.IsAlive) await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+            while (_constructor.IsAlive) await Task.Delay(TimeSpan.FromMilliseconds(10)).ConfigureAwait(false);
             if (_startupObserver is not null) await _startupObserver.ConfigureAwait(false);
             await _work.Completion.ConfigureAwait(false);
             if (Volatile.Read(ref _cleanupFault) != 0 || _gate.State is BackgroundJobProcessState.Fatal or BackgroundJobProcessState.FinalExit)
@@ -427,7 +427,7 @@ internal sealed class HangfireGeneration : PoolHangfireLifecycle
         await _startAssigned.Task.ConfigureAwait(false);
         if (_startInvocation is not null) await _startInvocation.ConfigureAwait(false);
         await _constructorReturned.Task.ConfigureAwait(false);
-        while (_constructor.IsAlive) await Task.Delay(TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+        while (_constructor.IsAlive) await Task.Delay(TimeSpan.FromMilliseconds(10)).ConfigureAwait(false);
         if (_startupObserver is not null) await _startupObserver.ConfigureAwait(false);
         await _work.Completion.ConfigureAwait(false);
         if (Volatile.Read(ref _cleanupFault) != 0) return;

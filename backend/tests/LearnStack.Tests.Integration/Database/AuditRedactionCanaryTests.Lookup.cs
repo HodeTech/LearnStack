@@ -12,12 +12,12 @@ namespace LearnStack.Tests.Integration.Database;
 
 public sealed partial class AuditRedactionCanaryTests
 {
-    private const string ContainmentMarker = "'lax $.**{1 to 3}') ?|";
+    private const string ContainmentMarker = "lower(jsonb_path_query_array(";
     private const string SetMarker = "jsonb_array_elements_text(";
 
     /// <summary>
     /// The cheap payload filter's two forms answer the same question. A closure's pass at the tenant bound (the subject's two
-    /// Memberships and 254 that no row names, so 514 spellings, which PostgreSQL hashes) selects and redacts exactly the
+    /// Memberships and 254 that no row names, so 257 identifiers, which PostgreSQL hashes) selects and redacts exactly the
     /// same rows, with the same report, through the containment test and through the set lookup, over rows that name the
     /// subject as actor, as entity, in a payload and only in metadata. By default that pass takes the set lookup, and an
     /// erasure's few identifiers keep the containment test.

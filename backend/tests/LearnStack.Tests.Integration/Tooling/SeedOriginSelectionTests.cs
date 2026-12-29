@@ -11,6 +11,23 @@ namespace LearnStack.Tests.Integration.Tooling;
 
 public sealed class SeedOriginSelectionTests
 {
+    [Fact]
+    public async Task A_Silent_Input_That_Ignores_Cancellation_Cannot_Hold_The_Run_Open()
+    {
+        using var input = new SilentInput();
+        using var stop = new CancellationTokenSource();
+        var reading = SeedAdministrationOriginRunner.ReadSelectionAsync(input, stop.Token);
+        stop.Cancel();
+        await FluentActions.Awaiting(() => reading.WaitAsync(TimeSpan.FromSeconds(2)))
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    private sealed class SilentInput : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            new(new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously).Task);
+    }
+
     [Theory]
     [InlineData("{\"version\":1,\"tenantIds\":[]}", 0)]
     [InlineData("{\"version\":1,\"tenantIds\":\"all\"}", 2)]

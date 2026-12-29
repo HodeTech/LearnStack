@@ -39,6 +39,16 @@ internal sealed class ProviderResilience<TPort> : IProviderResilience<TPort>
         ArgumentException.ThrowIfNullOrWhiteSpace(portName);
         ArgumentNullException.ThrowIfNull(options);
 
+        if (options.Retry is not { MaxRetryAttempts: >= 0, DelaySeconds: >= 0 and <= double.MaxValue }
+            || options.Timeout is not { TotalSeconds: > 0 and <= double.MaxValue }
+            || options.CircuitBreaker is not
+            {
+                FailureRatio: > 0 and <= 1, MinimumThroughput: >= 2,
+                SamplingDurationSeconds: > 0 and <= double.MaxValue, BreakDurationSeconds: > 0 and <= double.MaxValue
+            }
+            || options.Bulkhead is { MaxConcurrency: <= 0 } or { QueueLength: < 0 })
+            throw new ArgumentException("Provider resilience settings are outside their allowed range.", nameof(options));
+
         PortName = portName;
         Pipeline = BuildPipeline(options);
     }
@@ -81,7 +91,7 @@ internal sealed class ProviderResilience<TPort> : IProviderResilience<TPort>
             });
         }
 
-        if (options.Timeout.Enabled && options.Timeout.TotalSeconds > 0)
+        if (options.Timeout.Enabled)
         {
             builder.AddTimeout(new TimeoutStrategyOptions
             {
@@ -91,16 +101,14 @@ internal sealed class ProviderResilience<TPort> : IProviderResilience<TPort>
 
         // Bulkhead — Polly v8 maps "bulkhead" onto the rate-limiter
         // strategy backed by System.Threading.RateLimiting.ConcurrencyLimiter.
-        // Only wired when MaxConcurrency > 0 so the default options shape
-        // (Bulkhead = null) leaves the pipeline unchanged.
-        if (options.Bulkhead is { MaxConcurrency: > 0 } bulkhead)
+        if (options.Bulkhead is { } bulkhead)
         {
             builder.AddRateLimiter(new RateLimiterStrategyOptions
             {
                 DefaultRateLimiterOptions = new ConcurrencyLimiterOptions
                 {
                     PermitLimit = bulkhead.MaxConcurrency,
-                    QueueLimit = Math.Max(0, bulkhead.QueueLength),
+                    QueueLimit = bulkhead.QueueLength,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 },
             });

@@ -24,8 +24,8 @@ internal static class AdministrationHttpSurface
             ("identity", "invitations", 6) => true,
             ("identity", "invitation-entry", 6) => parts[5].ToLowerInvariant() is "inspections" or "acceptances" or "results",
             // ADR-0106 § 9: the retained own-scope native entry of the subject's data requests.
-            ("identity", "data-request-entry", 6) => parts[5].ToLowerInvariant() is "scopes" or "requests" or "exports"
-                or "erasures" or "closures" or "cancellations" or "revocations" or "tickets" or "chunks",
+            ("identity", "data-request-entry", 6) => parts[5].ToLowerInvariant() is "scopes" or "scope-label" or "requests" or "exports"
+                or "erasures" or "closures" or "cancellations" or "revocations" or "tickets" or "chunks" or "chunk-batches",
             ("identity", "invitations", 7) => parts[6].ToLowerInvariant() is "revocations" or "reissues",
             ("tenancy", "settings", 6) => parts[5].Equals("invitation-policy", StringComparison.OrdinalIgnoreCase),
             ("identity", "organization-memberships" or "permissions" or "roles", 5) => true,
@@ -40,7 +40,7 @@ internal static class AdministrationHttpSurface
                 && parts[7].Equals("cancellations", StringComparison.OrdinalIgnoreCase),
             ("identity", "me", 9) => parts[5].Equals("data-requests", StringComparison.OrdinalIgnoreCase)
                 && parts[7].Equals("artifact", StringComparison.OrdinalIgnoreCase)
-                && parts[8].ToLowerInvariant() is "revocations" or "tickets" or "chunks",
+                && parts[8].ToLowerInvariant() is "revocations" or "tickets" or "chunks" or "chunk-batches",
             // The administrator's view of the group's data requests: status and counts, never content.
             ("identity", "data-requests", 5 or 6) => true,
             ("identity", "data-requests", 7) => parts[6].Equals("cancellations", StringComparison.OrdinalIgnoreCase),

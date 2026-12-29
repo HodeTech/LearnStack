@@ -31,21 +31,36 @@ internal sealed class DisposableSchemaDatabase : IAsyncDisposable
     public string OutboxConnectionString { get; }
     public string IdentityRebindConnectionString { get; }
 
+    internal static async Task<string> CreateTemplateAsync(PostgresFixture postgres)
+    {
+        var template = await CreateAsync(postgres, applyMigrations: false);
+        try
+        {
+            // All connections to the template are unpooled. Seal it before
+            // publishing its name so no case can seed or alter another's copy.
+            await MigrationChains.ApplyAllAsync(template.MigrationConnectionString);
+            await postgres.ExecuteAsSuperuserAsync($"ALTER DATABASE {template._database} ALLOW_CONNECTIONS false");
+            return template._database;
+        }
+        catch
+        {
+            await template.DisposeAsync();
+            throw;
+        }
+    }
+
     public static async Task<DisposableSchemaDatabase> CreateAsync(
         PostgresFixture postgres, bool applyMigrations = true)
     {
         var database = new DisposableSchemaDatabase(postgres);
+        var template = applyMigrations ? await postgres.MigratedTemplateAsync() : "template1";
         await postgres.ExecuteAsSuperuserAsync(
-            $"CREATE DATABASE {database._database} OWNER learnstack_migration");
+            $"CREATE DATABASE {database._database} OWNER learnstack_migration TEMPLATE {template}");
 
         try
         {
+            // CREATE DATABASE copies schema objects, but not database privileges.
             await postgres.InstallAuditExportOwnerAsync(database._database);
-            if (applyMigrations)
-            {
-                await MigrationChains.ApplyAllAsync(database.MigrationConnectionString);
-            }
-
             return database;
         }
         catch

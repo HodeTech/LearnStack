@@ -55,7 +55,7 @@ public sealed class GrantOwnMembershipFieldConsentCommandHandler(OwnFieldConsent
             var state = await store.ReadForAppendAsync(admission.Plan, tuple, cancellationToken);
             var predecessor = request.ExpectedEvidenceId is { } previous ? MembershipFieldConsentId.From(previous) : (MembershipFieldConsentId?)null;
             var decision = MembershipFieldConsentTransition.Decide(state.Current, state.LatestGrant,
-                request.ExpectedSequence, predecessor, MembershipFieldConsentState.Granted, DateTimeOffset.MaxValue);
+                request.ExpectedSequence, predecessor, MembershipFieldConsentState.Granted);
             if (decision == MembershipFieldConsentTransitionDecision.Unchanged)
             {
                 if (!authorization.IsCurrent(request, admission)) return Fail("lockey_forbidden");

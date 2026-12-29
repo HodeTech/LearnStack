@@ -71,7 +71,7 @@ public sealed class JsonSchemaNetValidator : IJsonSchemaValidator
 
         // Gate 1 — it is JSON. JsonException, whose reader-depth subtype
         // JsonReaderException is internal and cannot be named in a catch.
-        if (!TryParse(jsonSchema, out var document, out var malformed))
+        if (!TryParse(jsonSchema, "lockey_schema_not_well_formed_json", out var document, out var malformed))
         {
             return Fail<IReadOnlyList<SchemaExtensionReference>>(malformed);
         }
@@ -155,7 +155,7 @@ public sealed class JsonSchemaNetValidator : IJsonSchemaValidator
             return Fail<None>("", "lockey_schema_too_large");
         }
 
-        if (!TryParse(instanceJson, out var document, out var malformed))
+        if (!TryParse(instanceJson, "lockey_instance_not_well_formed_json", out var document, out var malformed))
         {
             return Fail<None>(malformed);
         }
@@ -249,7 +249,7 @@ public sealed class JsonSchemaNetValidator : IJsonSchemaValidator
     /// </remarks>
     private static readonly JsonDocumentOptions NoDuplicates = new() { AllowDuplicateProperties = false };
 
-    private static bool TryParse(string json, out JsonDocument document, out ProfileFailures malformed)
+    private static bool TryParse(string json, string errorKey, out JsonDocument document, out ProfileFailures malformed)
     {
         try
         {
@@ -267,7 +267,7 @@ public sealed class JsonSchemaNetValidator : IJsonSchemaValidator
             // a document this platform can read.
             document = default!;
             malformed = new ProfileFailures();
-            malformed.Add("", "lockey_schema_not_well_formed_json", exception.Message);
+            malformed.Add("", errorKey, exception.Message);
             return false;
         }
     }

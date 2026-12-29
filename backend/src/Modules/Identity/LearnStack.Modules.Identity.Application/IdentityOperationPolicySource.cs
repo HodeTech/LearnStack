@@ -134,7 +134,7 @@ public sealed class IdentityOperationPolicySource : IOperationPolicySource
         OperationPolicy.ForProtected<CancelDataRequestCommand>(DataRequestCancelOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<RevokeDataExportCommand>(DataExportRevokeOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<ReadDataRequestReceiptQuery>(DataRequestReceiptOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
-        OperationPolicy.ForProtected<ListInvitationsQuery>("identity.invitation.list", [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
+        OperationPolicy.ForProtected<ListInvitationsQuery>(InvitationListOperation, [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<GetInvitationQuery>("identity.invitation.read", [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<ListInvitableRolesQuery>("identity.invitation.list_invitable_roles", [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),
         OperationPolicy.ForProtected<CreateInvitationCommand>("identity.invitation.create", [new([MembershipAdministration]), new([OrganizationMembershipAdministration])]),

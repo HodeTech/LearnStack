@@ -41,7 +41,9 @@ if (args.Length != 0 && !identityFoundation && !seedAdministrationOrigins)
 
 // The seed capability is a development capability (ADR-0102 § 10). Production tenants are onboarded
 // through the operator surface, so a seeder started anywhere but a Development deployment refuses
-// before it reads a credential or opens a connection.
+// before it reads a credential or opens a connection. Require an exact
+// affirmative opt-in for this fixed-data writer, even though general host
+// configuration accepts case and whitespace variants.
 if (!string.Equals(Environment.GetEnvironmentVariable("Deployment__Mode"), "Development", StringComparison.Ordinal))
 {
     Console.Error.WriteLine(
@@ -88,10 +90,11 @@ try
     var originSelection = seedAdministrationOrigins
         ? await SeedAdministrationOriginRunner.ReadSelectionAsync(Console.OpenStandardInput(), cancellation.Token)
         : System.Collections.Immutable.ImmutableArray<TenantId>.Empty;
-    if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("Identity__AuthorityId"), "D", out var authorityId))
+    var issuer = Environment.GetEnvironmentVariable("Authentication__Tenant__Issuer");
+    if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("Identity__AuthorityId"), "D", out var authorityId)
+        || authorityId == Guid.Empty || string.IsNullOrWhiteSpace(issuer))
         throw new InvalidOperationException("Identity authority configuration is invalid.");
-    var registration = new IdentityAuthorityRegistration(IdentityAuthorityId.From(authorityId),
-        Environment.GetEnvironmentVariable("Authentication__Tenant__Issuer") ?? "");
+    var registration = new IdentityAuthorityRegistration(IdentityAuthorityId.From(authorityId), issuer);
     var auxiliary = AuthorizationSourceConfiguration.Resolve(connectionString,
         Environment.GetEnvironmentVariable("ConnectionStrings__IdentityAuthorization"),
         Environment.GetEnvironmentVariable("ConnectionStrings__AuthorizationEvidence"),

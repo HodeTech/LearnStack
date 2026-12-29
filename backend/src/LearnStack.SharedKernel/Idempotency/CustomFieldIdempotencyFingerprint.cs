@@ -31,12 +31,3 @@ public static class CustomFieldIdempotencyFingerprint
         return true;
     }
 }
-
-/// <summary>Only presence and a nonsecret key ID; no response, fingerprint or retention reset.</summary>
-public sealed record CustomFieldIdempotencyKeyMetadata(bool Exists, string? KeyId);
-
-public interface ICustomFieldIdempotencyMetadataReader
-{
-    Task<CustomFieldIdempotencyKeyMetadata> ReadKeyMetadataAsync(
-        LearnStack.SharedKernel.Identifiers.TenantId tenantId, string key, CancellationToken cancellationToken);
-}

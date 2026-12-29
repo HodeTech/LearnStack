@@ -113,6 +113,9 @@ public sealed class AuditStateCapture : IAuditStateCapture, IAuditSubject
                 + "request whose writes it could describe. Read it from Intents.");
         }
 
+        // A frame may declare several intents for distinct aggregate types. Each sees
+        // the entire frame and the composer selects its own type. Two independent
+        // intents for one type must use separate frames to avoid sharing changes.
         var frame = _intentFrames[position];
         var own = new List<CapturedEntityChange>();
 

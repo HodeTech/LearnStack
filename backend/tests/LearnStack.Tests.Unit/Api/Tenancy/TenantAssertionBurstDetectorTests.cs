@@ -1,6 +1,5 @@
 using FluentAssertions;
 using LearnStack.Api.Tenancy;
-using LearnStack.SharedKernel.Time;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -191,9 +190,9 @@ public sealed class TenantAssertionBurstDetectorTests
     }
 
     private static TenantAssertionBurstDetector Detector(
-        int threshold, out MovableClock clock, TimeSpan? window = null)
+        int threshold, out AtomicClock clock, TimeSpan? window = null)
     {
-        clock = new MovableClock(DateTimeOffset.UnixEpoch);
+        clock = new AtomicClock(DateTimeOffset.UnixEpoch);
 
         return new TenantAssertionBurstDetector(
             Options.Create(new AssertionBurstOptions
@@ -202,15 +201,5 @@ public sealed class TenantAssertionBurstDetectorTests
                 Window = window ?? TimeSpan.FromMinutes(5),
             }),
             clock);
-    }
-
-    /// <summary>A clock a case moves, so a window can expire without waiting for one.</summary>
-    private sealed class MovableClock(DateTimeOffset start) : IClock
-    {
-        private long _ticks = start.UtcTicks;
-
-        public DateTimeOffset UtcNow => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-
-        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
     }
 }

@@ -3,6 +3,7 @@ using FluentAssertions;
 using LearnStack.Infrastructure.Observability;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.Infrastructure.Observability;
@@ -16,6 +17,19 @@ namespace LearnStack.Tests.Unit.Infrastructure.Observability;
 /// </summary>
 public sealed class TenantContextSpanProcessorTests
 {
+    [Fact]
+    public async Task Accessor_flows_only_within_its_own_host()
+    {
+        using var first = new ServiceCollection().AddLearnStackObservabilityServices().BuildServiceProvider();
+        using var second = new ServiceCollection().AddLearnStackObservabilityServices().BuildServiceProvider();
+        var accessor = first.GetRequiredService<ITenantContextAccessor>();
+        accessor.Current = UnresolvedTenantContext.Instance;
+        await Task.Yield();
+
+        first.GetRequiredService<ITenantContextAccessor>().Current.Should().BeSameAs(UnresolvedTenantContext.Instance);
+        second.GetRequiredService<ITenantContextAccessor>().Current.Should().BeNull();
+    }
+
     [Fact]
     public void OnStart_DoesNotThrow_When_Accessor_Current_Is_Null()
     {

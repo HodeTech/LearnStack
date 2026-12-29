@@ -28,12 +28,12 @@ public sealed record FixedSeedPrerequisiteDeclaration(TenantId TenantId, int Man
 /// <summary>Used only by the eight fixed writers after their complete plan and target preparation.</summary>
 public interface IFixedSeedPrerequisiteVerifier
 {
-    Task<bool> VerifyAsync(object request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default);
+    Task<bool> VerifyAsync(IFixedSeedPrerequisiteRequest request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default);
 }
 
 public sealed class DenyAllFixedSeedPrerequisiteVerifier : IFixedSeedPrerequisiteVerifier
 {
-    public Task<bool> VerifyAsync(object request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default)
+    public Task<bool> VerifyAsync(IFixedSeedPrerequisiteRequest request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(false);

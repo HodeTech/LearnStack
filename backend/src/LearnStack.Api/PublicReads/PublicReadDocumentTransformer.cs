@@ -80,7 +80,8 @@ internal sealed class PublicReadDocumentTransformer : IOpenApiDocumentTransforme
       ("503", "dependency_unavailable from invalid stored public configuration or a sticky subject-registry cleanup fault.") ];
 
     internal static void DocumentResponses(OpenApiDocument document, OpenApiOperation operation, HttpMethod method,
-        IEnumerable<(string Status, string Description)> errors, string allowedMethods = "GET, HEAD")
+        IEnumerable<(string Status, string Description)> errors, string allowedMethods = "GET, HEAD",
+        bool requireServiceRetry = true)
     {
         operation.Responses ??= [];
         foreach (var (status, description) in errors)
@@ -99,7 +100,7 @@ internal sealed class PublicReadDocumentTransformer : IOpenApiDocumentTransforme
             if (status == "405") response.Headers["Allow"] = LiteralHeader(allowedMethods);
             if (status is "429" or "503") response.Headers["Retry-After"] = new OpenApiHeader
             {
-                Required = true,
+                Required = status == "429" || requireServiceRetry,
                 Description = status == "429" ? "Suggested retry delay in seconds for the first refusing admission boundary. A capacity hint does not promise an available registry slot; quota hints do not guarantee admission."
                     : "Suggested dependency retry delay in seconds; not a recovery guarantee.",
                 Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" }

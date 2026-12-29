@@ -9,4 +9,8 @@ public sealed record PageInfo(
     string? NextCursor,
     string? PreviousCursor,
     bool HasNext,
-    bool HasPrevious);
+    bool HasPrevious)
+{
+    /// <summary>Derives the continuation flag from the forward cursor.</summary>
+    public static PageInfo Forward(string? nextCursor) => new(nextCursor, null, nextCursor is not null, false);
+}

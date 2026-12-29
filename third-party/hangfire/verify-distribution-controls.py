@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory(prefix='learnstack-hangfire-distribution-contro
     rejects('wrong Dapper notice build pin',api,lambda p:wrong_library(p,'Dapper','2.0.124'))
     rejects('wrong Dapper.AOT notice build pin',infrastructure,lambda p:wrong_library(p,'Dapper.AOT','1.0.49'))
     kit=published/'third-party/hangfire'
+    assert not (kit/'qualification').exists(), 'Development probes shipped in the publish kit'
+    rejects('missing Npgsql notice',kit/'dependency-notices/Npgsql-10.0.0-LICENSE.txt',lambda p:p.unlink())
+    rejects('missing Microsoft.Extensions notice',kit/'dependency-notices/Microsoft.Extensions-LICENSE.txt',lambda p:p.unlink())
     rejects('missing corresponding source',kit/'postgres/corresponding-source.tar.gz',lambda p:p.unlink())
     rejects('corrupt corresponding source',kit/'core/corresponding-source.tar.gz',lambda p:p.write_bytes(b'dirty-source-control'))
     rejects('missing merged Cronos source',kit/'cronos/corresponding-source.tar.gz',lambda p:p.unlink())

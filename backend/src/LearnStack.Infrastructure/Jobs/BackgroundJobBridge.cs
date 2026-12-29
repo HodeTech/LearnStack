@@ -115,7 +115,7 @@ public sealed class BackgroundJobBridge(PostgresBackgroundJobBridgeStore store, 
             // Result signals the finished client call; wait for the actual thread to
             // return before forgetting its owner. No thread-pool thread performs a join.
             while (operation.Thread.IsAlive)
-                await Task.Delay(TimeSpan.FromMilliseconds(1), time, CancellationToken.None).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(10), time, CancellationToken.None).ConfigureAwait(false);
             try
             {
                 bool stopping;

@@ -175,7 +175,10 @@ dotnet test --configuration Release backend/tests/LearnStack.Tests.Integration \
   --filter "FullyQualifiedName~Enrollment"     # subset
 ```
 
-Typical runtime: 30 s – 3 min for the full suite, depending on Docker host.
+Focused selections may finish in minutes. Budget tens of minutes or longer
+for a full Release run with database, native process and browser coverage.
+Keep the build output fixed while child-process tests are running. Use a
+separate source copy for concurrent builds or frontend production builds.
 
 Common failure shapes:
 

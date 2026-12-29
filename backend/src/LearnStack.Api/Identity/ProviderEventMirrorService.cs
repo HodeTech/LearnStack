@@ -141,8 +141,6 @@ internal sealed class ProviderEventMirrorService(IServiceProvider services, ISer
         if (result.IsFailure) throw new InvalidOperationException("Provider target production was refused.");
     }
 
-    public override Task StopAsync(CancellationToken cancellationToken) => base.StopAsync(CancellationToken.None);
-
     private static DateTimeOffset MillisecondCeiling(DateTimeOffset value)
     {
         var truncated = DateTimeOffset.FromUnixTimeMilliseconds(value.ToUnixTimeMilliseconds());

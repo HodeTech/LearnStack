@@ -95,8 +95,8 @@ public sealed class DataExportTicket : Entity<DataExportTicketId>, IAggregateRoo
         return Result<None>.Ok(None.Value);
     }
 
-    private static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
+    private static bool ValidDigest([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private static bool SameDigest(string actual, string? supplied) => ValidDigest(actual) && ValidDigest(supplied)
-        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual), Convert.FromHexString(supplied!));
+        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual), Convert.FromHexString(supplied));
 }

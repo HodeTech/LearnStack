@@ -21,7 +21,8 @@ internal sealed class ProviderEventTargetConfiguration : IEntityTypeConfiguratio
             table.HasCheckConstraint("ck_identity_provider_event_targets_time", "isfinite(received_at) AND isfinite(source_occurred_at) AND (claim_until IS NULL OR isfinite(claim_until)) AND (enqueued_at IS NULL OR isfinite(enqueued_at))");
         });
         builder.HasKey(row => row.Id).HasName("pk_identity_provider_event_targets");
-        builder.Property(row => row.Id).ValueGeneratedNever();
+        builder.Property(row => row.Id).HasConversion<ProviderEventTargetId.EfCoreValueConverter, ProviderEventTargetId.EfCoreValueComparer>()
+            .ValueGeneratedNever();
         builder.Property(row => row.TenantId).HasConversion<TenantId.EfCoreValueConverter, TenantId.EfCoreValueComparer>();
         builder.Property(row => row.AuthorityId).HasConversion<IdentityAuthorityId.EfCoreValueConverter, IdentityAuthorityId.EfCoreValueComparer>();
         builder.Property(row => row.AffectedUserId).HasConversion<UserId.EfCoreValueConverter, UserId.EfCoreValueComparer>();

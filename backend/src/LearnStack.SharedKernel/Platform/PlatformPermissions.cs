@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using LearnStack.SharedKernel.Permissions;
 
 namespace LearnStack.SharedKernel.Platform;
@@ -74,9 +75,9 @@ public static class PlatformPermissions
     ];
 
     /// <summary>Finds a registered Platform permission by its key.</summary>
-    public static bool TryGet(string? key, out PermissionDefinition definition)
+    public static bool TryGet(string? key, [NotNullWhen(true)] out PermissionDefinition? definition)
     {
-        definition = All.FirstOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.Ordinal))!;
+        definition = All.FirstOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.Ordinal));
         return definition is not null;
     }
 }

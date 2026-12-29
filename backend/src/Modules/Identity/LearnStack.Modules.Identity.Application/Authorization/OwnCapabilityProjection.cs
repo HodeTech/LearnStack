@@ -27,6 +27,9 @@ internal static class OwnCapabilityProjection
             facts.OrganizationId is null && Holds(facts, catalog, FederationPermissions.Definition));
     }
 
+    // This previews RoleGrantAuthorization's orgless role editor. It accepts only
+    // tenant holdings, even for an organization grant. Assigning an existing role
+    // to a member has a different delegation ceiling in MembershipAdministrationAuthorization.
     internal static bool CanGrant(IdentityAuthorizationResult facts, IOperationPolicyCatalog catalog, PermissionDefinition target) =>
         Create(facts, catalog).CanChangeRoleGrants && IdentityPolicyEvaluation.IsRegistered(target, catalog)
         && Holds(facts, catalog, new PermissionDefinition(PermissionScope.Tenant, target.Key));

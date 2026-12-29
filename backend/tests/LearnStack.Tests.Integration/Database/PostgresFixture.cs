@@ -116,6 +116,15 @@ public sealed class PostgresFixture : IAsyncLifetime
         .WithCreateParameterModifier(parameters => ContainerLoopbackPorts.Configure(parameters, "5432/tcp"))
         .Build();
 
+    // Each container owns its own template until teardown. Role-only and
+    // historical migration proofs never request it.
+    private readonly Lazy<Task<string>> _migratedTemplate;
+
+    public PostgresFixture() =>
+        _migratedTemplate = new(() => DisposableSchemaDatabase.CreateTemplateAsync(this));
+
+    internal Task<string> MigratedTemplateAsync() => _migratedTemplate.Value;
+
     /// <summary>Owns every table. `dotnet ef database update` and nothing else.</summary>
     public string MigrationConnectionString => For("learnstack_migration", MigrationPassword);
 
@@ -146,19 +155,18 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await _container.StartAsync();
         try
         {
+            await _container.StartAsync();
             if (!await PublishedPortsAreLoopbackAsync())
                 throw new InvalidOperationException("Application fixture published port is not exclusively loopback.");
+            await BootstrapAsync(_container, CancellationToken.None);
         }
         catch
         {
             await _container.DisposeAsync();
             throw;
         }
-
-        await BootstrapAsync(_container, CancellationToken.None);
     }
 
     // The independent native supervisor database needs exactly the same

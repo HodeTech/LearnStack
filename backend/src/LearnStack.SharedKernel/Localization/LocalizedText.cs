@@ -194,13 +194,11 @@ public sealed class LocalizedText : IEquatable<LocalizedText>
     /// </remarks>
     public static LocalizedText FromJson(string json, string parameterName = "json")
     {
-        JsonValue.EnsureWellFormed(json, parameterName);
-
         // Enumerated rather than deserialized into a dictionary. A dictionary
         // collapses `{"en":"a","en":"b"}` to the last value silently, which is the
         // one duplication From() refuses — a reader that accepts what the writer
         // rejects is a gap the next importer walks straight through.
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonValue.ParseWellFormed(json, parameterName);
         var root = document.RootElement;
 
         if (root.ValueKind == JsonValueKind.Null)

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using LearnStack.SharedKernel.Caching;
+using LearnStack.SharedKernel.Identifiers;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.SharedKernel.Caching;
@@ -16,10 +17,10 @@ namespace LearnStack.Tests.Unit.SharedKernel.Caching;
 /// </remarks>
 public sealed class CacheKeyTests
 {
-    private static readonly Guid Tenant = Guid.Parse("018f4d40-0000-7000-8000-00000000000a");
-    private static readonly Guid OtherTenant = Guid.Parse("018f4d40-0000-7000-8000-00000000000b");
-    private static readonly Guid Org = Guid.Parse("018f4d40-0000-7000-8000-0000000000c1");
-    private static readonly Guid OtherOrg = Guid.Parse("018f4d40-0000-7000-8000-0000000000c2");
+    private static readonly TenantId Tenant = TenantId.From(Guid.Parse("018f4d40-0000-7000-8000-00000000000a"));
+    private static readonly TenantId OtherTenant = TenantId.From(Guid.Parse("018f4d40-0000-7000-8000-00000000000b"));
+    private static readonly OrganizationId Org = OrganizationId.From(Guid.Parse("018f4d40-0000-7000-8000-0000000000c1"));
+    private static readonly OrganizationId OtherOrg = OrganizationId.From(Guid.Parse("018f4d40-0000-7000-8000-0000000000c2"));
 
     [Fact]
     public void A_Tenant_Key_Carries_All_Three_Segments()
@@ -264,7 +265,7 @@ public sealed class CacheKeyTests
         // call sites that both failed to resolve their tenant share one bucket —
         // the failure this class exists to prevent, arrived at by a bug rather
         // than by a collision.
-        var act = () => CacheKey.ForTenant(Guid.Empty, "tenancy", "settings");
+        var act = () => CacheKey.ForTenant(TenantId.From(Guid.Empty), "tenancy", "settings");
 
         act.Should().Throw<ArgumentException>();
     }
@@ -272,7 +273,7 @@ public sealed class CacheKeyTests
     [Fact]
     public void An_Unresolved_Organization_Is_Refused_At_Composition()
     {
-        var act = () => CacheKey.ForOrganization(Tenant, Guid.Empty, "education", "roster");
+        var act = () => CacheKey.ForOrganization(Tenant, OrganizationId.From(Guid.Empty), "education", "roster");
 
         act.Should().Throw<ArgumentException>();
     }

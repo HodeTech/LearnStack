@@ -46,6 +46,7 @@ public sealed class TenantLevelTaxonomy
     public const int MaxItems = 100;
 
     private readonly List<TenantLevelTaxonomyItem> _items = [];
+    private System.Collections.ObjectModel.ReadOnlyCollection<TenantLevelTaxonomyItem>? _orderedItems;
 
     private TenantLevelTaxonomy(
         TenantLevelTaxonomyId id,
@@ -63,8 +64,17 @@ public sealed class TenantLevelTaxonomy
     }
 
     /// <summary>The bands, in authored order.</summary>
-    public IReadOnlyList<TenantLevelTaxonomyItem> Items =>
-        _items.OrderBy(item => item.Sort).ToList();
+    public IReadOnlyList<TenantLevelTaxonomyItem> Items
+    {
+        get
+        {
+            // EF may populate the backing field incrementally. Domain edits also
+            // invalidate on a same-count remove/add, and Sort is immutable.
+            if (_orderedItems is null || _orderedItems.Count != _items.Count)
+                _orderedItems = _items.OrderBy(item => item.Sort).ToList().AsReadOnly();
+            return _orderedItems;
+        }
+    }
 
     public static TenantLevelTaxonomy Create(
         TenantLevelTaxonomyId id,
@@ -140,6 +150,7 @@ public sealed class TenantLevelTaxonomy
 
         MarkUpdated(clock.UtcNow, updatedBy);
         _items.Add(item);
+        _orderedItems = null;
         RaiseRevision();
     }
 
@@ -166,6 +177,7 @@ public sealed class TenantLevelTaxonomy
 
         MarkUpdated(clock.UtcNow, updatedBy);
         _items.Remove(item);
+        _orderedItems = null;
         RaiseRevision();
     }
 
