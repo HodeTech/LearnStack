@@ -1,3 +1,5 @@
+using LearnStack.SharedKernel.Identifiers;
+
 namespace LearnStack.SharedKernel.Jobs;
 
 /// <summary>Identifier-only prepared inputs declared in the module's Application.Contracts.</summary>
@@ -12,9 +14,9 @@ public interface IBackgroundJobOutcome { }
 public sealed record BackgroundJobExternalContext(
     BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, Guid OperationId, DateTimeOffset Deadline)
 {
-    public BackgroundJobId JobId { get; } = JobId.IsInitialized() && JobId.Value.Version == 7
+    public BackgroundJobId JobId { get; } = JobId.IsInitialized() && UuidV7.IsValid(JobId.Value)
         ? JobId : throw new ArgumentException("An external call requires its UUIDv7 job.", nameof(JobId));
-    public BackgroundJobAttemptId AttemptId { get; } = AttemptId.IsInitialized() && AttemptId.Value.Version == 7
+    public BackgroundJobAttemptId AttemptId { get; } = AttemptId.IsInitialized() && UuidV7.IsValid(AttemptId.Value)
         ? AttemptId : throw new ArgumentException("An external call requires its UUIDv7 attempt.", nameof(AttemptId));
     public Guid OperationId { get; } = OperationId != Guid.Empty
         ? OperationId : throw new ArgumentException("An external call requires a stable operation.", nameof(OperationId));

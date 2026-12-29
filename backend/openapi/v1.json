@@ -22010,12 +22010,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Positive page size, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
+            "description": "Positive decimal page size without leading zeros, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }

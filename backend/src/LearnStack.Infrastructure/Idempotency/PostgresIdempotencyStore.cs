@@ -101,6 +101,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
                     replay_target_kind=@kind,replay_target_id=@target,
                     expires_at=clock_timestamp() + interval '24 hours'
                 WHERE tenant_id=@tenant AND key=@key AND claim_token=@claim AND state='in_flight'
+                    AND expires_at > clock_timestamp()
                 """);
             command.Parameters.AddWithValue("tenant", tenantId.Value);
             command.Parameters.AddWithValue("key", key);
@@ -119,6 +120,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
                 UPDATE public.idempotency_keys SET claim_token=@released, expires_at=clock_timestamp() - interval '1 microsecond',
                     status_code=NULL,content_type=NULL,headers=NULL,body=NULL,replay_target_kind=NULL,replay_target_id=NULL
                 WHERE tenant_id=@tenant AND key=@key AND claim_token=@claim AND state='in_flight'
+                    AND expires_at > clock_timestamp()
                 """, cancellation, ("tenant", tenantId.Value), ("key", key), ("claim", token), ("released", Guid.NewGuid())) == 1, cancellationToken);
     }
 

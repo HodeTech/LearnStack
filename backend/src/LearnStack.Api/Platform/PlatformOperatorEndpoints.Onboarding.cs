@@ -146,6 +146,7 @@ internal static partial class PlatformOperatorEndpoints
             // Both flags are the operator's to state: there is no act that unmaps a host, so a mapping must
             // never arrive serving anonymous traffic because a field was left out.
             body => body.IsActive is { } active && body.IsPubliclyLive is { } live
+                && (body.OrganizationId is null || IsOperatorId(body.OrganizationId.Value))
                 ? new OperatorMapHostCommand(
                     host, body.OrganizationId is { } organization ? OrganizationId.From(organization) : null, active, live)
                 : null,
@@ -257,7 +258,7 @@ internal static partial class PlatformOperatorEndpoints
         return Problem(http, StatusCodes.Status503ServiceUnavailable, "lockey_audit_unavailable");
     }
 
-    private static bool IsOperatorId(Guid id) => UuidV7.IsValid(id) && id != TenantId.PlatformSentinel.Value;
+    private static bool IsOperatorId(Guid id) => UuidV7.IsValid(id) && id != TenantId.PlatformSentinel.Value && id != UserId.SystemActor.Value;
 
     /// <summary>
     /// A member of the closed set by its exact name, case aside. <c>Enum.TryParse</c> is not that: it also takes

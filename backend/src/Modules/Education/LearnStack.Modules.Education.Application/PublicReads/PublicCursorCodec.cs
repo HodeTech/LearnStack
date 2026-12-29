@@ -31,13 +31,11 @@ public static class PublicCursorCodec
         createdAt = anchor.CreatedAt.ToUniversalTime().ToString(TimestampFormat, CultureInfo.InvariantCulture),
         id = anchor.Id.Value.ToString("D"),
     });
-    private static string OutlineScope(string scope, Guid parent) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { scope, parent.ToString("D") })));
 
     public static string EncodeOutline(string scope, OutlineContinuation anchor) => Encode(new
     {
         v = 1,
-        scope = OutlineScope(scope, anchor.Parent.Value),
+        scope,
         parent = anchor.Parent.Value.ToString("D"),
         sort = anchor.Sort,
         id = anchor.Id.Value.ToString("D"),
@@ -72,12 +70,9 @@ public static class PublicCursorCodec
         using var document = Decode(raw);
         try
         {
-            if (document is null || document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("parent", out _)
+            if (document is null || !Envelope(document.RootElement, ["v", "scope", "parent", "sort", "id"], expectedScope)
                 || !Uuid(document.RootElement, "parent", out var parent)
                 || expectedParent is { } required && required.Value != parent
-                || !Envelope(document.RootElement, ["v", "scope", "parent", "sort", "id"],
-                    expectedScope is null ? null : OutlineScope(expectedScope, parent))
                 || !Uuid(document.RootElement, "id", out var id)
                 || document.RootElement.GetProperty("sort").ValueKind != JsonValueKind.Number
                 || !document.RootElement.GetProperty("sort").TryGetInt32(out var sort) || sort < 0) return false;

@@ -5,6 +5,8 @@ using LearnStack.Modules.Identity.Domain;
 using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.Tests.Fixtures;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
 using Xunit;
 using static LearnStack.Tests.Unit.Identity.FederationOperationRunnerTests;
 
@@ -286,14 +288,32 @@ public sealed class FederationCommandHandlerTests
     }
 
     [Fact]
-    public async Task Programming_errors_after_begin_leave_the_operation_pending_and_propagate()
+    public async Task Unexpected_faults_after_Begin_and_Resume_both_settle_uncertain_without_logging_provider_data()
     {
         using var harness = new FederationHarness();
-        harness.Provider.OnApply = (_, _) => throw new InvalidOperationException();
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Runner().ConfigureAsync(OidcInput(), null, CancellationToken.None));
+        var logger = Substitute.For<ILogger<FederationOperationRunner>>();
+        logger.IsEnabled(LogLevel.Warning).Returns(true);
+        var runner = harness.Runner(logger);
+        harness.Provider.OnApply = (_, _) => throw new InvalidOperationException("canary");
+        var run = await runner.ConfigureAsync(OidcInput(), null, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Uncertain, run.Value!.Receipt.Outcome);
         Assert.True(harness.Connection!.HasPendingOperation);
-        Assert.Equal(["begin:BeginConfigureFederationCommand", "provider:apply"], harness.Log);
+        Assert.Equal(["begin:BeginConfigureFederationCommand", "provider:apply", "complete:Uncertain"], harness.Log);
+
+        harness.Clock.Advance(FederationConnection.QuietWindow);
+        harness.Provider.OnApply = null;
+        harness.Provider.OnRead = (_, _) => throw new InvalidOperationException("canary");
+        var resumed = await runner.ResumeAsync(harness.Connection.Version, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Uncertain, resumed.Value!.Receipt.Outcome);
+        Assert.True(harness.Connection.HasPendingOperation);
+        Assert.Equal(2, harness.Log.Count(entry => entry == "complete:Uncertain"));
+        var warnings = logger.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ILogger.Log)).ToArray();
+        Assert.Equal(2, warnings.Length);
+        foreach (var warning in warnings)
+        {
+            Assert.Null(warning.GetArguments()[3]);
+            Assert.DoesNotContain("canary", warning.GetArguments()[2]!.ToString(), StringComparison.Ordinal);
+        }
     }
 
     [Theory]

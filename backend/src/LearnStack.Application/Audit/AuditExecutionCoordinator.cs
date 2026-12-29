@@ -11,6 +11,9 @@ using Microsoft.Extensions.Logging;
 
 namespace LearnStack.Application.Audit;
 
+/// <summary>The HTTP request handle available before tenant resolution. Carries no authority.</summary>
+public sealed record GlobalIdentityAuditCorrelation(string? Id);
+
 /// <summary>
 /// The shared audit execution lifecycle for MediatR requests and direct transaction
 /// owners: classify, declare, record each invocation's result, then reconcile once at
@@ -39,7 +42,8 @@ public sealed class AuditExecutionCoordinator(
     IGuidFactory guidFactory,
     ILogger<AuditExecutionCoordinator> logger,
     IUnitOfWork unitOfWork,
-    AuthorizationEvidenceCoordinator? authorizationEvidence = null)
+    AuthorizationEvidenceCoordinator? authorizationEvidence = null,
+    GlobalIdentityAuditCorrelation? globalCorrelation = null)
 {
     /// <summary>
     /// Classifies the declared operation before invoking its deferred work. A direct
@@ -107,7 +111,7 @@ public sealed class AuditExecutionCoordinator(
                 owner.Descriptor.SeedActor ?? UserId.From(guidFactory.NewUuidV7()),
                 AuditEntryId.From(guidFactory.NewUuidV7()), clock.UtcNow);
             capture.DeclareIntent(new AuditIntent(creation.AuditId, TenantId.PlatformSentinel, null,
-                creation.ActorUserId, tenantContext.CorrelationId, entry.ModuleName, entry.Operation,
+                creation.ActorUserId, globalCorrelation?.Id ?? tenantContext.CorrelationId, entry.ModuleName, entry.Operation,
                 entry.OperationType, entry.OperationClass, entry.EntityType, creation.Timestamp)
             {
                 GlobalIdentity = creation,

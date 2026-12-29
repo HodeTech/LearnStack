@@ -110,12 +110,16 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         var resumed = await StepAsync(new ResumeFederationOperationCommand(expectedVersion), cancellationToken);
         if (resumed.IsFailure) return Result<FederationRun>.Fail(resumed.Error!);
         var pending = resumed.Value!;
-        var owner = Owner(pending);
         string? observed;
-        using (var budget = Budget(budgets.Provider, cancellationToken))
+        try
         {
-            try { observed = FederationDigest.Readback(owner, await provider.ReadAsync(owner, budget.Token)); }
-            catch (Exception failure) when (IsProviderFault(failure)) { observed = null; }
+            using var budget = Budget(budgets.Provider, cancellationToken);
+            var owner = Owner(pending);
+            observed = FederationDigest.Readback(owner, await provider.ReadAsync(owner, budget.Token));
+        }
+        catch (Exception failure)
+        {
+            return await CompleteUncertainAsync(pending, failure);
         }
         if (observed is null) return await CompleteAsync(pending, FederationApplyOutcome.Uncertain, null, null, null);
         var matches = string.Equals(observed, pending.DesiredDigest, StringComparison.Ordinal);
@@ -250,24 +254,20 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     private async Task<Result<FederationRun>> ProviderThenCompleteAsync(FederationPendingOperation pending, FederationBrokerConfiguration? configuration,
         FederationClientSecret? secret, CancellationToken cancellationToken)
     {
-        var owner = Owner(pending);
         FederationApplyOutcome outcome;
-        string? observed = null;
-        FederationFailureReason? reason = null;
-        using (var budget = Budget(budgets.Provider, cancellationToken))
+        string? observed;
+        FederationFailureReason? reason;
+        Guid? attempt;
+        try
         {
-            try
-            {
-                (outcome, observed, reason) = await ProviderAsync(pending, owner, configuration, secret, budget.Token, cancellationToken);
-            }
-            catch (Exception failure) when (IsProviderFault(failure))
-            {
-                // A budget overrun, a client abort or any provider or egress fault after Begin: the outcome is unknown,
-                // and Complete still records it so the operation settles as uncertain with its own MUST row.
-                (outcome, observed, reason) = (FederationApplyOutcome.Uncertain, null, null);
-            }
+            using var budget = Budget(budgets.Provider, cancellationToken);
+            (outcome, observed, reason) = await ProviderAsync(pending, Owner(pending), configuration, secret, budget.Token, cancellationToken);
+            attempt = outcome == FederationApplyOutcome.Applied && pending.Kind == FederationPendingKind.TestStart ? ids.NewUuidV7() : null;
         }
-        var attempt = outcome == FederationApplyOutcome.Applied && pending.Kind == FederationPendingKind.TestStart ? ids.NewUuidV7() : (Guid?)null;
+        catch (Exception failure)
+        {
+            return await CompleteUncertainAsync(pending, failure);
+        }
         return await CompleteAsync(pending, outcome, observed, attempt, reason);
     }
 
@@ -387,10 +387,19 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         && readback.MapperCount == 0 && readback.ProfileConforms && state.Protocol == protocol
             ? FederationDigest.Configuration(state.Configuration) : null;
 
-    /// <summary>
-    /// Only boundary and transport failures settle as uncertain (ADR-0099).
-    /// Programming errors must propagate and leave the pending operation recoverable.
-    /// </summary>
+    // ADR-0099 Amendment 9 §7. After a committed Begin or Resume even an unexpected fault
+    // needs a detached Complete and its own MUST row. Never retry Complete inside the catch.
+    private async Task<Result<FederationRun>> CompleteUncertainAsync(FederationPendingOperation pending, Exception failure)
+    {
+        var run = await CompleteAsync(pending, FederationApplyOutcome.Uncertain, null, null, null);
+        if (logger is not null && !IsProviderFault(failure)) UnexpectedFault(logger, pending.ConnectionId);
+        return run;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unexpected federation operation failure for {ConnectionId}.")]
+    private static partial void UnexpectedFault(ILogger logger, Guid connectionId);
+
+    // Before Begin, only known transport and boundary failures translate to unavailable.
     private static bool IsProviderFault(Exception failure) =>
         failure is ProviderException or InfrastructureException or HttpRequestException or IOException
             or TimeoutException or OperationCanceledException;

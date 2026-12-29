@@ -72,9 +72,11 @@ public sealed class InMemoryCacheService : ICacheService
 
     private long _lastSweepTicks;
     private long _sequence;
-    private long _observedFaults;
+    private long _observedFactoryFaults;
+    private long _observedFlightFaults;
 
-    internal long ObservedFaults => Interlocked.Read(ref _observedFaults);
+    internal long ObservedFactoryFaults => Interlocked.Read(ref _observedFactoryFaults);
+    internal long ObservedFlightFaults => Interlocked.Read(ref _observedFlightFaults);
 
     /// <param name="factoryTimeout">
     /// How long a single factory may run before the service gives up on it.
@@ -407,7 +409,7 @@ public sealed class InMemoryCacheService : ICacheService
         catch (Exception)
         {
             // The abandoned factory and its terminal flight are separate tasks.
-            if (overrunning.IsFaulted) Interlocked.Increment(ref _observedFaults);
+            if (overrunning.IsFaulted) Interlocked.Increment(ref _observedFactoryFaults);
         }
         finally
         {
@@ -665,7 +667,7 @@ public sealed class InMemoryCacheService : ICacheService
                 static (completed, state) =>
                 {
                     if (completed.Exception is not null)
-                        Interlocked.Increment(ref ((InMemoryCacheService)state!)._observedFaults);
+                        Interlocked.Increment(ref ((InMemoryCacheService)state!)._observedFlightFaults);
                 },
                 owner,
                 CancellationToken.None,

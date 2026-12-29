@@ -1,5 +1,6 @@
 using LearnStack.Application.Authorization;
 using LearnStack.Application.Audit;
+using LearnStack.Api.Common;
 using LearnStack.Api.Tenancy;
 using LearnStack.Api.Composition;
 using LearnStack.Infrastructure.Messaging;
@@ -35,6 +36,9 @@ internal static class LiveAuthorizationRegistration
         services.TryAddScoped<Func<AuthorizationEvidenceCoordinator>>(provider => () => provider.GetRequiredService<AuthorizationEvidenceCoordinator>());
         services.AddTrustedDeliveryOperations();
         services.AddHttpContextAccessor();
+        services.TryAddScoped(provider => new GlobalIdentityAuditCorrelation(
+            provider.GetRequiredService<IHttpContextAccessor>().HttpContext is { } http
+                ? CorrelationHeaderMiddleware.Resolve(http) : null));
         services.TryAddSingleton<OperationHttpClassifier>();
         services.TryAddScoped<InvitationEntrySource>(provider => new InvitationEntrySource(
             provider.GetRequiredService<IHttpContextAccessor>(),

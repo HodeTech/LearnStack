@@ -16,6 +16,7 @@ using LearnStack.SharedKernel.Tenancy;
 using LearnStack.SharedKernel.Time;
 using LearnStack.Tests.Fixtures;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Xunit;
 
@@ -88,8 +89,8 @@ internal sealed class FederationHarness : IDisposable
     /// <summary>Calls the provider makes, through a wrapper that proves no transaction is open across them.</summary>
     internal IFederationProvider ObservedProvider => new Observing(this);
 
-    internal FederationOperationRunner Runner() => new(Sender, ObservedProvider, Egress, Features, RunnerContext, new Ids(), Clock,
-        FederationOperationBudgets.Default with { Provider = _providerBudget, Complete = TimeSpan.FromSeconds(5), DatabaseStep = TimeSpan.FromSeconds(5) });
+    internal FederationOperationRunner Runner(ILogger<FederationOperationRunner>? logger = null) => new(Sender, ObservedProvider, Egress, Features, RunnerContext, new Ids(), Clock,
+        FederationOperationBudgets.Default with { Provider = _providerBudget, Complete = TimeSpan.FromSeconds(5), DatabaseStep = TimeSpan.FromSeconds(5) }, logger);
 
     /// <summary>Sends one request straight to its real handler, as one top-level frame.</summary>
     internal Task<Result<T>> SendAsync<T>(IRequest<Result<T>> request) => DispatchAsync<T>(request, CancellationToken.None);

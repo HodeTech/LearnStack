@@ -16,7 +16,7 @@ public sealed class InProcessEventBus(
     ITenantContextAccessor tenantAccessor,
     IPartitionSerializer partitions,
     OutboxEventRegistry registry,
-    ILogger<InProcessEventBus>? logger = null) : IEventBus
+    ILogger<InProcessEventBus> logger) : IEventBus
 {
     private static readonly Action<ILogger, Exception?> LogCleanupFailure = LoggerMessage.Define(
         LogLevel.Error, new EventId(1, "AcceptanceScopeCleanupFailed"),
@@ -88,13 +88,10 @@ public sealed class InProcessEventBus(
                 {
                     // Preserve the acceptance/COMMIT failure for producer retry.
                     // Neither provider exception is suitable for diagnostics.
-                    if (logger is not null)
+                    try { LogCleanupFailure(logger, null); }
+                    catch (Exception logging) when (logging is not OutOfMemoryException and not StackOverflowException)
                     {
-                        try { LogCleanupFailure(logger, null); }
-                        catch (Exception logging) when (logging is not OutOfMemoryException and not StackOverflowException)
-                        {
-                            // A broken sink must not replace the original failure either.
-                        }
+                        // A broken sink must not replace the original failure either.
                     }
                 }
             }

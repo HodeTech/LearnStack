@@ -497,7 +497,16 @@ public sealed class SeedOriginCompletionTests(SchemaFixture schema) : IAsyncLife
         }
     }
 
-    private static async Task<CliResult> RunCliAsync(string connection, bool origins, string? selection = null)
+    [Fact]
+    public async Task Silent_origin_input_times_out_before_source_qualification_with_a_fixed_diagnostic()
+    {
+        var result = await RunCliAsync(_database.AppConnectionString, origins: true, keepOpen: true);
+        result.Code.Should().Be(1);
+        result.Errors.Trim().Should().Be("seed: administration origin input was refused or timed out.");
+        result.Output.Should().BeEmpty();
+    }
+
+    private static async Task<CliResult> RunCliAsync(string connection, bool origins, string? selection = null, bool keepOpen = false)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -525,12 +534,12 @@ public sealed class SeedOriginCompletionTests(SchemaFixture schema) : IAsyncLife
         start.Environment["Deployment__Mode"] = "Development";
         start.Environment.Remove("ConnectionStrings__IdentityAuthorization");
         start.Environment.Remove("ConnectionStrings__AuthorizationEvidence");
-        var result = await RunChildAsync(start, origins
+        var result = await RunChildAsync(start, origins && !keepOpen
             ? selection ?? JsonSerializer.Serialize(new
             {
                 version = 1,
                 tenantIds = new[] { SeedData.English.TenantId.Value.ToString("D") },
-            }) : null);
+            }) : null, keepOpen);
         var password = new NpgsqlConnectionStringBuilder(connection).Password;
         // Boolean assertions never print the credentials even if the child's output is defective.
         (result.Output.Contains(connection, StringComparison.Ordinal) || result.Errors.Contains(connection, StringComparison.Ordinal))
@@ -571,17 +580,17 @@ public sealed class SeedOriginCompletionTests(SchemaFixture schema) : IAsyncLife
         return selected.Output;
     }
 
-    private static async Task<CliResult> RunChildAsync(ProcessStartInfo start, string? input)
+    private static async Task<CliResult> RunChildAsync(ProcessStartInfo start, string? input, bool keepOpen = false)
     {
         using var child = new Process { StartInfo = start };
         child.Start().Should().BeTrue();
         var output = DrainAsync(child.StandardOutput);
         var errors = DrainAsync(child.StandardError);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(keepOpen ? 20 : 90));
         try
         {
             if (input is not null) await child.StandardInput.WriteAsync(input.AsMemory(), deadline.Token);
-            child.StandardInput.Close();
+            if (!keepOpen) child.StandardInput.Close();
             await child.WaitForExitAsync(deadline.Token);
         }
         finally

@@ -12122,7 +12122,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical continuation bound to the actor, tenant, organization and operation; obtain it from pageInfo.nextCursor. Every page reauthorizes. */
                 cursor?: string;
-                /** @description Positive page size, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused. */
+                /** @description Positive decimal page size without leading zeros, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused. */
                 limit?: number;
             };
             header?: never;

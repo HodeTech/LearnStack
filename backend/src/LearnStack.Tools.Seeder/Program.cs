@@ -84,12 +84,14 @@ using var terminate = OperatingSystem.IsWindows() ? null : PosixSignalRegistrati
 using var hangup = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGHUP,
     signal => { signal.Cancel = true; cancellation.Cancel(); });
 
+var selectionRead = !seedAdministrationOrigins;
 var sourceStartupQualified = false;
 try
 {
     var originSelection = seedAdministrationOrigins
         ? await SeedAdministrationOriginRunner.ReadSelectionAsync(Console.OpenStandardInput(), cancellation.Token)
         : System.Collections.Immutable.ImmutableArray<TenantId>.Empty;
+    selectionRead = true;
     var issuer = Environment.GetEnvironmentVariable("Authentication__Tenant__Issuer");
     if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("Identity__AuthorityId"), "D", out var authorityId)
         || authorityId == Guid.Empty || string.IsNullOrWhiteSpace(issuer))
@@ -149,6 +151,11 @@ try
 }
 catch (Exception failure)
 {
+    if (!selectionRead)
+    {
+        Console.Error.WriteLine("seed: administration origin input was refused or timed out.");
+        return 1;
+    }
     if (!sourceStartupQualified)
     {
         // Provider/authentication failures can contain endpoint or role details.

@@ -208,6 +208,18 @@ public sealed class InMemoryIdempotencyStoreTests
     // ---- expiry ------------------------------------------------------------
 
     [Fact]
+    public async Task Expiry_ends_ownership_even_without_a_successor()
+    {
+        var (store, clock) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        clock.Advance(InMemoryIdempotencyStore.ClaimTimeout);
+
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+        (await store.TryClaimAsync(Tenant, Key, Fingerprint, default)).Outcome.Should().Be(IdempotencyClaim.Acquired);
+    }
+
+    [Fact]
     public async Task A_Claim_Past_The_Timeout_Is_Taken_Over()
     {
         // A process that died mid-operation must not hold the key until the

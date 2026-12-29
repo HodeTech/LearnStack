@@ -88,6 +88,11 @@ public sealed class BackgroundJobRetainedExternalObservationTests
             .Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new BackgroundJobExternalContext(job, BackgroundJobAttemptId.From(Guid.NewGuid()), operation, deadline))
             .Should().Throw<ArgumentException>();
+        var invalidVariant = Guid.Parse("00000000-0000-7000-0000-000000000001");
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(BackgroundJobId.From(invalidVariant), attempt, operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, BackgroundJobAttemptId.From(invalidVariant), operation, deadline))
+            .Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new BackgroundJobExternalContext(job, attempt, Guid.Empty, deadline)).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new BackgroundJobExternalContext(job, attempt, operation, default)).Should().Throw<ArgumentException>();
     }

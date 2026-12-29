@@ -1,12 +1,9 @@
 using LearnStack.Api.Authentication;
 using LearnStack.Api.Common;
-using LearnStack.Api.Pagination;
 using LearnStack.Api.Idempotency;
 using LearnStack.Modules.Identity.Application;
 using LearnStack.Modules.Identity.Application.Contracts.Memberships;
-using LearnStack.SharedKernel.Localization;
 using LearnStack.SharedKernel.Pagination;
-using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -23,13 +20,11 @@ public sealed class MembershipsController(ISender sender, ITenantContext tenant)
         Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.MembershipDirectoryOperation)]
     [OperationPolicy(typeof(ListMembershipsQuery))]
     [ProducesResponseType<Page<MembershipDirectoryItem>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> List([FromQuery] CursorPaginationRequest pagination, CancellationToken cancellationToken)
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (Request.Query.Any(pair => pair.Key is not ("cursor" or "limit") || pair.Value.Count != 1
-            || string.IsNullOrWhiteSpace(pair.Value[0])))
-            return Result.Fail<Page<MembershipDirectoryItem>>(new Error(new LocalizedMessage("lockey_validation_failed"))).ToActionResult();
-        return (await sender.Send(new ListMembershipsQuery(pagination.Cursor,
-            pagination.Limit ?? CursorPagination.DefaultLimit), cancellationToken)).ToActionResult();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField)
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
+        return (await sender.Send(new ListMembershipsQuery(cursor, limit), cancellationToken)).ToActionResult();
     }
 
     [HttpGet("{id}", Name = "GetMembershipDetail")]

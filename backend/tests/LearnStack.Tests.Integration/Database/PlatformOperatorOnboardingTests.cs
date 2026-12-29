@@ -357,6 +357,13 @@ public sealed class PlatformOperatorOnboardingTests(PublicReadFixture parent)
         (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", "{}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", """{"isActive":true}""")).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
+        foreach (var invalid in new[] { Guid.NewGuid(), Guid.Parse("01944444-1111-7333-0111-111111111111"), UserId.SystemActor.Value })
+        {
+            (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}",
+                JsonSerializer.Serialize(new { organizationId = invalid, isActive = true, isPubliclyLive = true }))).StatusCode
+                .Should().Be(HttpStatusCode.BadRequest);
+            (await proof.PutAsync(Full, $"/tenants/{first}/roles/{invalid}", RoleBody())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
         (await proof.HostMappingsAsync(host)).Should().BeEmpty();
 
         await AssertOkAsync(await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", LiveFlags));

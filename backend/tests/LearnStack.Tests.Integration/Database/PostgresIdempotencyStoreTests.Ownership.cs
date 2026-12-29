@@ -10,6 +10,22 @@ namespace LearnStack.Tests.Integration.Database;
 public sealed partial class PostgresIdempotencyStoreTests
 {
     [Fact]
+    public async Task Expiry_ends_ownership_even_without_a_successor()
+    {
+        var tenant = Tenant();
+        await using var source = ApplicationDataSource.Build(schema.Postgres.AppConnectionString);
+        var store = Store(source);
+        const string Key = "expired-without-successor";
+        var claim = await store.TryClaimAsync(tenant, Key, "fingerprint", CancellationToken.None);
+        await ExpireAsync(tenant, Key);
+        var before = await SnapshotAsync(tenant);
+        Assert.False(await store.CompleteAsync(tenant, Key, claim.Token, Receipt(), CancellationToken.None));
+        Assert.False(await store.AbandonAsync(tenant, Key, claim.Token, CancellationToken.None));
+        Assert.Equal(before, await SnapshotAsync(tenant));
+        Assert.Equal(IdempotencyClaim.Acquired, (await store.TryClaimAsync(tenant, Key, "fingerprint", CancellationToken.None)).Outcome);
+    }
+
+    [Fact]
     public async Task Claims_progress_while_the_business_tenant_fence_is_held_and_return_after_capacity_release()
     {
         var tenant = Tenant();

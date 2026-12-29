@@ -95,7 +95,8 @@ public sealed partial class BoundedAdministrationHttpTests
         try
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(InvitationEmailFixtureConfiguration.Values).Build();
-            var message = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration)).Decrypt(binding, encrypted);
+            using var cipher = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration));
+            var message = cipher.Decrypt(binding, encrypted);
             Assert.Equal(turkish ? "LearnStack daveti" : "LearnStack invitation", message.Subject);
             var lead = turkish ? "Daveti inceleyin:" : "Review your invitation:";
             Assert.True(message.TextBody.Contains(lead, StringComparison.Ordinal), "Staged text uses the selected supported copy.");

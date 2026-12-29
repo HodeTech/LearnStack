@@ -706,7 +706,20 @@ public sealed class InMemoryCacheServiceTests
     }
 
     [Fact]
-    public async Task A_Faulted_Flight_Nobody_Awaits_Leaves_No_Unobserved_Exception()
+    public async Task A_Synchronous_Factory_Failure_Is_Observed_On_The_Terminal_Flight()
+    {
+        var (cache, _) = New();
+        Func<Task> failing = () => cache.GetOrSetAsync<string>(Key(), _ => throw new InvalidOperationException(), null);
+        await failing.Should().ThrowAsync<InvalidOperationException>();
+        using var deadline = new CancellationTokenSource(TestTimeout);
+        while (cache.ObservedFlightFaults == 0)
+            await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
+        cache.ObservedFlightFaults.Should().Be(1);
+        cache.ObservedFactoryFaults.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_Overrunning_Factory_Fault_Is_Observed_After_The_Last_Waiter_Cancels()
     {
         var (cache, _) = New();
         using var abandoning = new CancellationTokenSource();
@@ -721,15 +734,15 @@ public sealed class InMemoryCacheServiceTests
         await entered.Task.WaitAsync(TestTimeout);
         await abandoning.CancelAsync();
         await ((Func<Task>)(() => abandoned)).Should().ThrowAsync<OperationCanceledException>();
-        cache.ObservedFaults.Should().Be(0);
+        cache.ObservedFactoryFaults.Should().Be(0);
         fail.SetException(new InvalidOperationException("Abandoned factory failed."));
 
         // Observe a positive receipt from the owner's fault handler. A green
         // result does not depend on whether a task happened to be finalized.
         using var deadline = new CancellationTokenSource(TestTimeout);
-        while (cache.ObservedFaults == 0 || cache.InFlightCount != 0)
+        while (cache.ObservedFactoryFaults == 0 || cache.InFlightCount != 0)
             await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
-        cache.ObservedFaults.Should().Be(1);
+        cache.ObservedFactoryFaults.Should().Be(1);
     }
 
     [Fact]

@@ -44,9 +44,11 @@ public sealed class InvitationEmailJobStore(IdentityDbContext db, IUnitOfWork un
                 && invitation.OrganizationId == tenant.OrganizationId, cancellationToken).ConfigureAwait(false);
             return _loaded;
         }
-        catch (NpgsqlException)
+        catch (Exception failure) when (failure is NpgsqlException or TimeoutException
+            or InvalidOperationException { InnerException: NpgsqlException { IsTransient: true } or TimeoutException })
         {
             unit.MarkRollbackOnly();
+            cancellationToken.ThrowIfCancellationRequested();
             throw new InfrastructureException("Invitation email storage unavailable.");
         }
     }

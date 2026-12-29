@@ -350,7 +350,8 @@ public static class CrossCuttingFoundationExtensions
             services.GetRequiredService<IServiceScopeFactory>(),
             services.GetRequiredService<LearnStack.SharedKernel.Tenancy.ITenantContextAccessor>(),
             services.GetRequiredService<LearnStack.SharedKernel.Messaging.IPartitionSerializer>(),
-            services.GetRequiredService<OutboxEventRegistry>());
+            services.GetRequiredService<OutboxEventRegistry>(),
+            services.GetRequiredService<ILogger<InProcessEventBus>>());
     }
 
     /// <summary>

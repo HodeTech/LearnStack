@@ -157,7 +157,7 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
                 set_config('app.identity_subject_key', @hex, true);
             SELECT (SELECT count(*)=1 AND bool_and(id=@actor) FROM public.users
                       WHERE authority_id=@authority AND subject_key=@key)
-                AND (SELECT count(*)=1 AND bool_and(outcome='success' AND entity_id=@actor::text)
+                AND (SELECT count(*)=1 AND bool_and(outcome='success' AND entity_id=@actor::text AND correlation_id IS NOT DISTINCT FROM @handle)
                      FROM public.audit_log WHERE operation='identity.user.create'
                        AND metadata->>'identity_authority_id'=@authority::text
                        AND metadata->>'identity_subject_key'=@hex)
@@ -166,6 +166,7 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         query.Parameters.AddWithValue("key", subject.SubjectKey.ToByteArray());
         query.Parameters.AddWithValue("hex", subject.SubjectKey.Hex);
         query.Parameters.AddWithValue("actor", actor);
+        query.Parameters.AddWithValue("handle", created.Headers.GetValues("X-Correlation-Id").Single());
         await using var rows = await query.ExecuteReaderAsync();
         (await rows.NextResultAsync()).Should().BeTrue();
         (await rows.ReadAsync()).Should().BeTrue();

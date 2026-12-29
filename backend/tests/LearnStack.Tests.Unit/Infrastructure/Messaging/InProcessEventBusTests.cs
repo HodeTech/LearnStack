@@ -5,6 +5,7 @@ using LearnStack.SharedKernel.Messaging;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace LearnStack.Tests.Unit.Infrastructure.Messaging;
@@ -238,7 +239,7 @@ public sealed class InProcessEventBusTests
         [typeof(RetiredEvent).AssemblyQualifiedName!],
         handlers,
         [typeof(ActiveEvent).Assembly]);
-        return new InProcessEventBus(scopes, accessor, partitions ?? new PartitionSerializer(), registry, logger);
+        return new InProcessEventBus(scopes, accessor, partitions ?? new PartitionSerializer(), registry, logger ?? NullLogger<InProcessEventBus>.Instance);
     }
 
     private static IntegrationEventEnvelope Envelope(IIntegrationEvent fact) => new(fact, Trace);

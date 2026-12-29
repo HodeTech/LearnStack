@@ -197,7 +197,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // the operation ran, which the caller is told about rather than left to
         // assume.
         if (_entries.TryGetValue((tenantId, key), out var current)
-            && current.State == EntryState.Claimed && current.Token == token)
+            && current.State == EntryState.Claimed && current.Token == token && current.IsUsable(clock.UtcNow))
         {
             return Task.FromResult(_entries.TryUpdate(
                 (tenantId, key),
@@ -222,7 +222,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // "its" key would delete the successor's claim, and two requests would
         // then run the operation concurrently.
         if (_entries.TryGetValue((tenantId, key), out var current)
-            && current.State == EntryState.Claimed && current.Token == token)
+            && current.State == EntryState.Claimed && current.Token == token && current.IsUsable(clock.UtcNow))
         {
             return Task.FromResult(
                 _entries.TryRemove(new KeyValuePair<(TenantId, string), Entry>((tenantId, key), current)));

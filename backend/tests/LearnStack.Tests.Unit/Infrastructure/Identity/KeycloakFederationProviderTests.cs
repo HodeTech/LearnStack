@@ -198,7 +198,19 @@ public sealed class KeycloakFederationProviderTests
         var provider = new FakeKeycloak { InvalidTokenText = token, InvalidBrokerText = !token };
         using var adapter = Create(provider);
         (await adapter.ReadAsync(Owner)).Should().Be(FederationBrokerReadback.Unavailable);
-        provider.Requests.Should().HaveCount(token ? 1 : 2);
+        provider.Requests.Count.Should().Be(token ? 1 : 2);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Operator_refuses_invalid_text_in_a_token_or_the_marker_of_a_derived_alias(bool token)
+    {
+        var provider = new FakeKeycloak { InvalidTokenText = token, InvalidBrokerText = !token };
+        using var operations = CreateOperator(provider);
+        (await operations.ListAsync(0, 5)).Should().Be(FederationBrokerPage.Unavailable);
+        (await operations.InspectAsync(Owner.Alias)).Should().Be(FederationBrokerInspection.Unavailable);
+        provider.Requests.Count.Should().Be(token ? 2 : 4);
     }
 
     [Fact]
@@ -721,6 +733,7 @@ public sealed class KeycloakFederationProviderTests
         internal int Mappers { get; set; }
         internal bool InvalidTokenText { get; init; }
         internal bool InvalidBrokerText { get; init; }
+        private static string InvalidMarker => $$$"""{"alias":"{{{Owner.Alias}}}","config":{"{{{KeycloakFederationProfile.OwnerKey}}}":"\uD800"}}""";
         internal string? TokenDefect { get; init; }
         internal HttpStatusCode? WriteStatus { get; init; }
         internal HttpStatusCode? DeleteStatus { get; init; }
@@ -751,6 +764,8 @@ public sealed class KeycloakFederationProviderTests
             }
             if (request.Method == HttpMethod.Get && path == prefix)
             {
+                if (InvalidBrokerText)
+                    return new(HttpStatusCode.OK) { Content = new StringContent("[" + InvalidMarker + "]", Encoding.UTF8, "application/json") };
                 if (ListDefect == "5xx") return new(HttpStatusCode.InternalServerError);
                 if (ListDefect == "object") return Json(HttpStatusCode.OK, new JsonObject());
                 var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
@@ -766,7 +781,7 @@ public sealed class KeycloakFederationProviderTests
             if (request.Method == HttpMethod.Get)
             {
                 if (InvalidBrokerText)
-                    return new(HttpStatusCode.OK) { Content = new StringContent("""{"config":{"learnstackOwner":"\uD800"}}""", Encoding.UTF8, "application/json") };
+                    return new(HttpStatusCode.OK) { Content = new StringContent(InvalidMarker, Encoding.UTF8, "application/json") };
                 if (!Brokers.TryGetValue(key, out var broker)) return new(HttpStatusCode.NotFound);
                 return Json(HttpStatusCode.OK, View(broker));
             }

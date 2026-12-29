@@ -48,7 +48,7 @@ internal sealed partial class KeycloakFederationProvider
 
                 return new FederationBrokerPage(FederationOperatorStatus.Ok, owned, ignored, scanned);
             }
-            catch (JsonException) { throw Fault(); }
+            catch (Exception failure) when (failure is JsonException or InvalidOperationException) { throw Fault(); }
             finally { CryptographicOperations.ZeroMemory(response.Body); }
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -235,7 +235,7 @@ internal sealed partial class KeycloakFederationProvider
 
             return new ProbeResult(Probe.Owned, facts, response.Body);
         }
-        catch (JsonException)
+        catch (Exception failure) when (failure is JsonException or InvalidOperationException)
         {
             CryptographicOperations.ZeroMemory(response.Body);
             throw Fault();

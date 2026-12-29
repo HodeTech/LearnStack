@@ -34,10 +34,14 @@ public sealed class PublicReadProtocolTests
         PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, Course, out var child).Should().BeTrue();
         child.Should().Be(outline);
         var other = CourseId.From(Guid.CreateVersion7());
-        var changed = Decode(PublicCursorCodec.EncodeOutline(outlineScope, outline));
-        changed["parent"] = other.Value.ToString("D");
-        PublicCursorCodec.TryOutline(Encode(changed.ToJsonString()), outlineScope, other, out _).Should().BeFalse();
-        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, other, out _).Should().BeFalse();
+        // P02d-4 v1. The seven-component digest and the separately verified parent are wire commitments.
+        var frozen = Encode("""
+            {"v":1,"scope":"7aaee60b0224b201ef391e4ceed1d5b8ffa89a46c0eb911a294f58b860ece75e","parent":"01930000-0000-7000-8000-000000000e11","sort":2147483647,"id":"01930000-0000-7000-8000-000000000e21"}
+            """);
+        PublicCursorCodec.EncodeOutline(outlineScope, outline).Should().Be(frozen);
+        PublicCursorCodec.TryOutline(frozen, outlineScope, Course, out var original).Should().BeTrue();
+        original.Should().Be(outline);
+        PublicCursorCodec.TryOutline(frozen, outlineScope, other, out _).Should().BeFalse();
         PublicCursorCodec.TryCatalog(raw, outlineScope, out _).Should().BeFalse();
         PublicCursorCodec.TryOutline(raw, Scope, Course, out _).Should().BeFalse();
         // Valid seek positions are not credentials and need not name a stored row.
