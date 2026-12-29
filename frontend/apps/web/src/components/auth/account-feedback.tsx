@@ -24,7 +24,6 @@ export function AccountFeedback({
       labels={{
         locale,
         direction,
-        loading: admin('loading.title'),
         title: admin('failure.title'),
         description: admin('failure.unavailable'),
         retry: admin('failure.retry'),

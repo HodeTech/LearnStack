@@ -13,6 +13,7 @@ import { HydratingAnswers } from './custom-field-control-node';
 import type { FieldCopy } from './custom-field-controls';
 import { fieldPropertyKeys } from './custom-field-schema';
 import type { FieldEnvelopeSchema, FieldSchema } from './custom-field-schema';
+import { selectChanged } from './select-changed';
 
 const answerName = /^(?:answer|presence|count|textmode)_/;
 
@@ -26,8 +27,7 @@ function editedAnswers(editor: HTMLElement | null) {
   >('input, textarea, select')) {
     if (!answerName.test(control.name)) continue;
     if (control instanceof HTMLSelectElement) {
-      const baseline = [...control.options].findIndex((option) => option.defaultSelected);
-      if (control.selectedIndex === Math.max(0, baseline)) continue;
+      if (!selectChanged(control)) continue;
     } else if (control.value === control.defaultValue) continue;
     edits.set(control.name, control.value);
   }

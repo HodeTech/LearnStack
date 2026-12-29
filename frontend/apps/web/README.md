@@ -32,8 +32,9 @@ Before adding one, specify its exact path and caching rules at ingress and
 in the matcher, with positive and negative route tests. Keep all other requests
 behind tenant and locale admission.
 
-Studio and Portal render loading and recovery copy from the admitted page locale.
-The root still awaits native admission before any protected UI can stream.
+Studio and Portal await native admission and render recovery copy in the admitted
+page locale. Their forms arrive in the visible document, outside a route loading
+boundary, so even large profiles remain usable when JavaScript is disabled.
 A protected retry reloads the document to obtain a fresh snapshot and form keys.
 A client error without a layout falls back to a small English or Turkish recovery
 message, with English as the default when no document language is available.

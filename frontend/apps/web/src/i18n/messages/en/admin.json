@@ -89,9 +89,6 @@
     "custom_fields": "Manage membership custom fields",
     "federation": "Manage institution single sign-on"
   },
-  "loading": {
-    "title": "Loading your account"
-  },
   "failure": {
     "title": "This view is unavailable",
     "denied": "This view is not available with your current account access.",

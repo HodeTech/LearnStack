@@ -7,6 +7,22 @@ export const publicResponseLimits = Object.freeze({
   successBytes: 8 * 1024 * 1024,
   problemBytes: NATIVE_RESPONSE_BYTES,
 });
+// Fetch exposes decoded chunks but may retain the encoded Content-Length.
+// Only use a declared length for early refusal when it measures those chunks.
+export function exceedsDeclaredLimit(headers: Headers, limit: number): boolean {
+  const encoding = headers.get('content-encoding')?.toLowerCase();
+  if (encoding && encoding !== 'identity') return false;
+  const declared = headers.get('content-length');
+  return declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit;
+}
+
+export function matchesJsonMedia(headers: Headers, success: boolean): boolean {
+  const type = headers.get('content-type');
+  if (!type || type.includes(',')) return false;
+  const media = type.split(';', 1)[0]?.trim().toLowerCase();
+  return media === (success ? 'application/json' : 'application/problem+json');
+}
+
 type BodyPolicy = Readonly<{
   successBytes?: number;
   problemBytes?: number;
@@ -57,8 +73,7 @@ export async function readJsonResponse(
   let size = 0;
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const declared = response.headers.get('Content-Length');
-    if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit) {
+    if (exceedsDeclaredLimit(response.headers, limit)) {
       cancel();
       return invalid;
     }
@@ -88,8 +103,7 @@ export async function readJsonResponse(
     try {
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
       const value: unknown = policy.parse ? policy.parse(source, limit) : JSON.parse(source);
-      const media = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
-      if (media !== (success ? 'application/json' : 'application/problem+json')) return invalid;
+      if (!matchesJsonMedia(response.headers, success)) return invalid;
       return { kind: 'decoded', value };
     } catch {
       return { kind: 'invalid-response', reason: 'malformed-json' };

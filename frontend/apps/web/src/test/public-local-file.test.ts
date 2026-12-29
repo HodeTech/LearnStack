@@ -87,6 +87,17 @@ function refused(f: ReturnType<typeof fixture>) {
 }
 
 describe('public-local prepare private file ownership', () => {
+  it('never replaces malformed bytes while preparing the held file', () => {
+    const f = fixture();
+    const original = Buffer.concat([
+      Buffer.from('AccountRemoval__ClientSecret=' + canary),
+      Buffer.from([0xff, 10]),
+    ]);
+    writeFileSync(f.path, original, { mode: 0o600 });
+    refused(f);
+    expect(readFileSync(f.path).equals(original)).toBe(true);
+  });
+
   it.each([256, 257])('checks the API account removal limit before writing (%i bytes)', (bytes) => {
     const f = fixture();
     const value = 'é'.repeat(128) + (bytes === 257 ? 'x' : '');

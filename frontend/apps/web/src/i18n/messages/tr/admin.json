@@ -89,9 +89,6 @@
     "custom_fields": "Üyelik özel alanlarını yönet",
     "federation": "Kurum çoklu oturum açmasını yönetme"
   },
-  "loading": {
-    "title": "Hesabınız yükleniyor"
-  },
   "failure": {
     "title": "Bu görünüm kullanılamıyor",
     "denied": "Bu görünüm mevcut hesap erişiminizle kullanılamıyor.",

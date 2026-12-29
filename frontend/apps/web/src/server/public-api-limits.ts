@@ -5,13 +5,9 @@ export const MAX_PUBLIC_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Both public transports own cancellation and deadlines. Copy only the delivered
  * view so a small chunk cannot retain an arbitrarily large backing buffer. */
 export async function readPublicBody(
-  response: Response,
   limit: number,
   read: () => Promise<ReadableStreamReadResult<Uint8Array>>,
 ): Promise<Uint8Array> {
-  const declared = response.headers.get('content-length');
-  if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit)
-    throw new Error('Public API response exceeds the consumer limit');
   let body = new Uint8Array(0);
   let size = 0;
   for (;;) {

@@ -72,10 +72,13 @@ account-removal assignments in the private file. Existing private files are
 preserved. Rotate the client in any existing realm provisioned with the former
 template value, then update both assignments through [Rotate it](#rotate-it).
 
-1. Add `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` to the selected private source: 16 to 1,024
-   bytes, not `**********`, not beginning `${`, and distinct from the web, admin,
-   event-reader and federation admin secrets. Add the same value as
-   `AccountRemoval__ClientSecret` for the API.
+1. Set `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` to a distinct random value of at least
+   16 characters. The provider accepts up to 1,024 UTF-8 bytes. With
+   [the managed API launcher](../../infra/keycloak/README.md#account-removal-client)
+   (`make demo` or `make public-api`), use at most **256 UTF-8 bytes** and put the
+   same value in `AccountRemoval__ClientSecret`. Avoid control characters,
+   `**********`, the `${` prefix and reuse of web, admin, event-reader or
+   federation admin secrets.
 2. Start the provider. Compose refuses to start without the variable; the import
    carries only the placeholder `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`.
 3. Run the reconciler. It refuses an existing client that differs (`secret_conflict`,

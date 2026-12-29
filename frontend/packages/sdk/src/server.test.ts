@@ -224,22 +224,25 @@ describe('public GET transport', () => {
       },
     });
   });
-  it.each([null, 'text/plain', 'application/json', 'application/problem+json-extra'])(
-    'rejects a valid public problem with media type %s',
-    async (media) => {
-      const response = new Response(
-        new TextEncoder().encode(JSON.stringify(problem(404, 'not_found'))),
-        {
-          status: 404,
-          headers: media === null ? {} : { 'content-type': media },
-        },
-      );
-      expect(await createServerSdk(async () => response).getSite()).toEqual({
-        kind: 'invalid-response',
-        reason: 'invalid-problem',
-      });
-    },
-  );
+  it.each([
+    null,
+    'text/plain',
+    'application/json',
+    'application/problem+json-extra',
+    'application/problem+json; charset=utf-8, text/plain',
+  ])('rejects a valid public problem with media type %s', async (media) => {
+    const response = new Response(
+      new TextEncoder().encode(JSON.stringify(problem(404, 'not_found'))),
+      {
+        status: 404,
+        headers: media === null ? {} : { 'content-type': media },
+      },
+    );
+    expect(await createServerSdk(async () => response).getSite()).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-problem',
+    });
+  });
   it('accepts a problem media type with parameters irrespective of case', async () => {
     const response = json(problem(404, 'not_found'), 404, {
       'Content-Type': 'Application/Problem+JSON; charset=utf-8',

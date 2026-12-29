@@ -238,9 +238,10 @@ server caller in `apps/web/src/server/configured-public-client.ts`.
   creation preserves 201/Location and replay preserves its explicit header.
   The native configured caller owns credentials and the
   independently verified host/current visitor. It exposes no credential/header/
-  host/scope selector to UI consumers. `/server` supplies four thin public GET
+  host/scope selector to UI consumers. `/server` supplies five public GET
   wrappers using generated operation types and an injected Fetch-compatible
-  transport that resolves relative URLs; no global-fetch default.
+  transport that resolves relative URLs. The configured page client exposes
+  four of them. The native caller also supports sign-in options.
 - The unused client factory/export is removed. No tenant-ID option, authority-header
   option, hop secret or request-header lookup enters this package contract.
 - Public GETs admit up to 8 MiB of decoded `application/json` on HTTP 200 and
@@ -937,7 +938,10 @@ successful-result authority.
 - Dynamic segments use `[slug]`, catch-all `[...slug]`.
 - Public route and owned pagination identity come from the verified signed raw
   target; observed `params`/`searchParams` do not replace it.
-- Each route group has its own `layout.tsx`, `loading.tsx`, `error.tsx`.
+- Each route group has its own `layout.tsx` and `error.tsx`. Only the public
+  group has a `loading.tsx` boundary. Portal and Studio deliver full native
+  documents. A large Suspense segment can arrive hidden until a reveal script
+  runs, which would leave protected forms inaccessible without JavaScript.
 
 **Accepted P02d-6 G40 — 2026-10-09.** Step 1 implements shared resource admission,
 controlled state views and the fixed status page. Step 2 implements catalog/course
@@ -955,7 +959,7 @@ localized title and noindex, has a catalog recovery link, echoes no original
 slug/query/cursor and never queries Education. This does not promise a direct
 branded 404 at the original URL. Unknown-host/provenance refusals remain neutral.
 
-Keep `loading.tsx`/`error.tsx`; initial pre-admission loading UI is not promised.
+Keep the public `loading.tsx` and `error.tsx`. Initial pre-admission loading UI is not promised.
 Known content-call failures render translated **HTTP 200 noindex** states for
 invalid cursors, rate limiting and unavailable/invalid API responses. Bootstrap
 refusals retain real 404/429/503. Unexpected framework errors retain pre-stream
@@ -1085,7 +1089,8 @@ the [native entry contract](#native-entry-and-administration).
 
 ## Loading UI
 
-- Route-level `loading.tsx` provides a skeleton shell, not a blank page.
+- Public route-level `loading.tsx` provides a skeleton shell. Keep native Portal and
+  Studio content outside loading boundaries as described in [Routing](#routing).
 - Suspense boundaries scope streaming to meaningful units.
 - No "loading…" spinners for resources expected to take < 250 ms.
 

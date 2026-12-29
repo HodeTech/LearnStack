@@ -49,7 +49,7 @@ try {
         size += count;
       }
       if (size > maximumBytes) throw new Error();
-      let source = bytes.subarray(0, size).toString('utf8');
+      let source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size));
       if (Buffer.byteLength(source) > maximumBytes) throw new Error();
       const values = parseLocalEnvironment(source);
       const accountRemoval = values.AccountRemoval__ClientSecret;

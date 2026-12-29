@@ -1,3 +1,4 @@
+import { normalizeCustomFieldEditorLines } from '@learnstack/sdk';
 import type { ReactNode } from 'react';
 
 import type enAdmin from '@/i18n/messages/en/admin.json';
@@ -90,9 +91,10 @@ export function FieldAnswer({
       );
       return <span lang={text.lang}>{text.text}</span>;
     }
-    return typeof current === 'string' || typeof current === 'number'
-      ? String(current)
-      : copy.unsupported;
+    // HTML parsing normalizes CR and CRLF. Match that display during hydration
+    // without changing the exact answer used by the editor and the wire payload.
+    if (typeof current === 'string') return normalizeCustomFieldEditorLines(current);
+    return typeof current === 'number' ? String(current) : copy.unsupported;
   }
   return (
     <div className="custom-field-answer" lang={locale}>

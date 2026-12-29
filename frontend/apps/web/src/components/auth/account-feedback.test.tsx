@@ -5,11 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import PortalError from '@/app/(portal)/error';
 import PortalLayout from '@/app/(portal)/layout';
-import PortalLoading from '@/app/(portal)/loading';
 import PublicError from '@/app/(public)/error';
 import StudioError from '@/app/(studio)/error';
 import StudioLayout from '@/app/(studio)/layout';
-import StudioLoading from '@/app/(studio)/loading';
 import GlobalError from '@/app/global-error';
 import { emergencyLabels } from '@/i18n/emergency';
 import enAdmin from '@/i18n/messages/en/admin.json';
@@ -23,24 +21,24 @@ afterEach(() => document.documentElement.removeAttribute('lang'));
 
 describe('route feedback', () => {
   it.each([
-    ['en', enAdmin, StudioLayout, StudioLoading, StudioError],
-    ['tr', trAdmin, PortalLayout, PortalLoading, PortalError],
+    ['en', enAdmin, StudioLayout, StudioError],
+    ['tr', trAdmin, PortalLayout, PortalError],
   ] as const)(
     'provides one main and bounded %s feedback only with a prepared page',
-    (locale, messages, Layout, Loading, ErrorView) => {
+    (locale, messages, Layout, ErrorView) => {
       const view = (children: ReactNode, defaultLocale?: string) => (
         <AccountFeedback locale={locale} defaultLocale={defaultLocale}>
           <Layout>{children}</Layout>
         </AccountFeedback>
       );
-      const { rerender } = render(view(<Loading />));
-      expect(screen.queryByRole('status')).toBeNull();
-      rerender(view(<Loading />, 'en'));
+      const { rerender } = render(view(<ErrorView />));
+      expect(screen.queryByRole('link')).toBeNull();
+      rerender(view(<ErrorView />, 'en'));
       expect(screen.getAllByRole('main')).toHaveLength(1);
       expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
-      expect(screen.getByRole('status')).toHaveAttribute('lang', locale);
-      expect(screen.getByRole('heading')).toHaveTextContent(messages.loading.title);
-      rerender(view(<ErrorView />, 'en'));
+      const shell = screen.getByRole('alert').closest('section');
+      expect(shell).toHaveClass('auth-shell');
+      expect(shell).toHaveAttribute('lang', locale);
       expect(screen.getByRole('alert')).toHaveTextContent(messages.failure.title);
       expect(screen.getByRole('button', { name: messages.failure.retry })).toBeEnabled();
       expect(screen.getByRole('link')).toHaveAttribute('href', '/en/courses');

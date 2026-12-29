@@ -64,16 +64,12 @@ export function nativePublicSdk(
       reader = response.body?.getReader();
       current.addEventListener('abort', cancel, { once: true });
       current.throwIfAborted();
-      const media = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
-      if (
-        media !== (response.ok ? 'application/json' : 'application/problem+json') ||
-        response.redirected ||
-        response.headers.has('set-cookie')
-      )
+      const limit = publicResponseByteLimit(response);
+      if (limit === null || response.redirected || response.headers.has('set-cookie'))
         throw new Error('Invitation host admission refused');
       const source = reader;
       const bytes = source
-        ? await readPublicBody(response, publicResponseByteLimit(response.status), async () => {
+        ? await readPublicBody(limit, async () => {
             const chunk = await source.read();
             current.throwIfAborted();
             return chunk;

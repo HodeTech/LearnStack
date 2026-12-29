@@ -7,13 +7,6 @@
   padding: 2rem 1.5rem;
   margin-inline: auto;
 }
-.account-skeleton {
-  margin-block-start: 1.5rem;
-  max-width: 32rem;
-  height: 4rem;
-  border-block: 1rem solid currentColor;
-  opacity: 0.12;
-}
 .auth-shell p,
 .auth-shell nav,
 .auth-shell form {

@@ -292,6 +292,24 @@ export function createBffCookieScanner(canaries) {
   };
 }
 
+// Playwright accepts unobserved beforeunload prompts. Record and settle the
+// dialog so an unnecessary confirmation cannot silently pass a successful trip.
+export async function withoutNavigationPrompt(page, action) {
+  let handled;
+  const observe = (dialog) => {
+    handled = dialog.accept().catch(() => {});
+  };
+  page.on('dialog', observe);
+  try {
+    const result = await action();
+    await handled;
+    assert.equal(handled, undefined, 'No other draft needs a warning');
+    return result;
+  } finally {
+    page.off('dialog', observe);
+  }
+}
+
 /** Attach every rejection handler before starting the action that may fail. */
 export async function withProofWaiters(waiters, action) {
   const results = await Promise.all([...waiters, Promise.resolve().then(action)]);

@@ -105,6 +105,43 @@ describe.each(['configured', 'native'])('%s public problem budget', (owner) => {
         ).getSite();
   }
 
+  it('rejects combined media types before consuming a problem', async () => {
+    const response = Response.json(problem, {
+      status: 429,
+      headers: { 'content-type': 'application/problem+json; charset=utf-8, text/plain' },
+    });
+    expect(await read(response)).toEqual({ kind: 'transport-error' });
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it('limits decoded problem bytes even when gzip increases the wire size', async () => {
+    const exact = JSON.stringify(problem).padEnd(256 * 1024);
+    let calls = 0;
+    const origin = await listen((_request, response) => {
+      const encoded = gzipSync(calls++ === 0 ? exact : exact + ' ', { level: 0 });
+      response.writeHead(429, {
+        'content-type': 'application/problem+json',
+        'content-length': String(encoded.byteLength),
+        'content-encoding': 'gzip',
+      });
+      response.end(encoded);
+    });
+    vi.stubEnv('LEARNSTACK_PUBLIC_API_ORIGIN', origin);
+    const sdk =
+      owner === 'configured'
+        ? client()
+        : nativePublicSdk(
+            { apiOrigin: origin, secret },
+            context,
+            new AbortController().signal,
+            // eslint-disable-next-line no-restricted-globals -- Inject the loopback transport into the native SDK caller.
+            fetch,
+          );
+    expect(await sdk.getSite()).toMatchObject({ kind: 'api-error', status: 429 });
+    expect(await sdk.getSite()).toEqual({ kind: 'transport-error' });
+    expect(calls).toBe(2);
+  });
+
   it('accepts exactly 256 KiB of problem JSON', async () => {
     const response = new Response(JSON.stringify(problem).padEnd(256 * 1024), {
       status: 429,

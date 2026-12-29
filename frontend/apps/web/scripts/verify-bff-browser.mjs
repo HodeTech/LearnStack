@@ -605,6 +605,7 @@ try {
       });
       // Explicit private fixture setup for the later profile journeys; consent grants no permission.
       await host.restoreCustomFieldProfilePermission();
+      stage = 'browser-profile-cancel-navigation';
       await verifyCancelledProfileNavigation(page, site);
     }
     // Preserve the exact existing GET history mutation witness below.

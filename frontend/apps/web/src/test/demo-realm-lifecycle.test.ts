@@ -1881,6 +1881,23 @@ describe('private configuration refuses launch before commands', () => {
     },
   );
 
+  it('preserves the raw private file when paired API credentials contain malformed UTF-8', () => {
+    const f = fixture();
+    const path = join(f.root, '.env');
+    const original = Buffer.from(f.source);
+    const secret = f.values.AccountRemoval__ClientSecret!;
+    for (const key of ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'AccountRemoval__ClientSecret']) {
+      const offset = original.indexOf(key + '=' + secret);
+      expect(offset).toBeGreaterThanOrEqual(0);
+      original[offset + key.length + 1] = 0xff;
+    }
+    writeFileSync(path, original, { mode: 0o600 });
+    const result = execute(f, 'demo', 'preflight');
+    expect(result.failure).toBe('realm: preflight/configuration');
+    expect(result.commands).toEqual([]);
+    expect(readFileSync(path).equals(original)).toBe(true);
+  });
+
   it('rejects matching 257-byte API credentials before private file preparation', () => {
     const f = fixture();
     const value = 'é'.repeat(128) + 'x';

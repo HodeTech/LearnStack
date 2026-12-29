@@ -86,17 +86,14 @@ async function boundedResponse(
     })();
     const response = await Promise.race([pending, interrupted]);
     reader = response.body?.getReader();
-    const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
-    const expectedMediaType = response.ok ? 'application/json' : 'application/problem+json';
-    if (mediaType !== expectedMediaType) {
+    const limit = publicResponseByteLimit(response);
+    if (limit === null) {
       controller.abort();
-      throw new Error('Invalid public API response media type');
+      throw new Error('Invalid public API response headers');
     }
     const source = reader;
     const body = source
-      ? await readPublicBody(response, publicResponseByteLimit(response.status), () =>
-          Promise.race([source.read(), interrupted]),
-        )
+      ? await Promise.race([readPublicBody(limit, () => source.read()), interrupted])
       : null;
     const responseHeaders = new Headers();
     for (const name of ['content-type', 'retry-after']) {

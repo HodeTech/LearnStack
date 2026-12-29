@@ -12,13 +12,19 @@ function emergencyLocale() {
   return selectUiLocale(typeof document === 'undefined' ? 'en' : document.documentElement.lang);
 }
 
-function Recovery({ retry }: { readonly retry: () => void }) {
+function Recovery({
+  retry,
+  account = false,
+}: {
+  readonly retry: () => void;
+  readonly account?: boolean;
+}) {
   const labels = useErrorLabels();
   const locale = labels?.locale ?? emergencyLocale();
   const copy = labels ?? emergencyLabels[selectUiLocale(locale)];
   return (
     <section
-      className={labels?.loading ? 'auth-shell' : 'public-state'}
+      className={account && labels ? 'auth-shell' : 'public-state'}
       lang={locale}
       dir={labels?.direction ?? 'ltr'}
     >
@@ -46,7 +52,7 @@ export function PublicError({ reset }: ErrorProps) {
 
 /** A protected retry needs a freshly admitted native document and a new snapshot. */
 export function AccountError() {
-  return <Recovery retry={() => window.location.reload()} />;
+  return <Recovery account retry={() => window.location.reload()} />;
 }
 
 export function GlobalError() {

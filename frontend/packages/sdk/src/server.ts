@@ -6,12 +6,23 @@ import type {
   GetContractOwnership,
 } from './authenticated-contract.js';
 import type { operations, paths } from './generated/schema.js';
-import { publicResponseLimits, readJsonResponse } from './response-body.js';
+import {
+  exceedsDeclaredLimit,
+  matchesJsonMedia,
+  publicResponseLimits,
+  readJsonResponse,
+} from './response-body.js';
 import { appError, isSuccess, parseProblem } from './response-policy.js';
 import type { PublicGetOperation, PublicSuccess } from './response-policy.js';
 
-export function publicResponseByteLimit(status: number): number {
-  return status === 200 ? publicResponseLimits.successBytes : publicResponseLimits.problemBytes;
+// The first network reader and the SDK parser enforce the same header and byte policy.
+export function publicResponseByteLimit(response: Response): number | null {
+  const success = response.status === 200;
+  const limit = success ? publicResponseLimits.successBytes : publicResponseLimits.problemBytes;
+  return matchesJsonMedia(response.headers, success) &&
+    !exceedsDeclaredLimit(response.headers, limit)
+    ? limit
+    : null;
 }
 
 export type { ApiProblem, AppError } from './response-policy.js';

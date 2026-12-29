@@ -9,6 +9,7 @@ import { extendBffSession } from '@/client/bff-session';
 import type { NativeReturnPath } from '@/server/auth/session-contract';
 import type { SessionProjection } from '@/server/auth/session-projection';
 
+import { selectChanged } from './select-changed';
 import { formatSessionDeadline } from './session-deadline';
 
 const warningLeadMs = 120_000;
@@ -27,18 +28,7 @@ function editable(control: EventTarget | null): control is EditControl {
 }
 
 function changedBeforeHydration(control: EditControl) {
-  if (control instanceof HTMLSelectElement) {
-    const options = Array.from(control.options);
-    if (control.multiple)
-      return options.some((option) => option.selected !== option.defaultSelected);
-    // A single-row select without an explicit default starts at its first enabled option.
-    const explicit = options.findLastIndex((option) => option.defaultSelected);
-    const baseline =
-      explicit !== -1 || control.size > 1
-        ? explicit
-        : options.findIndex((option) => !option.matches(':disabled'));
-    return control.selectedIndex !== baseline;
-  }
+  if (control instanceof HTMLSelectElement) return selectChanged(control);
   if (control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type))
     return control.checked !== control.defaultChecked;
   return control.value !== control.defaultValue;
@@ -191,8 +181,18 @@ export function SessionControls({
     const navigation =
       'navigation' in window && window.navigation instanceof EventTarget ? window.navigation : null;
     const navigate = (event: Event) => {
-      // A link, reload or history traversal can supersede a pending POST.
-      if (!('formData' in event && event.formData)) clearAttempt();
+      if (!submitting) return;
+      // GET submissions carry no formData. Match the source form or submitter
+      // by identity so a link, reload or history traversal cannot borrow it.
+      if ('sourceElement' in event) {
+        const source = event.sourceElement;
+        if (source !== submitting.target && (!source || source !== submitting.submitter))
+          clearAttempt();
+      } else if (
+        'navigationType' in event &&
+        (event.navigationType === 'reload' || event.navigationType === 'traverse')
+      )
+        clearAttempt();
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       const form = submitting?.defaultPrevented ? null : submitting?.target;

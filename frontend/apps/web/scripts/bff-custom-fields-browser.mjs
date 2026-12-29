@@ -6,7 +6,7 @@ import {
   customFieldBrowserNoticeHash,
   customFieldBrowserExactText,
 } from './bff-custom-fields-fixture.mjs';
-import { withProofWaiters } from './bff-proof-support.mjs';
+import { withoutNavigationPrompt, withProofWaiters } from './bff-proof-support.mjs';
 
 const copies = Object.fromEntries(
   ['en', 'tr'].map((locale) => [
@@ -72,7 +72,15 @@ async function verifyExactTextRoundtrip(page, site, enhanced) {
         assert.equal(await answer.inputValue(), customFieldBrowserExactText[key]);
     }
   }
-  const fields = await submit(page, form, '/api/account/custom-fields', origin);
+  if (enhanced) {
+    const answer = form.locator('textarea[name^="answer_"]').first();
+    const original = await answer.inputValue();
+    await answer.fill('Draft');
+    await answer.fill(original);
+  }
+  const fields = await withoutNavigationPrompt(page, () =>
+    submit(page, form, '/api/account/custom-fields', origin),
+  );
   const patch = JSON.parse(fields.get('payload'));
   assert.equal(patch.set[0].definitionId, exactTextId);
   if (enhanced) assert.deepEqual(patch.set[0].envelope.value, customFieldBrowserExactText);
@@ -137,7 +145,7 @@ export async function verifyCancelledProfileNavigation(page, site) {
 export async function verifyCustomFieldBrowser({ page, site, mark }) {
   const origin = 'https://' + site.host;
   const copy = copies[site.locale.startsWith('tr') ? 'tr' : 'en'];
-  mark('browser-custom-field-author-boolean');
+  mark('browser-custom-field-exact-text');
   await verifyExactTextRoundtrip(page, site, true);
   for (const [type, category] of [
     ['boolean', 'None'],

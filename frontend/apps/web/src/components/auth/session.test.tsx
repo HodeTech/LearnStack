@@ -188,6 +188,42 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     expect(leaving()).toBe(true);
   });
+  it.each(['button', 'form', 'link', 'reload'] as const)(
+    'matches a GET attempt to its %s navigation source',
+    (source) => {
+      const navigation = new EventTarget();
+      vi.stubGlobal('navigation', navigation);
+      try {
+        const { unmount } = render(page());
+        editName();
+        const form = screen.getByRole('form', { name: 'Profile' });
+        form.setAttribute('method', 'get');
+        const button = screen.getByRole('button', { name: 'Save profile' });
+        fireEvent(
+          form,
+          new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }),
+        );
+        navigation.dispatchEvent(
+          Object.assign(new Event('navigate'), {
+            formData: null,
+            sourceElement:
+              source === 'button'
+                ? button
+                : source === 'form'
+                  ? form
+                  : source === 'link'
+                    ? screen.getByRole('link', { name: 'Members' })
+                    : null,
+          }),
+        );
+        expect(leaving()).toBe(source === 'link' || source === 'reload');
+        expect(leaving()).toBe(true);
+        unmount();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
   it('drops a pending exemption on another action or when no navigation starts', () => {
     vi.useFakeTimers();
     render(page());

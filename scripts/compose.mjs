@@ -92,7 +92,7 @@ function readPrivateEnvironmentFile(path, optional) {
       size += count;
     }
     if (size > maximumBytes) refuse('preflight', 'configuration');
-    const source = bytes.subarray(0, size).toString('utf8');
+    const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size));
     if (Buffer.byteLength(source) > maximumBytes) refuse('preflight', 'configuration');
     return source;
   } catch (error) {

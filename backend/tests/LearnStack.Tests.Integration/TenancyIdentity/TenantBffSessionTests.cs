@@ -230,6 +230,7 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
                          "browser-devtools-unreadable", "browser-devtools-missing", "browser-devtools-empty", "browser-devtools-malformed",
                          "browser-not-live", "browser-connect", "browser-context", "browser-entry-confirmation",
                          "browser-administration-pages", "browser-no-script",
+                         "browser-custom-field-exact-text", "browser-profile-cancel-navigation",
                          "browser-custom-field-author-boolean", "browser-custom-field-author-number", "browser-custom-field-author-enum", "browser-custom-field-own-consent", "browser-custom-field-retirement", "browser-custom-field-no-script",
                          "browser-no-script-anonymous", "browser-no-script-signin", "browser-no-script-confirm", "browser-no-script-select", "browser-no-script-controls", "browser-no-script-submit", "browser-no-script-origin", "browser-no-script-result", "browser-no-script-cache", "browser-no-script-saved", "browser-no-script-privacy", "browser-no-script-signout", "browser-no-script-headers",
                          "browser-administration-counter-progress", "browser-administration-counter-status", "browser-administration-counter-cache",
