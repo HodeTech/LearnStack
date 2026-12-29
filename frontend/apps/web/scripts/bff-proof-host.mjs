@@ -626,6 +626,7 @@ export async function prepareBffProof({
   for (const name of [
     'ingress.ts',
     'public-api-limits.ts',
+    'bounded-response.ts',
     'public-entry.ts',
     'configured-public-client.ts',
     'public-admission.ts',

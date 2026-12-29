@@ -1011,8 +1011,9 @@ rotation and leak response.
 - **Secret.** The export carries only the placeholder
   `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`. Compose requires the variable (`:?`), and the
   selected private environment must declare `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` exactly
-  once: 16 to 1,024 bytes, not the provider's mask literal `**********`, not beginning
-  `${`, and distinct from the web, admin, event-reader and federation admin secrets.
+  once. Use at least 16 characters and at most 1,024 UTF-8 bytes. Avoid the
+  provider's mask literal `**********`, the `${` prefix and reuse of web, admin,
+  event-reader or federation admin secrets.
   Reconciliation refuses with `missing_account_removal_secret` when it is absent.
   An existing private `.env` must add it before `make dev` will start: compose's `:?`
   guard stops the provider without it. It should also add the same value as

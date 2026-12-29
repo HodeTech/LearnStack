@@ -247,7 +247,10 @@ server caller in `apps/web/src/server/configured-public-client.ts`.
 - Public GETs admit up to 8 MiB of decoded `application/json` on HTTP 200 and
   256 KiB for errors. Both public BFF transports apply the SDK budget during
   the first read and cancel on overflow, including for streams with no length.
-  Require `application/problem+json` before treating a body as an API error.
+  Apply the invitation entry SDK's 16 KiB limit to both success and error
+  responses at the first read of inspection, acceptance and result POSTs.
+  Require a single `application/problem+json` media type before treating a
+  body as an API error. Check the original headers before normalization.
 - Parse Problem Details as unknown, validate it and map to the existing closed
   AppError union, including unknown codes. Localization parameter values are
   strings, matching Standards 09's carrier. Transport failure, malformed JSON,
@@ -478,7 +481,8 @@ Reusing a control on a replacement page does not carry over its edited status.
 Keep the localized unsaved-edit notice and native `beforeunload` guard until
 private content expires, is replaced or unmounts. Exempt the submitted form
 only for its own same-window navigation attempt. If validation cancels it or
-the user chooses to stay, keep every edited form protected. Sign-out and
+the user chooses to stay, keep every edited form protected. On `pagehide`,
+retire the guard so a veiled history entry can revalidate. Sign-out and
 unrelated form submission do not clear another form's warning. This guard never
 copies field values into client state, storage, logs or history. Explicit session
 extension with dirty forms first asks for a localized confirmation that a failed

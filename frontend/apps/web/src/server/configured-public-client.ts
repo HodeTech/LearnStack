@@ -9,8 +9,9 @@ import {
 } from '@learnstack/sdk/server';
 import type { ServerSdk } from '@learnstack/sdk/server';
 
+import { readBoundedBody } from './bounded-response';
 import { publicServerConfiguration, verifyProvenance } from './ingress';
-import { PUBLIC_API_DEADLINE_MS, readPublicBody } from './public-api-limits';
+import { PUBLIC_API_DEADLINE_MS } from './public-api-limits';
 import { canonicalRouteLocale } from './public-entry';
 
 type ClientOptions = {
@@ -93,7 +94,7 @@ async function boundedResponse(
     }
     const source = reader;
     const body = source
-      ? await Promise.race([readPublicBody(limit, () => source.read()), interrupted])
+      ? await Promise.race([readBoundedBody(limit, () => source.read()), interrupted])
       : null;
     const responseHeaders = new Headers();
     for (const name of ['content-type', 'retry-after']) {

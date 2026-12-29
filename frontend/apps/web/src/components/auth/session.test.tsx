@@ -224,6 +224,17 @@ describe('DOM-local unsaved edit navigation guard', () => {
       }
     },
   );
+  it('allows revalidation of a veiled history entry after departure is confirmed', () => {
+    render(page());
+    editName();
+    fireEvent.submit(screen.getByRole('form', { name: 'Profile' }));
+    expect(leaving()).toBe(false);
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(leaving()).toBe(false);
+  });
   it('drops a pending exemption on another action or when no navigation starts', () => {
     vi.useFakeTimers();
     render(page());

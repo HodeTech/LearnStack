@@ -163,7 +163,7 @@ describe('native data-request operation sources (ADR-0106 § 9)', () => {
           { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } },
         ),
     );
-    // The transport's assembled body is the array its own reads are copied into.
+    // Observe both the initial allocation and its replacement as the reader grows.
     const assembled: Uint8Array[] = [];
     const set = Uint8Array.prototype.set;
     vi.spyOn(Uint8Array.prototype, 'set').mockImplementation(function (
@@ -187,9 +187,9 @@ describe('native data-request operation sources (ADR-0106 § 9)', () => {
     });
     for (const part of parts) expect(part.every((byte) => byte === 0)).toBe(true);
     expect(assembled).toHaveLength(2);
-    expect(assembled[1]).toBe(assembled[0]);
-    expect(assembled[0]!.byteLength).toBe(payload.byteLength);
-    expect(assembled[0]!.every((byte) => byte === 0)).toBe(true);
+    expect(assembled[0]!.byteLength).toBe(parts[0]!.byteLength);
+    expect(assembled[1]!.byteLength).toBe(payload.byteLength);
+    for (const buffer of assembled) expect(buffer.every((byte) => byte === 0)).toBe(true);
   });
 
   it("performs the administrator's group operations in the session's exact scope only", async () => {

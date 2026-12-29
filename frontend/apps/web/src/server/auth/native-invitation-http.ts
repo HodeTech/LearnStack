@@ -4,9 +4,10 @@ import { Readable } from 'node:stream';
 
 import { createServerSdk, publicResponseByteLimit } from '@learnstack/sdk/public-server';
 
+import { readBoundedBody } from '../bounded-response.js';
 import type { IngressContext } from '../ingress.js';
 import type { PublicAdmissionHolder } from '../public-admission-runtime.js';
-import { PUBLIC_API_DEADLINE_MS, readPublicBody } from '../public-api-limits.js';
+import { PUBLIC_API_DEADLINE_MS } from '../public-api-limits.js';
 import { BFF_COOKIES, bffCookies, bffCookie, clearBffCookie } from './cookies.js';
 import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-input.js';
 import type { BffHttpRequest } from './http-input.js';
@@ -69,7 +70,7 @@ export function nativePublicSdk(
         throw new Error('Invitation host admission refused');
       const source = reader;
       const bytes = source
-        ? await readPublicBody(limit, async () => {
+        ? await readBoundedBody(limit, async () => {
             const chunk = await source.read();
             current.throwIfAborted();
             return chunk;

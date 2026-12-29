@@ -109,6 +109,7 @@ export function bffProofCopy(locale, key) {
       'session.extended',
       'session.extend',
       'session.extend_unsaved',
+      'session.unsaved',
       'session.retry',
       'session.javascript_required',
       'entry.confirm',

@@ -1,7 +1,7 @@
 // Controlled API examples in the owned native HTTPS browser. Real provider and data operations have separate proof.
 import assert from 'node:assert/strict';
 
-import { withoutNavigationPrompt, withProofWaiters } from './bff-proof-support.mjs';
+import { bffProofCopy, withoutNavigationPrompt, withProofWaiters } from './bff-proof-support.mjs';
 
 const revoked = '019a154b-0000-7000-8000-000000000081';
 const receipt = '019a154b-0000-7000-8000-000000000082';
@@ -41,6 +41,7 @@ export async function verifyStudioDataRequests(page, site, host) {
   assert.equal(await page.locator('form[action="' + submit + '"]').count(), 0);
   const candidate = page.locator('form[action="' + lookup + '"] input[name="membership"]');
   await candidate.fill(active);
+  await page.getByText(bffProofCopy(site.locale, 'session.unsaved'), { exact: true }).waitFor();
   await withoutNavigationPrompt(page, async () => {
     await candidate.press('Enter');
     await page.waitForURL(origin + lookup + '?membership=' + active);

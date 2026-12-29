@@ -52,6 +52,7 @@ import { ROLE_TEMPLATES } from './identity-policy.js';
 import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 
+export { admittedJsonMedia } from './response-body.js';
 export type * from './administration-contract.js';
 export type * from './custom-field-contract.js';
 export type * from './data-request-contract.js';

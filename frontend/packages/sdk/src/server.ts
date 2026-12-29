@@ -8,7 +8,7 @@ import type {
 import type { operations, paths } from './generated/schema.js';
 import {
   exceedsDeclaredLimit,
-  matchesJsonMedia,
+  admittedJsonMedia,
   publicResponseLimits,
   readJsonResponse,
 } from './response-body.js';
@@ -19,7 +19,7 @@ import type { PublicGetOperation, PublicSuccess } from './response-policy.js';
 export function publicResponseByteLimit(response: Response): number | null {
   const success = response.status === 200;
   const limit = success ? publicResponseLimits.successBytes : publicResponseLimits.problemBytes;
-  return matchesJsonMedia(response.headers, success) &&
+  return admittedJsonMedia(response.headers, success) &&
     !exceedsDeclaredLimit(response.headers, limit)
     ? limit
     : null;

@@ -22,6 +22,13 @@ export type InvitationEntryFetch = (path: string, init: RequestInit) => Promise<
 export type InvitationEntryOptions = Readonly<{ signal?: AbortSignal }>;
 export type InvitationAcceptOptions = InvitationEntryOptions & Readonly<{ version: string }>;
 const base = '/api/v1/identity/invitation-entry/';
+const responseBytes = 16 * 1024;
+
+/** The native transport enforces this budget on the first read, including API errors. */
+export function invitationEntryResponseLimit(path: string): number | undefined {
+  return path.startsWith(base) ? responseBytes : undefined;
+}
+
 function input(value: unknown): value is InvitationEntryInput {
   return (
     fields(value, ['invitationId', 'code']) &&
@@ -132,8 +139,8 @@ export function createInvitationEntryServerSdk(transport: InvitationEntryFetch) 
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
     const result = await readJsonResponse(response, 200, signal, {
-      successBytes: 16 * 1024,
-      problemBytes: 16 * 1024,
+      successBytes: responseBytes,
+      problemBytes: responseBytes,
       clearChunks: true,
     });
     if (signal?.aborted) return { kind: 'cancelled' };

@@ -16,11 +16,12 @@ export function exceedsDeclaredLimit(headers: Headers, limit: number): boolean {
   return declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit;
 }
 
-export function matchesJsonMedia(headers: Headers, success: boolean): boolean {
+export function admittedJsonMedia(headers: Headers, success: boolean) {
   const type = headers.get('content-type');
-  if (!type || type.includes(',')) return false;
+  if (!type || type.includes(',')) return null;
   const media = type.split(';', 1)[0]?.trim().toLowerCase();
-  return media === (success ? 'application/json' : 'application/problem+json');
+  const expected = success ? 'application/json' : 'application/problem+json';
+  return media === expected ? expected : null;
 }
 
 type BodyPolicy = Readonly<{
@@ -103,7 +104,7 @@ export async function readJsonResponse(
     try {
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
       const value: unknown = policy.parse ? policy.parse(source, limit) : JSON.parse(source);
-      if (!matchesJsonMedia(response.headers, success)) return invalid;
+      if (!admittedJsonMedia(response.headers, success)) return invalid;
       return { kind: 'decoded', value };
     } catch {
       return { kind: 'invalid-response', reason: 'malformed-json' };

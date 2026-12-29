@@ -241,8 +241,11 @@ export function SessionControls({
     window.addEventListener('keydown', clearAttempt, true);
     navigation?.addEventListener('navigate', navigate);
     synchronize();
-    return () => {
+    // pagehide confirms departure. A cached protected document returns veiled
+    // and must be able to revalidate without asking about the old edits again.
+    const retire = () => {
       clearAttempt();
+      window.removeEventListener('pagehide', retire);
       root.removeEventListener('input', edit);
       root.removeEventListener('change', edit);
       window.removeEventListener('submit', submit);
@@ -252,6 +255,8 @@ export function SessionControls({
       window.removeEventListener('beforeunload', beforeUnload);
       forms.clear();
     };
+    window.addEventListener('pagehide', retire);
+    return retire;
   }, [initial, children, ended]);
   useEffect(() => {
     const changed =
