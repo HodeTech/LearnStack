@@ -290,10 +290,21 @@ against it, including the host's default organization where applicable.
 
 Before starting the stack or running migrations, `make seed-config`, `make seed`
 and `make demo` check both the federation and account-removal client secrets.
-Each Keycloak secret must match its API counterpart when the selected file
-declares both. A fresh local setup checks the generated candidate before writing
-it and checks the actual file again if another process created it first.
-Reconciliation repeats these checks on the selected file.
+Use one exact `NAME=value` assignment per credential, with optional enclosing
+quotes and no trailing comment, extra whitespace or `export` prefix. Each API
+counterpart, when present, must match its Keycloak secret. This includes
+process settings and, for the default root file, the optional private
+`frontend/apps/web/.env.local` projection. These other sources cannot supply
+a missing Keycloak secret. A fresh setup checks the generated candidate before
+writing it and checks the actual file again if another process created it first.
+
+Older files can omit the three import-only values for the tenant and operator
+passwords and the legacy API client. Offline validation uses their
+[template](../../.env.example) defaults when checking that the credentials are
+distinct. Seed and demo check the resolved Compose environment before startup.
+Reconciliation repeats the private-source checks and verifies the bootstrap
+credentials, three import values and three confidential clients against both
+the resolved model and the running Keycloak container before authentication.
 
 Compose and the reconciler read the selected file through one no-follow handle
 and verify that it is a regular file owned by the current user, has one hard link

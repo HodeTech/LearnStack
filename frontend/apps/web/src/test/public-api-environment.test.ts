@@ -717,6 +717,22 @@ describe('selected invitation email API environment', () => {
     ).toThrow(/^Conflicting API account removal configuration$/);
   });
 
+  it('checks the effective API removal credential against the retained Keycloak value', () => {
+    const root = temporary();
+    const secret = randomBytes(32).toString('base64url');
+    writeEnvironment(root, '.env', { ...apiIdentity, KEYCLOAK_ACCOUNT_REMOVAL_SECRET: secret });
+    expect(() =>
+      loadLocalEnvironment(
+        root,
+        { AccountRemoval__ClientSecret: secret + ' # comment' },
+        { apiAuthentication: true },
+      ),
+    ).toThrow(/^Conflicting API account removal configuration$/);
+    expect(loadLocalEnvironment(root, {}, { apiAuthentication: true })).not.toHaveProperty(
+      'AccountRemoval__ClientSecret',
+    );
+  });
+
   it('bounds selected UTF-8 configuration and preserves empty development credentials', () => {
     const values = {
       ...selected(),

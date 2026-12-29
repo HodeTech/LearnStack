@@ -124,6 +124,8 @@ async function ownedEntryFixture(t, scenario) {
   await writeFile(join(root, 'package.json'), '{"type":"module"}\n');
   const { secret, federationSecret, accountRemovalSecret } = await import('./development-realm-test-fixture.mjs');
   const values = { KEYCLOAK_ADMIN: 'synthetic-admin', KEYCLOAK_ADMIN_PASSWORD: canary, KEYCLOAK_WEB_CLIENT_SECRET: secret,
+    KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-user', KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-demo-operator',
+    KEYCLOAK_API_CLIENT_SECRET: 'synthetic-demo-service',
     KEYCLOAK_FEDERATION_ADMIN_SECRET: federationSecret,
     KEYCLOAK_ACCOUNT_REMOVAL_SECRET: accountRemovalSecret,
     IdentityEvents__ClientSecret: 'owned-event-reader-fixture-secret',
@@ -196,9 +198,6 @@ values.KC_BOOTSTRAP_ADMIN_USERNAME = values.KEYCLOAK_ADMIN;
 values.KC_BOOTSTRAP_ADMIN_PASSWORD = values.KEYCLOAK_ADMIN_PASSWORD;
 delete values.KEYCLOAK_ADMIN;
 delete values.KEYCLOAK_ADMIN_PASSWORD;
-values.KEYCLOAK_DEMO_PASSWORD = 'synthetic-demo-user';
-values.KEYCLOAK_HUB_DEMO_PASSWORD = 'synthetic-demo-operator';
-values.KEYCLOAK_API_CLIENT_SECRET = 'synthetic-demo-service';
 let result;
 if (${JSON.stringify(command)} === 'dotnet') {
   if (args.length === 2 && args[1] === '--identity-foundation-stdin') {

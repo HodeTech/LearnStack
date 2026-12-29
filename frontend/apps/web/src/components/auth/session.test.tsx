@@ -114,6 +114,62 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(false);
     expect(screen.queryByText(en.session.unsaved)).toBeNull();
   });
+  it.each(['text', 'locale', 'radio', 'checkbox', 'pristine'] as const)(
+    'checks %s submitted defaults once when native controls hydrate',
+    async (kind) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const value = initial();
+      const children = (
+        <>
+          {fields()}
+          <form aria-label="Settings">
+            <input type="radio" name="method" value="basic" />
+            <input type="radio" name="method" value="post" />
+            <input type="checkbox" name="notify" defaultChecked />
+            <select name="implicit">
+              <option disabled>Choose</option>
+              <option>First</option>
+            </select>
+          </form>
+        </>
+      );
+      const host = document.createElement('div');
+      document.body.append(host);
+      const element = page(value, children);
+      host.innerHTML = renderToString(element);
+      const find = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
+      if (kind === 'text') find('input[name=displayName]').value = 'My draft';
+      if (kind === 'locale') find('[name=preferredLocale]').value = 'tr';
+      if (kind === 'radio') find('[value=post]').checked = true;
+      if (kind === 'checkbox') find('[name=notify]').checked = false;
+      for (const input of host.querySelectorAll<HTMLInputElement>(
+        'input[disabled], input[readonly]',
+      ))
+        input.value = 'Ignored';
+      let root!: ReturnType<typeof hydrateRoot>;
+      try {
+        await act(async () => {
+          root = hydrateRoot(host, element);
+        });
+        expect(leaving()).toBe(kind !== 'pristine');
+        if (kind !== 'pristine') {
+          expect(screen.getByText(en.session.unsaved)).toBeVisible();
+          fireEvent.submit(screen.getByRole('form', { name: 'Other edit' }));
+          expect(leaving()).toBe(true);
+          fireEvent.click(screen.getByRole('button', { name: en.session.extend }));
+          expect(confirm).toHaveBeenCalledExactlyOnceWith(en.session.extend_unsaved);
+          await act(async () =>
+            root.render(page({ ...value, csrfToken: 'B'.repeat(43) }, children)),
+          );
+          expect(leaving()).toBe(false);
+        }
+        expect(screen.queryByText(en.session.unsaved)).toBeNull();
+      } finally {
+        act(() => root?.unmount());
+        host.remove();
+      }
+    },
+  );
   it('retains the warning across signout and unrelated form submissions', () => {
     render(page());
     editName();

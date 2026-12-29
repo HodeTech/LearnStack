@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { composeSelection, repositoryRoot } from './compose.mjs';
+import { composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment } from './demo-database.mjs';
 import { reconcileRealm, realmPassMilliseconds } from './development-realm-core.mjs';
@@ -27,7 +27,8 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
       refuse('preflight', 'configuration');
     const source = await readRealmEnvironmentFile(selected.file);
     const backchannel = await developmentBackchannelConfiguration({ source });
-    const { values, eventReaderSecret, federationSecret, accountRemovalSecret } = realmCredentials(source);
+    const { values, eventReaderSecret, federationSecret, accountRemovalSecret } =
+      realmCredentials(source, process.env, readLocalWebProjection(selected.file, selected.cwd));
     const identityEnvironment = seedIdentityFoundation ? seedAuthorityEnvironment(source) : undefined;
     const context = JSON.parse(await run(['context', 'inspect']));
     const model = JSON.parse(await run([...selected.args, 'config', '--format', 'json']));

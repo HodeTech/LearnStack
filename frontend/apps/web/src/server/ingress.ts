@@ -474,8 +474,14 @@ export function loadLocalEnvironment(
     const values = [source[removalKey], projection[removalKey], environment[removalKey]].filter(
       (value): value is string => value !== undefined && value !== '',
     );
-    if (new Set(values).size > 1) throw new Error('Conflicting API account removal configuration');
     const secret = values[0];
+    if (
+      new Set(values).size > 1 ||
+      (secret !== undefined &&
+        source.KEYCLOAK_ACCOUNT_REMOVAL_SECRET !== undefined &&
+        secret !== source.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)
+    )
+      throw new Error('Conflicting API account removal configuration');
     if (secret !== undefined) {
       if (!secret.trim() || containsControl(secret) || Buffer.byteLength(secret) > 256)
         throw new Error('Invalid API account removal configuration');

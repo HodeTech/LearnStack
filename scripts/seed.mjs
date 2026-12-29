@@ -5,7 +5,7 @@ import { composeProcessEnvironment, composeSelection, composeSelectionFailure, r
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
-import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { waitCompose } from './wait-compose.mjs';
 import { developmentBackchannelConfiguration } from './development-backchannel.mjs';
@@ -38,19 +38,19 @@ async function selectedConfiguration(selected) {
     }).trim();
   } catch { refuse('preflight', 'configuration'); }
   if (role !== 'learnstack_app') throw new SeedRoleError();
-  realmCredentials(source);
+  const realm = realmCredentials(source, process.env, webSource);
   seedAuthorityEnvironment(source);
   await developmentBackchannelConfiguration({ source });
   for (const key of ['ConnectionStrings__Default', 'ConnectionStrings__Migration'])
     if (!values[key] || (process.env[key] !== undefined && process.env[key] !== values[key]))
       refuse('preflight', 'configuration');
   authorizationSourceEnvironment(values);
-  return values;
+  return { values, realm };
 }
 
 /** One selected stack and cancellation owner for readiness, application seed and identity. */
 export async function seedDevelopment({ selected, signal, adoptAdministrationOrigins = false }) {
-  const values = await selectedConfiguration(selected);
+  const { values, realm } = await selectedConfiguration(selected);
   const prerequisites = { ...publicSeederEnvironment(), ...composeProcessEnvironment(selected.env) };
   const selectedPrerequisites = { ...prerequisites,
     LEARNSTACK_COMPOSE_PROJECT: selected.project, LEARNSTACK_COMPOSE_ENV_FILE: selected.file,
@@ -68,6 +68,10 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     validateLocalDockerContext(selected.env, JSON.parse(await run('docker', ['context', 'inspect'], {
       cwd: repositoryRoot, env: selected.env, label: 'Local Docker context', capture: true, timeout: 5000,
     })));
+    const model = await run('docker', [...selected.args, 'config', '--format=json'], {
+      cwd: selected.cwd, env: selected.env, label: 'Selected realm configuration', capture: true, timeout: 15000,
+    });
+    validateRealmModel(JSON.parse(model), realm.values);
     await run('make', ['dev'], {
       cwd: repositoryRoot,
       env: selectedPrerequisites, label: 'Selected stack startup', timeout: 600000,

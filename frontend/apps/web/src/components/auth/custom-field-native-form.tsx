@@ -7,7 +7,7 @@ import {
 } from '@learnstack/sdk';
 import type { CustomFieldPatch, JsonValue } from '@learnstack/sdk/administration-server';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { HydratingAnswers } from './custom-field-control-node';
 import type { FieldCopy } from './custom-field-controls';
@@ -94,6 +94,34 @@ type CustomFieldNativeFormProps = Readonly<{
   nativeFallback?: ReactNode;
 }>;
 
+function prepareSubmission(
+  form: HTMLFormElement,
+  patch: CustomFieldPatch,
+  schemata: readonly FieldEnvelopeSchema[],
+) {
+  const fields = new FormData(form);
+  const complete = {
+    ...patch,
+    set: patch.set.map((operation, index) => ({
+      ...operation,
+      envelope: {
+        value: readAnswer(schemata[index]!.properties.value, fields, index + '_root', true),
+      },
+    })),
+  };
+  const payload = JSON.stringify(complete);
+  if (new TextEncoder().encode(payload).length > 4096) throw new Error('Answer exceeds its limit');
+  const encoded = new URLSearchParams();
+  for (const [name, value] of fields) {
+    if (typeof value !== 'string') throw new Error('Unsupported answer');
+    if (!answerName.test(name) && name !== 'payload') encoded.append(name, value);
+  }
+  encoded.set('payload', payload);
+  if (new TextEncoder().encode(encoded.toString()).length > 16384)
+    throw new Error('Request exceeds its limit');
+  return payload;
+}
+
 /** Keep native navigation while submitting only the canonical answer, not hundreds of control names. */
 export function CustomFieldNativeForm({
   action,
@@ -110,7 +138,6 @@ export function CustomFieldNativeForm({
   const [edits, setEdits] = useState(() =>
     typeof document === 'undefined' ? null : editedAnswers(document.getElementById(editorId)),
   );
-  const preparedPayload = useRef<string | null>(null);
   const [enhanced, setEnhanced] = useState(false);
   const [invalid, setInvalid] = useState(false);
   useLayoutEffect(() => {
@@ -121,18 +148,38 @@ export function CustomFieldNativeForm({
     // dirty marker for session navigation and discard the temporary handoff.
     setEdits(null);
   }, [complex, edits]);
-  useEffect(() => {
-    const form = formRef.current;
+  useLayoutEffect(() => {
+    // Whichever editor stays visible owns both validation and the one-shot
+    // payload. Never submit the full list of fallback controls after hydration.
+    const form = native.current?.querySelector('form') ?? formRef.current;
     if (!form) return;
+    let payload: string | null = null;
+    const submit = (event: Event) => {
+      // FormData construction itself can dispatch formdata.
+      payload = null;
+      try {
+        payload = prepareSubmission(form, patch, schemata);
+        setInvalid(false);
+      } catch {
+        event.preventDefault();
+        setInvalid(true);
+      }
+    };
     const serialize = (event: Event) => {
-      const payload = preparedPayload.current;
       if (payload === null || !('formData' in event)) return;
       const data = (event as FormDataEvent).formData;
       for (const name of [...data.keys()]) if (answerName.test(name)) data.delete(name);
       data.set('payload', payload);
-      preparedPayload.current = null;
+      payload = null;
     };
+    form.addEventListener('submit', submit);
     form.addEventListener('formdata', serialize);
+    return () => {
+      form.removeEventListener('submit', submit);
+      form.removeEventListener('formdata', serialize);
+    };
+  }, [enhanced, patch, schemata]);
+  useEffect(() => {
     // Never replace a native editor that was focused or changed before hydration.
     // A delayed bundle must not discard an answer the user has started typing.
     const fallback = native.current;
@@ -143,41 +190,7 @@ export function CustomFieldNativeForm({
         !editedAnswers(fallback))
     )
       setEnhanced(true);
-    return () => form.removeEventListener('formdata', serialize);
   }, []);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    const form = event.currentTarget;
-    try {
-      preparedPayload.current = null;
-      const fields = new FormData(form);
-      const complete = {
-        ...patch,
-        set: patch.set.map((operation, index) => ({
-          ...operation,
-          envelope: {
-            value: readAnswer(schemata[index]!.properties.value, fields, index + '_root', true),
-          },
-        })),
-      };
-      const payload = JSON.stringify(complete);
-      if (new TextEncoder().encode(payload).length > 4096)
-        throw new Error('Answer exceeds its limit');
-      const encoded = new URLSearchParams();
-      for (const [name, value] of fields) {
-        if (typeof value !== 'string') throw new Error('Unsupported answer');
-        if (!answerName.test(name) && name !== 'payload') encoded.append(name, value);
-      }
-      encoded.set('payload', payload);
-      if (new TextEncoder().encode(encoded.toString()).length > 16384)
-        throw new Error('Request exceeds its limit');
-      preparedPayload.current = payload;
-    } catch {
-      preparedPayload.current = null;
-      event.preventDefault();
-      setInvalid(true);
-    }
-  }
   return (
     <>
       {complex && !enhanced && (
@@ -192,17 +205,16 @@ export function CustomFieldNativeForm({
         method="post"
         className="custom-field-editor"
         hidden={complex && !enhanced}
-        onSubmit={submit}
       >
         <HydratingAnswers.Provider value={complex ? null : edits}>
           {children}
         </HydratingAnswers.Provider>
-        {invalid && (
-          <p role="alert">
-            {copy.errors} {copy.value_budget}
-          </p>
-        )}
       </form>
+      {invalid && (
+        <p role="alert">
+          {copy.errors} {copy.value_budget}
+        </p>
+      )}
     </>
   );
 }

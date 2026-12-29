@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, readFileSync } from 'node:fs';
 import { lstat, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,24 @@ const containerKeys = {
 };
 const privateKeys = Object.keys(containerKeys);
 const importKeys = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET'];
+const machineKeys = ['KEYCLOAK_FEDERATION_ADMIN_SECRET', 'KEYCLOAK_ACCOUNT_REMOVAL_SECRET'];
+const serviceKeys = [...privateKeys, ...importKeys, ...machineKeys];
+
+// parseEnv trims fields, interprets comments and collapses duplicates. Require
+// the exact line the paired launcher will consume, including any outer quotes.
+function exactAssignment(source, key, value) {
+  const lines = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*[=:].*$`, 'gm'))];
+  if (value === undefined) return lines.length === 0;
+  return lines.length === 1 && [value, "'" + value + "'", '"' + value + '"']
+    .some(raw => lines[0][0] === key + '=' + raw);
+}
+
+function checkApiCounterpart(source, values, key, expected, ambient) {
+  if (!exactAssignment(source, key, values[key])
+      || (values[key] !== undefined && values[key] !== expected)
+      || (ambient[key] !== undefined && ambient[key] !== expected))
+    refuse('preflight', 'configuration');
+}
 
 /** Read through one no-follow handle; private credentials never come from a shared file. */
 export async function readRealmEnvironmentFile(path) {
@@ -46,9 +64,7 @@ export function realmEnvironment(source, ambient = process.env) {
   // Older files may omit the import-only defaults. Compose owns their fallback.
   const selectedKeys = [...privateKeys, ...importKeys.filter(key => values[key] !== undefined)];
   for (const key of selectedKeys) {
-    const assignments = [...source.matchAll(new RegExp(`^${key}=`, 'gm'))];
-    const aliases = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=`, 'gm'))];
-    if (assignments.length !== 1 || aliases.length !== 1 || !values[key] || /[\r\n\0]/.test(values[key]))
+    if (!exactAssignment(source, key, values[key]) || !values[key] || /[\r\n\0]/.test(values[key]))
       refuse('preflight', key === 'KEYCLOAK_WEB_CLIENT_SECRET' ? 'missing_web_secret' : 'configuration');
     if (ambient[key] !== undefined && ambient[key] !== values[key]) refuse('preflight', 'configuration');
   }
@@ -65,10 +81,8 @@ export function realmEnvironment(source, ambient = process.env) {
 export function eventReaderEnvironment(source, ambient = process.env) {
   const values = parseEnv(source);
   const key = 'IdentityEvents__ClientSecret';
-  const exact = [...source.matchAll(/^IdentityEvents__ClientSecret=/gm)];
-  const aliases = [...source.matchAll(/^[ \t]*(?:export[ \t]+)?IdentityEvents__ClientSecret[ \t]*=/gm)];
   const value = values[key];
-  if (exact.length !== 1 || aliases.length !== 1 || typeof value !== 'string' || !value.trim()
+  if (!exactAssignment(source, key, value) || typeof value !== 'string' || !value.trim()
       || value.length < 16 || value.length > 4096
       || /[\r\n\0]/.test(value) || value === values.KEYCLOAK_WEB_CLIENT_SECRET || value === values.KEYCLOAK_ADMIN_PASSWORD
       || ambient[key] !== undefined && ambient[key] !== value) refuse('preflight', 'configuration');
@@ -88,12 +102,12 @@ export function federationAdminEnvironment(source, ambient = process.env) {
   const aliases = [...source.matchAll(/^[ \t]*(?:export[ \t]+)?KEYCLOAK_FEDERATION_ADMIN_SECRET[ \t]*=/gm)];
   const value = values[key];
   if (exact.length === 0 && aliases.length === 0) refuse('preflight', 'missing_federation_secret');
-  if (exact.length !== 1 || aliases.length !== 1 || typeof value !== 'string' || !value.trim()
+  if (!exactAssignment(source, key, value) || typeof value !== 'string' || !value.trim()
       || value.length < 16 || Buffer.byteLength(value, 'utf8') > 1024 || value === '**********' || value.startsWith('${')
       || /[\r\n\0]/.test(value) || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
         values.IdentityEvents__ClientSecret, values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET].includes(value)
-      || values.Federation__ClientSecret !== undefined && values.Federation__ClientSecret !== value
       || ambient[key] !== undefined && ambient[key] !== value) refuse('preflight', 'configuration');
+  checkApiCounterpart(source, values, 'Federation__ClientSecret', value, ambient);
   return value;
 }
 
@@ -111,23 +125,43 @@ export function accountRemovalEnvironment(source, ambient = process.env) {
   const aliases = [...source.matchAll(/^[ \t]*(?:export[ \t]+)?KEYCLOAK_ACCOUNT_REMOVAL_SECRET[ \t]*=/gm)];
   const value = values[key];
   if (exact.length === 0 && aliases.length === 0) refuse('preflight', 'missing_account_removal_secret');
-  if (exact.length !== 1 || aliases.length !== 1 || typeof value !== 'string' || !value.trim()
+  if (!exactAssignment(source, key, value) || typeof value !== 'string' || !value.trim()
       || value.length < 16 || Buffer.byteLength(value, 'utf8') > 1024 || value === '**********' || value.startsWith('${')
       || /[\r\n\0]/.test(value) || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
         values.IdentityEvents__ClientSecret, values.KEYCLOAK_FEDERATION_ADMIN_SECRET].includes(value)
-      || values.AccountRemoval__ClientSecret !== undefined && values.AccountRemoval__ClientSecret !== value
       || ambient[key] !== undefined && ambient[key] !== value) refuse('preflight', 'configuration');
+  checkApiCounterpart(source, values, 'AccountRemoval__ClientSecret', value, ambient);
   return value;
 }
 
 /** Seed, demo and reconciliation qualify the same set of credentials on each private read. */
-export function realmCredentials(source, ambient = process.env) {
-  return Object.freeze({
-    values: realmEnvironment(source, ambient),
-    eventReaderSecret: eventReaderEnvironment(source, ambient),
-    federationSecret: federationAdminEnvironment(source, ambient),
-    accountRemovalSecret: accountRemovalEnvironment(source, ambient),
-  });
+export function realmCredentials(source, ambient = process.env, webSource = '') {
+  const values = { ...realmEnvironment(source, ambient) };
+  const eventReaderSecret = eventReaderEnvironment(source, ambient);
+  const federationSecret = federationAdminEnvironment(source, ambient);
+  const accountRemovalSecret = accountRemovalEnvironment(source, ambient);
+  if (webSource.includes('\0')) refuse('preflight', 'configuration');
+  const projection = parseEnv(webSource);
+  checkApiCounterpart(webSource, projection, 'Federation__ClientSecret', federationSecret, ambient);
+  checkApiCounterpart(webSource, projection, 'AccountRemoval__ClientSecret', accountRemovalSecret, ambient);
+  values.KEYCLOAK_FEDERATION_ADMIN_SECRET = federationSecret;
+  values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET = accountRemovalSecret;
+  // Legacy sources can omit import-only defaults. Offline seed validation
+  // uses their public template values. Check Compose's actual selection before up.
+  if (importKeys.some(key => values[key] === undefined)) {
+    let template;
+    try { template = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8')); }
+    catch { refuse('preflight', 'configuration'); }
+    for (const key of importKeys) {
+      values[key] ??= template[key];
+      if (!values[key] || values[key].length < 12 || values[key].includes('${')
+          || Buffer.byteLength(values[key]) > 256 || (ambient[key] !== undefined && ambient[key] !== values[key]))
+        refuse('preflight', 'configuration');
+    }
+  }
+  const passwords = [eventReaderSecret, ...serviceKeys.filter(key => key !== 'KEYCLOAK_ADMIN').map(key => values[key])];
+  if (new Set(passwords).size !== passwords.length) refuse('preflight', 'configuration');
+  return Object.freeze({ values: Object.freeze(values), eventReaderSecret, federationSecret, accountRemovalSecret });
 }
 
 /** Require the selected deployment's explicit immutable pair before migrations. */
@@ -188,6 +222,16 @@ export async function acquireRealmLock(identity, directory = join(tmpdir(), `lea
   });
 }
 
+/** Require the resolved model to preserve every selected Keycloak credential before startup. */
+export function validateRealmModel(model, values) {
+  const environment = model?.services?.keycloak?.environment;
+  for (const name of serviceKeys) {
+    const key = containerKeys[name] ?? name;
+    if (!values[name] || environment?.[key] !== values[name] || (key !== name && environment[name] !== undefined))
+      refuse('preflight', 'configuration');
+  }
+}
+
 /** Only the selected running Compose service may receive the private admin credential. */
 export function validateRealmTarget(selected, model, containers, inspected, context, values) {
   validateLocalDockerContext(selected.env ?? {}, context);
@@ -209,19 +253,13 @@ export function validateRealmTarget(selected, model, containers, inspected, cont
   const environment = inspected.Config.Env;
   if (!Array.isArray(environment) || environment.some(entry => typeof entry !== 'string'))
     refuse('preflight', 'configuration');
-  const passwords = new Set();
-  for (const name of [...privateKeys, ...importKeys]) {
+  validateRealmModel(model, values);
+  for (const name of serviceKeys) {
     const key = containerKeys[name] ?? name;
     const entries = environment.filter(entry => entry.startsWith(key + '='));
-    const value = service.environment?.[key];
-    if (!value || entries.length !== 1 || entries[0] !== `${key}=${value}`
-        || ((privateKeys.includes(name) || values[name] !== undefined) && value !== values[name])
-        || (key !== name && (service.environment[name] !== undefined || environment.some(entry => entry.startsWith(name + '=')))))
+    if (entries.length !== 1 || entries[0] !== `${key}=${values[name]}`
+        || (key !== name && environment.some(entry => entry.startsWith(name + '='))))
       refuse('preflight', 'configuration');
-    if (name !== 'KEYCLOAK_ADMIN') {
-      if (passwords.has(value)) refuse('preflight', 'configuration');
-      passwords.add(value);
-    }
   }
   return Object.freeze({ baseUrl: 'http://localhost:8080/',
     expectedIssuer: 'http://localhost:8080/realms/learnstack',

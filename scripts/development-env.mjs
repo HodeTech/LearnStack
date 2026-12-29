@@ -50,8 +50,9 @@ if (import.meta.main) {
     const { realmFailureNotice } = await import('./development-realm-errors.mjs');
     preflight = source => {
       try {
-        auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
-        realmCredentials(source);
+        const webSource = readLocalWebProjection('.env');
+        auditWitnessEnvironment(source, parseEnv(source), process.env, webSource);
+        realmCredentials(source, process.env, webSource);
       } catch (error) {
         console.error(realmFailureNotice(error));
         process.exit(1);

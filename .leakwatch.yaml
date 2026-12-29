@@ -17,9 +17,8 @@
 #   3. Inline `# leakwatch:ignore` comments where a single high-entropy
 #      literal must stay in an otherwise-scanned file.
 #
-# If a new dev-only credential surfaces and trips a real scan, prefer:
-#   inline ignore (per-line)  >  .leakwatchignore (per-path)  >  config tweaks
-# Path-level exclusions hide every detector on that file, so use sparingly.
+# Prefer a targeted inline ignore for a reviewed example. Preserve whole-file
+# coverage. CI rejects active path entries in .leakwatchignore.
 
 # ── Scan Engine ─────────────────────────────────────────────────────────
 scan:

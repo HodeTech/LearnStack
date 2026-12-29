@@ -13,6 +13,37 @@ import { formatSessionDeadline } from './session-deadline';
 
 const warningLeadMs = 120_000;
 
+type EditControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+function editable(control: EventTarget | null): control is EditControl {
+  if (control instanceof HTMLSelectElement) return !control.matches(':disabled');
+  if (control instanceof HTMLTextAreaElement)
+    return !control.readOnly && !control.matches(':disabled');
+  return (
+    control instanceof HTMLInputElement &&
+    !control.matches(':disabled') &&
+    !control.readOnly &&
+    !['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type)
+  );
+}
+
+function changedBeforeHydration(control: EditControl) {
+  if (control instanceof HTMLSelectElement) {
+    const options = Array.from(control.options);
+    if (control.multiple)
+      return options.some((option) => option.selected !== option.defaultSelected);
+    // A single-row select without an explicit default starts at its first enabled option.
+    const explicit = options.findLastIndex((option) => option.defaultSelected);
+    const baseline =
+      explicit !== -1 || control.size > 1
+        ? explicit
+        : options.findIndex((option) => !option.matches(':disabled'));
+    return control.selectedIndex !== baseline;
+  }
+  if (control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type))
+    return control.checked !== control.defaultChecked;
+  return control.value !== control.defaultValue;
+}
+
 export type SessionLabels = Readonly<{
   warning: string;
   until: string;
@@ -69,6 +100,10 @@ export function SessionControls({
   const ended = expired || outcome === 'failed';
   const recovery = session.limitedByAbsolute || outcome === 'unchanged';
   const previousView = useRef({ ended, recovery, failure });
+  const hydration = useRef<{ initial: SessionProjection; children: ReactNode } | null>({
+    initial,
+    children,
+  });
   useEffect(() => {
     ++generation.current;
     setSession(initial);
@@ -120,6 +155,8 @@ export function SessionControls({
   useEffect(() => {
     const root = container.current;
     setDirty(false);
+    if (ended || hydration.current?.initial !== initial || hydration.current.children !== children)
+      hydration.current = null;
     if (!root || ended) return;
     // Keep only DOM identities: field values stay in their native controls.
     // Replacing the admitted content discards this set and every listener.
@@ -129,6 +166,19 @@ export function SessionControls({
     // Consume the one-time handoff. A replacement projection starts clean even
     // when React reuses the same form element.
     for (const form of forms) delete form.dataset.editedBeforeHydration;
+    // Listeners attach after native editing is already possible. Never
+    // recapture the previous projection when React reuses an uncontrolled form.
+    if (hydration.current) {
+      for (const control of root.querySelectorAll('input,textarea,select')) {
+        if (
+          editable(control) &&
+          control.form &&
+          root.contains(control.form) &&
+          changedBeforeHydration(control)
+        )
+          forms.add(control.form);
+      }
+    }
     let listening = false;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (forms.size === 0) return;
@@ -144,17 +194,8 @@ export function SessionControls({
     };
     const edit = (event: Event) => {
       const control = event.target;
-      const editable =
-        control instanceof HTMLSelectElement
-          ? !control.disabled
-          : control instanceof HTMLTextAreaElement
-            ? !control.disabled && !control.readOnly
-            : control instanceof HTMLInputElement &&
-              !control.disabled &&
-              !control.readOnly &&
-              !['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type);
-      if (!editable) return;
-      const form = (control as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).form;
+      if (!editable(control)) return;
+      const form = control.form;
       if (!form || !root.contains(form)) return;
       forms.add(form);
       synchronize();

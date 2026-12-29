@@ -7,10 +7,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import test from 'node:test';
 import { RealmError, realmFailure } from './development-realm-errors.mjs';
 import {
-  accountRemovalEnvironment, acquireRealmLock, federationAdminEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmTarget,
+  accountRemovalEnvironment, acquireRealmLock, federationAdminEnvironment, readRealmEnvironmentFile, realmCredentials, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel, validateRealmTarget,
 } from './development-realm-owner.mjs';
 
 const keys = ['KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET'];
@@ -242,15 +243,63 @@ test('an inherited account removal secret may only repeat the selected file valu
   assert.equal(accountRemovalEnvironment(withRemoval(removalValue), { [removalKey]: removalValue }), removalValue);
 });
 
+const serviceValues = {
+  ...values,
+  KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-private',
+  KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-operator-private',
+  KEYCLOAK_API_CLIENT_SECRET: 'synthetic-service-private',
+  KEYCLOAK_FEDERATION_ADMIN_SECRET: federationValue,
+  KEYCLOAK_ACCOUNT_REMOVAL_SECRET: removalValue,
+};
+const selectedFile = input => Object.entries(input).map(([name, value]) => name + '=' + value).join('\n');
+const fullFile = { ...serviceValues, IdentityEvents__ClientSecret: 'synthetic-event-private' };
+
+for (const [name, value] of [['Federation__ClientSecret', federationValue], ['AccountRemoval__ClientSecret', removalValue]]) {
+  test(`${name} is one exact assignment and agrees across selected, process and local projection sources`, () => {
+    const base = selectedFile(fullFile);
+    const entry = name + '=' + value;
+    const other = name + '=synthetic-other-counterpart';
+    for (const raw of [value, "'" + value + "'", '"' + value + '"']) {
+      const line = name + '=' + raw;
+      assert.ok(realmCredentials(base + '\n' + line, { [name]: value }, line));
+    }
+    assert.throws(() => realmCredentials(base, { [name]: 'synthetic-other-counterpart' }), refusal());
+    for (const raw of [other, other + '\n' + entry, 'export ' + entry, entry + ' ', entry + ' # comment', entry + '\n' + entry]) {
+      assert.throws(() => realmCredentials(base + '\n' + raw, {}), refusal());
+      assert.throws(() => realmCredentials(base, {}, raw), refusal());
+    }
+  });
+}
+
+test('omitted import credentials use the public Compose defaults and must remain independent', async () => {
+  const template = parseEnv(await readFile(new URL('../.env.example', import.meta.url), 'utf8'));
+  const compose = await readFile(new URL('../infra/compose/dev.yml', import.meta.url), 'utf8');
+  const legacy = { ...fullFile };
+  const imports = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET'];
+  for (const key of imports) delete legacy[key];
+  const selected = realmCredentials(selectedFile(legacy), {});
+  const f = target();
+  for (const key of imports) {
+    assert.ok(selected.values[key] === template[key]);
+    assert.ok(compose.includes(key + ': ${' + key + ':-' + template[key] + '}'));
+    f.model.services.keycloak.environment[key] = template[key];
+    for (const name of Object.keys(legacy).filter(key => key !== 'KEYCLOAK_ADMIN')) {
+      const file = selectedFile({ ...legacy, [name]: template[key] });
+      assert.throws(() => realmCredentials(file, {}), refusal());
+    }
+    assert.throws(() => realmCredentials(selectedFile(legacy), { [key]: 'synthetic-other-import' }), refusal());
+  }
+  validateRealmModel(f.model, selected.values);
+  f.model.services.keycloak.environment.KEYCLOAK_DEMO_PASSWORD = 'synthetic-effective-drift';
+  assert.throws(() => validateRealmModel(f.model, selected.values), refusal());
+});
+
 function target() {
   const id = 'a'.repeat(64);
   const environment = {
     KC_BOOTSTRAP_ADMIN_USERNAME: values.KEYCLOAK_ADMIN,
     KC_BOOTSTRAP_ADMIN_PASSWORD: values.KEYCLOAK_ADMIN_PASSWORD,
-    KEYCLOAK_WEB_CLIENT_SECRET: values.KEYCLOAK_WEB_CLIENT_SECRET,
-    KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-private',
-    KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-operator-private',
-    KEYCLOAK_API_CLIENT_SECRET: 'synthetic-service-private',
+    ...Object.fromEntries(Object.entries(serviceValues).filter(([name]) => !name.startsWith('KEYCLOAK_ADMIN'))),
   };
   return {
     selected: { project: 'selected-development' },
@@ -279,7 +328,7 @@ function target() {
 }
 
 function validate(f) {
-  return validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+  return validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, serviceValues);
 }
 
 async function directory(t) {
@@ -462,6 +511,10 @@ for (const key of Object.keys(target().model.services.keycloak.environment)) {
   test(`${key} must agree with both selected model and actual container exactly once`, () => {
     for (const mutate of [
       (f) => { f.model.services.keycloak.environment[key] = 'different'; },
+      (f) => {
+        f.model.services.keycloak.environment[key] = 'different';
+        f.inspected.Config.Env = f.inspected.Config.Env.map(entry => entry.startsWith(key + '=') ? key + '=different' : entry);
+      },
       (f) => { f.inspected.Config.Env = f.inspected.Config.Env.filter((entry) => !entry.startsWith(key + '=')); },
       (f) => { f.inspected.Config.Env.push(`${key}=different`); },
       (f) => { f.inspected.Config.Env = f.inspected.Config.Env.map((entry) => entry.startsWith(key + '=') ? `${key}=different` : entry); },
@@ -583,7 +636,7 @@ test('admin and client credentials cannot double as each other or an import pass
     for (const value of [values.KEYCLOAK_ADMIN_PASSWORD, values.KEYCLOAK_WEB_CLIENT_SECRET, 'short', '${OTHER_VALUE}'])
       assert.throws(() => realmEnvironment(source + '\n' + key + '=' + value, {}), refusal());
     const f = target();
-    const selected = realmEnvironment(source + '\n' + key + '=different-import-password', {});
+    const selected = realmCredentials(selectedFile({ ...fullFile, [key]: 'different-import-password' }), {}).values;
     assert.throws(() => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, selected), refusal());
   }
 });

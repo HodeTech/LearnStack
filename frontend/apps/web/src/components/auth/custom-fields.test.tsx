@@ -5,13 +5,14 @@ import {
   encodeCustomFieldText,
 } from '@learnstack/sdk';
 import type {
+  ConsentHistory,
   CustomFieldDefinition,
   CustomFieldPatch,
   MembershipCustomFields,
 } from '@learnstack/sdk/administration-server';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import enAdmin from '@/i18n/messages/en/admin.json';
 import trAdmin from '@/i18n/messages/tr/admin.json';
@@ -31,11 +32,10 @@ import {
   enabledFieldControlLabels,
 } from './custom-field-schema';
 import { CustomFieldDetails } from './custom-fields';
-import {
-  MemberCustomFields,
-  OwnConsentHistory,
-  OwnConsentHistoryContinuation,
-} from './member-custom-fields';
+import { MemberCustomFields, OwnConsentHistory } from './member-custom-fields';
+import { PreparedAccountPage } from './shell';
+
+vi.mock('@/server/auth/page', () => ({ optionalPreparedPage: vi.fn() }));
 
 const definitionId = '019a154b-0000-7000-8000-000000000099';
 const evidenceId = '019a154b-0000-7000-8000-000000000088';
@@ -424,15 +424,217 @@ describe('finite custom-field UI', () => {
     expect(document.querySelector('p[lang="tr"]')?.textContent).toBe('İzin — test');
   });
 
-  it('offers exact membership history continuation when bounded discovery is incomplete', () => {
-    const html = renderToStaticMarkup(
-      <OwnConsentHistoryContinuation membershipId={uiMemberId} copy={enAdmin.custom_fields} />,
+  describe('membership consent on the prepared profile', () => {
+    function profile({
+      preferred,
+      enabled,
+      defaultLocale,
+      items = [],
+      consents,
+      incomplete = false,
+    }: {
+      preferred: string;
+      enabled: string[];
+      defaultLocale: string;
+      items?: MembershipCustomFields['fields'];
+      consents?: ConsentHistory;
+      incomplete?: boolean;
+    }) {
+      const base = snapshot();
+      const page = administrationSnapshot(
+        {
+          kind: 'profile',
+          canWrite: false,
+          customFields: fields(items),
+          consents,
+          consentHistoryIncomplete: incomplete,
+        },
+        {
+          site: { ...base.site, enabledLocales: enabled, defaultLocale },
+          ownProfile: { ...base.ownProfile!, preferredLocale: preferred },
+        },
+      );
+      const html = renderToStaticMarkup(<PreparedAccountPage kind="profile" snapshot={page} />);
+      return new DOMParser().parseFromString(html, 'text/html');
+    }
+
+    it.each([
+      ['tr-TR', ['en', 'tr-TR'], 'en', 'tr-TR', 'İzin — test', 'b'],
+      ['en-GB', ['en-GB', 'tr-TR'], 'en-GB', 'tr-TR', 'İzin — test', 'b'],
+      ['fr', ['fr', 'tr-TR', 'de'], 'de', 'de', 'Einwilligung', 'c'],
+      ['tr', ['de'], 'de', 'de', 'Einwilligung', 'c'],
+    ] as const)(
+      'uses an exact enabled notice for preference %s and enabled locales %j',
+      (preferred, enabled, defaultLocale, expectedLocale, expectedText, hash) => {
+        const notices = {
+          tr: 'Disabled Turkish',
+          en: 'English',
+          'tr-TR': 'İzin — test',
+          de: 'Einwilligung',
+        };
+        const item = field({
+          state: 'Missing',
+          envelope: null,
+          definition: {
+            ...field().definition,
+            piiCategory: 'Sensitive',
+            purposeKey: 'purpose',
+            notices,
+            noticeHashes: {
+              tr: 'd'.repeat(64),
+              en: 'a'.repeat(64),
+              'tr-TR': 'b'.repeat(64),
+              de: 'c'.repeat(64),
+            },
+          },
+        });
+        const document = profile({
+          preferred,
+          enabled: [...enabled],
+          defaultLocale,
+          items: [item],
+        });
+        const notice = document.querySelector<HTMLParagraphElement>('.custom-field-notice')!;
+        expect(notice.lang).toBe(expectedLocale);
+        expect(notice.textContent).toBe(expectedText);
+        const grant = document.querySelector<HTMLFormElement>(
+          'form[action="/api/account/consent-grant"]',
+        )!;
+        grant.querySelector<HTMLInputElement>('[name="confirmed"]')!.checked = true;
+        const submitted = new URLSearchParams(
+          [...new FormData(grant)].map(([name, value]) => [name, String(value)]),
+        );
+        expect(customFieldForm('/api/account/consent-grant', submitted).operation).toMatchObject({
+          kind: 'grantOwnFieldConsent',
+          input: { noticeLocale: expectedLocale, expectedNoticeHash: hash.repeat(64) },
+        });
+      },
     );
-    const document = new DOMParser().parseFromString(html, 'text/html');
-    expect(document.body.textContent).toContain(enAdmin.custom_fields.consent_history_incomplete);
-    expect(document.body.textContent).not.toContain(enAdmin.custom_fields.no_consents);
-    expect(document.querySelector('a')?.getAttribute('href')).toBe(
-      '/account/consents?membershipId=' + uiMemberId,
+
+    it('hashes the enabled authored translation even when the UI language is disabled', () => {
+      const item = field({
+        state: 'Missing',
+        envelope: null,
+        definition: {
+          ...field().definition,
+          piiCategory: 'Sensitive',
+          purposeKey: 'purpose',
+          notices: { tr: 'Disabled Turkish', 'tr-TR': 'İzin — test' },
+          noticeHashes: null,
+        },
+      });
+      const document = profile({
+        preferred: 'tr-TR',
+        enabled: ['tr-TR'],
+        defaultLocale: 'tr-TR',
+        items: [item],
+      });
+      expect(document.body.textContent).not.toContain('Disabled Turkish');
+      expect(document.querySelector<HTMLInputElement>('[name="noticeLocale"]')?.value).toBe(
+        'tr-TR',
+      );
+      expect(document.querySelector<HTMLInputElement>('[name="expectedNoticeHash"]')?.value).toBe(
+        '88ea17ae4ceb0bf2a70d1ff506203f4b0507f9a71291c2db0a7e196d9fc4a8a7',
+      );
+    });
+
+    it.each([
+      ['en', enAdmin],
+      ['tr', trAdmin],
+    ] as const)(
+      'explains a missing eligible notice and keeps withdrawal available in %s',
+      (locale, catalogue) => {
+        const item = field({
+          state: 'Missing',
+          envelope: null,
+          definition: {
+            ...field().definition,
+            piiCategory: 'Sensitive',
+            purposeKey: 'purpose',
+            notices: { de: 'Historical notice' },
+            noticeHashes: null,
+          },
+        });
+        const site = { preferred: locale, enabled: [locale], defaultLocale: locale };
+        const document = profile({ ...site, items: [item] });
+        expect(document.body.textContent).toContain(
+          catalogue.custom_fields.consent_notice_unavailable,
+        );
+        expect(document.body.textContent).not.toContain('Historical notice');
+        expect(document.querySelector('form[action="/api/account/consent-grant"]')).toBeNull();
+        const granted = profile({
+          ...site,
+          items: [{ ...item, consent: { evidenceId, isGranted: true, sequence: '1' } }],
+        });
+        expect(
+          granted.querySelector('form[action="/api/account/consent-withdraw"]'),
+        ).not.toBeNull();
+        expect(granted.body.textContent).not.toContain(
+          catalogue.custom_fields.consent_notice_unavailable,
+        );
+      },
+    );
+
+    it.each([
+      ['en', enAdmin],
+      ['tr', trAdmin],
+    ] as const)(
+      'offers only current membership continuation on omitted or paged history in %s',
+      (locale, catalogue) => {
+        const site = { preferred: locale, enabled: [locale], defaultLocale: locale };
+        const history: ConsentHistory = {
+          items: [
+            {
+              evidenceId,
+              sequence: '1',
+              isGranted: true,
+              membershipId: uiMemberId,
+              definitionId,
+              definitionVersion: 1,
+              purposeKey: 'purpose',
+              noticeLocale: 'de',
+              noticeHash: 'a'.repeat(64),
+              noticeText: 'Historical notice',
+              labels: { en: 'Field' },
+            },
+          ],
+          pageInfo: {
+            nextCursor: 'private-cursor',
+            previousCursor: null,
+            hasNext: true,
+            hasPrevious: false,
+          },
+        };
+        const otherId = '019a154b-0000-7000-8000-000000000023';
+        const mismatched = {
+          ...history,
+          items: [
+            ...history.items,
+            { ...history.items[0]!, membershipId: otherId, noticeText: 'Other notice' },
+          ],
+        };
+        for (const consents of [undefined, history, mismatched]) {
+          const document = profile({ ...site, consents, incomplete: !consents });
+          const section = document.querySelector(
+            'section[aria-labelledby="own-consent-history-title"]',
+          )!;
+          expect(section.textContent).toContain(catalogue.custom_fields.consent_history_incomplete);
+          expect(section.textContent).not.toContain(catalogue.custom_fields.no_consents);
+          expect(section.textContent).toContain(uiMemberId);
+          expect(section.querySelector('a')?.getAttribute('href')).toBe(
+            '/account/consents?membershipId=' + uiMemberId,
+          );
+          expect(section.innerHTML).not.toContain('private-cursor');
+          expect(section.innerHTML).not.toContain(otherId);
+          expect(section.innerHTML).not.toContain('Other notice');
+          expect(
+            section.querySelector('form[action="/api/account/consent-withdraw"]') !== null,
+          ).toBe(consents === history);
+          expect(section.querySelector('p[lang="de"]')?.textContent).toBe(
+            consents === history ? 'Historical notice' : undefined,
+          );
+        }
+      },
     );
   });
 
@@ -440,6 +642,7 @@ describe('finite custom-field UI', () => {
     const html = renderToStaticMarkup(
       <OwnConsentHistory
         snapshot={snapshot()}
+        membershipId={uiMemberId}
         locale="en"
         copy={enAdmin.custom_fields}
         history={{

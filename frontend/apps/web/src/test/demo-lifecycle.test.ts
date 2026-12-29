@@ -106,6 +106,9 @@ export async function ${method}() { appendFileSync(${JSON.stringify(join(root, '
     `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}`,
     'Authentication__Tenant__Issuer=http://localhost:8080/realms/learnstack',
     'KEYCLOAK_ADMIN=fixture-admin',
+    'KEYCLOAK_DEMO_PASSWORD=fixture-tenant-import',
+    'KEYCLOAK_HUB_DEMO_PASSWORD=fixture-operator-import',
+    'KEYCLOAK_API_CLIENT_SECRET=fixture-service-import',
     `KEYCLOAK_ADMIN_PASSWORD=${randomBytes(16).toString('hex')}`,
     `KEYCLOAK_WEB_CLIENT_SECRET=${randomBytes(16).toString('hex')}`,
     `KEYCLOAK_FEDERATION_ADMIN_SECRET=${randomBytes(24).toString('hex')}`,
@@ -551,6 +554,14 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
 const { appendFileSync } = require('node:fs');
 if (JSON.stringify(process.argv.slice(2)) === JSON.stringify(['context', 'inspect'])) {
   process.stdout.write(JSON.stringify([{ Endpoints: { docker: { Host: 'unix:///var/run/docker.sock' } } }]));
+  process.exit(0);
+}
+if (process.argv.at(-1) === '--format=json') {
+  const source = require('node:util').parseEnv(require('node:fs').readFileSync(process.argv[process.argv.indexOf('--env-file') + 1], 'utf8'));
+  const environment = Object.fromEntries(Object.entries(source).filter(([name]) => name.startsWith('KEYCLOAK_') && !name.startsWith('KEYCLOAK_ADMIN')));
+  environment.KC_BOOTSTRAP_ADMIN_USERNAME = source.KEYCLOAK_ADMIN;
+  environment.KC_BOOTSTRAP_ADMIN_PASSWORD = source.KEYCLOAK_ADMIN_PASSWORD;
+  process.stdout.write(JSON.stringify({ services: { keycloak: { environment } } }));
   process.exit(0);
 }
 if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(['compose', 'version']) || Object.keys(process.env).some(key => /keycloak|connectionstrings|_pw$|bff|debug/i.test(key))) process.exit(13);

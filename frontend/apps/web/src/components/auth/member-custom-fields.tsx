@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import type { ConsentHistory, MembershipCustomFields } from '@learnstack/sdk/administration-server';
 
+import { preferredPageLocale } from '@/i18n/administration-catalogues';
 import type { NativePageSnapshot } from '@/server/auth/page-contract';
 
 import { FormIdentityFields, MutationFields } from './admin-forms';
@@ -32,6 +33,12 @@ export function MemberCustomFields({
   copy,
 }: MemberFieldsProps) {
   const defaultLocale = snapshot.site.defaultLocale;
+  // A UI catalogue (e.g. tr) need not be an enabled notice locale (e.g. tr-TR).
+  const noticeLocales = [
+    preferredPageLocale(snapshot),
+    defaultLocale,
+    ...snapshot.site.enabledLocales,
+  ];
   const ordered = [...fields.fields].sort(
     (left, right) =>
       left.definition.sort - right.definition.sort ||
@@ -100,9 +107,11 @@ export function MemberCustomFields({
             };
             const withheld =
               field.state === 'Withheld' || (field.envelope !== null && !eligible(field));
-            const notice = field.definition.notices
-              ? authoredText(field.definition.notices, locale, defaultLocale)
-              : null;
+            const notices = field.definition.notices;
+            const noticeLocale =
+              notices && noticeLocales.find((tag) => Object.hasOwn(notices, tag));
+            const notice =
+              notices && noticeLocale ? { lang: noticeLocale, text: notices[noticeLocale]! } : null;
             // Hash only the exact authored notice when the API omits its optional
             // digest map. Confirmation still rechecks the immutable revision on the API.
             const noticeHash =
@@ -160,6 +169,9 @@ export function MemberCustomFields({
                       <p lang={notice.lang} className="custom-field-notice">
                         {notice.text}
                       </p>
+                    )}
+                    {!notice && !field.consent?.isGranted && (
+                      <p>{copy.consent_notice_unavailable}</p>
                     )}
                     {field.consent?.isGranted ? <p>{copy.granted}</p> : <p>{copy.withdrawn}</p>}
                     {grantable && !field.consent?.isGranted && (
@@ -335,42 +347,29 @@ export function MemberCustomFields({
   );
 }
 
-/** Use the dedicated history page when scope or combined document limits apply. */
-export function OwnConsentHistoryContinuation({
-  membershipId,
-  copy,
-}: Readonly<{
-  membershipId: string;
-  copy: FieldCopy;
-}>) {
-  return (
-    <section aria-labelledby="own-consent-history-title">
-      <h2 id="own-consent-history-title">{copy.consent_history}</h2>
-      <p>{copy.consent_history_incomplete}</p>
-      <a href={'/account/consents?membershipId=' + encodeURIComponent(membershipId)}>
-        {copy.consent_history_continue}
-      </a>
-    </section>
-  );
-}
-
+/** Use the dedicated history page for further pages or an incomplete profile snapshot. */
 export function OwnConsentHistory({
   snapshot,
-  history,
+  membershipId,
+  history: page,
   locale,
   copy,
 }: Readonly<{
   snapshot: NativePageSnapshot;
-  history: ConsentHistory;
+  membershipId: string;
+  history?: ConsentHistory;
   locale: string;
   copy: FieldCopy;
 }>) {
+  // Only the profile selects the Membership. Withhold the whole page on any mismatch.
+  const history = page?.items.every((item) => item.membershipId === membershipId)
+    ? page
+    : undefined;
   return (
     <section aria-labelledby="own-consent-history-title">
       <h2 id="own-consent-history-title">{copy.consent_history}</h2>
-      {history.items.length === 0 ? (
-        <p>{copy.no_consents}</p>
-      ) : (
+      {history?.items.length === 0 && <p>{copy.no_consents}</p>}
+      {history && history.items.length > 0 && (
         <ul className="auth-resource-list">
           {history.items.map((consent, index) => {
             const text = authoredText(consent.labels, locale, snapshot.site.defaultLocale);
@@ -401,9 +400,21 @@ export function OwnConsentHistory({
           })}
         </ul>
       )}
-      <p>
-        <a href="/account/consents">{copy.retained_entry}</a>
-      </p>
+      {!history || history.pageInfo.hasNext ? (
+        <>
+          <p>{copy.consent_history_incomplete}</p>
+          <p>
+            <bdi>{membershipId}</bdi>
+          </p>
+          <a href={'/account/consents?membershipId=' + encodeURIComponent(membershipId)}>
+            {copy.consent_history_continue}
+          </a>
+        </>
+      ) : (
+        <p>
+          <a href="/account/consents">{copy.retained_entry}</a>
+        </p>
+      )}
     </section>
   );
 }

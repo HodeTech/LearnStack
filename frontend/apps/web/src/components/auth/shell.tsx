@@ -24,11 +24,7 @@ import { InvitationDetails, InvitationDirectory, InvitationPolicy } from './admi
 import { MemberDetails, MemberDirectory } from './admin-members';
 import { RoleDetails, RoleDirectory } from './admin-roles';
 import { CustomFieldDirectory, CustomFieldDetails } from './custom-fields';
-import {
-  MemberCustomFields,
-  OwnConsentHistory,
-  OwnConsentHistoryContinuation,
-} from './member-custom-fields';
+import { MemberCustomFields, OwnConsentHistory } from './member-custom-fields';
 import { SessionControls } from './session';
 import { formatSessionDeadline } from './session-deadline';
 
@@ -150,15 +146,10 @@ function PageContents({
               copy={fieldCopy}
             />
           )}
-          {view.consentHistoryIncomplete && view.customFields && (
-            <OwnConsentHistoryContinuation
-              membershipId={view.customFields.membershipId}
-              copy={fieldCopy}
-            />
-          )}
-          {view.consents && (
+          {view.customFields && (view.consents || view.consentHistoryIncomplete) && (
             <OwnConsentHistory
               snapshot={snapshot}
+              membershipId={view.customFields.membershipId}
               history={view.consents}
               locale={locale}
               copy={fieldCopy}

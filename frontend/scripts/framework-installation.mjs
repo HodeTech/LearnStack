@@ -688,7 +688,9 @@ export function frameworkInputGraph(identity, { development = false } = {}) {
     ['config', configRoot],
   ]) {
     if (!development || name !== 'ui')
-      result.push(...prefixed(`${name}/src`, subjectFiles(join(root, 'src'))));
+      result.push(
+        ...prefixed(`${name}/src`, subjectFiles(join(root, 'src'), { privateEnvironment: true })),
+      );
     result.push(
       ...prefixed(
         `${name}/scripts`,
@@ -1455,7 +1457,7 @@ function visitRestartInputs(identity, inspect) {
   }
   tree('app/src/server', join(appRoot, 'src/server'), { privateEnvironment: true });
   const sdk = packageRoot(appRoot, '@learnstack/sdk');
-  tree('sdk/src', join(sdk, 'src'), {});
+  tree('sdk/src', join(sdk, 'src'), { privateEnvironment: true });
   for (const file of ['package.json', 'pnpm-lock.yaml', '.npmrc'])
     inspect(join(frontendRoot, file), 'workspace/' + file);
 }

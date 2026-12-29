@@ -1094,6 +1094,31 @@ try {
       } finally {
         unlinkSync(alias);
       }
+      // A restart baseline can retain raw source bytes. Reject a reserved
+      // package entry before opening it, both at startup and between writes.
+      const admission = createFrameworkDevelopmentAdmission({ identity: bound });
+      for (const name of ['sdk', 'ui', 'config']) {
+        const path = join(frontendRoot, 'packages', name, 'src/.env.local');
+        put(path, 'never read as package source');
+        chmodSync(path, 0o000);
+        try {
+          denied(() => frameworkInputGraph(bound), 'private_source');
+          if (name !== 'ui')
+            denied(() => frameworkInputGraph(bound, { development: true }), 'private_source');
+          if (name === 'sdk') {
+            denied(() => frameworkDevelopmentRestartGraph(bound), 'private_source');
+            denied(
+              () => createFrameworkDevelopmentAdmission({ identity: bound }),
+              'private_source',
+            );
+            denied(admission.assert, 'private_source');
+          }
+        } finally {
+          chmodSync(path, 0o600);
+          unlinkSync(path);
+        }
+      }
+      admission.assert();
     } finally {
       unlinkSync(rootEnvironment);
     }

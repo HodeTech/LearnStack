@@ -212,6 +212,7 @@ describe('observational CI demo source checkpoints', () => {
         writeFileSync(
           join(f.root, '.env'),
           'KEYCLOAK_ADMIN=source-control-admin\nKEYCLOAK_ADMIN_PASSWORD=source-control-private\nKEYCLOAK_WEB_CLIENT_SECRET=source-control-web-private\n' +
+            'KEYCLOAK_DEMO_PASSWORD=fixture-tenant-import\nKEYCLOAK_HUB_DEMO_PASSWORD=fixture-operator-import\nKEYCLOAK_API_CLIENT_SECRET=fixture-service-import\n' +
             `KEYCLOAK_FEDERATION_ADMIN_SECRET=${randomBytes(24).toString('hex')}\n` +
             `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${randomBytes(24).toString('hex')}\n` +
             `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}\n` +

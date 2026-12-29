@@ -18,7 +18,7 @@ EXPECTED = {
     'development-event-reader.test.mjs': 16,
     'development-realm-core.test.mjs': 67,
     'development-realm-http.test.mjs': 42,
-    'development-realm-owner.test.mjs': 90,
+    'development-realm-owner.test.mjs': 95,
     'development-realm-plan.test.mjs': 93,
     'development-realm-federation.test.mjs': 33,
     'development-realm-account-removal.test.mjs': 20,

@@ -31,7 +31,7 @@ import { apiCompletionObserver } from './demo-observation.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
-import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { seedAdministrationOriginTenantIds, adoptSeedAdministrationOrigins } from './seed-admin-origins.mjs';
 import { resolveQualifiedPnpm } from '../frontend/scripts/framework-installation.mjs';
@@ -45,8 +45,10 @@ const seederDll = join(
 
 // The compiled ingress parser is unavailable until after restore and build.
 // Check the private root and optional web projection before either can be changed.
-function preflightAuditWitness(source) {
-  auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
+function preflightLocalCredentials(source) {
+  const webSource = readLocalWebProjection('.env');
+  realmCredentials(source, process.env, webSource);
+  auditWitnessEnvironment(source, parseEnv(source), process.env, webSource);
 }
 
 class DemoSetupCancellation extends Error {
@@ -311,8 +313,7 @@ export async function startDemo(mode) {
           readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
         );
       const source = pendingLocalEnvironment ?? (await readRealmEnvironmentFile(rootEnv));
-      realmCredentials(source);
-      preflightAuditWitness(source);
+      preflightLocalCredentials(source);
       await developmentBackchannelConfiguration({ source });
     }
     mkdirSync(join(repositoryRoot, '.data'), { recursive: true });
@@ -458,13 +459,12 @@ export async function startDemo(mode) {
       if (pendingLocalEnvironment !== undefined)
         createLocalDemoEnvironment(rootEnv, pendingLocalEnvironment);
       const source = await readRealmEnvironmentFile(rootEnv);
-      realmCredentials(source);
-      preflightAuditWitness(source);
+      preflightLocalCredentials(source);
       await developmentBackchannelConfiguration({ source });
       await run('node', ['scripts/public-local.mjs', 'prepare'], 'Private local preparation');
     }
     const privateSource = await readRealmEnvironmentFile(rootEnv);
-    realmCredentials(privateSource);
+    const realm = realmCredentials(privateSource, process.env, readLocalWebProjection(rootEnv));
     const backchannel = await developmentBackchannelConfiguration({ source: privateSource });
     const identityEnvironment = seedAuthorityEnvironment(privateSource);
     const rawValues = parseLocalEnvironment(privateSource);
@@ -523,6 +523,7 @@ export async function startDemo(mode) {
         timeout: 15000,
       }),
     );
+    validateRealmModel(composeModel, realm.values);
     const existingRows = (
       await compose(['ps', '--status', 'running', '--format', '{{.Service}}'], {
         capture: true,
