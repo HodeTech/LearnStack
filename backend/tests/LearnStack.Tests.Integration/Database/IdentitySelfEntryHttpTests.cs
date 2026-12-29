@@ -398,12 +398,23 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         await using var database = await IdentityPublicReadFixture.CreateAsync(parent, issuer.Issuer);
         const string CursorCanary = "private-self-cursor-canary-28bd79";
         var sink = new CursorSink(CursorCanary);
-        var traces = new ConcurrentQueue<string>();
+        // The loopback issuer also produces ASP.NET activities. The request can
+        // stop before or after the client receives its response headers.
+        var stopped = new ConcurrentDictionary<string, TaskCompletionSource>(StringComparer.Ordinal);
+        TaskCompletionSource StopSignal(string id) =>
+            stopped.GetOrAdd(id, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+        var cursorInTrace = 0;
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == "Microsoft.AspNetCore",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => traces.Enqueue(activity.OperationName + " " + string.Join(" ", activity.TagObjects)),
+            ActivityStopped = activity =>
+            {
+                if (activity.OperationName.Contains(CursorCanary, StringComparison.Ordinal)
+                    || string.Join(" ", activity.TagObjects).Contains(CursorCanary, StringComparison.Ordinal))
+                    Interlocked.Exchange(ref cursorInTrace, 1);
+                if (activity.Id is { } id) StopSignal(id).TrySetResult();
+            },
         };
         ActivitySource.AddActivityListener(listener);
         // The Microsoft.AspNetCore category overrides the default log level.
@@ -413,12 +424,13 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         var token = issuer.Token(issuer.Without("user_id", "tenant_id", "organization_id"));
         using var response = await SendAsync(client, token, Self + "/contexts?cursor=" + CursorCanary);
         await TenantAuthenticationHttpTests.Problem(response, HttpStatusCode.BadRequest, "validation_failed");
+        var correlation = TenantAuthenticationReconciliationTests.Correlation(response);
+        await StopSignal(correlation).Task.WaitAsync(TimeSpan.FromSeconds(5));
         sink.SawRedactedQuery.Should().BeTrue(
             "the real hosting logger must emit a redacted query for the self-discovery request");
         sink.SawCursor.Should().BeFalse(
             "raw cursor text is personal relationship input, including when malformed");
-        traces.Should().NotBeEmpty("the real ASP.NET request activity must be sampled by the control");
-        traces.Should().NotContain(value => value.Contains(CursorCanary, StringComparison.Ordinal),
+        Volatile.Read(ref cursorInTrace).Should().Be(0,
             "trace URL/query attributes must not reveal the self-discovery cursor either");
     }
 
@@ -604,7 +616,8 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
                 && source is ScalarValue { Value: "Microsoft.AspNetCore.Hosting.Diagnostics" }
                 && logEvent.Properties.TryGetValue("QueryString", out var query)
                 && query is ScalarValue { Value: SensitiveTokenCatalog.RedactedValue }
-                && json.Contains(Self + "/contexts", StringComparison.Ordinal))
+                && logEvent.Properties.TryGetValue("Path", out var path)
+                && path is ScalarValue { Value: string value } && value == Self + "/contexts")
                 Interlocked.Exchange(ref _redactedQuery, 1);
         }
     }
