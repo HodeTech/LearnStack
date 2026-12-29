@@ -467,9 +467,12 @@ native form. Existing assignments/grants are preserved when adding another item;
 TenantAdmin kernel removals remain unavailable. Separate forms carry independent
 unused keys, and release adoption remains a distinct deliberate action.
 
-Session controls track only the DOM identities of edited enabled forms. A localized
-unsaved-edit notice and native `beforeunload` warning remain until that edited
-form submits, or private content expires, is replaced or unmounts. Sign-out and
+Session controls track only the DOM identities of edited enabled forms. On
+initial hydration they include changes already present in the native controls.
+Reusing a control on a replacement page does not carry over its edited status.
+A localized unsaved-edit notice and native `beforeunload` warning remain until
+that edited form submits without cancellation, or private content expires,
+is replaced or unmounts. Sign-out and
 unrelated form submission do not clear another form's warning. This guard never
 copies field values into client state, storage, logs or history. Explicit session
 extension with dirty forms first asks for a localized confirmation that a failed

@@ -199,12 +199,13 @@ before starting the API.
 | Command | Purpose |
 |---|---|
 | `make help` | List available tasks. |
-| `make install` | Restore local .NET tools, backend dependencies and frontend packages, then use the repository hooks. |
+| `make install` | Enable repository hooks and restore .NET tools, backend dependencies and frontend packages. |
 | `make hooks` | Install the optional repository Git hooks. |
 | `make demo` | Build/start the seeded production sites; Ctrl+C preserves local data. |
 | `make dev` | Start the default local infrastructure. |
 | `make migrate` | Apply platform/module migrations and install or verify an explicitly configured [identity authority](docs/modules/identity/README.md#global-implementation-and-deployment). |
-| `make test` | Restore dependencies and run backend and frontend suites; Docker is required. |
+| `make test` | Restore dependencies and run backend, frontend and script checks. Requires Docker. |
+| `make test-scripts` | Check local demo setup, connection strings, CLI execution and seed administration. |
 | `make lint` | Check backend formatting, frontend lint and documentation. |
 | `make down` | Stop infrastructure while preserving its data volumes. |
 

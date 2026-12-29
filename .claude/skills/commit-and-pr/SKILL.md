@@ -50,8 +50,9 @@ move fast and `git log --grep` stays useful.
 Conventional Commits style. The allowed types are the table in
 [Git Workflow § Commits](../../../docs/standards/14-git-workflow.md#commits), and the
 scope characters, the breaking-change `!` and the length rule are the list under it. The
-`commit-msg` hook enforces them, and CI runs that same hook on every commit of the pull
-request, so a subject the hook refuses locally is refused again there.
+`commit-msg` hook enforces them. CI runs the hook in strict mode on each
+non-merge commit in the pull request and on pushes to main. Give the PR a
+compliant title because the squash subject is checked on that push.
 
 Scope:
 

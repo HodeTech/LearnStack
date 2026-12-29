@@ -48,8 +48,9 @@ node --version      # 22.23.1 (frontend/.nvmrc)
 pnpm --version      # exactly 9.12.3
 
 # Restore from the repository root. The frontend wrapper checks the actual
-# manager before dependency mutation. `make install` runs these two commands
-# after its `.env` and `hooks` prerequisites.
+# manager before dependency mutation. After preparing .env and the hooks,
+# make install runs the following commands.
+(cd backend && dotnet tool restore)
 (cd backend && dotnet restore LearnStack.slnx)
 node frontend/scripts/install-frontend.mjs
 
@@ -74,6 +75,17 @@ frontend/apps/web/scripts/
   verify-public-demo.mjs           # P02d-7 Playwright library + Lighthouse proof.
                                    # Phase 06 owns full Playwright Test/axe flows.
 ```
+
+### Development scripts and configuration
+
+From the repository root, `make test-scripts` covers the demo database grammar,
+local process ownership, seed administration and CLI aliases. Run
+`python3 scripts/run-realm-node-tests.py` for the separate realm suite.
+`python3 scripts/check-compose.py` validates the effective development and
+e2e configurations for both profiles using fixture values, without starting
+services. For the full staged secret scan, use
+`python3 scripts/scan-examples.py` with the [pinned scanner](../../../.github/CONTRIBUTING.md).
+Inspect the generated `results.sarif` locally. Never commit scanner output.
 
 ### Refresh an intentional OpenAPI contract change
 
