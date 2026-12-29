@@ -61,7 +61,7 @@ try {
     writeFileSync(output, result.outputText);
   };
   // Only the fixture copy is written. Its dependencies are the current source, not workstation build output.
-  // The production transport reads the batch ceiling from the SDK at runtime.
+  // The production transport reads batch and invitation ceilings from the SDK at runtime.
   // Compile the SDK sources into the private copy so this proof also runs from a cold checkout.
   const sdk = resolve(web, '../../packages/sdk/src');
   const sdkCopy = join(root, 'node_modules/@learnstack/sdk');
@@ -70,7 +70,11 @@ try {
     join(sdkCopy, 'package.json'),
     JSON.stringify({
       type: 'module',
-      exports: { '.': './index.js', './administration-server': './administration-server.js' },
+      exports: {
+        '.': './index.js',
+        './administration-server': './administration-server.js',
+        './invitation-entry-server': './invitation-entry-server.js',
+      },
       imports: { '#server-only': './server-marker.js' },
     }),
   );
