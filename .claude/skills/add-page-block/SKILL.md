@@ -23,7 +23,7 @@ and [17-page-builder.md](../../../docs/architecture/17-page-builder.md).
 
 ## When to use
 
-- A new **built-in primitive** block (`hero`, `rich-text`, `card-grid`, …) that
+- A new **built-in primitive** block (`hero`, `rich-text`, `image`, …) that
   every tenant might use.
 - A new **composite renderer key** (`default-card`, `content-list`, …) — these are
   code-registered renderers that tenant-defined blocks can dispatch to.
@@ -33,8 +33,8 @@ and [17-page-builder.md](../../../docs/architecture/17-page-builder.md).
 ## When not to use
 
 - A domain-specific block in code (`english.vocabulary-list`, `yoga.asana-card`).
-  Forbidden. The English tenant ships `TenantPageBlock(key="vocabulary-list")`
-  pointing at the built-in `content-list` composite; same for any other tenant.
+  For example, the English tenant could use `TenantPageBlock(key="vocabulary-list")`
+  with the `content-list` composite.
 - A breaking schema change to an existing block's `(key, version)`. Ship a new
   version (`v2`); never edit `v1` in place.
 - A block whose schema can't be expressed as JSON Schema — that's a sign the
@@ -44,7 +44,7 @@ and [17-page-builder.md](../../../docs/architecture/17-page-builder.md).
 
 | Input | Required | Description |
 |-------|----------|-------------|
-| Block key | Yes | Dotted lowercase: `hero`, `rich-text`, `course-list`. No domain prefixes. |
+| Block key | Yes | Lowercase with single interior hyphens where needed, e.g. `hero`, `rich-text`. No domain prefixes in code. |
 | Block tier | Yes | **Primitive** (code) / **Composite renderer** (code) / **Tenant block** (data). |
 | Schema version | Yes | New primitive starts at v1; tenant block also at v1. |
 | JSON Schema | Yes | The block's payload shape. |
@@ -54,15 +54,19 @@ and [17-page-builder.md](../../../docs/architecture/17-page-builder.md).
 
 ### Step 1: Pick the tier
 
-| Tier | Lives where | Authorship | When |
+Use the [Phase 06 registry rules](../../../docs/roadmap/phase-06-renderer-admin-studio.md#block-registry--one-canonical-location)
+for new keys. [Phase 04 G2](../../../docs/roadmap/phase-04-cms-media-pages.md#the-decision-register)
+owns the first block contract. Confirm the accepted locations before adding files.
+
+| Tier | Planned location | Authorship | When |
 |------|-------------|------------|------|
-| **Primitive** | C# block registry + React renderer in `frontend/apps/web/src/components/blocks/`. | LearnStack engineering. | Every tenant might use it (`hero`, `rich-text`, `image`, `cta`). |
-| **Composite renderer** | C# composite registry + React renderer (`default-card`, `content-list`, `card-grid`). | LearnStack engineering. | Tenants compose this in `TenantPageBlock` rows. |
-| **Tenant block** | `tenant_page_blocks` row (data only). | Tenant admin via Studio editor. | Tenant-specific shape (`vocabulary-list` for English, `asana-card` for yoga). |
+| **Primitive** | Phase 04 C# block registry and React renderer. | LearnStack engineering. | Every tenant might use it (`hero`, `rich-text`, `image`, `cta`). |
+| **Composite renderer** | Phase 04/06 registry and React renderer (`default-card`, `content-list`, `card-grid`). | LearnStack engineering. | Tenants compose this in `TenantPageBlock` rows. |
+| **Tenant block** | Phase 04 `tenant_page_blocks` row (data only). | Tenant admin via Studio editor. | Tenant-specific shape (`vocabulary-list` for English, `asana-card` for yoga). |
 
 > **P02d-6 G41 subset implemented — Step 3, 2026-10-10.** The first
 > ordered plain-string `default-card` views live in
-> `frontend/apps/web/src/components/public/`, with bounded unavailable fallbacks
+> [`components/public/`](../../../frontend/apps/web/src/components/public/), with bounded unavailable fallbacks
 > and no active URL sink. The wider registry and component sketches below remain
 > Phase 04/05 and Phase 06 targets. The existing key lists in
 > `src/lib/customization/` are not renderer implementations. See the
@@ -78,33 +82,24 @@ not create `packages/blocks` or the wider registry.
 #### A.1 — Author the JSON Schema
 
 ```jsonc
-// backend/src/Modules/Content/Application/PageBlocks/Hero/v1/schema.json
+// Phase 04 example: Hero v1 schema
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "required": ["heading"],
   "properties": {
     "heading": { "type": "string", "maxLength": 200 },
-    "subheading": { "type": "string", "maxLength": 400 },
-    "imageAssetId": { "type": "string", "format": "uuid" },
-    "cta": {
-      "type": "object",
-      "properties": {
-        "label": { "type": "string", "maxLength": 60 },
-        "href": { "type": "string", "format": "uri" }
-      }
-    }
+    "subheading": { "type": "string", "maxLength": 400 }
   }
 }
 ```
 
-Schemas are **immutable** after publish. A breaking change ships `v2/schema.json`;
-`v1` stays supported during the migration window.
+Preserve the published validation contract. Apply Step 5 to classify edits.
 
 #### A.2 — Register in code
 
 ```csharp
-// backend/src/Modules/Content/Application/PageBlocks/PageBlockRegistry.cs
+// Phase 04 example: primitive registration
 registry.RegisterPrimitive(
     key: "hero",
     schemaVersion: 1,
@@ -114,12 +109,11 @@ registry.RegisterPrimitive(
 #### A.3 — React renderer
 
 ```tsx
-// frontend/apps/web/src/components/blocks/hero/v1.tsx
+// Phase 04/06 example: Hero renderer
 export const HeroBlockV1: BlockRenderer<HeroPayloadV1> = ({ data }) => (
   <section className="hero">
     <h1>{data.heading}</h1>
     {data.subheading && <p>{data.subheading}</p>}
-    {data.cta && <a href={data.cta.href}>{data.cta.label}</a>}
   </section>
 );
 ```
@@ -127,7 +121,7 @@ export const HeroBlockV1: BlockRenderer<HeroPayloadV1> = ({ data }) => (
 Register the renderer:
 
 ```ts
-// frontend/apps/web/src/components/blocks/registry.ts
+// Phase 04/06 example: renderer registry
 resolver.registerPrimitive("hero", 1, HeroBlockV1);
 ```
 
@@ -143,7 +137,7 @@ Composites accept:
 - Style knobs (theme overrides).
 
 ```tsx
-// frontend/apps/web/src/components/blocks/composites/content-list.tsx
+// Phase 04/06 example: composite renderer
 export const ContentListComposite: CompositeRenderer = ({ payload }) => {
   const items = useContentEntries(payload.contentTypeKey, payload.filter);
   return (
@@ -186,14 +180,16 @@ At render time, the resolver:
 
 ### Step 5: Schema versioning
 
-`(key, schemaVersion)` is the identity of a block payload shape. Rules:
+[ADR-0013](../../../docs/decisions/0013-page-block-schema-versioning.md) pins a
+block instance to `(key, schemaVersion)` within its owning scope.
 
-- Immutable after publish.
-- Breaking change → new `(key, v+1)`. `v1` stays supported until all stored
-  instances are migrated (lazy on save in Studio; bulk migration is a platform-
-  admin operation).
-- Backward-compatible additions (optional new field) — increment `v` anyway; the
-  old `v` keeps working.
+- An optional field with a default keeps the same major. The
+  [customization model](../../../docs/architecture/32-tenant-customization-model.md#4-schema-versioning)
+  describes the `schema_revision` bump. [Phase 04 G1](../../../docs/roadmap/phase-04-cms-media-pages.md#customization-key-shape-and-immutable-schema-versions)
+  owns when and how to apply it while preserving published history.
+- A breaking change, such as a new required field, needs a new major and a
+  matching renderer. Keep the previous version while any instance references it.
+  Migrate lazily on Studio save or through an audited platform-admin bulk run.
 
 ### Step 6: Renderer-safety placeholders
 
@@ -208,6 +204,8 @@ the page.
 ### Step 7: Tests
 
 - JSON Schema validation test for the new primitive / tenant schema.
+- Check existing payloads against an additive revision and verify the old
+  renderer still handles its pinned instances after a major change.
 - Renderer snapshot test.
 - Full automated `axe-core` through Playwright belongs to
   [Phase 06](../../../docs/roadmap/phase-06-renderer-admin-studio.md), per
@@ -244,8 +242,8 @@ the page.
 
 - **Per-domain block key in code.** `english.vocabulary-list` is forbidden. Use a
   `TenantPageBlock(key="vocabulary-list")` row in the English tenant's data.
-- **Editing a published schema in place.** Bump to `v2`. The lazy + bulk migration
-  path expects `(key, v)` to be immutable.
+- **Changing the validation contract in place.** Use a new major for breaking
+  changes and follow Step 5 for compatible additions.
 - **Closing the composite registry too tightly.** Composites are the
   generalisation point. Adding a composite is normal; adding a *primitive* is
   rarer.

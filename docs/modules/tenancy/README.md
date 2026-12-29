@@ -34,6 +34,8 @@ Tenancy owns **who a request belongs to** and nothing about what they do with it
 - `TenantDomain` — a host a tenant claims, and its verification lifecycle.
 - `TenantSetting` — non-translated configuration, optionally overridden per
   organization.
+- `MembershipFieldConsent` — the append-only record of grants and withdrawals for
+  a specific Membership, field revision and purpose.
 - `TenantLocale` — the locales a tenant publishes in
   ([ADR-0008](../../decisions/0008-localization-schema.md)).
 - `TenantFeatureFlag` — the tenant's own switches, keyed by a `FeatureKeys` member whose
@@ -476,24 +478,18 @@ tracks implementation and proof.
 
 ## Entity-relationship diagram
 
-Aggregate roots in the shipped code are `Tenant`, `Organization`, `TenantDomain`,
-`TenantSetting` and `MembershipFieldConsent` — the five that implement
-`IAggregateRoot<TId>`. The Domain/Setting promotion is described below; consent
-is the independent append-only root described above. `SetTenantBrandingCommand` writes `TenantSetting`; no command
-writes `TenantDomain` yet.
-`PlatformHostMapping` and `PlatformEntitlement` are projections rather than
-aggregate roots. The accepted fixed seed-origin act writes its mapping projection
-under the Tenant owner's transaction without a second aggregate root.
+The five `IAggregateRoot<TId>` implementations are `Tenant`, `Organization`,
+`TenantDomain`, `TenantSetting` and `MembershipFieldConsent`. Each has its own
+identifier and top-level `DbSet`. `SetTenantBrandingCommand` writes `TenantSetting`.
+No command writes `TenantDomain` yet. `PlatformHostMapping` and `PlatformEntitlement`
+are projections. The fixed seed-origin act writes its mapping projection in
+the Tenant owner's transaction. Platform killswitches have no tenant relationship.
 
-**The other four split two ways, and Packet 7 settled the split.** `TenantDomain` and
-`TenantSetting` are root-shaped — a surrogate Vogen id, `AuditableEntity`, their own
-`row_version` and RLS policy, and a top-level `DbSet` on `TenancyDbContext` — so they
-are aggregate roots in their own right. `TenantLocale` and `TenantFeatureFlag` have
-composite natural keys and no id, so they cannot be `IAggregateRoot<TId>` under any
-reading: they are navigations owned by `Tenant`, with internal factories and no
-top-level `DbSet`, so every state change goes through the root, as
-[Standards 01 § Aggregate Ownership](../../standards/01-architecture-standards.md)
-requires, and a write to either bumps `Tenant.row_version`.
+`TenantLocale` and `TenantFeatureFlag` are navigations owned by `Tenant`, with
+composite natural keys and no top-level `DbSet`. Changes pass through the root
+and bump `Tenant.row_version` under
+[Standards 01 § Aggregate Ownership](../../standards/01-architecture-standards.md).
+
 [Packet 7](../../roadmap/phase-02a-kernel-tenancy.md) landed the promotion, and none of
 its three commands touches `TenantDomain`, `TenantSetting`, `TenantLocale` or
 `TenantFeatureFlag`. The first commands that do — the locale and setting commands
@@ -514,7 +510,7 @@ erDiagram
     TENANTS ||--o{ TENANT_LOCALES : "publishes in"
     TENANTS ||--o{ TENANT_SETTINGS : "configures"
     TENANTS ||--o{ TENANT_FEATURE_FLAGS : "switches"
-    TENANTS ||--o{ MEMBERSHIP_FIELD_CONSENTS : "planned tenant scope"
+    TENANTS ||--o{ MEMBERSHIP_FIELD_CONSENTS : "records consent"
     TENANTS ||--o| PLATFORM_ENTITLEMENT_CACHE : "is entitled by"
     TENANTS ||--o{ PLATFORM_HOST_TO_TENANT : "is reached at"
     ORGANIZATIONS ||--o{ TENANT_SETTINGS : "overrides"
@@ -524,8 +520,8 @@ erDiagram
 
 Text fallback, for renderers without Mermaid:
 
-- Planned consent records are independent roots; their Membership and definition IDs
-  are values, not cross-module foreign keys.
+- Consent records are independent roots. They store Membership and definition IDs
+  by value, without cross-module foreign keys.
 - `tenants` is the root. Its `id` **is** the tenant id — there is no `tenant_id`
   column, which is why its RLS policy keys on `id`.
 - `organizations.tenant_id → tenants.id`, single-column by the one written
@@ -548,6 +544,8 @@ stateDiagram-v2
     direction LR
     [*] --> Trial : provisioned
     Trial --> Active : first payment, or a plan needing none
+    Trial --> Suspended : suspended during trial
+    Trial --> Archived : ended during trial
     Active --> Suspended : billing failure, policy breach
     Suspended --> Active : resolved
     Active --> Archived : ended
@@ -559,10 +557,10 @@ Text fallback — **Tenant lifecycle**:
 
 - `Trial` on provisioning; `Active` on first payment, or immediately for a plan
   needing none.
-- `Active ⇄ Suspended` — billing failure or policy breach suspends; resolution
-  restores.
-- `Archived` from either, and it is terminal **for serving**: rows are retained
-  for audit and retention obligations, never served.
+- Both `Trial` and `Active` can move to `Suspended`. Resolution takes a
+  suspended tenant to `Active`.
+- `Trial`, `Active` and `Suspended` can all move to `Archived`. This state is
+  terminal. Rows remain for audit and retention obligations and are never served.
 
 ```mermaid
 stateDiagram-v2
@@ -668,28 +666,35 @@ The `default_organization_id` update is separate because the composite foreign
 key has nothing to reference until the organization exists; `MATCH SIMPLE` skips
 the check while the column is null, which is what makes the ordering legal.
 
-### Primary integration-event flow: host mapping changed
+### Primary integration-event flow: tenant created
 
 ```mermaid
 sequenceDiagram
-    participant Hub as Hub (02c)
-    participant API as /api/internal/tenants/{id}/host-mappings
-    participant D as TenancyDbContext
-    participant O as outbox_messages
-    participant C as CachedHostToTenantResolver
-
-    Hub->>API: PUT host mappings
-    API->>D: upsert platform_host_to_tenant
-    API->>O: enqueue learnstack.hub.custom-domain.activated
-    Note over O,C: same transaction — the outbox IS the boundary
-    O-->>C: invalidate the resolver cache entry
+    participant T as Tenancy
+    participant DB as PostgreSQL
+    participant D as Outbox and delivery workers
+    participant C as Customization
+    T->>DB: Save tenant, default organization and back-reference
+    T->>DB: Enqueue TenantCreatedIntegrationEventV1 and write MUST audit
+    T->>DB: Commit provisioning
+    D->>DB: Accept committed event for both subscriptions
+    loop Each subscription independently
+        D->>DB: Claim inbox entry
+        D->>C: Initialize the selected default
+        C->>DB: Create only if untouched
+        D->>DB: Commit inbox and any effect with its audit
+    end
 ```
 
-Text fallback — **host mapping changed**: the Hub `PUT`s host mappings to
-`/api/internal/tenants/{id}/host-mappings`; the endpoint upserts
-`platform_host_to_tenant` and enqueues `learnstack.hub.custom-domain.activated`
-into `outbox_messages` **on the same transaction** — the outbox row is the
-boundary — and the dispatched event invalidates the resolver's cache entry.
+Provisioning commits the completed tenant, audit and outbox row together. The
+[subscriptions](#integration-event-catalogue) initialize the built-in content
+type and taxonomy independently. Each delivery commits its inbox entry and any
+resulting Customization change and audit together.
+
+### Host mapping changes (planned, Phase 02c)
+
+[Phase 02c](../../roadmap/phase-02c-hub-foundation.md) owns the Hub push of host
+mappings and invalidation of stale resolver entries.
 
 `IHostToTenantResolver` **never calls the Hub**: an anonymous page load must not
 depend on a control plane being reachable
@@ -701,14 +706,14 @@ resolver reads `platform_host_to_tenant` and nothing else.
 ```mermaid
 flowchart LR
     subgraph Tenancy
-        DOM[Domain<br/>4 aggregate roots]
-        CON[Application.Contracts<br/>6 write commands, 4 seed queries,<br/>locale eligibility and typed settings]
+        DOM[Domain<br/>5 aggregate roots]
+        CON[Application.Contracts<br/>Commands, queries and read contracts]
         APP[Application<br/>Handlers and validators,<br/>write and read ports]
-        INF[Infrastructure<br/>TenancyDbContext,<br/>4 write stores and filtered readers]
+        INF[Infrastructure<br/>TenancyDbContext,<br/>Stores and filtered readers]
     end
     SK[SharedKernel<br/>TenantId, OrganizationId, IUnitOfWork]
     CORE[Core Infrastructure<br/>TenantScopedDbContext]
-    PG[(PostgreSQL<br/>9 tables, RLS)]
+    PG[(PostgreSQL<br/>10 tables, RLS)]
     HUB[Hub adapters<br/>IEntitlementProvider, IHubTenantSync]
     OTHER[Other modules]
 
@@ -723,14 +728,12 @@ flowchart LR
     OTHER -.->|application contract only| CON
 ```
 
-Text fallback — **components**: Tenancy is four assemblies — `Domain` (the
-`Tenant`, `Organization`, `TenantDomain` and `TenantSetting` roots),
-`Application.Contracts` (six write commands, four contextual seed queries and locale
-eligibility and typed settings), `Application` (handlers, validators and module-owned
-persistence ports)
-and `Infrastructure` (`TenancyDbContext`, four write stores and filtered readers).
-The stores implement `ITenantWriteStore`, `IOrganizationWriteStore`,
-`ITenantSettingWriteStore` and `IPlatformHostMappingStore`; the context maps nine tables.
+The four assemblies separate the five [roots](#entity-relationship-diagram)
+in `Domain` from the commands, queries and read contracts in
+`Application.Contracts`. [Seed admission](permissions.md) covers seven writes and
+four verification queries. `Application` holds handlers, validators and
+persistence ports. `Infrastructure` implements the stores and filtered readers.
+`TenancyDbContext` maps ten tables.
 `Domain` depends on `SharedKernel` for `TenantId`,
 `OrganizationId` and `IUnitOfWork`; `Application` on `Domain`; `Infrastructure`
 on `Application`, on core `LearnStack.Infrastructure` — where

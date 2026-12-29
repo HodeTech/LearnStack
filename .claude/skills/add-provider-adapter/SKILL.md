@@ -11,12 +11,9 @@ description: >
   network. DO NOT USE FOR: the Dapr building-block ports (`IEventBus`,
   `ICacheService`, `ISecretProvider`) — those are wired by
   [wire-cross-cutting-foundation](../wire-cross-cutting-foundation/SKILL.md)
-  and their resilience is handled by Dapr's runtime, not Polly; the four
-  Hub HTTPS endpoints (`IEntitlementProvider`, `IUsageReporter`,
-  `IHubTenantSync`) which have their own contractual mTLS + HMAC wrapper
-  per [ADR-0019](../../../docs/decisions/0019-learnstack-hub.md); or adapters
-  for in-process pure libraries (e.g. a JSON serializer) — no resilience
-  needed.
+  with Dapr runtime resilience on activation. The Hub HTTPS surface has its
+  own named adapters under [ADR-0034](../../../docs/decisions/0034-hub-contract-surface-invariant.md).
+  Exclude pure in-process libraries such as JSON serializers too.
 ---
 
 # Adding a provider adapter
@@ -61,9 +58,11 @@ the canonical wiring per
   building blocks, handled by
   [wire-cross-cutting-foundation](../wire-cross-cutting-foundation/SKILL.md).
   Dapr's runtime provides retry + DLQ + circuit-breaker semantics already.
-- The Hub HTTPS contract surface (`IEntitlementProvider`, `IUsageReporter`,
-  `IHubTenantSync`) — those use the dedicated mTLS + signed JWT + HMAC
-  wrapper per [ADR-0019](../../../docs/decisions/0019-learnstack-hub.md).
+- [ADR-0034](../../../docs/decisions/0034-hub-contract-surface-invariant.md)
+  governs the Hub HTTPS surface. `IEntitlementProvider` exists with
+  `NullEntitlementProvider` as its default. [Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md)
+  owns the Hub integration, including `IUsageReporter`, `IHubTenantSync`
+  and the mTLS, signed JWT and HMAC contract. These two ports are planned.
 - Pure in-process integrations (a JSON converter, a hash function) — no
   network call, no resilience needed.
 - Trivial single-method clients that wrap a static method — write a static
@@ -74,7 +73,7 @@ the canonical wiring per
 | Input | Required | Description |
 |-------|----------|-------------|
 | Port name | Yes | `liveclass`, `payment`, `storage`, `search`, `notifications`, … . Used as the `appsettings.Resilience:<portName>:` section key. |
-| Port interface | Yes | `ILiveClassProvider`, `IPaymentProvider`, etc. Lives in `LearnStack.SharedKernel.Abstractions.<Area>`. |
+| Port interface | Yes | `ILiveClassProvider`, `IPaymentProvider`, etc. Lives in `LearnStack.SharedKernel.<Area>`. |
 | Adapter class | Yes | Concrete implementation in `LearnStack.Infrastructure.<X>`. |
 | SDK package | Yes | The upstream client SDK. |
 | `ProviderException` subclass | Yes | `LiveClassProviderException`, `PaymentProviderException`, `StorageProviderException`, etc. Subclass of `LearnStackException`. |
@@ -83,7 +82,9 @@ the canonical wiring per
 
 ### Step 1: Declare the port interface in `SharedKernel`
 
-In `LearnStack.SharedKernel.Abstractions.<Area>/I<Port>Provider.cs`:
+Use `backend/src/LearnStack.SharedKernel/<Area>/I<Port>Provider.cs`.
+See [IEntitlementProvider](../../../backend/src/LearnStack.SharedKernel/Entitlements/IEntitlementProvider.cs)
+for the directory convention. The LiveKit example is a future port.
 
 ```csharp
 public interface ILiveClassProvider

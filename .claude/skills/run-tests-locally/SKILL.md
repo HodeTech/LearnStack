@@ -185,7 +185,7 @@ Common failure shapes:
 | Empty result where rows should exist | No `app.tenant_id` on this transaction, or the wrong one — RLS working as designed. Set it with `SchemaQueries.SetTenantAsync` as the transaction's first statement. |
 | `relation "<table>" does not exist` | Migration didn't apply; check the module's `Persistence/Migrations`. |
 | Docker container fails to start | Check Docker connectivity, image availability and the fixture's startup error. Testcontainers maps PostgreSQL to a random host port; a separate local 5432 listener is not a collision. |
-| `password authentication failed` | The four roles are provisioned by the fixture from `infra/compose/postgres-init/02-create-roles.sql`; a failure there fails the fixture, not one test. |
+| `password authentication failed` | Database roles are provisioned by the fixture from `infra/compose/postgres-init/02-create-roles.sql`; a failure there fails the fixture, not one test. |
 
 ### Step 6: Run frontend tests
 
@@ -395,12 +395,12 @@ make install
 # The `backend` job — build with warnings as errors, then the Docker-free half
 (cd backend && CI=true dotnet build LearnStack.slnx --no-restore --configuration Release)
 (cd backend && dotnet test --configuration Release LearnStack.slnx \
-  --no-restore --no-build --configuration Release \
+  --no-restore --no-build \
   --filter "Requires!=Docker" --logger trx)
 
 # The complete Docker complement; CI requires both native/ordinary partitions
 (cd backend && dotnet test --configuration Release LearnStack.slnx \
-  --no-restore --no-build --configuration Release \
+  --no-restore --no-build \
   --filter "Requires=Docker" --logger trx)
 ```
 

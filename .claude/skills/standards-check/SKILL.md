@@ -109,8 +109,8 @@ Walk every item in [CLAUDE.md § Hard rules](../../../CLAUDE.md) and
   `IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync`. Nothing else
   holds a Hub client; nothing resolves a host by calling the Hub. Adding an
   endpoint still needs an ADR — it is a cross-repository contract.
-- [ ] **Three deployment modes, one binary.** Module code never branches on
-  `DeploymentMode`.
+- [ ] **One binary.** Only the composition root selects implementations by
+  `DeploymentMode`. Modules never branch on it.
 
 Things to never do (forbidden — block the change if any tripped):
 
@@ -123,7 +123,7 @@ Things to never do (forbidden — block the change if any tripped):
 - [ ] Introduce a 5th cross-module communication mechanism.
 - [ ] Add domain-specific code (CEFR, exam, English placement, kyu/dan,
   asana, code-challenge, …) to any module.
-- [ ] Add a 5th Hub HTTPS endpoint without an ADR.
+- [ ] Add any Hub HTTPS endpoint without an ADR.
 - [ ] Call Hub endpoints outside the dedicated adapters
   (`IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync`).
 - [ ] Inject `IConnectionMultiplexer` / `IDistributedCache` /
@@ -148,7 +148,7 @@ For each applicable standard, run the listed checks. Skip standards whose
 domain the diff doesn't touch.
 
 #### `00-principles.md`
-- [ ] Change does not violate any of the 15 principles. Particularly:
+- [ ] Check the [engineering principles](../../../docs/standards/00-principles.md), especially
   Core Stays Generic (1), Tenant Isolation Is a Boundary Condition (2),
   Modules Talk Through Contracts (3), Providers Are Adapters (4), Explicit
   Over Implicit (5), Single Source of Truth (14).
@@ -288,24 +288,22 @@ domain the diff doesn't touch.
   it. Follow [Security 11](../../../docs/standards/11-security.md#native-scope-and-global-self-admission)
   and distinguish Accepted extension from qualified runtime.
 - [ ] Secrets via `ISecretProvider`; no plaintext in source / `appsettings`.
-- [ ] Secure headers set (HSTS, CSP, COOP, CORP). **Not enforced yet:** nothing sets
-  them today, and the
-  [standards index](../../../docs/standards/README.md#honest-status-today) row for
-  Security Standards carves § Transport and § HTTP Headers out to
-  [Phase 11](../../../docs/roadmap/phase-11-production-hardening.md#security), so a
-  missing header is not a failure until that phase sets them.
+- [ ] Check transport and response headers against [Security Standards](../../../docs/standards/11-security.md)
+  and the [enforcement status](../../../docs/standards/README.md#honest-status-today)
+  for the surface under review. Distinguish API responses from web documents.
 - [ ] File-upload validation (MIME sniff, size, EXIF strip, scoped key).
 - [ ] Two-realm separation enforced.
 
 #### `12-infrastructure.md`
 - [ ] Container hygiene (pinned base image, non-root, read-only FS where
   feasible, dropped caps).
-- [ ] Deployment-mode composition correct (Development / SaaS / Dedicated /
-  SelfHosted).
+- [ ] Check composition for `Development`, `SaaS`, `Dedicated`, `SelfHostedOnline`
+  and `SelfHostedAirGapped` against [current support](../../../docs/architecture/25-deployment-models.md#supported-today-versus-prepared-seam).
 - [ ] Migrations run as a separate job before app start.
 
 #### `13-documentation.md`
-- [ ] ADR template followed (Decision Drivers + Considered Options).
+- [ ] ADR template followed (Decision Drivers + Considered Options). For a
+  lifecycle transition, verify the [status and disclosure rules](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
 - [ ] Standards have `Derives from:` header.
 - [ ] Diagrams in Mermaid with text fallback.
 - [ ] Glossary updated for new project-specific terms.

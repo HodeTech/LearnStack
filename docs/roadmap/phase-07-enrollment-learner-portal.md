@@ -273,7 +273,8 @@ consumes the stream for reporting.
   completed, and course access granted / revoked
   ([18-audit-coverage.md](../standards/18-audit-coverage.md)). Per
   [ADR-0033](../decisions/0033-audit-durability-model.md) those rows are durable intent
-  written inside the same transaction as the business change. A granted course access whose
+  written inside the same transaction as the business change. A
+  granted course access whose
   audit row was silently dropped is precisely the failure ADR-0033 exists to prevent.
 
 ## Deliverables
@@ -306,7 +307,7 @@ consumes the stream for reporting.
   session with the same instructor. Only the course-linked evidence can count
   toward the course rule. Cancelling either leaves the other path intact.
 - Course progress is calculated by evaluating the tenant's active
-  `TenantCompletionRule`, not by code in the Progress module.
+  `TenantCompletionRule` through the shared evaluator.
 - Both seed tenants exercise this path, and the English school's completion rule differs
   in shape from the yoga studio's — the same code path produces two different verdicts
   from two different rows.
@@ -325,7 +326,8 @@ consumes the stream for reporting.
 - **Confusing access with fulfillment.** Enrollment applies the course-grant
   contract. Scheduling confirms the session reservation. The attributed commerce
   event records the reason for each action while the delivery owner records its outcome.
-- **Storing progress only as frontend state.** Progress that lives in the browser is lost
+- **Storing progress only as frontend state.** Progress that lives
+  in the browser is lost
   on a device change and cannot drive a completion rule or a report.
 - **Leaving lesson content access control to the public renderer.** The renderer mirrors
   authorization; the API enforces it. A content endpoint that trusts the caller's route

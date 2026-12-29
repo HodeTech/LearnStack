@@ -1,7 +1,7 @@
 # 15 — Performance Standards
 
 **Status:** Active
-**Derives from:** [ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (initial budgets in [04-technical-architecture.md § Performance Budgets](../architecture/04-technical-architecture.md)), [ADR 0005 — Live Classroom Media Stack](../decisions/0005-live-classroom-media-stack.md) (classroom join + bandwidth budgets).
+**Derives from:** [ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (initial budgets in [04-technical-architecture.md § Performance Budgets](../architecture/04-technical-architecture.md)), [ADR-0005 — Live Classroom Media Stack](../decisions/0005-live-classroom-media-stack.md) (classroom join + bandwidth budgets).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md); P02d-5's bounded
 caller and dynamic/no-store policy derive from
@@ -93,7 +93,9 @@ owns that boundary under ADR-0052.
 
 ### Background Work
 
-- Anything > 200 ms server time that does not need to block the response is moved to a Hangfire job.
+- Schedule non-blocking work exceeding 200 ms of server time as a typed
+  [background job](20-infrastructure-stack.md#background-jobs-and-hangfire)
+  through `IBackgroundJobScheduler`.
 - Job duration p95 monitored; jobs > 30 s have a long-running designation and a dedicated queue.
 - Long-running jobs are checkpointable / resumable when possible.
 
@@ -114,8 +116,11 @@ owns that boundary under ADR-0052.
 
 ### Bundle Size
 
-- Initial JS payload on a public route: < 200 decimal KB (`< 200000` bytes),
-  measured using [ADR-0056's normalized source scope](../decisions/0056-public-demo-browser-and-lighthouse-enforcement.md#normalized-initial-javascript-gzip-size).
+- Keep initial JavaScript on every public route strictly below 200,000 bytes
+  using [ADR-0056's normalized gzip measurement](../decisions/0056-public-demo-browser-and-lighthouse-enforcement.md#normalized-initial-javascript-gzip-size).
+  CI enforces this on each seeded run. At 200,000 bytes the budget already
+  fails. Above 250,000 bytes the separate ADR requirement in [Forbidden](#forbidden)
+  also applies. An ADR for the larger bundle alone cannot waive the CI budget.
 - Studio routes may exceed this; budget reviewed per route.
 - Lazy load below-the-fold blocks and modals.
 - Code-split heavy client libraries (rich-text editor, video player) via `dynamic(...)`.
@@ -184,7 +189,7 @@ Tests run against staging weekly and before a major launch.
 
 - Adding a route without a pagination cap.
 - Adding a list endpoint without an index supporting it.
-- Shipping a public route bundle > 250 KB gzipped without an ADR.
+- Shipping a public route above 250,000 [normalized gzip bytes](#bundle-size) without an ADR.
 - Calling external providers inside a database transaction.
 - Loading whole tables into memory ("just to filter in code").
 - Building dashboards that query without `tenant_id` as the first WHERE column.

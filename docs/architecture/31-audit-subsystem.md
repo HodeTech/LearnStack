@@ -986,45 +986,14 @@ Key invariants enforced by the shared lifecycle:
 
 ## 6. Pipeline order
 
-MediatR pipeline behaviors are registered in this order by
-`LearnStack.Application.Pipeline.MediatRPipelineRegistration`, which feeds the list below
-to MediatR one `AddBehavior` at a time and which
-`MediatR_Pipeline_Order_Matches_Canonical_Sequence` reflects on:
+[Cross-Cutting Concerns](33-cross-cutting-concerns.md#2-mediatr-pipeline-order)
+describes the full order.
+`MediatR_Pipeline_Order_Matches_Canonical_Sequence` verifies the registration.
 
-```csharp
-public static IReadOnlyList<Type> CanonicalBehaviorOrder { get; } =
-[
-    typeof(ValidationBehavior<,>),
-    typeof(LoggingBehavior<,>),
-    typeof(AuditLogBehavior<,>),
-    typeof(TenantContextBehavior<,>),
-    typeof(AuthorizationBehavior<,>),
-    typeof(TransactionBehavior<,>),
-    typeof(OutboxFlushBehavior<,>),
-    // Step 8 (the handler) is resolved by MediatR itself.
-];
-```
-
-Effective execution order (outer → inner):
-
-```
-Request
-  → Validation        (reject before any work; FluentValidation)
-  → Logging           (request scope; correlation id)
-  → AuditLog          (classifies; rejects an unclassified operation)
-  → TenantContext     (assert tenant_id resolved)
-  → Authorization     (resource-scoped checks beyond endpoint-level [Authorize])
-  → Transaction       (begin transaction; SET LOCAL app.tenant_id; commit/rollback)
-  → OutboxFlush       (producer enrollment/invariant guard; P02b-1 Step 2)
-  → Handler           (business logic)
-```
-
-**The order did not change, and does not need to.** `AuditLogBehavior` still sits outside
-`TransactionBehavior`, which is exactly why its *own* write cannot be the durable one. The
-durable MUST-class row is written by its `TransactionExecutionCoordinator` on the
-owning frame, from intents declared by `AuditExecutionCoordinator`. The decision
-travels inward
-through the pipeline; the commit outcome travels back out.
+`AuditLogBehavior` wraps `TransactionBehavior`. The outer
+`AuditExecutionCoordinator` declares intents. On the owning frame,
+`TransactionExecutionCoordinator` writes the MUST-class rows before commit.
+The commit outcome returns to the outer behavior for reconciliation.
 
 The current request adapter selects the existing public-read mode and delegates
 entry/completion to the common coordinator:
@@ -1164,7 +1133,7 @@ public sealed class AuditEntry            // NOT AuditableEntity — append-only
     // mapping it into every module's DbContext would need SharedKernel to reference the
     // Audit module (ADR-0033 § Implementation Notes). What the type is for is the model —
     // the query filter, the isolation sweep and the migration — and the read side the
-    // Phase 03 admin API projects from.
+    // planned Phase 06 Studio API projects from.
     private AuditEntry() { }
 }
 ```
@@ -1356,15 +1325,10 @@ CREATE INDEX ix_audit_log_tenant_id_tenant_level_person_reference
 **Nine secondary indexes.** The seven baseline indexes above are joined by the
 [two partial subject export indexes](../modules/audit/README.md#subject-data-export). The canonical template carries
 `ix_<table>_tenant_id_organization_id` so the organization arm of the policy has an
-index to read. This table does not take it. Every read the admin API issues is
-tenant-scope — `audit.event.read` is a Tenant-scope permission
-([§ 11](#11-querying-audit-log)) — so the arm that fires is
-`current_setting('app.scope') = 'tenant'`, which no index serves, and the indexes above
-all lead with a column those queries filter on. Such an index on a high-volume
-append-only table is a write cost paid on every row for a predicate arm the shipped
-readers do not take. Phase 03's admin API is the place to revisit it, against a measured
-plan rather than this paragraph. The three P03-10 indexes serve the subject data-request
-statements, measured in the
+index to read. This table omits that index to avoid an extra write per row.
+Revisit the decision in Phase 06 with measured plans for tenant-wide and
+organization-scoped [Studio queries](#11-querying-audit-log). P03-10's
+data-request query plans are measured in the
 [Audit module's performance budget](../modules/audit/README.md#performance-budget). The
 person-reference indexes order the keyed rows rather than index the person: under the
 row policy PostgreSQL applies a non-leakproof qual, and every JSON operator is one, only
@@ -1773,7 +1737,10 @@ each declared path has a canary that proves the executor redacts it.
 
 ## 11. Querying audit log
 
-The Audit module's admin API exposes:
+[Phase 06](../roadmap/phase-06-renderer-admin-studio.md) owns the protected
+Studio reader. These are candidate routes. Administrative export has a
+separate activation decision and differs from the delivered
+[subject data export](../modules/audit/README.md#subject-data-export).
 
 ```
 GET    /api/v1/audit/events                        — paged list with filters
@@ -1805,10 +1772,9 @@ the module's own matrix rather than here: `audit.config.read`, `audit.config.wri
 [Phase 06](../roadmap/phase-06-renderer-admin-studio.md)'s Studio editor needs and which
 narrow a SHOULD or a MAY without ever removing a MUST.
 
-The registry that makes all of these enforceable lands with the Identity module in
-[Phase 03](../roadmap/phase-03-identity-admin.md); Packet 9 forward-declares them in
-[docs/modules/audit/permissions.md](../modules/audit/permissions.md), which is the
-module's authoritative matrix.
+The [Audit permission matrix](../modules/audit/permissions.md) records these
+forward declarations. Phase 03 supplies the registry infrastructure. Phase 06
+must approve scope, registration and admission before exposing an operation.
 
 ## 12. Hub-side audit stream
 

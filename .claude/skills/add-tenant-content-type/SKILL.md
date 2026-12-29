@@ -120,17 +120,13 @@ Rules of thumb:
 - The `x-taxonomy` you name has to exist **before** the content type that references
   it — any revision of it, published or not. Register the taxonomy first.
 
-> **Open in Phase 02d.** Nothing above gives a field a display order or a label in each
-> of the tenant's locales: `json_schema` is `jsonb`, which keeps no key order, and the
-> profile collects only the three extensions listed. How a content type carries order,
-> labels and a composite's field roles, which composite draws a lesson, which primitives
-> the phase implements and how a type with no primitive row maps are G18. Which URL
-> schemes a field may hold is G19: validation constrains structure, not schemes, and
-> `format: "uri"` admits `javascript:`.
-> [Phase 02d's decision register](../../../docs/roadmap/phase-02d-walking-skeleton.md#the-decision-register)
-> holds both, and the pass that closes each edits this note with its answer. G18's row
-> records why it closes before the seed publishes a content type: a later answer needs
-> successor revisions.
+> **Public lesson presentation.** [ADR-0051](../../../docs/decisions/0051-ordered-text-card-presentation.md)
+> adds optional root `x-fields` for ordered fields with localized labels.
+> The broader schema above illustrates registration only. For a rendered
+> `default-card`, use the admitted plain-string subset and the shipped
+> [seed examples](../../../backend/src/LearnStack.Tools.Seeder/SeedData.cs).
+> Render labels and values as escaped text. A URI format alone cannot authorize
+> an active link or media source.
 
 ### Step 2: Register it through the command
 
@@ -181,41 +177,31 @@ did not happen.
 
 ### Step 3: Revise it — additively or breakingly
 
-**Today, both paths are a second `RegisterTenantContentTypeCommand`.** Packet 8
-ships two commands per aggregate, register and publish; `ReviseSchema` exists on
-the aggregate and no command reaches it, and the editor that would decide which
-path you are on lands in
-[Phase 04](../../../docs/roadmap/phase-04-cms-media-pages.md). So a new
-`schema_version` is registered and published like the first, and an additive
-revision waits for that editor rather than being faked with a breaking one.
+Register and publish a new major with the commands in Step 2 for a breaking
+change. `ReviseSchema` is draft-only. Wait for the Phase 04 decision before
+implementing additive revisions of published schemas.
 
 | Change | Path |
 |---|---|
 | New optional field, widened enum, added facet | `schema_revision` within the same `schema_version` — Phase 04 |
 | Removed field, narrowed type, new required field, tightened enum | New `schema_version` — available now |
 
-The two are not interchangeable, and the editor decides which one you are on by
-diffing your submission against the current revision — it refuses an additive
-claim that removes or narrows anything
-([Phase 04 § Customization Key Shape](../../../docs/roadmap/phase-04-cms-media-pages.md)).
+[Phase 04 G1](../../../docs/roadmap/phase-04-cms-media-pages.md#customization-key-shape-and-immutable-schema-versions)
+owns the server-side diff and revision lifecycle. Preserve existing pins.
 
 `(tenant_id, key, schema_version)` identifies one revision; the partial index
 `UNIQUE (tenant_id, key) WHERE status = 'Active' AND deleted_at IS NULL` keeps at most one live
-definition per concept. Existing entries pin their `schema_version` at creation,
-so a breaking revision never invalidates a stored entry — it just stops being the
-one new entries are written against.
+definition per concept. Existing lessons retain their pinned version.
 
 ### Step 4: Read it back — from [Phase 02d](../../../docs/roadmap/phase-02d-walking-skeleton.md)
 
-**There is no read path yet**, and the module spec is the single record of that:
-the projection and its generation-keyed cache land with their first consumer in
-Phase 02d. Today a definition is read back through the store the write path uses,
-or through SQL in a test.
-
-When it lands, the runtime reads through the module's query, which serves from the
-generation-keyed cache and falls back to one indexed query per tenant per
-definition set. There is **no** compiled-validator cache — compiling is measured
-cheaper than evaluating, so the adapter compiles per call
+Use `ICustomizationDefinitionProjectionReader` for batched display reads
+through the [generation-keyed projection](../../../docs/modules/customization/README.md#primary-read-flow-resolving-a-tenants-shapes).
+Writers use the uncached `IExactCustomizationDefinitionReader` with a binding
+purpose and an exact revision. A new binding needs an Active definition.
+An existing lesson can still use its Deprecated pin. See the
+[write contract](../../../docs/modules/customization/README.md#p02d-2-accepted-exact-write-contract).
+The adapter compiles per call
 ([ADR-0043 § 6](../../../docs/decisions/0043-customization-payload-validation.md)).
 
 Nothing is schema-validated on the read path. That is deliberate and it is what
@@ -234,9 +220,10 @@ For a demo or fixture tenant:
 
 Steps about **content entries** — writing one per type and rejecting one — belong
 to [Phase 04](../../../docs/roadmap/phase-04-cms-media-pages.md), which brings
-`ContentEntry`. There is nothing to validate an instance against a stored schema
-from today, and `IJsonSchemaValidator.ValidateInstance` has no production caller
-yet.
+`ContentEntry`. Today `IJsonSchemaValidator.ValidateInstance` checks lesson
+translation bodies in `AddLessonTranslationCommandHandler` and custom-field
+values in `CustomFieldFormProfile`. Test valid and invalid instances against
+their exact schema.
 
 Isolation tests connect as **`learnstack_app`**. A test running as
 `learnstack_migration` or a `BYPASSRLS` role passes with every policy inert and

@@ -1,9 +1,8 @@
 # Phase 12: Hub Marketplace (pointer, optional, post-MVP)
 
-> **Pointer document.** The authoritative plan for the marketplace lives in the
-> **`learnstack-hub`** repository at `docs/roadmap/hub-marketplace.md`. The listing
-> aggregates, bundle format, sandbox validator, publisher and consumer flows, and the
-> operator review queue are Hub concerns and are described there. This file records why
+> **Pointer document.** The [Hub marketplace plan](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/hub-marketplace.md)
+> owns listing aggregates, the bundle format, sandbox validation, publishing,
+> installation and the operator review queue. This file records why
 > the slot exists, where the LearnStack boundary falls, and what would start the work.
 
 ## Goal
@@ -44,8 +43,8 @@ customization bundles for institutions, with the Hub trigger below.
 - **Whether a published bundle counts as tenant content under ADR-0034's first
   invariant is unresolved, and it blocks the track.** A listing is authored by a
   tenant, describes that tenant's product, and may carry sample fixtures drawn from
-  that tenant's data. The Hub repository's `hub-marketplace.md` § The unresolved
-  collision with ADR-0034 states the three candidate answers — metadata-in-Hub with
+  that tenant's data. The [Hub decision point](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/hub-marketplace.md#the-unresolved-collision-with-adr-0034)
+  identifies three candidate answers — metadata in the Hub with
   the body outside, a separate service, or a narrow amendment — and requires an
   accepted ADR before any code. That is the same ADR named in the bullet above; it
   answers where listings live, not merely how they are installed.
@@ -55,8 +54,8 @@ customization bundles for institutions, with the Hub trigger below.
 The first iteration is **free-only** — no listing fees, no per-install pricing. Paid
 listings, revenue splits and payout mechanics are **not on this roadmap at all**. They
 enter it only if production usage produces evidence that tenants want to sell
-customization bundles, at which point they are scoped in the Hub repository's
-`docs/roadmap/hub-marketplace.md` alongside the rest of the marketplace design.
+customization bundles. The [Hub pricing plan](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/hub-marketplace.md#pricing)
+owns that decision.
 
 ## Trigger
 

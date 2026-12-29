@@ -136,5 +136,9 @@ later should be made explicit before implementation begins.
 
 ## Phase Exit Decision
 
-Implementation can begin when the core product definition, technology choices, and high-level roadmap are accepted.
+Implementation can begin when the core product definition, technology choices,
+and high-level roadmap are accepted.
+
+This historical exit records the approval to begin implementation. The
+[completion criteria](#completion-criteria) identify the decisions behind it.
 

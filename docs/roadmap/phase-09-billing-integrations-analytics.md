@@ -101,7 +101,8 @@ events for a different order, seller or provider environment.
 Phase 09a owns central marketplace order, refund, dispute, payable and payout state.
 Institution storefronts retain their Phase 09 orders. The same purchase has one
 authoritative order and a standalone session is fulfilled by the accepted scheduling
-handoff rather than by a course grant. Exercise the enduring references for reconciliation
+handoff rather than by a course grant. Exercise the enduring
+references for reconciliation
 through the payment boundary. Complete only the provider capabilities that the pilot
 uses before checkout. Broader storefront, integration, analytics and search deliverables
 have independent exits.
@@ -419,7 +420,8 @@ above. [Phase 09a](phase-09a-course-marketplace-pilot.md) consumes the payment h
 [Phase 10](phase-10-english-learning-mvp.md) consumes storefront commerce when the
 showcase selects that flow.
 
-If the Meilisearch trigger has **not** fired by the end of this phase — search quality on
+If the Meilisearch trigger has **not** fired by the end of this
+phase — search quality on
 PostgreSQL FTS is adequate for every live tenant — then the correct exit is to ship the
 ADR-0012 Amendment and the topology decision, leave the adapter unwritten, and record
 the trigger as still pending in

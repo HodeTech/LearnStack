@@ -35,12 +35,18 @@ Configuration differences are explicit and documented.
 
 ## Deployment Modes
 
-LearnStack ships in three production deployment models per
-[ADR-0020](../decisions/0020-triple-deployment-hybrid-license.md) plus a local
-development mode:
+[ADR-0020](../decisions/0020-triple-deployment-hybrid-license.md) defines three
+production models. Self-Hosted has online and air-gapped variants, giving five
+`DeploymentMode` values including local development.
 
-| Mode | Owner of infra | Hub presence | Entitlement source |
-|------|----------------|--------------|--------------------|
+**Target wiring.** Every mode currently registers `NullEntitlementProvider`.
+[Demand-Gated Building Blocks](20-infrastructure-stack.md#demand-gated-building-blocks)
+owns the activation triggers. See
+[Deployment Models](../architecture/25-deployment-models.md#supported-today-versus-prepared-seam)
+for current readiness.
+
+| Mode | Owner of infra | Target Hub presence | Target entitlement source |
+|------|----------------|---------------------|---------------------------|
 | `Development` | Developer workstation | none | `NullEntitlementProvider` |
 | `SaaS` | LearnStack vendor | Yes (multi-tenant Hub instance) | `HubEntitlementProvider` (HTTPS) |
 | `Dedicated` | LearnStack vendor on a tenant-isolated cluster | Yes (Hub points at that cluster) | `HubEntitlementProvider` (HTTPS) |
@@ -49,7 +55,7 @@ development mode:
 
 The application code is the same binary across all five modes; selection happens at
 the composition root via `DeploymentMode`. See
-[20-infrastructure-stack.md](20-infrastructure-stack.md) § Composition Root for the
+[Composition Root](20-infrastructure-stack.md#composition-root-and-deployment-mode) for the
 adapter table.
 
 ## Local Infrastructure (Docker Compose)
@@ -86,10 +92,10 @@ otel-collector          # Phase 11 (Production hardening — observability stack
   not start and `make dev-gated` does, and nothing the backend runs today calls them
   ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md#the-gated-set)).
 - CI runs the same image tags as developers.
-- `.env.example` is the source of truth for required env vars; secrets in real
-  environments come from Vault via `ISecretProvider`, not env files.
-- `infra/apisix/config.yaml` is the canonical APISIX standalone config; routes / plugins
-  hot-reload on file change.
+- `.env.example` lists local variables. [Secrets Management](#secrets-management)
+  covers the current provider and the Vault trigger.
+- [APISIX configuration](../../infra/apisix/README.md) separates instance
+  settings from the watched route file.
 
 P02d-5 delivers G33's loopback API/native TLS web ingress and paired private local
 configuration under [ADR-0053](../decisions/0053-trusted-public-server-rendering.md).
@@ -182,10 +188,9 @@ expression of the secret port rather than a parallel mechanism.
 - **Phase 11 target state**, once the Vault trigger fires: secrets stored in Vault for
   `SaaS` / `Dedicated`; in Vault or a sealed file for `SelfHosted`; in env files
   (gitignored) for `Development`. Today every mode reads the configuration chain above.
-- Production secrets rotated at least every 90 days where rotation is feasible.
-- `IOptionsMonitor<T>` is used where dynamic refresh is required (e.g. Hub URL, HMAC
-  secret). What pushes an update into it is the **Phase 11** Vault watcher; until then
-  the monitor refreshes from the configuration chain's own change tokens.
+- The [secret provider contract](20-infrastructure-stack.md#isecretprovider-secrets)
+  requires a redeploy for changes today. The Phase 11 Vault watcher supplies
+  dynamic refresh where required.
 
 ## CI/CD
 
@@ -219,7 +224,9 @@ Rules:
 
 - Daily logical backups for dev-grade restore.
 - Continuous WAL archiving in production.
-- Restore drills quarterly. A drill counts only if integration tests pass against a restored instance.
+- Restore a database backup quarterly. The drill counts only if integration
+  tests pass against the restored instance. Exercise full service recovery
+  separately under [Disaster Recovery](#disaster-recovery).
 - Replication: read replicas optional from Phase 11.
 - PgBouncer in transaction pooling mode in production.
 
@@ -264,13 +271,16 @@ owns its exact census and cleanup; production capacity remains Phase 11's.
 ## Object Storage Operations
 
 - SeaweedFS local; S3-compatible cloud storage in production.
-- One bucket per environment; tenant isolation enforced by key prefix (`{tenant_id}/...`). Bucket-per-tenant is not used. See [Media Pipeline § Key Layout](../architecture/16-media-pipeline.md) and [Tenant Isolation](../architecture/09-tenant-isolation.md).
+- Use one bucket per environment. Enforce isolation through the tenant and
+  organization prefixes in [Media Pipeline § Key Layout](../architecture/16-media-pipeline.md#key-layout).
 - Lifecycle policies for recording retention.
 - Cross-region replication for production buckets (optional, behind ADR).
 
 ## Live Classroom Infrastructure
 
-- Self-hosted LiveKit OSS, coturn, LiveKit Egress.
+- [Phase 08c](../roadmap/phase-08c-classroom.md) initially targets LiveKit Cloud
+  behind `ILiveClassProvider`. The self-hosted path uses LiveKit OSS, coturn and
+  LiveKit Egress under [ADR-0005](../decisions/0005-live-classroom-media-stack.md).
 - Bandwidth-friendly cloud provider preferred for the SFU node.
 - TLS termination at the proxy; WebRTC media over UDP.
 - Single region for MVP; multi-region behind a separate ADR.
@@ -321,17 +331,16 @@ See [10-observability.md](10-observability.md).
   `.leakwatchignore` records the exemption. The exemption is narrow: it does not extend
   to a bare literal with no `${VAR:-…}` indirection, to any value reachable from a
   non-`Development` deployment, or to anything outside `infra/compose/`.
-- CI: GitHub Actions secrets feed a short-lived Vault token for integration tests.
-- Rotation: documented per provider; quarterly minimum for keys we control. Hub
-  HMAC shared secret and mTLS client certificates are rotated yearly.
+- [CI](../../.github/workflows/ci.yml) runs integration tests without Vault.
+- Apply [Security § Secrets and Configuration](11-security.md#secrets-and-configuration)
+  for rotation, including the Hub HMAC secret and mTLS credentials.
 
 ## Networking
 
-- TLS everywhere; HTTP → HTTPS redirect at the edge.
-- **APISIX is the only tenant-facing ingress** ([ADR-0015](../decisions/0015-api-gateway-apisix.md)).
-  Direct ingress to backend pods is blocked by network policy.
-- The Hub's `/api/internal/*` surface uses the separate backend mTLS
-  listener defined by [Security Standards](11-security.md#hub-contract-surface).
+- Apply the [transport requirements](11-security.md#transport).
+- Follow the [gateway policy](20-infrastructure-stack.md#apisix-gateway) for
+  tenant ingress and the [Hub contract](20-infrastructure-stack.md#hub-https-contract-surface)
+  for the separate internal listener.
 - Strict ingress rules; only documented ports open.
 - Private VPC for backend services; database, Valkey, Kafka, Vault not on public
   internet.
@@ -364,7 +373,9 @@ Budgets are reviewed quarterly. Cost dashboards drive the next review.
 - Runbooks live in `docs/runbooks/`. Phase 03 begins them with the platform operator
   runbooks ([ADR-0101](../decisions/0101-platform-operator-authority.md) to
   [ADR-0104](../decisions/0104-controlled-issuer-rebind.md)); Phase 11 completes the set.
-- Annual full DR drill required.
+- Run a full disaster recovery drill annually. Recover the production service
+  using the runbooks and check RTO and RPO alongside service availability.
+  A [database restore test](#database-operations) alone cannot qualify the drill.
 
 ## Forbidden
 

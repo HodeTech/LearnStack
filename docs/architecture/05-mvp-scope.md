@@ -88,10 +88,9 @@ own the narrower marketplace pilot and the shared handoffs it consumes.
   owns the trigger and delivery owner for the Hub-backed and signed-license paths.
 - `IHostToTenantResolver` + `platform_host_to_tenant` projection (host → tenant_id),
   populated by Hub for SaaS / by config for Self-Hosted.
-- `platform_entitlement_cache` projection (15-min TTL, eager-invalidated on the
-  `learnstack.hub.entitlement` integration event — carried by `InProcessEventBus`
-  today, by Dapr pub/sub once Phase 11's trigger fires; the event and its handler are
-  the same either way).
+- The durable `platform_entitlement_cache` projection. [Phase 02c](../roadmap/phase-02c-hub-foundation.md)
+  owns the Hub push. [Cache lifetimes and invalidation](24-learnstack-hub.md#cache-ttl)
+  apply separately.
 - Architecture tests run **from Day 1** of Phase 02 (not added later as cleanup).
 
 ### Tenancy & Organization
@@ -103,8 +102,8 @@ own the narrower marketplace pilot and the shared handoffs it consumes.
   per-organization override.
 - Map custom domains via Hub's `CustomDomain` aggregate; LearnStack mirrors the
   host→tenant mapping. See [27-custom-domain-tls.md](27-custom-domain-tls.md).
-- Per-tenant feature flags (catalog-defined; runtime via Valkey cache + Postgres). See
-  [21-feature-flags.md](21-feature-flags.md).
+- Per-tenant [feature flags](21-feature-flags.md) use PostgreSQL and
+  `InMemoryCacheService`. Valkey L2 follows the [Phase 11 trigger](../decisions/0035-demand-gated-infrastructure.md).
 - Per-tenant settings (locale, timezone, default notification sender).
 
 ### Identity
@@ -130,12 +129,13 @@ customization aggregates are first-class in MVP:
 - Admin Studio editor for all of the above.
 
 ### Audit
-- `LearnStack.Modules.Audit` with `AuditEntry` aggregate, `AuditConfig` per-tenant
-  override, partitioned `audit_log` table, and retention job
-  ([ADR-0016](../decisions/0016-audit-log-subsystem.md)).
-- Capture pipeline (`AuditChangeTrackerInterceptor` → `IAuditStateCapture` →
-  `AuditLogBehavior` → `IAuditStore`) in `LearnStack.Infrastructure.Audit`, shared by
-  every module.
+- `LearnStack.Modules.Audit` maps `AuditEntry` and `AuditConfig`. The plain
+  `audit_log` table has a composite `(id, timestamp)` key.
+  [Phase 11](../roadmap/phase-11-production-hardening.md) owns partitioning and
+  retention purge under [ADR-0035](../decisions/0035-demand-gated-infrastructure.md).
+- The [shared write path](31-audit-subsystem.md) commits MUST-class business
+  rows in the business transaction under
+  [ADR-0033](../decisions/0033-audit-durability-model.md).
 - MUST-class audit coverage for every command and security event per the
   [Audit Coverage Standard](../standards/18-audit-coverage.md). Read API for admins
   ships with Admin Studio in Phase 06.
@@ -163,8 +163,8 @@ customization aggregates are first-class in MVP:
 
 ### Enrollment & Progress
 - Manual learner enrollment.
-- Course access by entitlement (per-learner Enrollment entitlement; **not** the
-  Hub-side plan entitlement, which is a separate concept).
+- Enrollment grants [course access](../glossary.md#enrollment--access)
+  to individual learners.
 - Lesson / module / course progress with completion resolved via
   `TenantCompletionRule`.
 - Learning events recorded.
@@ -175,7 +175,8 @@ customization aggregates are first-class in MVP:
   recommendation as a tenant-authored rule, not hard-coded English logic).
 
 ### Live Classroom
-- Self-hosted LiveKit OSS via `ILiveClassProvider`.
+- LiveKit Cloud through `ILiveClassProvider`, with self-hosting subject to the
+  [Phase 08c break-even rule](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when).
 - Schedule a Live Session.
 - Generate scoped join tokens.
 - Audio, video, screen share, in-room chat.
@@ -221,10 +222,10 @@ customization aggregates are first-class in MVP:
 - Speaking session entry to in-app classroom.
 
 ### LearnStack Hub (Phase 02c — parallel track)
-The Hub Foundation socket ships in parallel with Phase 02b's events/auth wiring; the
-**MVP
-deployment may run with `NullEntitlementProvider` and skip Hub entirely**, but the
-contracts and the option to point at a Hub instance are MVP-complete:
+The MVP can run with `NullEntitlementProvider`.
+[Phase 02c](../roadmap/phase-02c-hub-foundation.md#goal) activates the
+following integration when a tenant needs software billing or plan enforcement.
+
 - Separate `learnstack-hub` repository ([ADR-0019](../decisions/0019-learnstack-hub.md)).
 - Separate Keycloak realm (`learnstack-hub`).
 - `Plan` / `HubSubscription` / `Entitlement` aggregates on the Hub side.
@@ -290,16 +291,12 @@ A request that initially looks like a core feature gets evaluated against:
 > *Does this belong in the core because every education product will need it, or does it
 > belong as **tenant customization data** because only some domains need it?*
 
-The bar is high. CEFR levels, placement-test scoring rules, vocabulary banks, speaking
-practice item types, kyu/dan ranks, asana catalogs, kata progressions, beat-counting
-exercises, code-challenge runners, and exam curricula are **all** tenant customization
-data, **not** core code. Core only owns generic primitives.
-
-If a candidate feature cannot be expressed via the customization aggregates
-(`TenantContentType`, `TenantPageBlock`, `TenantLessonItemType`,
-`TenantLevelTaxonomy`, `TenantScoringRule`, `TenantCompletionRule`,
-`TenantCustomFieldDef`, `TenantTemplateLibrary`), the first question is "should we
-extend a customization aggregate?" — not "should we add a core module?".
+CEFR levels, placement-test rules, vocabulary banks, speaking practice item
+types, kyu/dan ranks, asana catalogs, kata progressions, beat-counting exercises,
+scoring rules over recorded code-challenge results and exam curricula can be
+tenant customization data. Apply the
+[genericity boundary](01-platform-vision.md#genericity-boundary) before extending
+an aggregate or proposing a platform capability.
 
 ## Exit Criteria for MVP
 
@@ -334,16 +331,10 @@ claims its full MVP journey.
   [Phase 02a Packet 7](../roadmap/phase-02a-kernel-tenancy.md)) still runs on the same
   code paths with a different customization data set; cross-tenant isolation tests pass
   under the `learnstack_app` role.
-
-  > A coding bootcamp was the other candidate and was **dropped**. Its distinguishing
-  > feature — running a learner's submitted code — falls outside the genericity
-  > boundary drawn in
-  > [ADR-0018's amendment](../decisions/0018-tenant-driven-customization-model.md):
-  > external capability invocation needs a sandbox, a runtime and a resource budget,
-  > so it is a plan-gated platform feature written by LearnStack, not a customization
-  > row. Choosing it as the genericity proof would have proven the opposite of the
-  > intended point.
+  The [genericity boundary](01-platform-vision.md#genericity-boundary) explains
+  why a coding bootcamp requiring code execution was unsuitable for this proof.
 - Every MUST-class audit event in [Audit Coverage Standard](../standards/18-audit-coverage.md)
   is captured for both tenants and queryable via the Audit admin API.
-- LearnStack runs against either `NullEntitlementProvider` (no Hub) or against a real
-  Hub instance (mTLS internal API) without code changes — only configuration.
+- The baseline runs with `NullEntitlementProvider`. If the Phase 02c trigger
+  applies, demonstrate the configured Hub integration under its
+  [exit criteria](../roadmap/phase-02c-hub-foundation.md#phase-exit-decision).

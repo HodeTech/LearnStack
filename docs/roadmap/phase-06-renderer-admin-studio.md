@@ -229,23 +229,29 @@ paragraph and the table above change with its answer.
   `{tenant_id}:tenancy:feature-flags` invalidation with it — a generation counter the write
   bumps, embedded in the key — which Packet 9 left as a 60-second TTL because there was
   nothing to invalidate ([Infrastructure Stack § Cache layer cheat sheet](../standards/20-infrastructure-stack.md)).
-- **Audit log viewer** — paginated, filterable view over the Audit module's read API.
-  Tenant admins see their tenant; organization admins see their organization
-  ([31-audit-subsystem.md](../architecture/31-audit-subsystem.md)).
+- **Audit log viewer** — deliver the protected, paginated read API and its
+  filterable Studio view together. Before the first read, approve the
+  [scoped permissions](../modules/audit/permissions.md), resolve
+  [Phase 03 G20](phase-03-identity-admin.md#the-decision-register) for affected
+  grants and verify tenant and organization visibility independently. Decide
+  separately whether to activate the proposed administrative export and
+  cross-tenant reads in [Audit Subsystem § 11](../architecture/31-audit-subsystem.md#11-querying-audit-log).
 - **Audit coverage override editor** — the only writer `audit_config` ever gets, and the
-  reason it is named here rather than left implied. Phase 02a Packet 9 creates that table
+  reason it is named here rather than left implied. Phase 02a
+  Packet 9 creates that table
   with `SELECT` for both runtime roles and **no** `INSERT`, `UPDATE` or `DELETE`, because
   [Database Standards § GRANT matrix](../standards/05-database.md) writes each grant in
   the migration that ships the command needing it. This phase therefore delivers three
   things together: the screen, the commands behind it gated by `audit.config.write` /
   `audit.config.delete` from [the module's matrix](../modules/audit/permissions.md), and
   the migration that grants `learnstack_app` those three privileges. What the editor can
-  do is bounded and the bound is the point — a row narrows a SHOULD or a MAY and can never
+  do is bounded and the bound is the point — a row narrows a SHOULD
+  or a MAY and can never
   remove a MUST, because `ClassifyAsync` re-applies the catalogue's floor after reading
   the override ([ADR-0033](../decisions/0033-audit-durability-model.md)), so a compromised
-  tenant admin cannot switch off the detector that would catch the next cross-tenant probe.
-  Until this ships the table is empty, which reads as "no overrides" — the safe answer, and
-  why the gap costs nothing while it lasts.
+  tenant admin cannot switch off the detector that would catch the next cross-tenant
+  probe. Until this ships the table is empty, which reads as "no overrides" — the safe
+  answer, and why the gap costs nothing while it lasts.
 - **Customization editor consolidation** — the per-aggregate editors ship with their
   owning phases; Phase 06 assembles them into one coherent surface with a shared JSON
   Schema editor component and a shared sandboxed-DSL editor component, so a tenant admin
@@ -392,7 +398,8 @@ browser suite against a mis-provisioned stack is worse evidence than no suite.
   since Phase 02d; a single-tenant assumption now is a regression, not an oversight.
 - **Coupling block rendering to the editing model.** The public renderer must not import
   editor code; the editor composes the same registry, from the other side.
-- **Treating SEO as a later patch.** Metadata, canonical URLs and sitemaps are structural
+- **Treating SEO as a later patch.** Metadata, canonical URLs and
+  sitemaps are structural
   in an App Router application, and retrofitting them means touching every route.
 - **The registry drifting again.** Two canonical locations only work if new keys enter
   through them. Mitigated by the bidirectional registry test — the drift that produced

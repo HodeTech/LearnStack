@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on a relative link whose #fragment names no heading or anchor in its target.
+"""Check relative Markdown paths, fragments and local-only source references.
 
 ADR-0069: the Markdown link audit checks that a target file exists and strips the
 fragment first, so a moved or renamed heading broke every link into it silently.
@@ -10,14 +10,23 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
-SOURCES = {'.md', '.cs', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'}
+SOURCES = {'.md', '.py', '.cs', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'}
 FENCE = re.compile(r'^\s*(```|~~~)')
 HEADING = re.compile(r'^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$')
 CODE_SPAN = re.compile(r'(`+)(?:(?!\1).)+?\1')
 LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|\bhref="([^"]+)"')
 EXPLICIT = re.compile(r'<a\s+[^>]*\b(?:id|name)="([^"]+)"')
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
+
+
+# Match uses of a private path, leaving prose explaining the rule alone.
+PRIVATE_USE = re.compile(
+    r"""(?:\]\(\s*<?|\bhref=["']|\b(?:from|require|import)\s*\(?\s*["'])(?:[.\w/-]*/)?docs/analysis(?:/|["')])"""
+    r"|\b(?:from|import|using)\s+docs\.analysis\b"
+)
+SETEXT = re.compile(r'^ {0,3}(?:=+|-+)\s*$')
 
 
 def slug(text):
@@ -30,24 +39,28 @@ def slug(text):
 def anchors(text):
     """Every fragment a GitHub rendering of this Markdown answers, duplicates numbered."""
     seen, found, fence = {}, set(), False
+    previous = ''
     for line in text.splitlines():
         if FENCE.match(line):
             fence = not fence
+            previous = ''
             continue
         if fence:
             continue
         heading = HEADING.match(line)
-        if heading:
-            base = slug(heading.group(2))
+        underline = SETEXT.fullmatch(line)
+        if heading or (underline and previous):
+            base = slug(heading.group(2) if heading else previous)
             count = seen.get(base, 0)
             found.add(base if count == 0 else f'{base}-{count}')
             seen[base] = count + 1
+        previous = '' if heading or underline or line.startswith(('    ', '>', '|', '- ')) else line.strip()
         found.update(EXPLICIT.findall(line))
     return found
 
 
-def links(path, text):
-    """(line number, target) for each link carrying a fragment; fences and code spans are samples."""
+def links(path, text, whole_tree=False):
+    """(line number, target) for each relevant link; fences and code spans are samples."""
     markdown = path.suffix == '.md'
     fence = False
     for number, line in enumerate(text.splitlines(), 1):
@@ -60,7 +73,7 @@ def links(path, text):
             line = CODE_SPAN.sub('', line)
         for match in LINK.finditer(line):
             target = match.group(1) or match.group(2)
-            if '#' in target and not SCHEME.match(target):
+            if not SCHEME.match(target) and ('#' in target or (whole_tree and markdown)):
                 yield number, target
 
 
@@ -70,12 +83,12 @@ def resolve(root, source, path):
         return source
     for candidate in (source.parent / path, root / path):
         candidate = candidate.resolve()
-        if candidate.is_relative_to(root) and candidate.is_file():
+        if candidate.is_relative_to(root) and candidate.exists():
             return candidate
     return None
 
 
-def audit(root, files):
+def audit(root, files, *, whole_tree=False):
     root = root.resolve()
     cache, problems, checked = {}, [], 0
     for relative in files:
@@ -83,16 +96,22 @@ def audit(root, files):
         if source.suffix not in SOURCES or not source.is_file():
             continue
         text = source.read_text(encoding='utf-8', errors='replace')
-        for number, target in links(source, text):
-            path, fragment = target.split('#', 1)
-            destination = resolve(root, source, path.split('?', 1)[0])
-            # A missing file is the link audit's finding; a code file's line anchor is GitHub's.
-            if destination is None or destination.suffix != '.md':
+        if whole_tree:
+            for number, line in enumerate(text.splitlines(), 1):
+                if PRIVATE_USE.search(line):
+                    problems.append(f'{relative}:{number}: private reference')
+        for number, target in links(source, text, whole_tree):
+            path, separator, fragment = target.partition('#')
+            destination = resolve(root, source, unquote(path.split('?', 1)[0]))
+            if whole_tree and source.suffix == '.md' and destination is None:
+                problems.append(f'{relative}:{number}: missing link target {path}')
+            # Partial fixture trees and non-Markdown destinations have no heading census.
+            if not separator or destination is None or destination.suffix != '.md':
                 continue
             if destination not in cache:
                 cache[destination] = anchors(destination.read_text(encoding='utf-8', errors='replace'))
             checked += 1
-            if fragment not in cache[destination]:
+            if unquote(fragment) not in cache[destination]:
                 problems.append(f'{relative}:{number}: #{fragment} is not an anchor of '
                                 f'{destination.relative_to(root)}')
     return problems, checked
@@ -100,18 +119,18 @@ def audit(root, files):
 
 def tracked(root):
     """Tracked and new unignored files; nested repositories such as worktrees are skipped."""
-    listing = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard'],
+    listing = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
                              cwd=root, capture_output=True, text=True, check=True).stdout
-    return sorted({line for line in listing.splitlines() if line and not line.endswith('/')})
+    return sorted({line for line in listing.split('\0') if line and not line.endswith('/')})
 
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    problems, checked = audit(root, tracked(root))
+    problems, checked = audit(root, tracked(root), whole_tree=True)
     for problem in problems:
-        print(f'BROKEN FRAGMENT: {problem}')
+        print(f'BROKEN REFERENCE: {problem}')
     if problems:
-        print(f'::error::{len(problems)} link fragment(s) name no heading or anchor (ADR-0069).')
+        print(f'::error::{len(problems)} invalid documentation reference(s).')
         return 1
     print(f'Markdown fragment audit: {checked} fragment links resolve.')
     return 0

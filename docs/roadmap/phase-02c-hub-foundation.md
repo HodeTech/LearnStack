@@ -1,33 +1,21 @@
 # Phase 02c: Hub Integration — LearnStack side
 
-> **Status (2026-05-21).** **P02c-0 — Repository bootstrap ✅**
-> The sibling `learnstack-hub` git repository exists
-> (GitHub: https://github.com/HodeTech/LearnStack-Hub). Backend solution
-> (`LearnStack.Hub.slnx`, 7 core projects + 4 test projects) builds green;
-> frontend pnpm monorepo (`apps/operator-portal` + `packages/{config,sdk,ui}`)
-> typechecks, lints and builds; Hub CI (backend + frontend + meta + secret-scan)
-> mirrors LearnStack's shape; documentation skeleton in place, including the
-> `HUB-NNNN` Hub-internal ADR series. No Hub domain code.
+> **Status (2026-12-29).** LearnStack integration awaits the
+> [billing or plan-enforcement trigger](#goal). The
+> [delivery log](phase-02c-delivery-log.md#status-archive) preserves earlier
+> summaries. The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md#packets)
+> owns Hub packet status.
 >
-> **Status (2026-08-08).** The Hub plan moved to the Hub repository. `P02c-1`
-> through `P02c-7` — Hub domain core, Hub-side internal API, operator portal,
-> custom-domain lifecycle, licence keys and the Hub exit gate — are now planned,
-> tracked and shipped in `../LearnStack-Hub/docs/roadmap/`, one document per packet.
-> The `P02c-N` identifiers are unchanged; they are load-bearing across both
-> repositories. This document is no longer a status mirror. It carries **only the
-> LearnStack-side work**, which is the half that lands in this repository.
->
-> **`P02c-1` on the Hub side shipped on 2026-08-09**, after a review against the
-> restructured corpus found that its domain code conflicts with none of
-> ADR-0033/0034/0035 — its entitlement wire shape already carries `grace_until`
-> and `generation`, it hosts no endpoint, and its audit behavior is a shell.
->
-> **The Hub track is frozen from `P02c-2` onward**, on this phase's trigger — see
-> [Goal](#goal). That is where the contract surface ADR-0034 redrew actually gets
-> built, so it is the packet the freeze protects; holding P02c-1's merged artefact
-> would have bought nothing and cost a SharedKernel reconciliation that grows with
-> every packet on top. The Hub repository's `p02c-1-hub-domain-core.md` records
-> the same state.
+> | Packet | Work | LearnStack state |
+> |---|---|---|
+> | [P02c-0](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-0-repository-bootstrap.md) | Repository bootstrap | Hub only |
+> | [P02c-1](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-1-hub-domain-core.md) | Domain core | Hub only |
+> | [P02c-2](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-2-internal-api-and-contract.md) | Hub API and client | Hub only |
+> | [P02c-3](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-3-learnstack-integration.md) | Coordinated integration | Awaiting trigger |
+> | [P02c-4](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-4-operator-portal.md) | Operator portal | Hub only |
+> | [P02c-5](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-5-custom-domain-lifecycle.md) | Custom-domain lifecycle | Hub only |
+> | [P02c-6](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-6-license-key.md) | Licence verification | Awaiting trigger |
+> | [P02c-7](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-7-exit-gate.md) | Joint exit evidence | Awaiting integration |
 
 ## Goal
 
@@ -50,9 +38,9 @@ phase from [Phase 02d](phase-02d-walking-skeleton.md) through
 > **A tenant must be billed or plan-gated.**
 
 Until that is true, a control plane adds a second repository, a second deployment, an
-mTLS certificate chain, and a network dependency in front of a feature-flag read — in
-exchange for gating features that nobody is paying differently for. When it becomes true,
-this phase starts, and the frozen Hub track resumes at `P02c-2`.
+mTLS certificate chain and a network dependency with no paying consumer.
+When the trigger fires, coordinate with the
+[Hub contract packet](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-2-internal-api-and-contract.md).
 
 For [Phase 09a participation](phase-09a-course-marketplace-pilot.md#decision-register),
 apply this trigger if M9 requires checking a real tenant plan. Verify that check
@@ -60,11 +48,8 @@ before relying on it. A learner buying a lesson does not by itself trigger Hub
 billing. Seller admission, publication consent and purchase support stay with
 LearnStack even when the institution has a qualifying plan.
 
-Everything Hub-side — `Plan`, `HubSubscription`, `Entitlement`, `LicenseKey`,
-`CustomDomain`, `CompliancePolicy`, the `learnstack-hub` Keycloak realm, the operator
-portal, the DNS/ACME challenge runner, and Hub's own observability — is planned and built
-in the Hub repository under `../LearnStack-Hub/docs/roadmap/`. Do not restate it here; a
-second copy of a plan is a plan that will be wrong.
+The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md)
+owns the control plane, its realm, operator portal and infrastructure.
 
 Decisions this phase implements:
 
@@ -75,12 +60,13 @@ Decisions this phase implements:
 - [ADR-0035 Demand-Gated Infrastructure](../decisions/0035-demand-gated-infrastructure.md)
   — the trigger above, and the reason APISIX and Dapr are not prerequisites for it.
 - [ADR-0019 LearnStack Hub](../decisions/0019-learnstack-hub.md) — separate repository,
-  mTLS-guarded internal API. Its "closed at four endpoints" rule is replaced by ADR-0034.
+  mTLS-guarded internal API. Its "closed at four endpoints" rule
+  is replaced by ADR-0034.
 - [ADR-0021 Feature-Based Entitlement](../decisions/0021-feature-based-entitlement.md) —
   the projection contract and the grace window.
 - [ADR-0045 The Entitlement and Feature-Flag Socket](../decisions/0045-entitlement-and-feature-flag-socket.md)
-  — the port this phase implements, declared and defaulted in Packet 9, and the limit-enforcement path
-  this phase owns.
+  — the port this phase implements, declared and defaulted in Packet 9, and the
+  limit-enforcement path this phase owns.
 - [ADR-0020 Triple Deployment + Hybrid License](../decisions/0020-triple-deployment-hybrid-license.md)
   — the three `IEntitlementProvider` implementations.
 - [ADR-0022 Custom Domain + TLS](../decisions/0022-custom-domain-tls.md), as amended by
@@ -88,8 +74,9 @@ Decisions this phase implements:
 
 ## Scope
 
-Everything below lands in **this** repository. Each item has a Hub-side counterpart
-tracked in `../LearnStack-Hub/docs/roadmap/`.
+The scope below belongs to LearnStack. See the
+[Hub packets](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md#packets)
+for the other side of the boundary.
 
 ### `HubEntitlementProvider`
 
@@ -117,11 +104,13 @@ The ordering is the design, not an optimisation:
 - **`platform_entitlement_cache` sits between the caches and the network.** It is durable
   and it carries `grace_until`, so a Hub outage on a cold cache degrades to the last known
   projection within its grace window instead of reaching the network on every feature
-  check. Collapsing the grace window into a cache TTL — which is what the corpus described
+  check. Collapsing the grace window into a cache TTL — which is
+  what the corpus described
   before ADR-0034 — means a process restart during a Hub outage loses the grace period
   entirely.
 - **Cold start has a defined answer.** A brand-new instance with empty L1 and L2 and no
-  cached row for the tenant does not throw out of a feature-flag check and does not block
+  cached row for the tenant does not throw out of a feature-flag
+  check and does not block
   the request. It resolves against the per-key-class policy below and records the
   degradation.
 - **Each feature key declares fail-open or fail-closed explicitly**, in the key registry
@@ -131,7 +120,8 @@ The ordering is the design, not an optimisation:
   ([ADR-0045 Amendment 1 § 5](../decisions/0045-entitlement-and-feature-flag-socket.md)),
   so a key with no declared class does not compile and no key written here can omit one.
   What this phase adds is the **behaviour**: what `HubEntitlementProvider` does with the
-  class when **no projection is available at all** — a cold start with nothing cached, no
+  class when **no projection is available at all** — a cold start
+  with nothing cached, no
   durable row and the Hub unreachable. A stored projection past its grace window is not
   that case: it resolves to the read-only projection
   [ADR-0021](../decisions/0021-feature-based-entitlement.md) decides — every feature
@@ -164,15 +154,16 @@ The ordering is the design, not an optimisation:
   writer rather than of the plan. `HubEntitlementProvider` writes `hub`; the signed-licence
   provider ([Phase 11](phase-11-production-hardening.md)) writes `signed-license-key`; and
   `null-provider` is admitted and never written, since `NullEntitlementProvider` persists
-  nothing. A case asserts the constant on the stored row, so an adapter copied from another
-  cannot keep that writer's label.
+  nothing. A case asserts the constant on the stored row, so an adapter copied from
+  another cannot keep that writer's label.
 
 `NullEntitlementProvider` is the registered implementation in **every** deployment mode
 until the implementation for that mode exists
 ([ADR-0045 § 4](../decisions/0045-entitlement-and-feature-flag-socket.md),
 [ADR-0020 Amendment](../decisions/0020-triple-deployment-hybrid-license.md)) — a
 mode-conditional registration before then makes four of the five modes unbootable for a
-capability none of them yet uses. The rule binds **per mode**: it stops being registrable
+capability none of them yet uses. The rule binds **per mode**: it
+stops being registrable
 outside `Development` for the three Hub-backed modes once this phase ships
 `HubEntitlementProvider`, and for `SelfHostedAirGapped` once the signed-licence provider
 that mode needs exists ([Phase 11](phase-11-production-hardening.md)) — which is how
@@ -180,7 +171,8 @@ that mode needs exists ([Phase 11](phase-11-production-hardening.md)) — which 
 
 ### `entitlement-v1.schema.json`
 
-The projection's wire shape is pinned by a **checked-in JSON Schema** in this repository,
+The projection's wire shape is pinned by a **checked-in JSON
+Schema** in this repository,
 with an identical copy in the Hub repository, and a **snapshot test in each**. Two
 services that agree on a payload only in prose disagree on it within one release; the
 schema is the artefact that makes a breaking change fail a build instead of a production
@@ -201,7 +193,8 @@ tenant.
   coerced to a far-future sentinel somebody later has to explain. Packet 9 altered that
   column to nullable for it
   ([ADR-0045 Amendment 1 § 2](../decisions/0045-entitlement-and-feature-flag-socket.md)).
-- The LearnStack-side snapshot test asserts that the serialized shape the handler accepts
+- The LearnStack-side snapshot test asserts that the serialized
+  shape the handler accepts
   — `EntitlementProjection` as Packet 9 declared it — still matches the schema, and that
   every declared feature key resolves to a registered `FeatureKey` / `LimitKey`.
 - Versioning is in the filename. `entitlement-v2.schema.json` is a new file and a new
@@ -240,8 +233,8 @@ path lands here, because this is the first phase in which it has anywhere to rep
   `usage.alert.soft_limit_reached` signal goes to the Hub through `IUsageReporter` and
   `POST /api/v1/usage/report`.
 - **Each individual gate ships with the feature it gates**, never speculatively. The
-  trigger is the first limit key with a consumer that can exceed it; a key whose consumer
-  does not exist yet gets no gate.
+  trigger is the first limit key with a consumer that can exceed it; a key whose
+  consumer does not exist yet gets no gate.
 - [Phase 09b](phase-09b-hub-billing.md) is **not** the owner. Its LearnStack-side scope
   is deliberately almost nothing and its exit condition is that LearnStack does not
   change; it consumes the usage stream this phase produces.
@@ -250,7 +243,8 @@ path lands here, because this is the first phase in which it has anywhere to rep
 
 LearnStack implements the **Hub → LearnStack** half of the endpoint set enumerated in
 [ADR-0034 § The endpoint set](../decisions/0034-hub-contract-surface-invariant.md) —
-tenant create, entitlement push, status change, termination, usage pull, and host-mapping
+tenant create, entitlement push, status change, termination, usage
+pull, and host-mapping
 push. The table lives in the ADR and is not duplicated here; both repositories read the
 same list.
 
@@ -259,8 +253,8 @@ tenants, so a terminated tenant's slug — its public hostname label — is held
 today, and the architecture rule that makes every other soft-deletable unique index
 partial names it as the one deliberate exception. Reissuing a slug would hand a later
 tenant the links, mail and bookmarks still pointing at the first one; the termination
-handler this phase builds decides whether a slug is ever released, and on what condition,
-before an index filter is allowed to decide it by accident.
+handler this phase builds decides whether a slug is ever released, and on what
+condition, before an index filter is allowed to decide it by accident.
 
 **Status changes decide the fate of asynchronous work.** Before this phase's
 first status-transition or termination writer, its decision pass selects the
@@ -328,8 +322,8 @@ expiry.
   handler (`PUT /api/internal/tenants/{id}/entitlements`), which calls `RefreshAsync`
   directly. The eager-invalidation event is the optimisation; the HTTP push is the
   contract.
-- The TTLs are the safety net, not the refresh mechanism: L1 60s, L2 15 minutes as an
-  upper bound.
+- [Cache lifetimes](../architecture/24-learnstack-hub.md#cache-ttl)
+  apply separately from projection validity. L2 follows its Phase 11 trigger.
 
 ### Periodic phone-home refresh
 
@@ -369,10 +363,11 @@ Two rules from [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) a
 load-bearing here:
 
 - **TLS certificate material never travels in this payload, or in the entitlement
-  payload.** The entitlement projection is cached, logged, audited and mirrored; a private
+  payload.** The entitlement projection is cached, logged, audited
+  and mirrored; a private
   key in it is a private key in all four. Certificates move between the Hub-owned and
-  LearnStack-owned secret stores by secret-store replication, and the host-mapping payload
-  references them **by path, not by value**.
+  LearnStack-owned secret stores by secret-store replication, and the host-mapping
+  payload references them **by path, not by value**.
 - **Host resolution never calls the Hub.** `IHostToTenantResolver` reads
   `platform_host_to_tenant` and nothing else; `IHubClient.LookupHostAsync` does not exist.
   An anonymous page load on a tenant's marketing site must not depend on a control plane
@@ -389,8 +384,8 @@ load-bearing here:
 - `Internal_API_Endpoints_AreNot_Public` — `/api/internal/*` is not reachable from the
   tenant-facing surface.
 - `IEntitlementProvider_Implementations_Are_Three` — Null, Hub-backed, signed licence key;
-  no fourth appears without an ADR. It bounds the ceiling rather than requiring the count:
-  one implementation exists until this phase ships the second.
+  no fourth appears without an ADR. It bounds the ceiling rather than requiring the
+  count: one implementation exists until this phase ships the second.
 - `NullEntitlementProvider_NotRegistered_OutsideDevelopment` — binds per mode, from the
   phase that lands that mode's own implementation: this phase for the three Hub-backed
   modes, [Phase 11](phase-11-production-hardening.md) for `SelfHostedAirGapped`.
@@ -471,8 +466,8 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
   `platform_entitlement_cache` inside its `grace_until` window, returns a value, and does
   not throw.
 - With no projection anywhere — L1, L2 and the durable table all empty — and the Hub
-  unreachable, fail-open keys resolve enabled and fail-closed keys refused, each according
-  to its declared class, and each recorded.
+  unreachable, fail-open keys resolve enabled and fail-closed keys refused, each
+  according to its declared class, and each recorded.
 - Past `grace_until` with the Hub still unreachable, the stored projection resolves
   read-only — every feature `false`, every limit `0`, writes refused with
   `license.expired_read_only` and reads served — as
@@ -500,8 +495,10 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
 
 - **Two-repository contract drift.** Two teams, two release cadences, one payload.
   Mitigated by the checked-in schema and the paired snapshot tests, by ADR-0034 as the
-  single endpoint authority for both repositories, and by the coordination protocol below.
-- **The Hub creeps onto the hot path.** The failure this phase most needs to prevent is a
+  single endpoint authority for both repositories, and by the
+  coordination protocol below.
+- **The Hub creeps onto the hot path.** The failure this phase
+  most needs to prevent is a
   Hub outage taking anonymous tenant pages down. Mitigated structurally: host resolution
   never calls the Hub, and the entitlement read path reaches the network only after a
   durable local row has been consulted.
@@ -510,15 +507,9 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
   carries `grace_until` for exactly that case; a review that lets grace live only in L2 has
   reintroduced the defect ADR-0034 removed.
 - **Fail-open by default.** A key whose class was never declared behaves as whatever the
-  first implementation happened to do. The registry rejects an undeclared class at compile
+  first implementation happened to do. The registry rejects an
+  undeclared class at compile
   time; reviewers check that paid capacity and compliance keys are on the closed side.
-- **~~The frozen Hub branch rots.~~ Discharged 2026-08-09 by merging it.**
-  `feat/phase-02c-packet-1-hub-domain-core` was 221 files against a moving base. The
-  review that preceded the merge found the rot was the only certain cost: the code
-  conflicts with none of ADR-0033/0034/0035, so holding it bought no safety. What it did
-  leave is a SharedKernel reconciliation against
-  [Packet 3b](phase-02a-kernel-tenancy.md), tracked on the Hub side, which does grow with
-  every packet built on top.
 - **mTLS certificate and HMAC secret rotation.** Mitigated by a dual-key window during
   rotation and a documented cadence; both are Phase 11 operational work and are named
   there.
@@ -537,15 +528,15 @@ negotiable:
 3. **Both snapshot tests are green at the resulting commit pair** before either side is
    deployed. A red snapshot on either side blocks the deployment of both.
 
-A contract change that reaches only one repository is an outage waiting for the next
-deploy. The Hub repository's `p02c-3-learnstack-integration.md` states the same protocol
-from the other side; the two documents are deliberately symmetric.
+[Hub integration](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-3-learnstack-integration.md)
+records the same deployment order.
 
 ## Phase Exit Decision
 
 Phase 02c is complete when the SaaS deployment mode is exercisable end to end — an
 operator creates a tenant on the Hub, the tenant appears in LearnStack with its default
-organization and entitlement projection, a plan change reaches the tenant's feature flags,
+organization and entitlement projection, a plan change reaches the
+tenant's feature flags,
 a host mapping resolves, and a Hub outage degrades billing and provisioning without
 touching public pages.
 

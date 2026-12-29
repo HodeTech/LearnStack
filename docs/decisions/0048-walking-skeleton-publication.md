@@ -137,6 +137,14 @@ now link forward, and the phase register carries a dated G3 supersession. Curren
 Education, localization, audit and Phase 05/07 planning references use ADR-0050;
 the original P02d-1 accepted answer and delivery history remain intact.
 
+### Amendment 2 — Original acceptance and current rule (2026-12-29)
+
+Commit `0d7020fe` records maintainer approval on 2026-09-14. The original
+did not name an individual decider. The cross-aggregate rule now appears as
+`Cross_Aggregate_Writes_Are_Confined_To_Named_Exceptions` in the
+[catalogue](../standards/21-architecture-tests-catalogue.md). This historical
+decision stays superseded by [ADR-0050](0050-publication-and-course-content-access.md).
+
 ## References
 
 - [ADR-0008: Localization Schema](0008-localization-schema.md)

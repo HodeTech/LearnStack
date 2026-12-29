@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
-[ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR 0006 — Events and Outbox](../decisions/0006-events-and-outbox.md) (outbox + tenant-context propagation across async boundaries), [ADR 0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (Sentry / OTel boundary, Serilog wiring, span attribute propagation, deployment-mode branching).
+[ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR-0006 — Events and Outbox](../decisions/0006-events-and-outbox.md) (outbox + tenant-context propagation across async boundaries), [ADR-0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (Sentry / OTel boundary, Serilog wiring, span attribute propagation, deployment-mode branching).
 Producer additions derive from
 [ADR-0057](../decisions/0057-transactional-event-production-and-completion.md).
 Delivery/recovery additions derive from
@@ -181,7 +181,7 @@ Structured JSON, one event per line. Example:
   "timestamp": "2026-05-14T12:34:56.789Z",
   "level": "Information",
   "message": "Course published",
-  "trace_id": "01H...",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
   "tenant_id": "...",
   "user_id": "...",
   "module": "education",
@@ -466,6 +466,11 @@ backend treat business rejections as system failures.
 
 ### Required Metrics
 
+Use only the listed labels. Keep tenant and organization identifiers off
+metrics, including classroom and search instruments. See
+[Metrics Stack](../architecture/33-cross-cutting-concerns.md#7-metrics-stack)
+for attribution on spans.
+
 | Metric | Type | Labels |
 |--------|------|--------|
 | `learnstack_http_request_duration_seconds` | histogram | route, method, status |
@@ -512,10 +517,10 @@ backend treat business rejections as system failures.
 | `learnstack_job_component_state` | observable gauge | component, pool, state, reason |
 | `learnstack_job_control_total` | observable counter | operation, pool |
 | `learnstack_provider_request_duration_seconds` | histogram | provider, operation, outcome |
-| `learnstack_classroom_active_sessions` | gauge | tenant |
-| `learnstack_classroom_participants_active` | gauge | tenant |
-| `learnstack_classroom_recording_minutes_total` | counter | tenant |
-| `learnstack_search_query_duration_seconds` | histogram | tenant |
+| `learnstack_classroom_active_sessions` | gauge | — |
+| `learnstack_classroom_participants_active` | gauge | — |
+| `learnstack_classroom_recording_minutes_total` | counter | — |
+| `learnstack_search_query_duration_seconds` | histogram | — |
 | `learnstack_cache_hit_total` | counter | `cache.name` |
 | `learnstack_cache_miss_total` | counter | `cache.name` |
 | `learnstack_cache_store_total` | counter | `cache.name` |

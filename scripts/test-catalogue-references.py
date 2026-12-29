@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Positive controls and planted reference failures for Standard 21."""
+from importlib import import_module
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+catalogue = import_module('catalogue-references')
+SUITE = Path('backend/tests/LearnStack.Tests.Integration')
+RULE = '#### `Tenant_Is_Present`\n\n- **Status:** **Implemented** in `TenantTests`.\n'
+SOURCE = """public sealed partial class TenantTests
+{
+    [Fact]
+    public async Task Tenant_Is_Present() { }
+    public void Helper() { }
+}
+"""
+
+
+class CatalogueReferences(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.write(catalogue.CATALOGUE, RULE)
+        self.write(SUITE / 'TenantTests.cs', SOURCE)
+
+    def write(self, location, source):
+        path = self.root / location
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding='utf-8')
+
+    def check(self):
+        return '\n'.join(catalogue.audit(self.root))
+
+    def test_method_must_belong_to_the_named_owner(self):
+        self.assertEqual('', self.check())
+        self.write(SUITE / 'OtherTests.cs', SOURCE.replace('TenantTests', 'OtherTests'))
+        self.write(SUITE / 'TenantTests.cs', SOURCE.replace('Is_Present', 'Was_Renamed'))
+        self.assertIn('Tenant_Is_Present', self.check())
+        (self.root / SUITE / 'TenantTests.cs').unlink()
+        self.assertIn('unknown xUnit test class TenantTests', self.check())
+
+    def test_partial_entry_requires_real_witnesses_including_across_partial_classes(self):
+        self.write(SUITE / 'TenantTests.Extra.cs', """public sealed partial class TenantTests
+{
+    [Theory]
+    [InlineData(true)]
+    public void Additional_Witness(bool input) { }
+}
+""")
+        entry = RULE.replace('Implemented', 'Partial').replace(
+            '`TenantTests`', '`TenantTests.Tenant_Is_Present` and\n  `TenantTests.Additional_Witness`')
+        self.write(catalogue.CATALOGUE, entry)
+        self.assertEqual('', self.check())
+        self.write(catalogue.CATALOGUE, entry.replace('Additional_Witness', 'Helper'))
+        self.assertIn('unknown xUnit test method TenantTests.Helper', self.check())
+
+    def test_test_paths_must_exist_and_stay_in_the_repository(self):
+        for path in ('scripts/test-demo.py', 'frontend/apps/web/src/demo.test.tsx'):
+            with self.subTest(path=path):
+                self.write(catalogue.CATALOGUE, RULE.replace('TenantTests', path))
+                self.assertIn('missing test file', self.check())
+                self.write(path, '')
+                self.assertEqual('', self.check())
+        self.write(catalogue.CATALOGUE, RULE.replace('TenantTests', 'frontend/../frontend/apps/web/src/demo.test.tsx'))
+        self.assertIn('missing test file', self.check())
+
+    def test_registered_and_backfill_rules_do_not_need_owners(self):
+        self.write(catalogue.CATALOGUE, RULE + """
+#### `Future_Rule`
+
+- **Status:** **Registered**.
+
+| `Later_Rule` | Waiting for a trigger |
+""")
+        self.write('docs/standards/example.md', '`Future_Rule` and `Later_Rule`')
+        self.assertEqual('', self.check())
+
+    def test_historical_spellings_allowed_only_in_decisions(self):
+        self.write(catalogue.CATALOGUE, RULE + """
+## Canonical names and superseded spellings
+
+| `Earlier_Name` | `Tenant_Is_Present` |
+
+## How to add an entry
+""")
+        self.write('docs/decisions/example.md', '`Earlier_Name` and `Tenant_Is_Present`')
+        self.assertEqual('', self.check())
+        self.write('docs/standards/example.md', '`Earlier_Name`')
+        self.assertIn('unknown catalogue rule Earlier_Name', self.check())
+
+    def test_reverse_check_respects_fences_and_reports_file_and_line(self):
+        for area in ('decisions', 'standards', 'architecture'):
+            path = f'docs/{area}/example.md'
+            self.write(path, '~~~\n`Missing_Rule`\n~~~\n`ENV_VAR`\n`Tenant_Is_Present`')
+            self.assertEqual('', self.check())
+            self.write(path, 'Title\n`Missing_Rule`')
+            self.assertIn(f'{path}:2: unknown catalogue rule Missing_Rule', self.check())
+            (self.root / path).unlink()
+
+    def test_no_vacuous_success_after_format_changes(self):
+        self.write(catalogue.CATALOGUE, '```md\n' + RULE + '```')
+        self.assertIn('No Implemented or Partial', self.check())
+        self.write(SUITE / 'TenantTests.cs', SOURCE.replace('[Fact]', ''))
+        self.assertIn('No backend test declarations', self.check())
+
+
+if __name__ == '__main__':
+    unittest.main()

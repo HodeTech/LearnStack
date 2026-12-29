@@ -16,9 +16,10 @@ is not a way to take a feature away from one tenant; tenant flags and the plan d
 | `killswitch.notifications.email` | Outbound email |
 | `killswitch.analytics.ingest` | Analytics ingest |
 
-No production code reads any of these yet. Flipping one is recorded and visible to the
-overlay, but changes no behavior until the capability that guards a path reads it. The
-owner of that capability states it in its own runbook.
+`FeatureFlags.IsEnabledAsync` applies the recording switch to an otherwise
+granted classroom recording feature. No production capability currently calls
+a gated path for these switches. A toggle is recorded and visible to the overlay
+but has no effect on delivery until a capability checks it.
 
 ## What it needs
 

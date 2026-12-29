@@ -1,6 +1,8 @@
 # Data Protection (KVKK / GDPR)
 
-LearnStack stores personal data about learners, instructors, guardians, tenant admins, and platform admins. The first vertical (English Learning) serves Turkish learners; KVKK is the baseline. EU-resident tenants will require GDPR. This document defines what the platform must support so a tenant can meet its obligations under either regime — and where each capability lives in the roadmap.
+LearnStack stores personal data about learners, instructors, guardians, tenant
+admins and platform admins. The English school serves Turkish learners. The
+roadmap covers KVKK and GDPR requirements for the relevant tenant workflows.
 
 This document does not replace legal counsel. It is the **engineering** surface: the rights we honour, the data shapes that make them possible, and the operational practices.
 

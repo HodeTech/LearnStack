@@ -12,7 +12,7 @@
 #
 # Intentionally NOT handled: *.yml / *.yaml. Compose / Dapr / APISIX YAMLs
 # are comment-heavy and prettier reflows them in a way that hurts review
-# readability. CI runs `yamllint` on those files separately.
+# readability. CI checks the resolved Compose configuration.
 #
 # Secret scanning (per Standards 12 § Secrets Management): runs Leakwatch
 # (`leakwatch scan fs <staged-file>` per file) when the binary is on PATH.
@@ -27,9 +27,8 @@
 # first and pop on EXIT, so only the originally-indexed content gets
 # committed.
 #
-# Bypass once: `git commit --no-verify` (allowed for emergency fixes only;
-# CI re-checks every check this hook runs so a bypassed local commit will
-# fail the PR build).
+# Follow the contribution guide for emergencies. CI verifies backend
+# formatting and frontend lint. The staged Prettier pass runs locally.
 
 set -eu -o pipefail
 

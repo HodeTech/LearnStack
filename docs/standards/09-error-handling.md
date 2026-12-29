@@ -1,7 +1,7 @@
 # 09 — Error Handling Standards
 
 **Status:** Active
-**Derives from:** [ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (Problem Details + Result\<T\> baseline), [ADR 0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (implementation patterns), [04-api-design.md](04-api-design.md) § Error Responses.
+**Derives from:** [ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (Problem Details + Result\<T\> baseline), [ADR-0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (implementation patterns).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md).
 Tenant API authentication additions derive from
@@ -44,6 +44,9 @@ flowchart LR
 Both end in **RFC 7807 Problem Details** at the API boundary.
 
 ## Result Type
+
+The [SharedKernel implementation](../../backend/src/LearnStack.SharedKernel/Results/Result.cs)
+owns the executable type. Its public contract is summarized below.
 
 ```csharp
 public sealed record Result<T> : IResultBase
@@ -166,9 +169,10 @@ that map exists to prevent.
   `AuditWriteFailedException : InfrastructureException` carrying the `Error`, and
   `HttpStatusMap.For(Exception)`'s existing `LearnStackException known =>
   For(known.Error)` branch maps it — `AuditLogBehavior`'s catch-and-rethrow contract
-  is untouched. [04-api-design.md § Status Codes](04-api-design.md) requires
-  `Retry-After` on a 503. An explicit delta/date value is preserved; absent or
-  empty values default to `Retry-After: 30`, the provider circuit breaker's default
+  is untouched. [Status Codes](04-api-design.md#status-codes) requires a bounded
+  `Retry-After` where the surface has a truthful hint. On the two API paths
+  below an explicit delta/date value is preserved. Missing or empty values
+  default to `Retry-After: 30`, the provider circuit breaker's default
   break duration. `RetryAfter.Apply` supplies that default where
   the **status** is decided, on both Problem Details paths — `LearnStackExceptionHandler`
   for an exception, `ProblemDetailsActionResult` for a result — rather than where each code
@@ -294,7 +298,9 @@ never reference `Sentry.SentrySdk` directly — the architecture test
 
 ## API Surface
 
-All API errors are **RFC 7807 Problem Details**:
+Every application error body uses **RFC 7807 Problem Details**.
+[Error Responses](04-api-design.md#error-responses) covers the transport,
+including HEAD and pre-middleware refusals.
 
 ```json
 {
@@ -304,7 +310,7 @@ All API errors are **RFC 7807 Problem Details**:
   "code": "validation_failed",
   "messageKey": "lockey_validation_failed",
   "instance": "/api/v1/courses",
-  "correlationId": "01H...",
+  "correlationId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
   "errors": {
     "title": [
       { "key": "lockey_title_required" }
@@ -318,8 +324,10 @@ All API errors are **RFC 7807 Problem Details**:
 
 Rules:
 - `type` is a stable URL.
-- `code` is the machine-readable identifier — the unprefixed `Error.Code`
-  (Standards 04 § Problem Details). The codes a **framework-level** client
+- `title` equals `messageKey` and stays stable across locales.
+- `status` matches the HTTP response status.
+- `code` is the stable machine-readable identifier, equal to `title` with its
+  `lockey_` prefix removed. The codes a **framework-level** client
   error carries, where no handler ran and so no `Error` exists, are minted from
   the status by `HttpStatusMap.CanonicalCodeFor`: `not_found` (404),
   `method_not_allowed` (405), `payload_too_large` (413),
@@ -647,8 +655,10 @@ subscriptions and implements the shared initializer/Seeder handoff.
 ## Webhooks
 
 - Inbound webhook handlers return **200** on duplicate (idempotent).
-- Signature verification failure → **401** with no body.
-- Tenant resolution failure → **404** with no body.
+- Signature verification failure → **401** `unauthorized`.
+- Tenant resolution failure → **404** `not_found`.
+- Use [Problem Details](#api-surface) on every error. Exclude signature data,
+  tenant-resolution inputs and provider payloads from the response.
 - Processing errors → **500** (provider will retry).
 - Always log the full event id for traceability.
 
@@ -661,7 +671,8 @@ subscriptions and implements the shared initializer/Seeder handoff.
 - Including stack traces or query text in Problem Details.
 - `Result<T>` with `IsSuccess = true` but `Value = null` — model expected absence as
   `Result.Fail` with a `not_found` code, and payload-less success as `Result<None>`.
-- Localizing error codes (codes are stable English identifiers; only `title` and `detail` are localized).
+- Localizing wire codes or keys. Consumers localize the displayed text using
+  supported resources under [API Surface](#api-surface).
 - Throwing `DomainException` for expected business-rule violations — use
   `Result.Fail(business_rule_violation, ...)` instead. The Roslyn analyzer
   flags violations.

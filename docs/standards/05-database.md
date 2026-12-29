@@ -68,7 +68,7 @@ Six migration chains currently exist: Tenancy, Platform, Audit, Identity,
 Customization and Education. The complete applied-table census, including job
 and pinned vendor storage, is checked independently from `pg_catalog` by
 [`SchemaTableClasses`](../../backend/tests/LearnStack.Tests.Integration/Database/SchemaTableClasses.cs).
-Its reviewed classes cover every data and migration-history table.
+See the [current census](#applied-census-and-qualification) for the totals and scope.
 The [Identity contract](#identity-storage-contract) owns the implemented sixth
 chain and its bounded database authority.
 
@@ -603,7 +603,7 @@ under the existing tenant-wide and organization-scoped classes.
 | **Tenant-owned, org-scoped** | The full template above: `ENABLE` + `FORCE`, one permissive policy `AND`-ing the tenant term with the organization term, explicit `WITH CHECK`, **and** the two `AS RESTRICTIVE` `UPDATE` / `DELETE` guards | any domain table carrying `organization_id`, plus `tenant_settings` — the only org-scoped table in the Packet 6 set — `event_deliveries` (P02b-3 Step 1), `background_jobs`, `background_job_attempts`, `background_job_recipients` (P02b-4 Step 2), and `audit_log`, which Packet 9 added ([ADR-0044 § 9](../decisions/0044-audit-write-path.md)); P02d-1 Step 2 adds `courses`, `lessons` and both translation tables; P03-1 Step 4 adds `memberships`, `membership_profiles` and `membership_role_assignments` |
 | **Tenant-owned, tenant-wide** | The same shape with the organization half of the predicate omitted, and therefore **no** restrictive guards — there is no organization to guard | `organizations`, `tenant_domains`, `tenant_locales`, `tenant_feature_flags`, `platform_entitlement_cache`, `idempotency_keys`, `outbox_messages`, `inbox_messages` (P02b-3 Step 1), `background_job_capacity`, `background_job_reservations` (P02b-4 Step 2), `tenant_content_types`, `tenant_level_taxonomies`, `tenant_level_taxonomy_items`, `customization_generations`, and `audit_config`, which Packet 9 adds ([ADR-0044 Amendment 1](../decisions/0044-audit-write-path.md)); P03-1 Step 4 adds `roles` and `role_permission_grants`; P03-8 Step 1 adds `federation_connections` ([ADR-0099](../decisions/0099-confined-tenant-federation.md)) |
 | **Tenant-owned, self-keyed** | Identical, except the tenant term is `id = …` because the row's primary key *is* the tenant id | `tenants` |
-| **Platform-scoped** | `ENABLE` + `FORCE`, and role-qualified per-command policies: the read is widened by an explicitly declared non-tenant predicate, and writes have exact declared owners | `platform_host_to_tenant`, `platform_killswitches`, `identity_authority` (P03-1 Step 3) |
+| **Platform-scoped** | `ENABLE` + `FORCE`. Enumerate each permitted role, command and non-tenant predicate. Without a matching policy, roles subject to RLS receive default deny. | `platform_host_to_tenant`, `platform_killswitches`, `identity_authority`, [`identity_creation_capacity`](#creation-admission-and-confined-discovery), [`account_closure_finalization_receipts`](#grant-matrix) |
 | **Infrastructure control** | `ENABLE` + `FORCE`, no app policy or privilege; enumerated confined bypass control access under ADR-0047 | `background_job_recurrences`, `background_job_occurrences` |
 | **Vendor control** | Pinned stock schema with exact confined role grants and metadata guards under ADR-0047; no tenant payload or app access | The twelve Hangfire schema-23 tables; canonical vendor contract below |
 | **Global self-identity** | `ENABLE` + `FORCE`, DbContext-parameterized self filter and exact role-qualified policies/guards in the [Identity storage contract](#identity-storage-contract) | `users` (P03-1 Step 3) |
@@ -637,16 +637,17 @@ drops the other tenants' rows when the filter is missing.
   specified in the [Identity contract](#global-class-and-authority-anchor), never
   a tenant predicate or UserId-only filter.
 
-**A table is platform-scoped only when no tenant predicate can isolate it.** Three
-implemented tables qualify. `platform_host_to_tenant` is read **before the tenant is known**,
-so a tenant-keyed policy returns nothing on the path that decides the tenant.
-`platform_killswitches` is read inside a tenant request and still has no tenant of its
-own — [ADR-0045 § 5](../decisions/0045-entitlement-and-feature-flag-socket.md) is the
-decision this rule asked for, and the class fits for the stated reason rather than by
-analogy: the rows belong to no tenant, so there is nothing for a tenant predicate to
-isolate. Accepted ADR-0072 adds the third, `identity_authority`, as a singleton
-deployment authority anchor with no tenant/person content. Its migration and
-explicit deployment installer are implemented in P03-1 Step 3.
+**A table is platform-scoped only when no tenant predicate can isolate it.**
+Host resolution precedes tenant selection. Killswitches have no tenant owner
+([ADR-0045 § 5](../decisions/0045-entitlement-and-feature-flag-socket.md)).
+The Identity platform group in
+[`SchemaTableClasses`](../../backend/tests/LearnStack.Tests.Integration/Database/SchemaTableClasses.cs)
+covers the singleton deployment authority, its owner-only creation capacity
+and closure finalization receipts. The last have no app grant or RLS policy.
+Only the platform role receives runtime SELECT and INSERT for Finalize
+([account closure](#account-closure-storage)). The
+[provider ingress relations](#identity-owned-relation-and-grant-classes)
+have their own machine and migration-owner grants, outside this group.
 Another platform-scoped table requires a decision. ADR-0047
 separately accepts the infrastructure-control and vendor-control classes above;
 these carry neither tenant content nor general Platform-role access.
@@ -983,12 +984,11 @@ closed.
 | `learnstack_identity_ingress` | `ConnectionStrings:IdentityIngress` | API provider-ingress lane only | fixed minimized intake/claim/retire and scan/problem progress; no business/Audit/outbox grants | `NOINHERIT`, `NOBYPASSRLS` |
 | `learnstack_identity_rebind` | `ConnectionStrings:IdentityRebind` | the offline rebind tool's environment only — **never** an API, worker, seeder or web host | `UPDATE (issuer)` on `identity_authority`, four `users` columns read, two audit rows inserted | `NOINHERIT`, `NOBYPASSRLS` |
 
-Migration **credentials** remain deploy-only. The five [enumerated Identity
-SECURITY DEFINER contracts](#confined-owner-functions) deliberately add runtime
-execution as the migration owner on an app transaction under FORCE RLS. Exact
-owner-policy, guard, body, privilege and caller confinement replaces any claim
-that owner execution is absent. The applied Identity chain installs these
-functions; its actual body/privilege/caller controls qualify their confinement.
+Migration **credentials** remain deploy-only. The
+[confined owner functions](#confined-owner-functions) allow specific runtime
+operations to execute under owner rights on the caller's transaction. Enforce
+the exact owner, policy, guard, body, privilege and caller restrictions for
+each function in the [applied census](#applied-census-and-qualification).
 
 **Passwords arrive from the environment, through `\getenv`.** The four
 `:'name'` placeholders below are **psql client variables**, and the
@@ -1302,8 +1302,8 @@ carries `TenantId.PlatformSentinel` — see § `audit_log` and `audit_config` ab
 because a cross-tenant operation has no tenant of its own and `audit_log` is itself
 tenant-owned.
 
-**Isolation tests connect as `learnstack_app`.** A test that connects as the owner or
-as a `BYPASSRLS` role passes even when every policy is inert, so it proves nothing.
+Use the [mandatory isolation-test role](06-testing.md#tenant-isolation-tests)
+when verifying these policies.
 
 ## Audit Columns
 
@@ -2377,8 +2377,7 @@ scope. The dynamic EF read view is wide only after acknowledged enable and while
 Verifying, unavailable while Enabling/Clearing and narrow after acknowledged
 clear. No usable admission Boolean or opaque one-use result leaves the operation
 before restoration and continuity recheck. These scope-only sites have an exact
-caller census separate from the unchanged ten logical Tenant setters and four
-context writers.
+caller census separate from the [tenant setters and context writers](#applied-census-and-qualification).
 
 While verification is active, a common first SaveChanges interceptor refuses
 synchronous/asynchronous flushes before audit/domain-event capture, including
@@ -5208,15 +5207,29 @@ immutable in this foundation.
 
 ### Applied census and qualification
 
-The Step 3 census was **seven table classes, 44 data tables plus six
-history tables, six migration chains, eight central audit write seams and three
-Identity SECURITY DEFINER functions**: 50 tables total. The applied Step 4
-census is **seven classes, 49 data tables plus six history tables, six
-chains, eight central audit write seams and exactly five Identity SECURITY DEFINER
-functions**: 55 tables total. Step 4 adds the five contextual tables and two
-contextual owner functions to the existing Identity chain.
-The global pair and sixth history table/chain are applied in Step 3. The two
-global seams extend the earlier six without a new INSERT owner.
+Use these counts for migration review. Earlier packet descriptions cover only
+the functions or tables introduced in that change. Update each affected row
+with the migration or owner change and its executable check. Keep the
+canonical templates here and ship executable SQL in the owning migrations.
+[GlobalIdentitySchemaTests](../../backend/tests/LearnStack.Tests.Integration/Database/GlobalIdentitySchemaTests.Controls.cs)
+checks applied function bodies, signatures, privileges and trigger callers
+against the compiled migrations for its covered functions.
+
+| Reviewed | Population | Current count | Evidence |
+|---|---|---|---|
+| 2026-12-29 | Tables in `public` | 71 (65 data and 6 migration histories) | [SchemaTableClasses](../../backend/tests/LearnStack.Tests.Integration/Database/SchemaTableClasses.cs) checks exact membership across all six chains. |
+| 2026-12-29 | `SECURITY DEFINER` functions in `public`, across all chains | 29 (28 owned by `learnstack_migration`, one by `learnstack_audit_export`) | [GlobalIdentitySchemaTests.Applied_census_has_the_exact_tables_and_confined_definers](../../backend/tests/LearnStack.Tests.Integration/Database/GlobalIdentitySchemaTests.cs) pins the names, ownership and privileges, including [subject export](#subject-export-projection-and-hold-ordering) and [closure eligibility](#closure-eligibility-for-delayed-work). |
+| 2026-12-29 | Logical SQL tenant setters | 15 | [Security's placement table](11-security.md#the-out-of-band-setters) enumerates each path and transaction. |
+| 2026-12-29 | Logical writers of `ITenantContextAccessor.Current` | 5 permitted, 4 implemented | [SetTenant_Callers_Are_The_Enumerated_Four](21-architecture-tests-catalogue.md#settenant_callers_are_the_enumerated_four) pins the current source files. [Phase 02c](../roadmap/phase-02c-hub-foundation.md) owns the remaining Hub writer. |
+
+[ADR-0040 Amendment 25](../decisions/0040-ambient-unit-of-work.md) separates
+installing an ambient context from announcing the tenant in SQL. The operator
+executor does the former and reuses the ordinary transaction for the latter.
+Count each logical path once even when several share a physical writer.
+
+P03-1 Step 3 introduces the global Identity pair, its migration history and
+the global audit methods. Step 4 adds contextual storage and its Membership
+guards to that chain.
 
 Steps 3/4 must qualify actual app-role positive/negative paths, owner DELETE/
 TRUNCATE refusal, exact definer bodies/ownership/grants/projections/call sites,
@@ -5269,8 +5282,8 @@ owner functions below are its only writers. No runtime reset/decrement or generi
 control API exists. Ordinary User deletion remains forbidden, and closure keeps
 the binding; capacity is consequently monotonic, not a reusable active-user quota.
 
-The exact definer census expands from five to eight functions. Existing five
-projections and callers remain unchanged. The new functions use fixed
+The functions below extend the [applied census](#applied-census-and-qualification).
+Existing projections and callers remain unchanged. The new functions use fixed
 `search_path = pg_catalog`, qualified relations, no dynamic SQL, no PUBLIC EXECUTE
 and the same NOBYPASSRLS migration owner. Callable grants name `learnstack_app`
 only; trigger functions have no generic callable admission.
@@ -5302,7 +5315,7 @@ There is no owner-wide tenant or Role directory. Exact body/policy/ACL/caller an
 dirty-twin controls, including inactive/deleted Memberships, qualify this
 extension before enabling the HTTP consumer.
 
-`PreContextSelfDiscoveryScopeReader` is the tenth logical tenant setter. It
+`PreContextSelfDiscoveryScopeReader` is a [logical tenant setter](#applied-census-and-qualification). It
 accepts only a single-use captured own-Membership scope witness from this function,
 never a request UserId or submitted tenant. It announces that tenant/org on a
 short physically READ ONLY owner from the ordinary business source. One
@@ -5680,9 +5693,9 @@ or inspect real provider/business logs as a qualification shortcut.
 
 ### Two confined provider functions
 
-The ADR-0093 Identity/invitation SECURITY DEFINER slice is **eleven**:
-the existing eight, the exact invitation-entry function and these two provider
-functions. They execute as `learnstack_migration` under FORCE RLS with fixed
+ADR-0093 adds the [invitation-entry function](#exact-preliminary-function-and-operation-bound-scope)
+and the two provider functions below to the
+[applied census](#applied-census-and-qualification). They execute as `learnstack_migration` under FORCE RLS with fixed
 `search_path = pg_catalog`, schema-qualified relations, no dynamic SQL and PUBLIC
 execution revoked in the creating transaction. Owner-policy/body/grant/caller
 controls enumerate their actual reachable reads and writes. Table ownership
@@ -5706,8 +5719,7 @@ purpose and substituted envelope before returning ciphertext or mutating a row.
 They read no User, Invitation, Membership, tenant content or module repository and
 return no general list, person field, provider text, plaintext message or token.
 They perform no context announcement or `set_config`; SMTP adds neither a logical
-tenant setter nor a physical context writer. The admitted eleventh
-`InvitationEntryScope` setter and four physical context writers remain unchanged.
+tenant setter nor a physical context writer.
 
 The provider-attempt state machine is closed: a fresh unclaimed attempt may
 become `sending` or `cancelled_before_send`; a claimed attempt may acquire one
@@ -5764,32 +5776,11 @@ rewriting the selected terminal status.
 **Derives from:**
 [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md). Implemented
 P03-4 contract; the [phase Status](../roadmap/phase-03-identity-admin.md) owns
-qualification and follow-ups. This section extends the earlier global/contextual
-contracts; the earlier eight-function/ten-setter counts describe their historical
-slices. The delivered ADR-0093 baseline is eleven confined definers, eleven logical
-tenant setters and four physical context writers. The
-[P03-5 extension](#custom-field-and-consent-storage) implements twelve definers/twelve
-logical setters. The [provider-event extension](#provider-event-intake-storage) brings
-the census to fifteen definers/thirteen logical setters, preserving those four physical
-writers; qualification remains source-bound in the phase Status. SMTP adds no tenant
-setter. The [federation host-alias read](#federation-host-alias-read) is the fourteenth
-logical setter; it adds no definer and no physical context writer. The
-[operator subject resolution](#operator-subject-resolution) is the sixteenth definer; it
-adds no logical tenant setter. The
-[retained own data-request scope](#retained-own-data-request-scope) is the seventeenth
-definer and the fifteenth logical tenant setter, implemented by the same four physical
-writers. The [User status witness](#the-user-status-witness) of the data-request guard
-is the eighteenth definer; it adds no logical tenant setter. The
-[delayed mirror's subject status](#the-delayed-mirrors-subject-status) is the nineteenth
-definer. Administrator standing adds one, and the transaction-local
-Role and Tenant receipts each add a capture trigger function and a verifier.
-None of these functions adds a logical tenant setter. The operator act executor
-that installs an operator act's resolved context is a fifth logical writer of the
-context accessor, beside the four of
-[ADR-0036 Amendment 2](../decisions/0036-tenant-resolution-trusted-inputs.md) (the Hub
-correlation writer is the one not yet built); the earlier counts in this section
-describe their own slices
-([ADR-0040 Amendment 25](../decisions/0040-ambient-unit-of-work.md)).
+qualification and follow-ups. The [applied census](#applied-census-and-qualification)
+includes this extension to the global and contextual contracts, the
+[consent](#custom-field-and-consent-storage), [provider event](#provider-event-intake-storage),
+[federation](#federation-host-alias-read), [operator](#operator-subject-resolution)
+and [retained data-request](#retained-own-data-request-scope) paths.
 
 ### Invitation root and constrained transitions
 
@@ -5867,8 +5858,8 @@ before the next owner and returns one immutable captured witness. The later
 verified subject/actor, native source, actual host, offer/version/generation and
 transaction mode. ReadOnly inspection/result and ordinary ReadWrite acceptance
 reuse the existing physical UoW writer. They cannot join/retarget a global owner,
-reuse another purpose/mode or widen app.scope. This is the eleventh logical setter
-(category: operation-bound invitation), not an extra physical context writer.
+reuse another purpose/mode or widen `app.scope`. The
+[setter census](#applied-census-and-qualification) includes this operation-bound path.
 
 Within acceptance, the exact function can repeat its bound eligibility observation
 after both User fences. Writable calls independently require the exact announced
@@ -6063,10 +6054,9 @@ publishing the captured witness. `ConsentSubjectScope` consumes that immutable
 single-use operation/actor/subject/real-host/retained-scope/mode witness on the
 actual subsequent owner. Discovery/history is physical ReadOnly; withdrawal is
 ordinary ReadWrite. It neither joins/retargets global ownership nor supplies a
-Membership, ordinary native session or tenant-wide `app.scope`. This is the
-accepted twelfth logical tenant setter and twelfth confined definer; the same
-four physical context writers, existing roles and three global-self descriptors
-remain. Exact allowed application/native consumers are in the accepted package;
+Membership, ordinary native session or tenant-wide `app.scope`. The
+[applied census](#applied-census-and-qualification) includes this setter and
+definer. Existing writers, roles and three global-self descriptors remain. Exact allowed application/native consumers are in the accepted package;
 no general-purpose selector, callback, SQL executor or proxy follows.
 
 ### Custom-field commit fence
@@ -6214,7 +6204,7 @@ ALTER POLICY memberships_isolation ON public.memberships USING (
 
 ### Function and completion confinement
 
-The confined definer census is fifteen: twelve existing plus
+The [applied census](#applied-census-and-qualification) includes
 `fn_identity_provider_event_accept`, `fn_identity_provider_event_claim` and
 `fn_identity_provider_event_retire`. All run as the NOBYPASSRLS migration owner
 under FORCE RLS, fixed `search_path=pg_catalog`, qualified static relations and
@@ -6374,8 +6364,8 @@ granted columns, refuse every other, and read two tenants' rows through the role
 
 **Derives from:** [ADR-0099 Amendment 6](../decisions/0099-confined-tenant-federation.md#amendment-6--host-alias-carrier-and-test-record-carrier-2026-11-14)
 (H). The native self read (`GET /api/v1/identity/self`) ends before tenant resolution,
-so it cannot use the ambient owner. `FederationHostAliasReader` is the fourteenth
-logical tenant setter:
+so it cannot use the ambient owner. The [setter census](#applied-census-and-qualification)
+includes `FederationHostAliasReader`.
 
 - **Connection.** Its own short transaction on the application data source, as
   `learnstack_app`; `SET TRANSACTION READ ONLY` is the first statement.
@@ -6450,8 +6440,8 @@ that the act is live before they call it; no SQL-level binding is added.
 **Derives from:** [ADR-0104](../decisions/0104-controlled-issuer-rebind.md) and its
 Amendment 1. The rebind changes one column of the one `identity_authority` row, from a
 sixth login role used by an offline tool. It adds a role, exact column grants, four
-policy changes, one trigger and one advisory-lock key, and **no** definer: the definer
-census stays at sixteen.
+policy changes, one trigger and one advisory-lock key. It adds no function to
+the [definer census](#applied-census-and-qualification).
 
 ### The role
 
@@ -6789,7 +6779,7 @@ predicate; the artifact, ticket and chunk tables gain none.
 
 ### The setter
 
-`OwnDataRequestScope` is the fifteenth logical tenant setter
+`OwnDataRequestScope` is a [logical tenant setter](#applied-census-and-qualification)
 ([Security § The out-of-band setters](11-security.md#the-out-of-band-setters)). It
 consumes a single-use immutable operation/actor/subject/real-host/group/mode witness
 (`OwnDataRequestScopeWitness`) on a fresh physical owner: `list` and `read` are physical

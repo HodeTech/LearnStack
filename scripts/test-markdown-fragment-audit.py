@@ -79,8 +79,30 @@ class AuditTests(unittest.TestCase):
         reported = sorted(problem.split(':', 1)[0] for problem in problems)
         self.assertEqual(sorted(planted), reported)
 
+    def test_whole_tree_checks_paths_and_encoded_setext_fragments(self):
+        directory, root = tree({'docs/a.md': 'Café\n====\n',
+                                'docs/b.md': '[valid](a.md#caf%C3%A9) [missing](gone.md)\n'
+                                             '[gone](missing.md#old) [folder](../docs/)\n'})
+        with directory:
+            problems, checked = audit.audit(root, ['docs/a.md', 'docs/b.md'], whole_tree=True)
+            self.assertEqual(1, checked)
+            self.assertEqual(['docs/b.md:1: missing link target gone.md',
+                              'docs/b.md:2: missing link target missing.md'], problems)
+
+    def test_whole_tree_detects_local_only_imports_even_when_target_exists(self):
+        local = 'docs/' + 'analysis'
+        files = {'note.md': f'[internal](./{local}/a.md)\n',
+                 'source.py': 'from docs.' + 'analysis import example\n',
+                 'src/use.mts': f'import("../{local}/entry")\n',
+                 'src/use.cts': f'require("../{local}/entry")\n',
+                 'rules.md': f'Never reference `{local}/` in a document.'}
+        directory, root = tree({**files, f'{local}/a.md': '# Local\n'})
+        with directory:
+            problems, _ = audit.audit(root, files, whole_tree=True)
+            self.assertEqual([f'{name}:1: private reference' for name in list(files)[:4]], problems)
+
     def test_actual_repository_has_no_broken_fragment(self):
-        problems, checked = audit.audit(ROOT, audit.tracked(ROOT))
+        problems, checked = audit.audit(ROOT, audit.tracked(ROOT), whole_tree=True)
         self.assertEqual([], problems)
         self.assertGreater(checked, 1000)
 

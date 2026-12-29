@@ -1053,12 +1053,9 @@ without CSP, whose delivery remains Phase 11.
 
 ## State
 
-- Local state for view-only.
-- Server state cached via TanStack Query in Client Components.
-  The protected P03-3 form/document set uses its request-bound snapshots instead,
-  with no protected client cache or optimistic authority state.
-- URL state (search params) for filterable lists.
-- Avoid global Zustand/Redux stores unless multiple unrelated routes share the same mutable client state.
+Follow [State Management](03-frontend-coding.md#state-management) for
+component state, filter URLs and client caching. Protected pages also follow
+the [native entry contract](#native-entry-and-administration).
 
 ## Error UI
 
@@ -1087,7 +1084,8 @@ P02d-6 admission must complete before the initial shell flushes, per
 
 ## Security
 
-- Strict CSP with nonces.
+- [Phase 11](../roadmap/phase-11-production-hardening.md) delivers strict
+  CSP with nonces under [HTTP Headers](11-security.md#http-headers).
 - No `dangerouslySetInnerHTML` outside a sanitization wrapper.
 - Auth form CSRF follows [Security 11](11-security.md#csrf); neither a cookie nor
   implicit framework/Server Action behavior substitutes for the explicit checks.
@@ -1098,8 +1096,9 @@ P02d-6 admission must complete before the initial shell flushes, per
 - ESLint with `@learnstack/config/eslint`.
 - TypeScript strict mode.
 - Prettier formatted on commit.
-- Storybook for the design system in `packages/ui`.
-- Visual regression for the public renderer.
+- [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) targets Storybook for
+  the design system in `packages/ui` and visual regression for the public
+  renderer. Both are planned tooling.
 
 ## Future
 

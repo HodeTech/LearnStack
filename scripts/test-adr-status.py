@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the parser CI uses, including real Accepted ADR delivery banners."""
 import importlib.util
+from itertools import takewhile
 from pathlib import Path
 import subprocess
 import os
@@ -39,6 +40,31 @@ class LifecycleTests(unittest.TestCase):
                 if file.name.startswith(('0050-', '0051-', '0052-')):
                     self.assertEqual('Accepted', value)
 
+    def test_status_history_and_disclosure_are_independent(self):
+        base = '## Status\nAccepted\n**Date:** 2026-01-01\n## Decision\nSee [rule](old.md).\n'
+        note = '### Amendment 1 — History (2026-12-29)\nNote.\n'
+        status.check_record(base, base + note)
+        status.check_record(base, base.replace('old.md', 'new.md'))
+        status.check_record(base, base.replace('Accepted', 'Superseded by [ADR-0112](0112-next.md)') + note)
+        for current in (None, base.replace('Accepted', 'Proposed') + note,
+                        base.replace('Accepted', 'Accepted — edit') + note,
+                        base.replace('Accepted', 'Superseded') + note,
+                        base.replace('**Date:**', '> delivered\n**Date:**') + note,
+                        base + '## Amendments\n', base + '```markdown\n' + note + '```\n',
+                        base + note.replace('12-29', '02-30')):
+            with self.subTest(current=current), self.assertRaises(ValueError):
+                status.check_record(base, current)
+
+    def test_only_real_sections_count_at_acceptance(self):
+        decision = ('## Status\nAccepted\n## Decision Drivers\nA.\n## Considered Options\nB.\n'
+                    '## Decision\nC.\n## Context\nD.\n## Consequences\nE.\n')
+        for previous in (None, '## Status\nProposed\n'):
+            status.check_record(previous, decision)
+            with self.assertRaisesRegex(ValueError, 'Context'):
+                status.check_record(previous, decision.replace('D.', ''))
+            with self.assertRaisesRegex(ValueError, 'Context'):
+                status.check_record(previous, decision.replace('## Context', '~~~\n## Context\n~~~'))
+
     def test_actual_cli_consumes_a_large_input_without_early_exit(self):
         source = '## Status\n> delivery banner\n\nAccepted\n## Context\n' + 'context\n' * 100000
         result = subprocess.run([sys.executable, str(SCRIPT)], input=source, capture_output=True, text=True)
@@ -48,8 +74,10 @@ class LifecycleTests(unittest.TestCase):
 
     def test_actual_workflow_refuses_undisclosed_banner_record_changes(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        block = workflow.split('      - name: Accepted ADR disclosure\n', 1)[1].split('      - name:', 1)[0]
-        script = 'set -euo pipefail\n' + textwrap.dedent(block.split('        run: |\n', 1)[1])
+        block = workflow.split('      - name: Accepted ADR disclosure\n', 1)[1]
+        lines = block.split('        run: |\n', 1)[1].splitlines(keepends=True)
+        body = takewhile(lambda line: not line.strip() or line.startswith('          '), lines)
+        script = 'set -euo pipefail\n' + textwrap.dedent(''.join(body))
         with tempfile.TemporaryDirectory(prefix='learnstack-adr-disclosure-') as directory:
             root = Path(directory)
             (root / 'scripts').mkdir()
@@ -62,13 +90,25 @@ class LifecycleTests(unittest.TestCase):
             git('init', '-q')
             git('config', 'user.name', 'ADR fixture')
             git('config', 'user.email', 'fixture@example.invalid')
+            git('-c', 'core.hooksPath=/dev/null', 'commit', '--allow-empty', '-qm', 'Before decision')
+            parent = git('rev-parse', 'HEAD')
             record.write_text('## Status\n> Delivery banner\n\nAccepted\n## Decision\nOriginal.\n')
             git('add', '.')
             git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Fixture base')
             base = git('rev-parse', 'HEAD')
+            # A squash on the target has already accepted the same old-format ADR.
+            # Comparing only to the common ancestor would treat it as a new ADR.
+            target = git('commit-tree', git('write-tree'), '-p', parent, '-m', 'Squashed decision')
+            accepted = subprocess.run([sys.executable, str(SCRIPT), '--check', target], cwd=root,
+                                      env=git_env, capture_output=True, text=True)
+            self.assertEqual(0, accepted.returncode, accepted.stderr)
             record.write_text(record.read_text().replace('Original.', 'Changed.'))
             git('add', '.')
             git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Fixture edit')
+            edited = subprocess.run([sys.executable, str(SCRIPT), '--check', target], cwd=root,
+                                    env=git_env, capture_output=True, text=True)
+            self.assertIn('missing new dated amendment', edited.stdout)
+            self.assertEqual(1, edited.returncode)
             env = {**git_env, 'EVENT_NAME': 'push', 'PUSH_BEFORE_SHA': base}
             result = subprocess.run(['bash', '-c', script], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(1, result.returncode)
@@ -108,7 +148,7 @@ class LifecycleTests(unittest.TestCase):
     def test_workflow_uses_the_tested_parser_for_base_status(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         self.assertIn('python3 scripts/test-adr-status.py', workflow)
-        self.assertIn('| python3 scripts/adr-status.py)', workflow)
+        self.assertIn('python3 scripts/adr-status.py --check', workflow)
         self.assertNotIn("want && NF { print; exit }", workflow)
 
 

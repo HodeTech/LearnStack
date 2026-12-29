@@ -155,7 +155,7 @@ in this phase.
 | G12 | How does the closed field-type set map onto the renderer primitives and `x-*` keywords? | `x-renderer` resolves against twelve primitives, `x-taxonomy` against the tenant's taxonomies, and `x-language` is admitted unresolved ([Architecture 32 § 8.1](../architecture/32-tenant-customization-model.md)); `image`, `video`, `embed-html` and `link` are accepted on save today with no URL policy. Decide the closed field-type set (the candidate is in [§ Content Type System](#content-type-system--one-concept-one-aggregate)), the `x-language` set (no seed schema declares one) and how active-sink primitives wait for G11 | P04-1 first field-type admission change | ADR-0043/0051 amendments | Open |
 | G13 | Which permission keys, scopes and role defaults does CMS add? | Closed action set, with publication and preview as sub-resources (the [Customization matrix](../modules/customization/permissions.md) precedent); built-in roles exist and `Editor` holds no grant in `IdentityFoundationManifest.Version1`; content-type and taxonomy writers are Seed-only today. An assignable key needs Phase 03 G20 | Each module's first keyed endpoint: Customization P04-1, page blocks P04-2, Content P04-3, Pages P04-4, preview P04-5, Media P04-6 | Permission Standards, module matrices and a role-manifest version | Open |
 | G14 | Which Content and Media operations are audited, and how? | [Audit Coverage Standards](../standards/18-audit-coverage.md) list page publication, content-type schema change and redirect change; nothing yet covers upload, deletion, media access issuance, preview, navigation, entry publication or origin-policy change. Page publication designates its subject; bulk operations write plural intents | First writer per module (P04-1, P04-3, P04-4, P04-6) and first preview (P04-5) | Module specs and Audit Coverage Standards | Open |
-| G15 | What are the storage port and upload path? | No storage port exists. [ADR-0029](../decisions/0029-object-storage-seaweedfs.md)'s statement that `IStorageProvider` already abstracts the adapter was false when written, so an [ADR-0041](../decisions/0041-correcting-false-statements-in-accepted-adrs.md) erratum and dated Amendment are owed; [Architecture 06](../architecture/06-extension-model.md) calls the port `IFileStorageService`. [Media Pipeline](../architecture/16-media-pipeline.md) describes a presigned direct-to-storage PUT, while the API caps request bodies at 1 MiB and the native BFF caps input at 16 KiB. Decide presigned or proxied upload, CORS and `connect-src`, the object-key layout, MIME sniffing, malware scanning, source retention, `limits.media_storage_gb` enforcement at upload (Hard; a nightly computation cannot refuse a write), and whether `IDataExportArtifactStore` adopts the object-storage adapter, whose [ADR-0107 § 4](../decisions/0107-data-request-fulfillment-and-account-closure.md#4-artifact-custody-retrieval-and-expiry) trigger is this phase shipping the port | P04-6 first upload or finalise writer | New ADR; ADR-0029 erratum and amendment; ADR-0107 amendment if the trigger is not honoured as written | Open |
+| G15 | What are the storage port and upload path? | No storage port exists. [ADR-0029](../decisions/0029-object-storage-seaweedfs.md) and [Architecture 06](../architecture/06-extension-model.md) use `IStorageProvider` as the intended name. Settle its contract here. [Media Pipeline](../architecture/16-media-pipeline.md) describes a presigned direct-to-storage PUT, while the API caps request bodies at 1 MiB and the native BFF caps input at 16 KiB. Decide presigned or proxied upload, CORS and `connect-src`, the object-key layout, MIME sniffing, malware scanning, source retention, `limits.media_storage_gb` enforcement at upload (Hard; a nightly computation cannot refuse a write), and whether `IDataExportArtifactStore` adopts the object-storage adapter, whose [ADR-0107 § 4](../decisions/0107-data-request-fulfillment-and-account-closure.md#4-artifact-custody-retrieval-and-expiry) trigger is this phase shipping the port | P04-6 first upload or finalise writer | New ADR referencing the ADR-0029 correction, plus an ADR-0107 amendment if the trigger is not honoured as written | Open |
 | G16 | How are public, tenant-scoped and per-user media served? | [ADR-0050](../decisions/0050-publication-and-course-content-access.md): no protected body-derived media or bearer URL in public DTOs, previews, logs or errors, and the first protected media producer enforces access on issuance and retrieval; the protected course-content evaluator belongs to Phase 07; ADR-0107's export retrieval issues no bearer URL; public responses are `no-store`, which a CDN path must reconcile | P04-6 first media URL issuance | New ADR, which may merge with G15's | Open |
 | G17 | Which image library, variant set and processing rules? | The library and its licence (the backend has no dependency-licence policy, and Self-Hosted distributes the binary); variant set and formats; the synchronous or queued threshold; EXIF handling; SVG sanitisation and serving; alt text as authored, localized data. [Media Pipeline](../architecture/16-media-pipeline.md) describes a candidate profile, not a decision | P04-6 first variant writer | New ADR | Open |
 | G18 | Where and how does ffmpeg run? | [ADR-0047](../decisions/0047-transactional-background-job-runtime.md): this phase uses the existing API host, adds no service and owns ffmpeg's image, process and resource limits. The runtime's single job registry is composed in Identity's infrastructure with its pools hard-coded there, and no production recurrence is registered. No container image exists; [Phase 11](phase-11-production-hardening.md) owns production images. Decide the ffmpeg build, pin and acquisition for development, CI and Self-Hosted; its licence (GPL or LGPL build, codecs); sandboxing; process-tree supervision and termination evidence; stale-output rejection; the failure policy; job recovery, which [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) leaves to the phase whose adapter can supply process-tree termination evidence; CPU and memory budgets; the recurrences of ADR-0047's daily media scans and per-scope jobs | P04-7 first media job definition | New ADR; ADR-0047 and ADR-0103 amendments | Open |
@@ -386,7 +386,8 @@ fit the versioned identity and published-history requirements above.
 [Phase 02d](phase-02d-walking-skeleton.md) already ships the side-table pattern for
 `Course` and `Lesson`, with the constraint below, and
 [Localization Standards § Pattern A](../standards/08-localization.md) already publishes it
-as the rule every translation table follows. This phase applies that rule to every routable
+as the rule every translation table follows. This phase applies that
+rule to every routable
 entity it introduces — `Page`, `ContentEntry`, `Redirect`, navigation items — and adds the
 one thing a per-table constraint cannot do.
 
@@ -401,15 +402,17 @@ one thing a per-table constraint cannot do.
   `UNIQUE (tenant_id, organization_id, locale, slug)` constrains no tenant-wide row at all;
   and even repaired with `NULLS NOT DISTINCT`, an organization-scoped row and a tenant-wide
   row could still claim one slug, while a host resolving to `(tenant_id, organization_id)`
-  serves **both** tiers and would have to pick a winner at render time. Preferring the more
-  specific row is an unauthored slug change at a stable URL with no redirect — the failure
+  serves **both** tiers and would have to pick a winner at render time.
+  Preferring the more specific row is an unauthored slug change at a stable
+  URL with no redirect — the failure
   [Localization § Risks](../architecture/12-localization.md) already calls breaking.
 - The per-locale primary key `(<entity>_id, locale)` stays. It expresses "one translation
   row per entity per locale" and is not the slug constraint.
 - Entity types that share one URL segment namespace — `Page` and `Redirect` both live at
   the tenant root — resolve through a single `tenant_route_slugs` registry keyed
   `UNIQUE (tenant_id, locale, path)`, on the same flat namespace and for the same reason.
-  Per-table uniqueness cannot see across tables, and a page silently shadowing a redirect
+  Per-table uniqueness cannot see across tables, and a page
+  silently shadowing a redirect
   is the same class of defect as an organization row shadowing a tenant-wide one. G7
   decides the registry's owner, its reserved segments and the slug grammar.
 - A slug collision returns `Result.Fail(business_rule_violation, …)` from the command
@@ -593,7 +596,8 @@ Marketplace discovery uses the
 - The mandatory `tenant_id` predicate is composed **inside** the implementation, not by
   callers, along with the organization term where the entity is organization-scoped.
   Direct SQL search from a handler is forbidden.
-- Cross-tenant search isolation is asserted by integration test from this phase, not from
+- Cross-tenant search isolation is asserted by integration test
+  from this phase, not from
   [Phase 09](phase-09-billing-integrations-analytics.md).
 - `IPlatformSearch`, the audited cross-tenant path for legal hold and abuse
   investigation, is Phase 09's. This phase has no consumer for it, and its authority is

@@ -22,14 +22,10 @@ The second module spec in the repository, per
 Customization owns **the shapes a tenant declares its own data will take**, and
 nothing about the data itself.
 
-It is the module [ADR-0018](../../decisions/0018-tenant-driven-customization-model.md)
-exists for: one binary and one schema serve a language school, a yoga studio and
-a coding bootcamp because what differs between them is rows in these tables, not
-code in any module. The boundary of that claim is
-[Platform Vision § Genericity boundary](../../architecture/01-platform-vision.md)
-— content shape, presentation and pure rule evaluation are tenant data; stateful
-entitlement and external capability invocation are platform features gated by
-plan.
+[ADR-0018](../../decisions/0018-tenant-driven-customization-model.md) lets a
+language school, yoga studio and coding bootcamp share one binary and schema.
+[Platform Vision § Genericity boundary](../../architecture/01-platform-vision.md#genericity-boundary)
+defines which differences a tenant can express as data.
 
 **It owns:**
 
@@ -42,11 +38,11 @@ plan.
   cache key this module's reads compose. Not an aggregate
   ([ADR-0043 § 7](../../decisions/0043-customization-payload-validation.md)).
 
-**Accepted Phase 03 addition:** [ADR-0095](../../decisions/0095-revision-pinned-membership-custom-fields.md)
-assigns `TenantCustomFieldDef` to Customization and revision-pinned Membership values
-to Identity. The [Phase 03 Status](../../roadmap/phase-03-identity-admin.md) owns
-implementation and qualification. Definitions are tenant-wide, permanently reserve
-concept/version history and admit only Membership. The finite envelope profile,
+**Membership fields.** Under [ADR-0095](../../decisions/0095-revision-pinned-membership-custom-fields.md),
+Customization implements `TenantCustomFieldDef` and Identity owns revision-pinned
+Membership values. See [Phase 03](../../roadmap/phase-03-identity-admin.md) for
+qualification. Definitions are tenant-wide, permanently reserve concept/version
+history and admit only Membership. The finite envelope profile,
 constructive satisfiability and serialization budgets are specified in the ADR.
 Writers take the exclusive Tenant fence; Identity's uncached exact reader takes the
 shared fence through commit, distinct from the existing content reader's timing.
@@ -105,6 +101,14 @@ erDiagram
         smallint sort
         jsonb metadata
     }
+    tenant_custom_field_defs {
+        uuid id PK
+        uuid tenant_id
+        text target_entity
+        varchar key
+        int schema_version
+        text status
+    }
     customization_generations {
         uuid tenant_id PK
         bigint generation
@@ -113,7 +117,7 @@ erDiagram
     tenant_level_taxonomies ||--o{ tenant_level_taxonomy_items : "bands, ON DELETE CASCADE"
 ```
 
-Text fallback: four tables. The two definition tables are tenant-owned and
+Text fallback: five tables. Content types and level taxonomies are tenant-owned and
 tenant-wide, keyed on a surrogate `id` with
 `UNIQUE (tenant_id, key, schema_version)` as the natural key and a partial
 `UNIQUE (tenant_id, key) WHERE status = 'Active' AND deleted_at IS NULL` holding
@@ -124,28 +128,15 @@ integrity checks run with row security bypassed, and a single-column key would
 let one tenant's band point at another's taxonomy. The generation counter is one
 row per tenant and references nothing.
 
-Every one of the four is under `ENABLE` **and** `FORCE ROW LEVEL SECURITY` with
-the tenant-owned tenant-wide policy from
+Each `tenant_custom_field_defs` revision is a separate tenant-wide root. The
+unique key is `(tenant_id, target_entity, key, schema_version)`. At most one
+revision per tenant, target and key can be active. Discarded revisions retain
+their reservations. Identity stores the ID and version without a cross-module
+foreign key.
+
+All five tables use `ENABLE` and `FORCE ROW LEVEL SECURITY` with the tenant-owned
+tenant-wide policy from
 [Database Standards § Table classes](../../standards/05-database.md).
-
-**Planned ADR-0095 addition:** `TenantCustomFieldDef` is a tenant-wide root
-with exact revision identity and no cross-module foreign key from a Profile. The
-above diagram describes the existing tables; the planned root adds one Active
-revision per tenant/target/concept and retains discarded reservations.
-
-```mermaid
-erDiagram
-    TENANT_CUSTOM_FIELD_DEFINITION {
-        uuid id PK
-        uuid tenant_id
-        varchar concept_key
-        int schema_version
-        text status
-    }
-```
-
-Text fallback: each planned definition revision is a separate tenant-owned root;
-Identity retains its ID/version as values, not a database relationship.
 
 ## State diagrams
 
@@ -341,9 +332,9 @@ completion boundary; Phase 06 reopens it before mutable content administration.
 
 ```mermaid
 graph TD
-    Contracts[Customization.Application.Contracts<br/>four commands, BuiltInCustomizations]
+    Contracts[Customization.Application.Contracts<br/>commands, queries, BuiltInCustomizations]
     App[Customization.Application<br/>handlers, validators, ports]
-    Domain[Customization.Domain<br/>two aggregates, the generation row]
+    Domain[Customization.Domain<br/>content types, taxonomies,<br/>custom fields and the generation row]
     Infra[Customization.Infrastructure<br/>DbContext, stores, migration]
     Gate[SharedKernel IJsonSchemaValidator<br/>→ Infrastructure.Validation]
     Seeder[Tools.Seeder]
@@ -447,14 +438,14 @@ solve none.
   aggregate's own rule and unconstrained by anything else.
   [Phase 04 § Customization Key Shape](../../roadmap/phase-04-cms-media-pages.md)
   owns the answer.
-- **No permission check gates these commands.** Reachability stands in for
-  authorization exactly as it does in Tenancy, and for the same reason: there is
-  no HTTP endpoint. [Phase 03](../../roadmap/phase-03-identity-admin.md) brings
-  the registry, and [permissions.md](permissions.md) is the forward declaration.
-- **Audit rows ride the pipeline.** Since Packet 9 the four shipped commands write
-  MUST rows through `AuditLogBehavior` and `TransactionBehavior`
-  ([ADR-0033](../../decisions/0033-audit-durability-model.md)); [audit.md](audit.md)
-  classifies them and the eight `(planned)` operations.
+- **Admission depends on the command.** Content-type and taxonomy commands
+  require their registered Seed or event-initializer bindings. The Membership
+  field controller requires
+  [`customization.custom_field.admin`](permissions.md#membership-field-definitions).
+- **Audit rows ride the pipeline.** The [audit matrix](audit.md) lists the
+  shipped MUST writes through `AuditLogBehavior` and `TransactionBehavior`
+  ([ADR-0033](../../decisions/0033-audit-durability-model.md)) and marks planned
+  operations separately.
 - **The additive claim on a revision is unchecked.** `ReviseSchema` enforces the
   half an aggregate can — that the body is still a draft — and leaves the diff
   that decides whether a change only *adds* to the editor,

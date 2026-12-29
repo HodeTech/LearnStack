@@ -118,7 +118,8 @@ and an unread template store is a schema nobody validates.
   `before` and `after` snapshots ([18-audit-coverage.md](../standards/18-audit-coverage.md)) —
   a template is the text a learner receives, and changing it silently is a support
   incident.
-- Resolution falls back locale → tenant default locale → built-in platform template, so a
+- Resolution falls back locale → tenant default locale → built-in
+  platform template, so a
   missing translation degrades to a delivered message rather than a dropped one.
 - The Studio editor for this aggregate ships **here**, built on the shared customization
   editor components [Phase 06](phase-06-renderer-admin-studio.md) consolidates. The
@@ -271,8 +272,8 @@ this phase consumes that foundation and adds no runner.
   differ in shape, with no branch on tenant identity anywhere in the Assessment module.
 - At least one email flow is driven end to end by a `TenantTemplateLibrary` template,
   including the per-organization override and the locale fallback.
-- A tenant admin creates and edits a notification template in the Admin Studio, including
-  a per-organization override, with no code change.
+- A tenant admin creates and edits a notification template in the Admin Studio,
+  including a per-organization override, with no code change.
 - Redelivery after a known accepted provider submission produces one submission
   receipt and no second send. An unknown submission outcome remains visible and
   does not trigger an automatic resend.
@@ -293,8 +294,8 @@ this phase consumes that foundation and adds no runner.
   `TenantScoringRule` rows. The architecture test
   `Core_Modules_HaveNo_DomainSpecific_Names` enforces it.
 - **Re-implementing the scoring evaluator locally.** The likely trigger is a Phase 05
-  evaluator that lacks one operator this phase wants. The fix is an operator added to the
-  Phase 05 engine, not an expression parser in Assessment.
+  evaluator that lacks one operator this phase wants. The fix is an operator added to
+  the Phase 05 engine, not an expression parser in Assessment.
 - **Rebuilding the dispatcher or the job host.** Both exist from Phase 02b. A "small
   local scheduler" for reminder emails is the classic version of this mistake, and it
   loses tenant context the first time it runs unattended.

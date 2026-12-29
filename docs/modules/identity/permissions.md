@@ -276,7 +276,7 @@ grant or SQL/EF write widening.
 | Other member profile | Applicable profile-write AND membership-admin; exact target write scope. |
 | Membership status/assignments | Applicable membership-admin; actual User/lifecycle/last-admin and whole-Role delegation/fence checks remain mandatory. |
 | Own profile | Read exact actor-owned current Membership Off; write needs applicable profile-write, exact actor and write scope. |
-| Role/permission registry reads | Tenant role-admin; no orgless condition on reads. Registry returns exactly eight assignable scoped pairs after v2 registration. |
+| Role/permission registry reads | Tenant role-admin with no orgless condition on reads. Registry v2 returned eight assignable scoped pairs. Custom-field administration (v3) and [federation administration](#tenant-federation-key-registry-v4) bring the v4 total to ten. |
 | Role grant edit | Current eligible Tenant Admin with both kernel pairs, Tenant role-admin and orgless context; current delegation ceiling and protected kernel. |
 | First v2 adoption | Same eligible actor/scope and exact approved release/target/version; only the three-new-key exception and monotonic marker in Standard 19. |
 | Protected receipt read | Fresh original-target disclosure policy, exact actor/scope/self predicate and MUST read audit; no original mutation replay or successor substitution. |

@@ -1,8 +1,8 @@
 # Live Classroom Cost Model
 
-This document captures the cost model for LearnStack's in-app classroom, including
-both **LiveKit OSS self-hosted** (the default) and **LiveKit Cloud** (optional). It
-also explains why a fully custom WebRTC stack is not on the table.
+This model compares LiveKit Cloud, the initial production target, with
+self-hosted LiveKit OSS and a custom WebRTC stack. [Phase 08c](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+owns the deployment decision.
 
 > **Pricing & rate baseline.** All figures below were derived on **2026-05-14** from:
 >
@@ -18,14 +18,13 @@ also explains why a fully custom WebRTC stack is not on the table.
 >
 > Numbers must be rechecked before any production commitment; the production release
 > checklist in [Phase 11](../roadmap/phase-11-production-hardening.md) explicitly
-> includes this recheck, and the cost dashboards (Phase 09) replace these estimates
-> with measured data once the platform is live. Each scenario below ends with a
-> **"derivation footnote"** that shows how the row's number was computed from the
-> formulas in this document so a reviewer can re-derive when rates change.
+> includes this recheck. Compare these estimates against the
+> [Phase 09 cost report](../roadmap/phase-09-billing-integrations-analytics.md#live-classroom-usage-analytics)
+> once measured usage is available.
 
 ## Three Operating Modes
 
-### 1. LiveKit OSS Self-Hosted (Default)
+### 1. LiveKit OSS Self-Hosted
 
 LearnStack runs the LiveKit media server itself, with no LiveKit Cloud fees.
 
@@ -40,7 +39,7 @@ LearnStack owns:
 
 **When this wins:** when bandwidth pricing is controlled (Hetzner, OVH, Contabo, or bandwidth-included colo), when recording volume is non-trivial, when long-term cost predictability matters, or when compliance requires private infrastructure.
 
-### 2. LiveKit Cloud (Optional)
+### 2. LiveKit Cloud
 
 Managed by LiveKit Inc, billed on usage.
 
@@ -240,18 +239,22 @@ This is the basis for the firm decision in [ADR 0005](../decisions/0005-live-cla
 
 - Recording is **off by default**, per session and per tenant.
 - Each tenant can enable recording, with retention configurable up to a tenant-level cap.
-- Track classroom cost metrics (participant minutes, bandwidth, recording minutes, egress CPU) from the first production deployment. See [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md).
+- [Phase 08c](../roadmap/phase-08c-classroom.md#cost-instrumentation) instruments
+  participant time, bandwidth, recording and egress CPU from the first deployment.
 - Default retention: 30 days. Long-term retention requires explicit tenant action.
 - Recording files live in S3/SeaweedFS; metadata lives in PostgreSQL. Deletion is a two-step process.
 - Bandwidth provider choice for the SFU node is a real architectural decision. Default to a bandwidth-friendly provider; only run the SFU on AWS/GCP when there is a regulatory or proximity reason.
 
 ## Recommendation
 
-1. Start development on **LiveKit OSS** locally via Docker Compose (Phase 01).
-2. First production deployment: **LiveKit OSS self-hosted** on a bandwidth-friendly provider, single region close to the primary user base.
-3. Keep `LiveKitCloudProvider` ready behind the same `ILiveClassProvider` so a sudden need for managed cloud can be served with one configuration switch.
-4. Do not enable recording globally; let it be a per-tenant, per-course decision.
-5. Add classroom cost dashboards before opening the in-app classroom to paying users (Phase 11).
+1. Develop locally against LiveKit OSS in [Compose](../../infra/compose/dev.yml).
+2. Start production on **LiveKit Cloud**. Recalculate break-even from measured
+   recording minutes and live usage. When either crossing justifies
+   self-hosting, change the endpoint and credentials of the same
+   [`LiveKitProvider`](../roadmap/phase-08c-classroom.md#provider-abstraction).
+3. Keep recording opt-in. Use [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md#live-classroom-usage-analytics)
+   for usage and cost dashboards. [Phase 11](../roadmap/phase-11-production-hardening.md)
+   verifies the production target and budget alerts before launch.
 
 ## Recheck cadence
 
@@ -266,6 +269,6 @@ Every figure in this document is a **snapshot**, not a contract. The recheck cad
 
 Replace the snapshot tables in this document each time a recheck completes; do **not**
 delete the old number — keep the prior value in a small "history" footnote so price
-drift is visible. The cost dashboards in Phase 09/11 are the runtime counterpart and
+drift is visible. The cost dashboards in Phase 09 are the runtime counterpart and
 should agree with these estimates within a budget margin documented in
 [Phase 11](../roadmap/phase-11-production-hardening.md).

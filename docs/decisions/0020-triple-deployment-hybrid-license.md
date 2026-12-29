@@ -378,6 +378,14 @@ installation-level external refresh needs its own tenantless external authority,
 not ordinary tenant fan-out. Hub licence publication ownership and the existing
 adapters remain. P02b-4 infrastructure and these feature definitions are unimplemented.
 
+### Amendment 3 — Provider registration test (2026-12-29)
+
+Architecture test 2 describes the end state. Apply the exclusion of
+`NullEntitlementProvider` for a mode only once the provider for that mode
+ships under [ADR-0035](0035-demand-gated-infrastructure.md). Until then
+the default in the 2026-09-07 amendment applies in that mode. The deployment
+decision is unchanged.
+
 ## References
 
 - ADR-0014 — Adopt Dapr (entitlement-updated event via Dapr pub/sub).

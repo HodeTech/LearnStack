@@ -1,7 +1,7 @@
 # 02 — Backend Coding Standards
 
 **Status:** Active
-**Derives from:** [ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR 0006 — Events and Outbox](../decisions/0006-events-and-outbox.md), [ADR 0023 — Strongly-Typed ID Source Generator](../decisions/0023-strongly-typed-id-source-generator.md), [ADR 0031 — PostgreSQL Major Version](../decisions/0031-postgresql-major-version.md), [ADR 0036 — Trusted Inputs for Tenant and Organization Resolution](../decisions/0036-tenant-resolution-trusted-inputs.md).
+**Derives from:** [ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR-0006 — Events and Outbox](../decisions/0006-events-and-outbox.md), [ADR-0023 — Strongly-Typed ID Source Generator](../decisions/0023-strongly-typed-id-source-generator.md), [ADR-0031 — PostgreSQL Major Version](../decisions/0031-postgresql-major-version.md), [ADR-0036 — Trusted Inputs for Tenant and Organization Resolution](../decisions/0036-tenant-resolution-trusted-inputs.md).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md).
 Tenant API authentication additions derive from
@@ -41,7 +41,7 @@ C# / .NET conventions for LearnStack backend code.
 | Enums | `PascalCase`; members `PascalCase`, no `_` prefix |
 | Async methods | `PascalCase` ending in `Async` |
 | Test classes | `<TargetClassName>Tests` |
-| Test methods | `Method_Scenario_ExpectedOutcome` |
+| Test methods | [Test naming convention](06-testing.md#test-names-read-like-specs) |
 
 ## Types
 
@@ -151,40 +151,10 @@ Two patterns coexist:
 - **Exceptions** for *unexpected* failures (bug, transient infra, programming error).
 - **`Result<T>`** for *expected* outcomes (validation failure, not found, conflict).
 
-```csharp
-public sealed record Result<T> : IResultBase
-{
-    internal Result(bool isSuccess, T? value, Error? error, LocalizedMessage? successMessage = null) { ... }
-
-    public bool IsSuccess { get; }
-    public bool IsFailure => !IsSuccess;
-    public T? Value { get; }
-    public Error? Error { get; }
-    public LocalizedMessage? SuccessMessage { get; }
-
-    // Throws when value is null — Standards 09 § Forbidden bans
-    // IsSuccess = true with Value = null. For payload-less success use
-    // Result<None>.
-    public static Result<T> Ok(T value, LocalizedMessage? message = null);
-    public static Result<T> Fail(Error error);
-}
-
-public sealed record Error(
-    LocalizedMessage Message,
-    IReadOnlyDictionary<string, IReadOnlyList<LocalizedMessage>>? Details = null)
-{
-    // Stable machine-readable identifier — Standards 04 § Problem Details
-    // "code". Derived from Message.Key by stripping the lockey_ prefix so
-    // the code never drifts from the localization key by construction.
-    public string Code => Message.Key[LocalizedMessage.RequiredPrefix.Length..];
-}
-```
-
-`LocalizedMessage`'s constructor enforces the `lockey_` key prefix; the
-constructor of `Result<T>` is `internal` so callers cannot bypass the
-`Ok` / `Fail` factory invariants via positional record syntax. See
-[09-error-handling.md § Result Type](09-error-handling.md) and
-[Phase 02a Packet 2](../roadmap/phase-02a-kernel-tenancy.md).
+Use `Result<T>.Ok` with a non-null value or `Result<T>.Fail` with an
+`Error`. Model payload-less success as `Result<None>`. Follow the
+[Result type and nullability contract](09-error-handling.md#result-type)
+for the canonical declaration and message-key rules.
 
 Use cases for `Result<T>`:
 - Validation outcomes.
@@ -457,7 +427,8 @@ the canonical reference for this identifier.
 
 ## Time
 
-- Use `IClock` (or `TimeProvider` from .NET 8+) — never `DateTime.Now` / `DateTimeOffset.UtcNow` in domain or application code.
+- Inject `IClock` or `TimeProvider`. Never read `DateTime.Now`,
+  `DateTime.UtcNow` or `DateTimeOffset.UtcNow` in domain or application code.
 - Persist times in UTC.
 - Convert to user / tenant timezone only at presentation boundaries.
 

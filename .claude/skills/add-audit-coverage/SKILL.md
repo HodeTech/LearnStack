@@ -105,23 +105,16 @@ parsed from the other, and three rules in `AuditCoverageTests` join them —
   whose command has since shipped **fails**.
 - **`(off-path)`** marks an operation that is not a MediatR request at all. Those rows
   sit outside the request-type join in both directions and register by slug rather than
-  by type. Nine rows carry it: Tenancy's `platform.admin_scope.enter`,
-  `tenancy.killswitch.toggle`, `tenancy.entitlement.refresh`,
-  `tenancy.tenant_assertion.reject`, `tenancy.tenant_assertion.anonymous_burst`,
-  `platform.outbox.dead_letter` and `platform.delivery.dead_letter`, and
-  Audit's `audit.redaction.apply` and `audit.purge.apply`. The four whose writer
-  ships are registered through `DeclareOffPath`; the other five also carry
-  `(planned)` and register when their writer lands. ADR-0046 reserves the
-  Tenancy-owned producer terminal operation for P02b-2 and subscriber terminal
-  operation for P02b-3.
+  by type. Check the owning module's matrix and `DeclareOffPath` registrations
+  together when its writer ships.
 - **A row carries both markers where both are true** — off the request path *and* ahead
   of the code that will write it.
 
 [Audit Coverage § The join](../../../docs/standards/18-audit-coverage.md) is the standard
 that carries this; read it before inventing a third marker.
 
-Two of the three shipped matrices are the model — [Tenancy](../../../docs/modules/tenancy/audit.md)
-and [Customization](../../../docs/modules/customization/audit.md):
+Use [Tenancy](../../../docs/modules/tenancy/audit.md) and
+[Customization](../../../docs/modules/customization/audit.md) as models.
 
 ```markdown
 | Resource | Operation | Class | Why |
@@ -352,10 +345,8 @@ Two registrations are easy to skip and neither is optional:
   ([ADR-0044 Amendment 3 § 4](../../../docs/decisions/0044-audit-write-path.md#amendment-3--what-the-join-binds-to-and-the-types-the-ports-carry-2026-09-08)).
   `Off` is an `AuditClassification` and never an `OperationClass`, so it is not a tier
   the matrix can carry: the matrix legend closes at MUST / SHOULD / MAY / `–`.
-- **Test-only request types, through the same builder in their fixture** — eight of them
-  across the four suites already need it. They register in the fixture and not in a
-  module's `IAuditCatalogSource`, which is what keeps them outside the catalogue → matrix
-  direction of Step 1's join.
+- **Test-only request types** use the same builder in their fixture. This keeps
+  them outside the module catalogue and Step 1's catalogue → matrix check.
 
 An operation that is **not** a MediatR request — the `(off-path)` rows of Step 1 — is
 registered by slug rather than by request type, and earns no `builder.…<TRequest>()`
@@ -438,47 +429,15 @@ and one tenant's config outage does not deny requests platform-wide.
 
 ### Step 6: Tests
 
-Add an audit-side integration test:
+Follow [AuditWorkflowTests](../../../backend/tests/LearnStack.Tests.Integration/Database/AuditWorkflowTests.cs)
+to send the real command through the composed pipeline and read back its
+persisted evidence in a fresh transaction.
 
-```csharp
-[Fact]
-public async Task CreateEnrollment_writes_audit_entry()
-{
-    using var fixture = await TestFixture.CreateAsync();
-    using (fixture.AsTenant(tenantId)) {
-        await mediator.Send(new CreateEnrollmentCommand(...), ct);
-    }
-
-    using (fixture.AsTenant(tenantId)) {
-        var entry = await fixture.Audit
-            .Where(x => x.Operation == "enrollment.enrollment.create")
-            .SingleAsync();
-        Assert.Equal(OperationType.Create, entry.OperationType);
-        // outcome is one of four: success | denied | failed | indeterminate.
-        // It is not a boolean — ADR-0016's `is_success` is superseded — and the
-        // enum is LearnStack.SharedKernel.Audit.AuditOutcome.
-        Assert.Equal(AuditOutcome.Success, entry.Outcome);
-        Assert.Equal(actorId, entry.ActorUserId);
-        Assert.NotNull(entry.AfterState);
-        Assert.Null(entry.BeforeState);   // create has no prior state
-    }
-}
-
-[Fact]
-public async Task SuspendEnrollment_captures_before_and_after()
-{
-    // ... assert both snapshots, status visible in before AND after ...
-}
-
-[Fact]
-public async Task User_NationalId_isRedacted_In_AuditSnapshot()
-{
-    // ... assert SensitiveTokenCatalog.RedactedValue appears in the snapshot, the raw
-    // value never, and the
-    // property is still present — redaction replaces the value, it does not drop
-    // the key ...
-}
-```
+- On creation, assert the operation slug, `OperationType.Create`,
+  `AuditOutcome.Success`, actor, after snapshot and absence of a prior state.
+- On a transition, check both snapshots including the changed status.
+- Verify a sensitive property remains present as
+  `SensitiveTokenCatalog.RedactedValue` and the raw value is absent.
 
 Connect as `learnstack_app`, never as the owner: `audit_log` is tenant-owned and
 org-scoped under the canonical template, so a test running as `learnstack_migration`
@@ -532,14 +491,13 @@ passes even when every policy is inert. See
   aggregate into another module's context inverts the dependency direction.
 - **`UPDATE`ing an audit row to add detail after the fact.** There is no second phase.
   The row is composed complete at the commit boundary, `IAuditStore` has **no update
-  method**. Its original four write methods are `WritePendingAsync`,
-  `WriteStandaloneAsync`, `WriteBestEffortAsync` and `WritePlatformScopeAsync`.
-  ADR-0046 adds the fifth, implemented in P02b-2 Step 2,
-  `WriteEventTerminalAsync(AuditEntryDraft, EventTerminalTransition, DbConnection,
-  DbTransaction, CancellationToken)` for confined terminal writers. Its restricted
-  witness binds audit identity to the actual fenced UPDATE; handlers cannot call
-  this seam. None is an update method,
-  and `learnstack_app` holds no `UPDATE` privilege on `audit_log`.
+  method**. [IAuditStore](../../../backend/src/LearnStack.SharedKernel/Audit/IAuditStore.cs)
+  owns the current list of write methods. In addition to ordinary writes, it
+  includes confined operations for event and job terminals, authorization,
+  global identity, issuer rebind and operator actions. For example,
+  `WriteEventTerminalAsync` binds evidence to the fenced transition through a
+  restricted witness. Handlers cannot call it. The application role holds no
+  `UPDATE` privilege on `audit_log`.
 - **Truncating snapshots silently.** Over `JsonValue.MaxRowBytes` the value becomes the
   elision record of Step 4b, in the column's own JSON type. Never an empty object, never
   a silent cut, and never a pointer to a blob store that does not exist.

@@ -13,8 +13,8 @@ convention.
 
 ### Which skill runs first?
 
-Pick the entry point that matches the user's intent. Only **one** entry point
-runs per task — it dispatches the rest internally.
+Pick one row for the user's intent. Review runs two skills in order. For
+implementation, the entry point dispatches the other skills.
 
 | User's intent | Entry point | What it does |
 |---------------|-------------|--------------|
@@ -36,13 +36,12 @@ trivial steps (no docs to update, no migration, …) drop out naturally.
 ### Composition
 
 - `implement-task` **dispatches** `start-task` in Step 1, then `add-*` workflow
-  skill(s) in Step 4, then `run-tests-locally` in Step 6, then
-  `update-glossary` / `commit-and-pr` / `code-review` where applicable.
-- `start-task` is **standalone** — it stops at planning. Use it only when you
-  explicitly want to scope without implementing.
+  skill(s) in Step 4, `standards-check` in Step 5 and `run-tests-locally` in
+  Step 6. It uses `update-glossary` and `commit-and-pr` where applicable.
+- When invoked on its own, `start-task` stops at planning.
 - `code-review` and `standards-check` are **post-implementation gates**.
-  `implement-task` Step 10 emits a review-agent prompt; the user dispatches a
-  separate agent that runs the two review skills.
+  `implement-task` Step 10 uses the `code-review` template to prepare a prompt.
+  The user dispatches a separate reviewer to run the two review skills.
 
 If no skill matches, default to the [Standards](../../docs/standards/README.md)
 index plus the relevant [Architecture](../../docs/architecture/) doc.
@@ -94,9 +93,9 @@ index plus the relevant [Architecture](../../docs/architecture/) doc.
 | Skill | When to use |
 |-------|-------------|
 | [add-frontend-route](add-frontend-route/SKILL.md) | Adding a route under `(public)` / `(studio)` / `(portal)` with tenant + organization + locale resolution. |
-| [add-page-block](add-page-block/SKILL.md) | Built-in primitive block or tenant-defined `TenantPageBlock` row. Two-tier registry. |
+| [add-page-block](add-page-block/SKILL.md) | Planning built-in blocks and tenant-defined `TenantPageBlock` data for the Phase 04/06 registry. |
 | [add-i18n-key](add-i18n-key/SKILL.md) | Translation key with the proper namespace + ICU MessageFormat. |
-| [add-feature-gated-ui](add-feature-gated-ui/SKILL.md) | Hiding / showing UI based on `useFeatureFlag(FeatureKey)` or `useLimit(LimitKey)`. |
+| [add-feature-gated-ui](add-feature-gated-ui/SKILL.md) | Planning feature and limit checks in the Phase 06 UI. |
 
 ### Tenant Customization
 
@@ -117,8 +116,8 @@ index plus the relevant [Architecture](../../docs/architecture/) doc.
 
 | Skill | When to use |
 |-------|-------------|
-| [local-dev-setup](local-dev-setup/SKILL.md) | Bringing up the local stack: Postgres, Valkey, Vault, Kafka, Dapr sidecar, APISIX, Keycloak, SeaweedFS, LiveKit, Meilisearch. |
-| [seed-tenant](seed-tenant/SKILL.md) | Provisioning a tenant (with its default organization, customization data, seed users) for local development. |
+| [local-dev-setup](local-dev-setup/SKILL.md) | `make dev` starts PostgreSQL, Keycloak, SeaweedFS, LiveKit, Meilisearch, Mailpit and Coturn. `make dev-gated` adds the [gated services](../../infra/compose/README.md) on demand. |
+| [seed-tenant](seed-tenant/SKILL.md) | Converging local tenant data and demo content. `make seed` also reconciles the development realm. |
 
 ## Authoring a new skill
 
@@ -138,12 +137,9 @@ pitfalls**. Keep each skill under ~250 lines; split into reference files in the
 skill's directory when content grows. Prefer linking to the canonical doc (ADR,
 standard, architecture doc) over copying its content.
 
-> **Known overrun.** Three skills currently exceed the 250-line guideline:
-> [standards-check](standards-check/SKILL.md) (~390), [code-review](code-review/SKILL.md)
-> (~316), and [implement-task](implement-task/SKILL.md) (~297). The catalogue's
-> documented remediation is to split the bulk of each into reference files in the
-> skill's directory (e.g. `standards-check/checklists/NN-<name>.md`); this is a
-> follow-up commit, not a blocker on the catalogue itself.
+Check current lengths with `wc -l .claude/skills/*/SKILL.md` from the repository
+root. The guideline applies to new skills and helps identify existing ones that
+would benefit from a separate reference file.
 
 ## What skills are not
 

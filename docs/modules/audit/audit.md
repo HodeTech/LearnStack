@@ -24,9 +24,9 @@ about — which is the arrangement that makes them answerable rather than merely
 Packet 9 ships the table, store, capture, classifier and pipeline. The provider
 observation below uses that pipeline under
 [ADR-0097](../../decisions/0097-retained-provider-events-and-tenant-audit-mirror.md).
-The query API and export job remain in
-[Phase 03](../../roadmap/phase-03-identity-admin.md), the override editor in
-[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md), and retention in
+[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md) owns the protected
+query API, override editor and decisions on administrative export.
+Retention belongs to
 [Phase 11](../../roadmap/phase-11-production-hardening.md). Those future rows carry
 `(planned)`, a claim `Every_Matrix_Row_Whose_Command_Exists_Is_Registered`
 re-checks on every run: a `(planned)` row whose command has since shipped fails.
@@ -85,26 +85,17 @@ produced.
 
 ## The two directions of the catalogue join
 
-Per [ADR-0044 Amendment 3](../../decisions/0044-audit-write-path.md), and stated here
-because this module's matrix is all `(planned)` and a reader will ask what the rule can
-possibly be checking.
+[ADR-0044 Amendment 3](../../decisions/0044-audit-write-path.md) governs the join.
 
-**Catalogue → matrix is total.** Every entry this module's `IAuditCatalogSource`
-registers has a row here carrying the same slug, and one that does not fails. **This
-module registers nothing in Packet 9**, and saying so is the point: every operation
-below belongs to a surface that lands later, and declaring a slug the moment its writer
-exists is what keeps the marker honest. A module with an empty registration is not a
-module the rule skips — it is one whose obligations are all still on the matrix side.
+**Catalogue → matrix.** Each registered operation needs a matching row.
+Packet 9 registered no Audit operations. `ProviderEventAuditCatalogSource` now
+registers `audit.provider_event.observe` for `ProviderEventObservationHandler`.
 
-**Matrix → catalogue binds only to a slug whose request type exists.** The five rows
-above that are not `(off-path)` name commands nobody has written, so there is nothing to
-join them to yet; each becomes a two-directional obligation the day its command lands.
-That is what keeps `(planned)` from being an exemption: the marker says "no request type
-yet", the rule re-derives whether that is true, and a row still marked `(planned)` after
-its command ships fails. The two `(off-path)` rows sit outside the join in both
-directions and are joined by neither — their writers are not requests: the GDPR erasure
-handler Phase 03 lands and the retention purge Phase 11 lands, and each registers its slug
-when it does.
+**Matrix → catalogue.** The five planned query, export and configuration rows
+must acquire registrations when their request types ship. The
+`(off-path)` redaction and purge rows have no request type. Tenancy registers
+the [operator's redaction](../tenancy/permissions.md) under the Audit module
+segment. Phase 11 owns the retention purge.
 
 ## Retention
 

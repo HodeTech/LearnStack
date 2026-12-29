@@ -196,7 +196,11 @@ tracked auxiliary authorization/evidence lanes and actual-cleanup lifetime.
 Permission grants the **capability**; resource-scope decides **on which rows**. Two patterns:
 
 - **Ownership filter** — applied as part of the EF query (`Where(c => c.OwnerId == currentUser.Id)`). Required for instructor-owns-their-courses style policies.
-- **Policy class** — `IAuthorizationHandler<Operation, Resource>` evaluating the resource against the actor at the application layer.
+- **Resource check** — evaluate the loaded resource against the actor in the
+  application layer. At the HTTP boundary,
+  [`OperationAuthorizationHandler`](../../backend/src/LearnStack.Api/Authentication/OperationAuthorizationPolicyProvider.cs)
+  consumes the declared operation policy. A successful HTTP check alone grants
+  no authority over a specific row.
 
 Combining: an `instructor` role has `education.course.write`, but a policy class limits writes to courses where `Course.OwnerId == actor.UserId`.
 
@@ -259,11 +263,18 @@ integration grants no protected authority.
 
 ## Testing Requirements
 
-Every endpoint and every job has, at minimum:
+Test each endpoint and job against its [enforcement point](#enforcement-points).
+Cover admission and refusal for public, trusted-source and permission-based paths.
+For permission checks, include each of the following.
 
 - An **authorised** test: actor with the required permission succeeds.
 - A **denied** test: actor without the required permission receives `403 forbidden` (or `404 not_found` for tenant-scope mismatch).
-- A **registration** test: `AssertPermissionIsRegistered("education.course.write")` proves the permission exists in the platform registry.
+- A **registration** test verifies the exact key, scope and assignability in
+  `IOperationPolicyCatalog.Definitions`. See
+  [`Permission_Definitions_DeclareScope`](21-architecture-tests-catalogue.md#permission_definitions_declarescope).
+  For an operator permission, check the separate
+  [`PlatformPermissions.All`](../../backend/src/LearnStack.SharedKernel/Platform/PlatformPermissions.cs)
+  registry.
 
 For resource-scoped permissions:
 
@@ -287,7 +298,9 @@ Permission grants and revocations are MUST-audit security-events ([18-audit-cove
 - Free-form action names outside the closed set (`grade`, `publish`, `cancel`, ...). Model them as sub-resources.
 - Permissions whose name does not include a module prefix (`course.write` is wrong; `education.course.write` is correct).
 - Storing permissions inside Keycloak realm roles. Keycloak only knows authentication; permissions live in LearnStack.
-- Hard-coding permission strings inside policy code. Use the generated permission catalogue (`Permissions.Education.Course.Write`).
+- Hard-coding permission strings inside policy code. Reference the owning
+  definition, such as `FederationPermissions.Definition`,
+  `BoundedCustomFieldPermissions.Definition` or `PlatformPermissions.KillswitchWrite`.
 - Bypassing the registry by calling `_db.Permissions.Add(new Permission(...))` in a migration. Permissions are code-defined and seeded.
 - Frontend-only enforcement: every UI permission check has a server-side counterpart.
 

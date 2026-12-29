@@ -1,6 +1,7 @@
 # Localization
 
-LearnStack is multi-tenant and many tenants will serve multilingual audiences. The English-learning vertical alone needs at minimum Turkish and English for the same content. Localisation cannot be a retrofit.
+Tenants may serve several languages. The English school, for example, needs
+Turkish and English versions of the same content.
 
 The schema choice is made before any tenant-owned table ships. See [ADR 0008 — Localization Schema](../decisions/0008-localization-schema.md).
 
@@ -357,71 +358,13 @@ See [Error Handling Standards](../standards/09-error-handling.md#mapping-problem
 
 ## Notification Template Localisation
 
-Notification templates are a **tenant customization aggregate** owned by
-`LearnStack.Modules.Customization` per
-[ADR-0018](../decisions/0018-tenant-driven-customization-model.md) — see
-[32-tenant-customization-model.md](32-tenant-customization-model.md). The
-`TenantTemplateLibrary` aggregate stores per-channel, per-locale, optionally
-per-organization template bodies authored as Liquid / Handlebars:
-
-```sql
-CREATE TABLE tenant_template_library (
-    id              uuid PRIMARY KEY,
-    tenant_id       uuid NOT NULL,
-    organization_id uuid NULL,                     -- optional org override
-    key             text NOT NULL,                 -- "enrollment.created", "live.session.reminder"
-    channel         text NOT NULL,                 -- "email" | "sms" | "whatsapp" | "in_app"
-    locale          text NOT NULL,                 -- "tr-TR", "en-US", ...
-    subject         text NULL,                     -- channels with a subject (email)
-    body            text NOT NULL,
-    schema_version  int  NOT NULL DEFAULT 1,
-    -- The AuditableEntity<TId> set, verbatim from Database Standards § Audit
-    -- Columns. updated_* are NULL because MarkCreated stamps created_* only, so
-    -- NOT NULL here would reject every INSERT; deleted_* are unconditional
-    -- because AuditableEntity implements ISoftDelete for every aggregate.
-    created_at      timestamptz NOT NULL DEFAULT now(),
-    created_by      uuid NOT NULL,
-    updated_at      timestamptz NULL,
-    updated_by      uuid NULL,
-    deleted_at      timestamptz NULL,
-    deleted_by      uuid NULL,
-    row_version     bigint NOT NULL DEFAULT 0,
-    -- NULLS NOT DISTINCT (PostgreSQL 15+; LearnStack pins 18 per ADR-0031) is
-    -- load-bearing here. organization_id is null on every tenant-wide template, and a
-    -- standard UNIQUE treats nulls as distinct, so without it a tenant could hold
-    -- unlimited duplicate tenant-wide rows for one (key, channel, locale) and dispatch
-    -- would pick one arbitrarily. organization_id genuinely belongs in this key: an org
-    -- override is a distinct row that dispatch resolves through the org -> tenant
-    -- fallback chain described below. Contrast a routable slug, where the two tiers
-    -- compete for one URL and the column is dropped from the key instead -- see
-    -- Database Standards section Constraints.
-    CONSTRAINT ux_tenant_template_library
-        UNIQUE NULLS NOT DISTINCT (tenant_id, organization_id, key, channel, locale)
-);
-
-
--- Row Level Security: apply the canonical template from
--- docs/standards/05-database.md § Tenant-Owned and Organization-Scoped Tables
--- to this table verbatim, substituting tenant_template_library. It is org-scoped,
--- so it takes the full set: ENABLE + FORCE, one permissive policy with the
--- organization term AND-ed in, and both AS RESTRICTIVE write guards. The SQL is
--- deliberately not repeated here — it lives in exactly one file, because the
--- version that lived in four was wrong in all four (ADR-0003 Amendment 3).
-```
-
-This table is org-scoped (`organization_id` is nullable and participates in the
-uniqueness constraint), so its organization term lives **inside** the single policy —
-per the canonical template in
-[Database Standards](../standards/05-database.md) and
-[ADR-0003 Amendment 3](../decisions/0003-tenant-isolation-defense-in-depth.md). A
-separate organization policy would be `PERMISSIVE` and `OR`-ed with this one, which
-would expose every tenant-wide template to every tenant.
-
-Dispatch (in the Notifications module) resolves the recipient's preferred locale,
-applies the organization → tenant → tenant-default fallback chain, then renders the
-chosen row with the dispatch context. The two-table `notification_templates` +
-`notification_template_translations` shape used in pre-2026-05-18 drafts is
-superseded by this single aggregate.
+[Phase 08a](../roadmap/phase-08a-assessment-notifications.md) owns template
+dispatch. Each [`TenantTemplateLibrary`](32-tenant-customization-model.md#1-customization-surfaces)
+entry supplies a localized body and, where applicable, a subject for a template
+key and channel. A matching organization override takes precedence over the
+tenant's template. Resolve the recipient's locale, then the tenant default, then
+the platform fallback. [Database Standards](../standards/05-database.md)
+governs organization scope and uniqueness.
 
 ## SEO Considerations
 

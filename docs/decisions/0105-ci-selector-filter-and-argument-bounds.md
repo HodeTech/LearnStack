@@ -99,6 +99,16 @@ execution continues to prove that no argument was truncated or altered.
 - The Phase 03 delivery log owns the measurements, the implementation record
   and the hosted qualification receipts.
 
+## Amendments
+
+### Amendment 1 — Context for the selector limit (2026-12-29)
+
+The deterministic layout B failure occurred before test discovery. Its
+33,367-byte filter exceeded the former per-argument ceiling even though the
+shard population was admitted. The [assignment rules](0063-complete-bounded-ci-test-shards.md)
+require exact case reconciliation in both layouts. This explains the
+separate argument and vector limits. The Decision is unchanged.
+
 ## References
 
 - [ADR-0063](0063-complete-bounded-ci-test-shards.md): the bounds this record

@@ -363,7 +363,11 @@ release using the same listing, order and booking references across roles. Bind
 evidence to the revision, configuration, locale, device, seller type and outcome.
 Include controlled failures and observed task completion by representative
 learners, instructors and school staff. Record where someone needed help,
-resolve blockers and repeat the affected task before widening access.
+resolve blockers and repeat the affected task before widening access. P09a-7
+passes a case only when the observed outcome matches the conditions below
+for each applicable seller path. Apply the accepted [M11 thresholds](#decision-register)
+to measured outcomes at the specified review point. Missing evidence leaves
+the corresponding check open.
 
 - Exercise each admitted seller path. An independent instructor can publish and teach
   under their approved authority. In the institution case, use a publisher and an
@@ -380,10 +384,10 @@ resolve blockers and repeat the affected task before widening access.
   public fields reach search and details. Only the authorized seller and
   assigned reviewers can preview an unpublished revision.
   Staff approve, suspend and support with audited permissions and scoped access.
-  Exercise a first-time learner with no pre-existing school relationship and
-  the same person buying a lesson and teaching a different one. Switching roles
-  shows only the current party's actions, bookings and money. Test M9 separately
-  when both roles relate to the same offer.
+  An eligible first-time learner can book without a prior school relationship.
+  A person buying and teaching different lessons sees only the active role's
+  actions, bookings and money. For the same offer, the result must match M9's
+  conflict rule on both the direct route and the role switch.
 - Take a slot while the learner is signing in. Verify the learner can choose
   another time without losing their search or being charged for the lost slot.
   Race two requests for the same instructor and time. At most one booking
@@ -399,33 +403,36 @@ resolve blockers and repeat the affected task before widening access.
   path under the same order. Returning from the payment provider is insufficient
   evidence of payment or confirmation.
 - Buyer and instructor can attend from their portals through their scoped admission.
-  A different buyer cannot reuse the booking. Test an issued token and an active
-  connection when a booking or assignment is revoked. The purchase, delivery
+  A different buyer cannot reuse the booking. After revocation of a booking
+  or assignment, an issued token cannot restore access and an active connection
+  ends within the M7 removal and reconnect bounds. The purchase, delivery
   decision and seller settlement are traceable.
 - After delivery, declining feedback leaves help and repeat booking available.
   A learner who reports a problem can track it without posting a public review.
-  Demonstrate a seller challenge and a support handoff on the same incident.
-  Reconcile the final remedy and seller statement with the order.
+  The seller challenge and support handoff stay linked to the same incident.
+  The final remedy and seller statement reconcile with the order.
 - The authenticated buyer can return from their own booking history or the offer
   and complete a second purchase for a new slot. The two reservations, orders and
   settlements remain independently attributable.
-- Test cancellation by each party at the change cutoff, instructor and learner
-  no-shows, failed delivery and missing attendance. Trace the effect on the
-  calendar, room, reminders, buyer remedy and seller balance under the agreed
-  terms. Verify recovery or escalation for expired holds, ambiguous or reordered
-  provider outcomes and post-payout refunds. Withdraw eligibility or stop sales
-  during payment. Preserve the agreed refund and settlement paths for confirmed
-  bookings and outstanding liabilities.
+- For cancellation at the cutoff by either party, either party's no-show,
+  failed delivery and missing attendance, the calendar, room access, reminders,
+  buyer remedy and seller balance match the applicable M2, M7 and M8 decision.
+  Expired holds, ambiguous or reordered provider outcomes and post-payout
+  refunds resolve once or remain visible to the named recovery owner. Stopping
+  sales or withdrawing eligibility during payment yields the M9 disposition
+  and preserves refund and settlement paths for outstanding liabilities.
 - Demonstrate the critical buyer, seller and support operations in the admitted UI
   locales, including discovery, checkout and return, session entry and recovery.
   Capture keyboard, focus and assistive-technology evidence and the applicable
   browser checks under [Accessibility Standards](../standards/16-accessibility.md)
   and [ADR-0027](../decisions/0027-frontend-i18n.md). Include narrow reflow,
   a mobile browser, interrupted sign-in, hold timeout, payment return and
-  recovery states. Qualify the actual provider flow used in the pilot, including
-  any approved alternative path.
-- Provider, seller-type and processing-purpose proofs pass for the selected market
-  under the approved test conditions.
+  recovery states. Each participant can finish or safely resume the task
+  through the actual provider flow or its approved alternative within the
+  M10 accessibility and support conditions.
+- For each admitted seller type, provider and processing purpose, the release
+  matches the market and data-use approvals under M1 and M5. An unqualified
+  combination stays closed.
 
 P09a-7 records the launch decision for the tested release. A hold names
 the failed check, owner and evidence required for another review. Approval

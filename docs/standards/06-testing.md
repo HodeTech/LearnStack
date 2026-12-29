@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
-[ADR 0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR 0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md).
+[ADR-0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md). Public-renderer
 controls derive from [ADR-0053](../decisions/0053-trusted-public-server-rendering.md)
@@ -94,7 +94,7 @@ We invest most at **unit + integration**. Architecture tests are zero-flake. E2E
 | Unit | `LearnStack.Tests.Unit` | xUnit, FluentAssertions |
 | Integration | `LearnStack.Tests.Integration` | xUnit + `WebApplicationFactory` (Docker-free host tests) and, from Packet 6, Testcontainers marked `[Trait("Requires","Docker")]` — CI runs the two halves in separate jobs by that trait |
 | Architecture | `LearnStack.Tests.Architecture` | xUnit with NetArchTest (Mono.Cecil), reflection and source scans |
-| API contract | `LearnStack.Tests.Contract` | The published OpenAPI document; the snapshot-diff gate activates in Phase 02d, per § API Contract Tests |
+| API contract | `LearnStack.Tests.Contract` | The published OpenAPI document; the required snapshot and compatibility checks run in CI under [API Contract Tests](#api-contract-tests) |
 | End-to-end | Shared demo lifecycle (P02d-7) | Playwright library + Lighthouse; Phase 06 owns the broader golden-flow suite, per § End-to-End Tests |
 
 ### Unit Tests
@@ -102,7 +102,7 @@ We invest most at **unit + integration**. Architecture tests are zero-flake. E2E
 - Cover domain aggregates, use cases (with mocked repos), value objects, pure helpers.
 - No I/O. No `HttpClient`. No database.
 - One scenario per test. Arrange / Act / Assert.
-- Naming: `MethodName_Scenario_ExpectedOutcome`.
+- [Name tests like specifications](#test-names-read-like-specs).
 
 ### Integration Tests
 
@@ -324,10 +324,6 @@ one complete assignment. The
 owns actual hosted fit and the two complete attempts; local controls do not
 establish either.
 
-**An isolation test connects as `learnstack_app`.** One that runs as
-`learnstack_migration`, `learnstack_platform` or `learnstack_outbox_admin`
-passes even when every policy is inert, and therefore proves nothing.
-
 ### Architecture Tests
 
 Non-skippable: no architecture test carries `Skip`, and the suite runs in the required
@@ -454,7 +450,7 @@ or Lighthouse delivery.
 | Component | Testing Library + Vitest |
 | Server actions | Vitest + Next.js test helpers |
 | E2E | P02d-7: Playwright library; Phase 06: broader Playwright Test harness |
-| Visual regression | Chromatic / Playwright snapshot |
+| Visual regression | [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) target for renderer and block snapshots |
 | Accessibility | P02d-7: Lighthouse automated score; Phase 06: full axe-core via Playwright suite |
 
 Rules:
@@ -689,7 +685,9 @@ in [Phase 03](../roadmap/phase-03-identity-admin.md).
 
 ## Tenant Isolation Tests
 
-**Mandatory** for every PR touching tenant-owned data:
+**Mandatory** for every PR touching tenant-owned data. Run the isolation
+assertions as `learnstack_app`. An owner or `BYPASSRLS` connection cannot
+establish the runtime role's isolation.
 
 Use the shipped examples:
 
@@ -743,7 +741,10 @@ coverage "blocks" anything is false.
 
 - Unit suite < 30 s locally.
 - Single-module integration suite < 2 min locally.
-- Full CI < 15 min.
+- Aim for < 15 min wall time from the start of CI to the last required check.
+  This is a performance target. The [workflow](../../.github/workflows/ci.yml)
+  enforces separate per-job timeout ceilings, including longer windows for
+  browser and integration work. A green run alone does not prove the target.
 
 If a test gets slow, fix the test before the suite.
 
@@ -878,9 +879,19 @@ lists them.
 
 ## Test Names Read Like Specs
 
-Good:
-- `PublishCourse_WhenDraftHasNoLessons_ReturnsValidationError`
-- `JoinSession_WhenLearnerNotEnrolled_Returns403`
+Name ordinary tests for the method, scenario and expected outcome. Reserve
+[canonical rule identifiers](21-architecture-tests-catalogue.md#naming-convention)
+for catalogued tests.
 
-Bad:
-- `Test1`, `ShouldWork`, `CourseTests_Publish`
+```text
+MethodName_Scenario_ExpectedOutcome
+
+Good
+  PublishCourse_WhenDraftHasNoLessons_ReturnsValidationError
+  JoinSession_WhenLearnerNotEnrolled_Returns403
+
+Bad
+  Test1
+  ShouldWork
+  CourseTests_Publish
+```

@@ -55,7 +55,7 @@ and [07-frontend-architecture.md](../../../docs/standards/07-frontend-architectu
 | Group      | Purpose                                           | Auth                                                                     | Default render                                                    |
 | ---------- | ------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
 | `(public)` | Tenant public site (marketing, catalog, blog).    | Anonymous by default; auth optional.                                     | Dynamic SSR, no-store per ADR-0053; see Step 8.                   |
-| `(studio)` | Account shell and membership/Role administration. | Native session admission and fresh operation-specific API authorization. | Native prepared snapshot, synchronous server view, no-store.      |
+| `(studio)` | Account shell and tenant administration. | Native session admission and fresh operation-specific API authorization. | Native prepared snapshot, synchronous server view, no-store.      |
 | `(portal)` | Account shell and own contextual profile.         | Native session admission and exact current-membership profile policy.    | Native prepared snapshot plus bounded session controls, no-store. |
 
 ### Step 2: Create the route folder
@@ -68,20 +68,16 @@ explicit update to the closed `contentPath` / `publicEntry` admission policy and
 its tests; adding a Next folder alone leaves it refused. Phase 06 owns broader
 localized section names.
 
-```
-frontend/apps/web/src/app/
-  (studio)/
-    studio/page.tsx
-    studio/members/page.tsx
-    studio/members/[membershipId]/page.tsx
-    studio/roles/page.tsx
-    studio/roles/[roleId]/page.tsx
-  (portal)/
-    portal/page.tsx
-    portal/profile/page.tsx
+List the current protected page owners from the repository root. Studio
+includes members, roles, custom fields, invitations, invitation policy,
+federation and data requests. Portal owns its shell and profile.
+
+```bash
+find 'frontend/apps/web/src/app/(studio)' 'frontend/apps/web/src/app/(portal)' \
+  -name page.tsx -print | sort
 ```
 
-These are the closed protected screen owners. Match
+Match
 [`session-path.ts`](../../../frontend/apps/web/src/server/auth/session-path.ts)
 and the route-census controls when changing the tree. The policy is
 [Standard 07 § Native entry and administration](../../../docs/standards/07-frontend-architecture.md#native-entry-and-administration);
@@ -120,9 +116,10 @@ export default async function CoursesPage() {
 }
 ```
 
-> **P02d-4 delivered.** `@learnstack/sdk/server` exports an injected
-> `createServerSdk(transport)` with four typed public GET wrappers; no global `sdk`
-> object, tenant-ID option or module namespace exists. P02d-5/G35 delivers the
+> `@learnstack/sdk/server` exports an injected `createServerSdk(transport)`.
+> [PUBLIC_GET_WRAPPERS](../../../frontend/packages/sdk/src/server.ts) maps
+> site, course list, course, lesson and sign-in GETs to typed wrappers. No
+> global `sdk` object or tenant-ID option exists. P02d-5/G35 delivers the
 > configured trusted transport in
 > [Phase 02d's decision register](../../../docs/roadmap/phase-02d-walking-skeleton.md#the-decision-register);
 > that caller precedes P02d-6 public page consumers. Pages use the shared resource
@@ -254,14 +251,10 @@ export default async function CoursesPage() {
 }
 ```
 
-Messages live in `frontend/apps/web/src/i18n/messages/<locale>/<namespace>.json`;
-P02d-6 supplies complete `en/public.json` and `tr/public.json`; P02b-7 supplies
-`en/auth.json` and `tr/auth.json` through the same catalogue guard. Protected
-administration/profile messages use complete `admin.json` and `profile.json`
-catalogues for both languages, statically mounted in `request.ts`. General UI keys
-are dotted feature identifiers, distinct from backend `lockey_*` wire keys. The
-web app owns closed page-outcome mappings; the SDK supplies no translations.
-See [add-i18n-key](../add-i18n-key/SKILL.md).
+Follow [add-i18n-key](../add-i18n-key/SKILL.md#step-1-pick-the-namespace)
+for catalogue locations and consumers. General UI keys are dotted feature
+identifiers, distinct from backend `lockey_*` wire keys. The web app owns
+closed page-outcome mappings. The SDK supplies no translations.
 
 `src/i18n/request.ts` uses the same server-only, request-cached verified admission
 loader as public document/layout/page consumers. It re-verifies the ingress envelope,
@@ -373,7 +366,7 @@ the public Education call budget to membership/Role/profile snapshots.
   which bans a direct `fetch` call outside the SDK.
 - The route renders under the resolved tenant/org/locale and rejects mismatched
   authn.
-- All seven protected screen owners follow native enabled/disabled session
+- All protected screen owners follow native enabled/disabled session
   outcomes and operation-specific page preparation. Before adding a screen that
   requires permission, API authorization must refuse unauthorized work;
   a hidden button or successful session projection is insufficient.

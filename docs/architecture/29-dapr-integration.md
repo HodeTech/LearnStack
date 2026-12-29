@@ -27,8 +27,8 @@ interacts with Dapr only through SharedKernel abstractions (`IEventBus`, `ICache
 ```mermaid
 flowchart LR
     subgraph App[LearnStack.Host pod]
-        API[ASP.NET API\n:5000]
-        Daprd[Dapr sidecar\n:3500 HTTP / :50001 gRPC]
+        API[ASP.NET API<br/>:5000]
+        Daprd[Dapr sidecar<br/>:3500 HTTP / :50001 gRPC]
     end
 
     API -- localhost:3500 / localhost:50001 --> Daprd
@@ -44,7 +44,7 @@ flowchart LR
     Daprd -- secretstore.hashicorp.vault --> Vault
 
     subgraph Subscribers[Subscriber side]
-        OtherApp[Another LearnStack pod\nor learnstack-hub pod]
+        OtherApp[Another LearnStack pod<br/>or learnstack-hub pod]
         OtherDaprd[Dapr sidecar]
     end
 
@@ -76,14 +76,8 @@ uses component name `pubsub`, the Compose-network broker `kafka:9092`, and consu
 group `learnstack-api`. Production authentication and broker endpoints are deployment
 overrides, not a second checked-in copy here.
 
-Topics follow the convention `learnstack.{module}.{aggregate}`. Examples:
-- `learnstack.identity.user`
-- `learnstack.tenancy.tenant`
-- `learnstack.tenancy.organization`
-- `learnstack.enrollment.enrollment`
-- `learnstack.classroom.session`
-- `learnstack.hub.entitlement`        (Hub-side)
-- `learnstack.cache.invalidation`     (cross-instance L1 cache invalidation)
+[Integration event topics](15-event-and-outbox.md#integration-event-topics)
+lists the naming convention and examples for both transports.
 
 ### `statestore-redis.yaml` — Valkey state store
 
@@ -155,16 +149,11 @@ until ADR-0035's Vault trigger fires.
 
 ## 3. SharedKernel abstractions
 
-Application code interacts with Dapr exclusively through three interfaces in
-`LearnStack.SharedKernel`:
+Application code uses three `LearnStack.SharedKernel` ports. The
+[`IEventBus` contract](15-event-and-outbox.md#ieventbus-and-integrationeventenvelope)
+owns messaging. Cache and secrets use the following interfaces.
 
 ```csharp
-// LearnStack.SharedKernel.Messaging
-public interface IEventBus
-{
-    Task PublishAsync(IntegrationEventEnvelope envelope, CancellationToken ct = default);
-}
-
 // LearnStack.SharedKernel.Caching
 public interface ICacheService
 {
@@ -446,13 +435,14 @@ window: one release.
 
 - **Service invocation** — modular monolith doesn't need cross-app HTTP via Dapr; modules
   call each other via `Application.Contracts` interfaces in-process.
-- **Workflow** — Hangfire (ADR-0002) is the background-job runtime.
+- **Workflow** — LearnStack owns the [job runtime](15-event-and-outbox.md#background-job-transport-and-maintenance).
+  Hangfire delivers wakeups under [ADR-0047](../decisions/0047-transactional-background-job-runtime.md).
 - **Bindings** — modules ship their own adapters for email, SMS, payment, etc. Bindings is
   reconsidered if adapter portability becomes problematic.
 - **Actors** — domain model has no need for actors.
 - **Configuration** — `IConfiguration` + `IOptions<T>` + database-backed
   `ITenantConfiguration` covers LearnStack.
-- **Distributed lock** — `pg_try_advisory_lock` is the LearnStack pattern (Nexora-proven).
+- **Distributed lock** — LearnStack uses PostgreSQL advisory locks.
 
 If any of these become needed, a new ADR scopes the change.
 
@@ -462,9 +452,3 @@ If any of these become needed, a new ADR scopes the change.
 - ADR-0006 Amendment 1 — Dapr pub/sub dispatch transport.
 - ADR-0010 Amendment 1 — Outbox dispatch via Dapr.
 - [20-infrastructure-stack.md](../standards/20-infrastructure-stack.md) — usage rules.
-- Nexora reference:
-  `Nexora/docs/decisions/0013-cache-cross-instance-invalidation.md` (cross-instance
-  caching),
-  `Nexora/docs/decisions/0005-transactional-outbox.md` +
-  `Nexora/docs/decisions/0010-notification-delivery-kafka.md` (messaging),
-  `Nexora/docs/architecture/COMMUNICATION_FLOW.md`.

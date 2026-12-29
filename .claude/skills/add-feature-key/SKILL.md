@@ -262,7 +262,8 @@ itself — the `403` refusal and the `usage.alert.soft_limit_reached` signal —
 report to. Packet 9 ships the port, the catalog default and the `LimitEnforcement`
 descriptor.
 
-Frontend (`apps/web`):
+The Phase 06 UI could consume these keys as follows. The current
+[SDK](../../../frontend/packages/sdk/package.json) exports neither hook.
 
 ```tsx
 const recordingEnabled = useFeatureFlag(FeatureKeys.ClassroomRecording);
@@ -469,7 +470,8 @@ public async Task RefreshAsync_AppliesAnEqualGenerationPush()
   DB-bound. The L1 in-process layer (`ICacheService` — `InMemoryCacheService` today) is
   load-bearing; the Valkey-backed L2 adapter is demand-gated to its
   [ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md) trigger. See
-  Standards 20 § Configuration / Eager invalidation.
+  [Standard 20 § Dapr Building Blocks](../../../docs/standards/20-infrastructure-stack.md#dapr-building-blocks)
+  for cache families and invalidation.
 - **A limit key in LearnStack's old spelling.** `tenancy.max_learners` and its siblings
   are withdrawn; the `limits.` vocabulary is the Hub's. A key it never sends resolves to
   the catalog default on every projection, so the tenant reads as unplanned and nothing

@@ -4,7 +4,7 @@
 
 Superseded by [ADR 0004: Authentication Strategy](../0004-authentication-strategy.md)
 
-## Decision
+## Note
 
 Use [ADR 0004: Authentication Strategy](../0004-authentication-strategy.md) as the current decision.
 

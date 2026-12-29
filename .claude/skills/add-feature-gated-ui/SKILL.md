@@ -44,7 +44,7 @@ to a `mailto:` on Self-Hosted). All of this lives in
 
 | Input | Required | Description |
 |-------|----------|-------------|
-| Key | Yes | `FeatureKey` from `@learnstack/sdk/feature-keys` or `LimitKey` from `@learnstack/sdk/limit-keys`. |
+| Key | Yes | Phase 06 target examples use `FeatureKey` from `@learnstack/sdk/feature-keys` and `LimitKey` from `@learnstack/sdk/limit-keys`. Neither path is exported by the [current SDK](../../../frontend/packages/sdk/package.json). |
 | UI surface | Yes | Tab, button, screen, banner. |
 | Behaviour on missing | Yes | Hide (default) for FeatureKey; `current/limit` visualisation for LimitKey. |
 
@@ -137,7 +137,7 @@ async function onCreateLearner() {
   if (result.errorType === "urn:learnstack:errors:limit-exceeded") {
     showUpgradeBanner({
       message: result.detail,
-      cta: deploymentMode === "SelfHosted"
+      cta: deploymentMode === "SelfHostedOnline" || deploymentMode === "SelfHostedAirGapped"
         ? { label: "Contact your administrator", href: "mailto:support@learnstack.dev" }
         : { label: "Manage subscription", href: hubManagementUrl() },
     });

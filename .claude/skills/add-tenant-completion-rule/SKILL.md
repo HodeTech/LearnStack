@@ -55,7 +55,8 @@ reserved). Lives in `tenant_completion_rules` per
 
 Same gate as
 [add-tenant-scoring-rule](../add-tenant-scoring-rule/SKILL.md). Both DSLs share
-the engine; don't ship production rules until ADR-0025 is Accepted.
+the engine. Treat the DSL, APIs and tests below as sketches pending Phase 05.
+Production rules require an Accepted ADR-0025.
 
 ### Step 2: Understand the input contract
 
@@ -225,7 +226,9 @@ otherwise.
 - Each conjunct of the boolean expression has its own passing/failing test.
 - `now()` is testable (the engine accepts an injected clock for tests).
 - The course / lesson-package referencing the rule has `CompletionRuleKey` set.
-- Architecture test `Completion_Rules_Are_Boolean_Pure` is green.
+- Phase 05 owns `Completion_Rules_Are_Boolean_Pure` with the evaluator.
+  The [test catalogue](../../../docs/standards/21-architecture-tests-catalogue.md#awaiting-backfill)
+  records the obligation. There is no executable proof yet.
 
 ## Common pitfalls
 

@@ -38,8 +38,9 @@ contracts when that offer type is enabled.
 ### Standalone session booking readiness
 
 - An approved offer can sell one scheduled session for the specified instructor, time,
-  duration and seller. Validate time zone and daylight-saving transitions when publishing
-  availability. Preserve the booked instant and the time zone needed to display and explain
+  duration and seller. Validate time zone and daylight-saving transitions
+  when publishing availability. Preserve the booked instant and the time
+  zone needed to display and explain
   it. The booking binds the learner, instructor and session from authoritative records.
 - Let the instructor preview a week as a learner would see it, set exceptions
   and close new availability. Under M2, decide lead time, booking horizon,
@@ -141,16 +142,30 @@ the canonical template in [Database Standards](../standards/05-database.md), per
 
 ## Completion Criteria
 
-- Instructor availability can be defined.
-- A learner or admin can create a session booking; conflicts and capacity are enforced.
-- Sessions move through their lifecycle on schedule (`opened` at start time, `ended` at
-  scheduled end or explicit close).
-- Booking-related notifications dispatch via the
-  [Phase 08a](phase-08a-assessment-notifications.md) engine, on
-  [Phase 02b](phase-02b-events-auth.md) Hangfire jobs that carry tenant context into the
-  reminder schedule.
-- Sessions render correctly in the admin studio schedule view (without classroom
-  controls — those come in [Phase 08c](phase-08c-classroom.md)).
+- A recurring window, one-off exception and daylight-saving transition
+  produce the slots selected by M2 in both instructor preview and learner
+  search. Closing availability removes unbooked times and preserves confirmed
+  reservations. Calendar failure is distinguishable from no openings.
+- An authorized learner or administrator can book an available slot.
+  Concurrent attempts at the last place yield one confirmation. Overlapping
+  instructor bookings, excess holds and stale confirmations cannot increase
+  occupancy. Include both channels when they share capacity.
+- A failed reschedule preserves the original reservation. A successful one
+  leaves one active reservation. Replaying a cancellation releases capacity
+  only once and leaves no valid admission for the cancelled slot.
+- Controlled clock tests show the session opens at its start, ends at the
+  scheduled end or explicit close and cannot reopen through a stale job.
+- [Phase 08a](phase-08a-assessment-notifications.md#booking-notification-readiness)
+  receives the scoped confirmation, change or cancellation and only reminders
+  still due for the current booking revision. A retry cannot revive a
+  superseded reminder.
+- Studio shows the correct local time, assigned instructor, status and
+  remaining capacity after a booking, change or cancellation. The authorized
+  course or cohort view resolves its session and attached materials.
+- Run tenant and organization isolation tests as `learnstack_app`. A scoped
+  actor in another tenant or sibling organization cannot read or mutate
+  private availability, bookings, rosters or material links through the API
+  or the underlying data path. An authorized control sees the same fixture.
 
 ## Risks
 

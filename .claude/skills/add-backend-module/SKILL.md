@@ -111,8 +111,7 @@ Forbidden references (architecture test will catch them):
 > **`IModule` does not exist.** No type by that name is in `backend/src`, no packet in
 > Phase 02a ships one, and neither does anything named `AddMediatRFromModule`,
 > `IModule.RegisterAuditDefaults()` or a `modules.Add(...)` call site. The glossary
-> entry describes an intended shape; do not write code against it. Two real seams
-> replace it:
+> entry describes an intended shape; do not write code against it. Use these registrations.
 >
 > - **Handlers and validators** use the shared
 >   `AddLearnStackMediatRPipeline(params Assembly[])` helper. The API's one
@@ -127,10 +126,11 @@ Forbidden references (architecture test will catch them):
 >   injects is composition-root machinery built once at startup from every source; a
 >   module author never writes one, and must not re-merge the sources per request.
 >
-> `IPermissionRegistry` lands later still, with the Identity module in
-> [Phase 03](../../../docs/roadmap/phase-03-identity-admin.md) — see the note at the
-> top of [docs/modules/tenancy/permissions.md](../../../docs/modules/tenancy/permissions.md).
-> `AddModuleDbContext<T>` **does** exist and the warning below it is live today.
+> - **Authorization** uses a module-owned `IOperationPolicySource` to supply
+>   `OperationPolicy` entries and scoped `PermissionDefinition` registrations
+>   to `OperationPolicyCatalog`. Follow [add-permission](../add-permission/SKILL.md)
+>   and [Standard 19](../../../docs/standards/19-permissions.md#module-driven-registration).
+>   Registering a permission grants nothing to existing roles.
 
 Composition root (`LearnStack.Api/Program.cs` and its `Composition/` extensions):
 
@@ -173,8 +173,11 @@ read through it returns **zero rows** under the corrected RLS policy — silentl
 Per [ADR-0040](../../../docs/decisions/0040-ambient-unit-of-work.md) every module
 context is built on the connection `IUnitOfWork` owns, and
 `Module_DbContexts_Enlist_In_The_Ambient_UnitOfWork` fails the build if you reach
-for the EF default instead — from both sides: the registration, and the fact that
-only three files under `backend/src` may mention `UseNpgsql` at all.
+for the EF default instead. The runtime `UseNpgsql` call lives in
+`ModuleDbContextRegistration`. Design-time factories configure their own
+migration chains. Review the exact call-site list in
+[PersistenceConventionTests](../../../backend/tests/LearnStack.Tests.Architecture/PersistenceConventionTests.cs)
+when adding a factory.
 
 That one call site is also how the audit capture reaches your context. From Packet 9
 `AddModuleDbContext` resolves `IEnumerable<ISaveChangesInterceptor>` from the provider
@@ -255,8 +258,7 @@ Per [13-documentation.md § Per-Module Specifications](../../../docs/standards/1
 create the spec files under `docs/modules/<name>/`:
 
 - `README.md` with an `## Overview` section — what the module owns and does not
-  own. (The standard names the *section*, not a filename; the one shipped spec,
-  `docs/modules/tenancy/README.md`, is the model.)
+  own. Use the [Tenancy module](../../../docs/modules/tenancy/README.md) as a model.
 - `audit.md` — audit-coverage matrix, each row carrying the
   `{module}.{resource}.{verb}` operation slug its `IAuditCatalogSource` registers,
   plus a `(planned)` marker on rows classified ahead of the command that will raise
@@ -272,25 +274,9 @@ create the spec files under `docs/modules/<name>/`:
 
 ### Step 7: Wire migrations
 
-Module migrations live with the module:
-
-> `dotnet ef migrations add` needs `ConnectionStrings__Migration` exported into
-> the process environment first — the design-time factory reads it and nothing
-> else, and `--connection` does not satisfy it. See
-> [add-ef-migration Step 1](../add-ef-migration/SKILL.md) for the one-line export;
-> `make migrate` does the same thing for applying them.
-
-```bash
-# INTENT ONLY, snake_case: EF prepends the UTC timestamp, producing the
-# <UTC_yyyyMMddHHmmss>_<intent> filename Standards 05 specifies.
-dotnet ef migrations add create_<name>_schema \
-  --project backend/src/Modules/<Name>/LearnStack.Modules.<Name>.Infrastructure \
-  --startup-project backend/src/LearnStack.Api \
-  --output-dir Persistence/Migrations
-```
-
-See [add-ef-migration](../add-ef-migration/SKILL.md) for migration conventions
-(RLS, partitioning, naming).
+Follow [add-ef-migration Step 1](../add-ef-migration/SKILL.md#step-1-generate-the-migration)
+with intent `create_<name>_schema`. Generate into `Persistence/Migrations`
+under the module's Infrastructure project.
 
 ## Validation
 

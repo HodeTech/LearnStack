@@ -171,10 +171,16 @@ owns their storage conventions.
 
 ## State diagrams
 
-[ADR-0050](../../decisions/0050-publication-and-course-content-access.md#publication-lifecycle)
-retains the independent [publication](../../glossary.md#education--learning) lifecycle
-shipped under ADR-0048. Publication is separate from content-access policy. Neither
-satellite has a publication state separate from its parent.
+```mermaid
+stateDiagram-v2
+    [*] --> Draft : create
+    Draft --> Published : publish
+```
+
+Courses and lessons each start in Draft. Only an undeleted draft can become
+Published. A translation follows its parent. [Publication](../../glossary.md#education--learning)
+is independent of content-access policy under
+[ADR-0050](../../decisions/0050-publication-and-course-content-access.md#publication-lifecycle).
 
 ## Primary write sequence
 

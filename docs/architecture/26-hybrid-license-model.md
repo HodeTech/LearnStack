@@ -405,10 +405,6 @@ For `SelfHostedAirGapped`, LearnStack delivers the signed `.lic` file out-of-ban
 8. `SignedLicenseKeyEntitlementProvider` re-reads the file, verifies signature, populates
    cache.
 
-Same pattern as Nexora's license hot-reload
-(`Nexora/docs/decisions/0030-license-hot-reload-mechanism.md`,
-`Nexora/docs/operations/license-and-helm-upgrade.md`).
-
 ## 7. Revocation
 
 The revocation list is a **signed static artefact at a fixed URL**, not an internal-API
@@ -543,9 +539,9 @@ schedule.
 
 ## 12. Operational runbook (Phase 11)
 
-- `docs/operations/license-key-management.md` — covers key generation, rotation, signing,
+- `docs/runbooks/license-key-management.md` — covers key generation, rotation, signing,
   delivery, revocation.
-- `docs/operations/phone-home-troubleshooting.md` — diagnostics for tenants that stop
+- `docs/runbooks/phone-home-troubleshooting.md` — diagnostics for tenants that stop
   phoning home (grace period banner, support actions).
 
 ## References
@@ -568,6 +564,3 @@ schedule.
 - [21-feature-flags.md](21-feature-flags.md) — the `FeatureKeys` / `LimitKeys` registries.
 - [25-deployment-models.md](25-deployment-models.md) — three-mode topology.
 - [24-learnstack-hub.md](24-learnstack-hub.md) — Hub architecture.
-- Nexora reference: `Nexora/docs/decisions/0030-license-hot-reload-mechanism.md`,
-  `Nexora/docs/operations/license-and-helm-upgrade.md`,
-  `Nexora/docs/decisions/0023-nmp-billing-model.md`.

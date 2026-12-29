@@ -1497,8 +1497,32 @@ sequenceDiagram
 
 Text fallback: Roles commit separately; first admin/children commit with audit.
 Failure leaves no partial Membership; earlier Role acts are verified on resume.
-There is no published primary integration-event flow in this foundation; see
-the empty [catalogue](#integration-event-catalogue).
+
+### Provider observation delivery
+
+```mermaid
+sequenceDiagram
+    participant I as Identity
+    participant DB as PostgreSQL
+    participant D as Outbox and delivery workers
+    participant A as Audit
+    I->>DB: Verify recipient claim
+    I->>DB: Commit target enqueue mark and outbox event together
+    D->>DB: Accept event and claim subscription inbox
+    D->>A: Deliver UserProviderEventObservedIntegrationEventV1
+    A->>I: Read exact target facts
+    alt Subject Active
+        A->>DB: Commit inbox and MUST observation through central owner
+    else Subject no longer Active
+        A->>DB: Commit inbox with observation withheld
+    end
+```
+
+Identity commits the enqueue mark and [event](#integration-event-catalogue)
+atomically. On delivery, Audit verifies the target, tenant and event. The
+delivery owner commits the inbox entry with a MUST observation for an Active
+subject. For an inactive subject it completes the inbox without an observation
+([Audit coverage](../audit/audit.md)).
 
 ## Component diagram
 

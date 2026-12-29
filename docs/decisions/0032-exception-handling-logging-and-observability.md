@@ -325,6 +325,11 @@ this ADR instead of redefining the rules.
     libraries (EF Core, HttpClient, Valkey via Dapr, …) need no per-call
     enrichment.
 
+> **Erratum — 2026-12-29.** The four-endpoint count below was already
+> incorrect, as shown by the inventories in
+> [ADR-0034](0034-hub-contract-surface-invariant.md). Its endpoint set
+> governs. The Decision is unchanged. Recorded in Amendment 8.
+
 11. **Hub HTTPS contract surface propagates correlation via `traceparent` +
     request envelope.** The four `/api/internal/*` endpoints
     ([Standards 20 § Hub HTTPS Contract Surface](../standards/20-infrastructure-stack.md))
@@ -947,3 +952,12 @@ at `486588d9`; it selects no new diagnostic or redaction policy.
 The catalogue names the compiler, corpus, build-settings and planted controls.
 Carrier corrections in Standards 02/09/11/17/21, the backend-module/foundation
 skills and the phase-exit index make that unchanged contract discoverable.
+
+### Amendment 8 — Hub contract inventory (2026-12-29)
+
+The Sub-decision 11 repeats the four-endpoint claim.
+The original inventories compared in [ADR-0034](0034-hub-contract-surface-invariant.md)
+already exceeded that count. This disclosure covers the local erratum
+at that occurrence. The [endpoint set](0034-hub-contract-surface-invariant.md#the-endpoint-set)
+and authentication chain there govern both directions. The Decision is
+unchanged.

@@ -1,7 +1,7 @@
 # 14 — Git Workflow Standards
 
 **Status:** Active
-**Derives from:** [ADR 0007 — Documentation Language and Conventions](../decisions/0007-documentation-language-and-conventions.md). Release-tagging policy is tracked as an open ADR draft in [decisions/README.md](../decisions/README.md).
+**Derives from:** [ADR-0007 — Documentation Language and Conventions](../decisions/0007-documentation-language-and-conventions.md). Release tagging awaits the decision in [Tagging and Releases](#tagging-and-releases).
 
 Branches, commits, pull requests, reviews.
 
@@ -134,7 +134,8 @@ PRs do not merge unless:
 - Architecture tests pass.
 - Tenant-isolation tests pass.
 - Coverage report is attached (informational).
-- At least one approving review — two for security-sensitive changes.
+- At least one approving review. [Approval](17-code-review.md#approval) lists
+  the changes that require two.
   **Deferred while the repository has one active contributor**; see
   [CONTRIBUTING § Branch protection](../../.github/CONTRIBUTING.md) for the
   dated decision and its trigger.
@@ -173,7 +174,8 @@ See [17-code-review.md](17-code-review.md) for full review standards. Highlights
 
 ## Tagging and Releases
 
-- Production releases are tagged `vYYYY.MM.DD.<n>` or `vMAJOR.MINOR.PATCH`. Specifically: ADR-pending.
+- The production release tag format is open. [Reserved ADR-0026](../decisions/README.md#open-adr-drafts)
+  must settle the scheme before [Phase 11](../roadmap/phase-11-production-hardening.md).
 - Release notes generated from PR titles + bodies.
 - Frontend and backend may release independently.
 

@@ -1,6 +1,10 @@
 # WebRTC Build vs Adopt Analysis
 
-This document answers whether LearnStack should build its own WebRTC infrastructure or adopt an existing open-source SFU such as LiveKit.
+**Historical evaluation.** This comparison records the alternatives behind
+[ADR-0005](../decisions/0005-live-classroom-media-stack.md). See the
+[classroom design](07-in-app-live-classroom.md) for the provider boundary and
+[Phase 08c](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+for current deployment sequencing.
 
 ## Decision Summary
 

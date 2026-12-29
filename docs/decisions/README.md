@@ -6,17 +6,26 @@ This directory contains LearnStack ADRs. Each ADR captures a one-time decision w
 
 - **Proposed** — Drafted, not yet accepted.
 - **Accepted** — Active. New code should comply.
-- **Superseded** — Replaced by a newer ADR. Kept either **in place** with this status, when the record still explains why the decision was made and what replaced it ([0014](0014-adopt-dapr.md), [0016](0016-audit-log-subsystem.md)), or as a **redirect stub** under [`_redirects/`](_redirects/) when the number was reassigned and only the pointer is worth keeping. Both are readable at their original path; neither is deleted.
+- **Superseded** — Replaced by a newer ADR. The original stays in place.
 - **Deprecated** — No longer applies. Kept for history.
 
-Accepted ADRs are not rewritten. A new decision is a new ADR, possibly superseding the old one. Dated Amendments, appended at the bottom, are how an accepted record is added to.
+[ADR-0112](0112-decision-record-lifecycle.md) governs lifecycle changes.
+[ADR-0041](0041-correcting-false-statements-in-accepted-adrs.md) governs
+corrections. See the [operating rule](../standards/13-documentation.md#correcting-and-amending-adrs)
+for evidence and disclosure requirements.
 
-A body that says something **false** is the one exception, and it is bounded by [ADR-0041](0041-correcting-false-statements-in-accepted-adrs.md): an **inline erratum** beside the text is the default, **in-place replacement** only where the text is a canonical artifact for reuse, both only for a statement false when it entered the record, and both owing a dated Amendment in every Accepted ADR the diff changes. The operating rule is [Documentation Standards § Correcting and Amending ADRs](../standards/13-documentation.md).
+The index links **selected** amendments. Read the full record for all changes.
+An accepted Status summary is a snapshot. In historical records, look for
+dated headings throughout the file, including after References. For example,
+[ADR-0083 Amendment 3](0083-owned-next-response-compression-cleanup.md#amendment-3--frontend-completion-window-successor-2026-11-03)
+and [ADR-0084 Amendment 4](0084-owned-frontend-runtime-process-families.md#amendment-4--frontend-completion-window-successor-2026-11-03)
+precede the other entries. Cite an unnumbered entry by date and title.
+Preserve existing numbers and gaps, including the jump from 6 to 8 in
+[ADR-0072](0072-application-owned-identity-bootstrap.md).
 
-This index links later amendments without rewriting an Accepted ADR's Status summary.
-Status is preserved under
-[Documentation Standards § Correcting and Amending ADRs](../standards/13-documentation.md#correcting-and-amending-adrs);
-an amendment is not a lifecycle status change.
+ADRs 0001–0013 predate the current template. Older deployment references in
+ADRs 0029–0031 group both self-hosted variants under one model. The
+[glossary](../glossary.md#platform--tenancy) lists the five configuration values.
 
 [ADR-0057](0057-transactional-event-production-and-completion.md) makes bounded
 supersessions of named ADR-0032 and ADR-0040 clauses. Their original Accepted
@@ -141,7 +150,7 @@ records hosted qualification. Phase 11 owns production qualification.
 | 0096 | [P03-5 Administration Contract Baseline](0096-p035-administration-contract-baseline.md) | Accepted 2026-11-10 after maintainer review and development-only/no-active-use confirmation: one exact snapshot/finding/comparator-bound incompatibility, with coordinated consumers and separate runtime/CI proof. Delivery stays in the [Phase 03 Status](../roadmap/phase-03-identity-admin.md). |
 | 0097 | [Retained Provider Events and Tenant Audit Mirror](0097-retained-provider-events-and-tenant-audit-mirror.md) | Accepted 2026-11-11 after maintainer review: confined machine intake, finite pull recovery, nonblocking durable problem handling and frozen tenant Audit targets; implementation/qualification stay in the [Phase 03 Status](../roadmap/phase-03-identity-admin.md). |
 | 0098 | [Session-Targeted Back-Channel Logout](0098-session-targeted-back-channel-logout.md) | Accepted 2026-11-12 after maintainer review: signed sid-targeted native notification, bounded replay/late-publication fences and owned callback-only TLS reachability; delivery/proof remain in the [Phase 03 Status](../roadmap/phase-03-identity-admin.md). |
-| 0099 | [Confined Tenant Federation](0099-confined-tenant-federation.md) | Accepted 2026-11-13 after three review rounds and the maintainer's decisions: a fixed-alias, LearnStack-owned connection per tenant; a dedicated Admin adapter with a fixed broker profile; a bounded egress guard with a documented Standard 11 A10 exception; a link-only first-broker flow with no broker-created accounts and no self-unlink; the broker enabled at the provider only in test windows and when Active; host-bound brokered sessions; serialized, readback-verified provider writes. Implementation (Steps 0–4, including the Keycloak pin move to 26.7.5) is delivered and merged in PR #45; the [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet state. [Amendment 2](0099-confined-tenant-federation.md#amendment-2--keycloak-pin-decision-2026-11-13) pins 26.7.5 because no 26.6.5 image is published; [Amendment 3](0099-confined-tenant-federation.md#amendment-3--a-changed-oidc-configuration-needs-a-fresh-secret-2026-11-14) requires a fresh secret for a changed OIDC configuration; [Amendment 4](0099-confined-tenant-federation.md#amendment-4--corrective-disable-writes-and-gated-rotate-and-activate-2026-11-14) records the corrective disabling writes and the gated Rotate secret and Activate; [Amendment 5](0099-confined-tenant-federation.md#amendment-5--step-3-review-egress-adapter-and-linking-decisions-2026-11-14) records the Step 3 egress, allow-list, adapter-defence and reset-action decisions and the open brokered SAML login; [Amendment 6](0099-confined-tenant-federation.md#amendment-6--host-alias-carrier-and-test-record-carrier-2026-11-14) records the host-alias setter and the `federation.test_record` carrier; [Amendment 7](0099-confined-tenant-federation.md#amendment-7--step-4-review-purposes-test-freshness-and-detail-loads-2026-11-15) records the Step 4 review's purpose, test-freshness, detail-load and availability statements; [Amendment 8](0099-confined-tenant-federation.md#amendment-8--step-4-review-round-2-test-session-replacement-and-scope-confinement-2026-11-15) records the test-session replacement and scope-confinement corrections; [Amendment 9](0099-confined-tenant-federation.md#amendment-9--pr-review-behavior-corrected-to-this-record-and-decisions-recorded-2026-11-18) records the PR review's behavior corrections and recorded decisions; [Amendment 10](0099-confined-tenant-federation.md#amendment-10--federation-operator-steps-2026-11-19) decides the P03-9 federation operator steps and Amendments 11 to 13 record their implementation contract and two review rounds, the last making an unreadable broker removable only once it is disabled ([Amendment 13](0099-confined-tenant-federation.md#amendment-13--federation-operator-steps-review-round-2-corrections-2026-11-20)). |
+| 0099 | [Confined Tenant Federation](0099-confined-tenant-federation.md) | Accepted 2026-11-13 after three review rounds and the maintainer's decisions: a fixed-alias, LearnStack-owned connection per tenant; a dedicated Admin adapter with a fixed broker profile; a bounded egress guard with a documented Standard 11 A10 exception; a link-only first-broker flow with no broker-created accounts and no self-unlink; the broker enabled at the provider only in test windows and when Active; host-bound brokered sessions; serialized, readback-verified provider writes. Implementation (five steps, 0–4, including the Keycloak pin move to 26.7.5) is delivered and merged in PR #45; the [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet state. [Amendment 2](0099-confined-tenant-federation.md#amendment-2--keycloak-pin-decision-2026-11-13) pins 26.7.5 because no 26.6.5 image is published; [Amendment 3](0099-confined-tenant-federation.md#amendment-3--a-changed-oidc-configuration-needs-a-fresh-secret-2026-11-14) requires a fresh secret for a changed OIDC configuration; [Amendment 4](0099-confined-tenant-federation.md#amendment-4--corrective-disable-writes-and-gated-rotate-and-activate-2026-11-14) records the corrective disabling writes and the gated Rotate secret and Activate; [Amendment 5](0099-confined-tenant-federation.md#amendment-5--step-3-review-egress-adapter-and-linking-decisions-2026-11-14) records the Step 3 egress, allow-list, adapter-defence and reset-action decisions and the open brokered SAML login; [Amendment 6](0099-confined-tenant-federation.md#amendment-6--host-alias-carrier-and-test-record-carrier-2026-11-14) records the host-alias setter and the `federation.test_record` carrier; [Amendment 7](0099-confined-tenant-federation.md#amendment-7--step-4-review-purposes-test-freshness-and-detail-loads-2026-11-15) records the Step 4 review's purpose, test-freshness, detail-load and availability statements; [Amendment 8](0099-confined-tenant-federation.md#amendment-8--step-4-review-round-2-test-session-replacement-and-scope-confinement-2026-11-15) records the test-session replacement and scope-confinement corrections; [Amendment 9](0099-confined-tenant-federation.md#amendment-9--pr-review-behavior-corrected-to-this-record-and-decisions-recorded-2026-11-18) records the PR review's behavior corrections and recorded decisions; [Amendment 10](0099-confined-tenant-federation.md#amendment-10--federation-operator-steps-2026-11-19) decides the P03-9 federation operator steps and Amendments 11 to 13 record their implementation contract and two review rounds, the last making an unreadable broker removable only once it is disabled ([Amendment 13](0099-confined-tenant-federation.md#amendment-13--federation-operator-steps-review-round-2-corrections-2026-11-20)). |
 | 0100 | [P03-8 Federation Contract Transition](0100-p038-federation-contract-transition.md) | Accepted 2026-11-18 after the maintainer's review, four independent reviews and the development-only/no-active-use confirmation: one exact snapshot-, finding- and comparator-bound incompatibility for registry v4, federation administration and the self `federationAlias`, one carrier per ADR and a stated end of the exception's basis; the later growth of the closed grant contract stays open as G20; delivery and proof remain in the [Phase 03 Status](../roadmap/phase-03-identity-admin.md). |
 | 0101 | [Platform Operator Authority](0101-platform-operator-authority.md) | Accepted 2026-11-19 after the maintainer's decisions and three independent reviews: one human operator population at a deployment-controlled issuer, a second strict scheme confined to `/api/platform/v1`, per-act grants held by LearnStack, an admission witness, attributed result audit and the killswitch writer. |
 | 0102 | [Production Tenant Onboarding](0102-production-tenant-onboarding.md) | Accepted 2026-11-19: operator-admitted tenant, host, Role-template, first-administrator and recovery commands on the app role, with a confined operator source and target announcement; the seed stays seed-only. |
@@ -154,6 +163,7 @@ records hosted qualification. Phase 11 owns production qualification.
 | 0109 | [Subject Data Request Scope and Recovery](0109-subject-data-request-scope-and-recovery.md) | Accepted 2026-12-12: confined job-bound Audit projection, trusted invitation attribution, serialized hold decisions and exact recovery. |
 | 0110 | [Bounded Export Download and Retained Continuation](0110-bounded-export-download-and-retained-continuation.md) | Accepted 2026-12-12: bounded export batches, untimed preparation and interactive retained re-entry. |
 | 0111 | [Closure Job Eligibility and Erasure Receipts](0111-closure-job-eligibility-and-erasure-receipts.md) | Accepted 2026-12-12. Orders invitation preparation and export publication with closure Begin. Reconciles erasure, ticket and receipt contracts under ADR-0106 to ADR-0108. |
+| 0112 | [Decision Record Lifecycle](0112-decision-record-lifecycle.md) | Accepted 2026-12-29. Preserve the numbered record and distinguish replacement, correction and delivery. |
 
 ## Proposed ADRs
 
@@ -180,12 +190,12 @@ Open ADR Drafts below retain their existing phase-exit SLAs.
   2026-10-02. Independent lifecycle survives; content-access policy replaces the
   public-only implication. Original decision and P02d-1 delivery history are retained.
 
-- **ADR-0014 — Adopt Dapr for Cross-Cutting Infrastructure** — superseded by
+- **[ADR-0014 — Adopt Dapr for Cross-Cutting Infrastructure](0014-adopt-dapr.md)** — superseded by
   [ADR-0038: Cross-Cutting Port and Event Contracts](0038-cross-cutting-port-and-event-contracts.md)
   on 2026-08-26. The Dapr choice and ADR-0035 demand gate survive; ADR-0038 restates
   them with the binding event and cache contracts that had incorrectly been changed by
   amendments.
-- **ADR-0011 — Vertical Extension Points** — superseded by [ADR-0018: Tenant-Driven
+- **[ADR-0011 — Vertical Extension Points](0011-extension-points.md)** — superseded by [ADR-0018: Tenant-Driven
   Customization Model](0018-tenant-driven-customization-model.md) on 2026-05-18. The
   original file is retained in place (`0011-extension-points.md`) with a Superseded
   status banner and a "why superseded" section linking forward. Never implemented; no
@@ -197,26 +207,26 @@ Open ADR Drafts below retain their existing phase-exit SLAs.
   [Audit Coverage Standards](../standards/18-audit-coverage.md)'s same-transaction
   requirement and would have been silently defeated by Row Level Security once
   [ADR-0003 Amendment 3](0003-tenant-isolation-defense-in-depth.md) landed. The
-  original file is retained in place with a Superseded banner. Not yet implemented; no
-  migration needed.
+  historical DDL in [ADR-0016](0016-audit-log-subsystem.md) is obsolete.
+  Use the [database standard](../standards/05-database.md) for the policy template.
 
 ## Redirect ADRs
 
-These live under `_redirects/` so older links keep working without polluting the main
-numeric sequence:
+The three pointers under `_redirects/` preserve the old draft names.
+Links to the former top-level filenames need to be updated.
 
 - [_redirects/0004-identity-strategy.md](_redirects/0004-identity-strategy.md) — redirects to ADR 0004 Authentication Strategy.
 - [_redirects/0005-i18n-schema.md](_redirects/0005-i18n-schema.md) — redirects to ADR 0008 Localization Schema.
 - [_redirects/0006-frontend-single-app-first.md](_redirects/0006-frontend-single-app-first.md) — redirects to ADR 0009 Frontend Single App First.
 
-ADR numbers are sequential. New ADRs take the next free number; superseded ADRs leave a redirect stub under `_redirects/` so older links keep working. A small set of early-draft ADRs (0004 — Authentication Strategy; 0005 — Live Classroom Media Stack; 0006 — Events and Outbox) were renumbered before any ADR was relied on at the code level; the redirect stubs preserve that history. Going forward, once an ADR is accepted, its number is fixed for that topic; renaming the topic is allowed, reassigning the number is not.
+The drafts above predate the current numbering. Accepted numbers stay fixed
+to their topics. Never add a redirect for a supersession.
 
 ## Open ADR Drafts
 
 Each draft below has a **target phase** by which it must be Accepted (later than the
 target is a blocker for that phase) and a tentative **reserved number** so the slot
-doesn't drift. Owners are tracked in the project's CODEOWNERS / task tracker; this
-table records the phase commitment so reviewers can flag late drafts.
+doesn't drift. This table records the phase commitment so reviewers can flag late drafts.
 
 | Reserved # | Topic | Target phase (must be Accepted before) | Referenced from |
 |---|---|---|---|
@@ -249,7 +259,8 @@ Decision lines reference this list.
    number, including Proposed records.
    Never take a reserved number for an unrelated topic, and never reuse a superseded
    one — see § Reservation rule.
-2. Use the template (see existing ADRs).
+2. Use the [template](template.md).
 3. Status starts as `Proposed`; flip to `Accepted` once team agrees.
 4. Link the ADR from the relevant architecture or standard document.
-5. If superseding an earlier ADR, mark the older one `Superseded by` and link forward.
+5. Apply the [lifecycle rules](0112-decision-record-lifecycle.md) for full
+   supersession, bounded replacement or deprecation.

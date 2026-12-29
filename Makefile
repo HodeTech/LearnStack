@@ -188,6 +188,8 @@ lint-docs: ## Whole-tree Markdown fragment audit, roadmap structure and current 
 	python3 scripts/markdown-fragment-audit.py
 	python3 scripts/roadmap-structure.py
 	python3 scripts/delivery-log-index.py
+	python3 scripts/test-catalogue-references.py
+	python3 scripts/catalogue-references.py
 
 .PHONY: docs-index
 docs-index: ## Regenerate the index that opens each delivery log (ADR-0069).

@@ -1,13 +1,14 @@
 # 13 — Documentation Standards
 
 **Status:** Active
-**Derives from:** [ADR 0007 — Documentation Language and Conventions](../decisions/0007-documentation-language-and-conventions.md), [ADR 0069 — Phase Documents and Delivery Logs](../decisions/0069-phase-documents-and-delivery-logs.md).
+**Derives from:** [ADR-0007 — Documentation Language and Conventions](../decisions/0007-documentation-language-and-conventions.md), [ADR-0069 — Phase Documents and Delivery Logs](../decisions/0069-phase-documents-and-delivery-logs.md),
+[ADR-0112 — Decision Record Lifecycle](../decisions/0112-decision-record-lifecycle.md).
 
 How LearnStack writes, organizes, and maintains documentation.
 
 ## Language
 
-LearnStack documentation is written in **English**. See [ADR 0007](../decisions/0007-documentation-language-and-conventions.md).
+LearnStack documentation is written in **English**. See [ADR-0007](../decisions/0007-documentation-language-and-conventions.md).
 
 The product-facing UI for tenants is independent and can be in any language.
 
@@ -17,7 +18,7 @@ The product-facing UI for tenants is independent and can be in any language.
 docs/
   architecture/   NN-topic.md   core architectural concepts
   decisions/      NNNN-topic.md ADRs
-    _redirects/   redirect stubs for superseded ADRs
+    _redirects/   pointers for historical draft names
   roadmap/        phase-NN-topic.md   (with phase-NNa / phase-NNb splits for parallel tracks)
                   phase-NN-delivery-log.md   a phase's dated packet records (ADR-0069)
   standards/      NN-topic.md   engineering rules
@@ -74,7 +75,7 @@ The following are kept current and treated as code:
 | Type | Purpose | Mutability |
 |------|---------|-----------|
 | Architecture (`architecture/`) | Conceptual descriptions of what we are building | Editable as the system evolves |
-| ADR (`decisions/`) | A one-time decision with status, context, decision, consequences | Immutable after acceptance, except for dated Amendments and the bounded corrections in § Correcting and Amending ADRs |
+| ADR (`decisions/`) | A one-time decision with status, context, decision, consequences | After acceptance use only the [lifecycle, amendment and correction rules](#correcting-and-amending-adrs) |
 | Standard (`standards/`) | Ongoing engineering rules | Editable as the team learns |
 | Runbook (`runbooks/`) | Operational procedures | Editable; review quarterly |
 | Roadmap (`roadmap/`) | Phased plan: the six sections and a bounded Status block, no records ([Roadmap § Phase Structure](../roadmap/README.md#phase-structure)) | Editable per phase |
@@ -89,50 +90,23 @@ original words stay: the record says what the packet believed when it shipped.
 
 Every standard opens with its title, a `**Status:**` line, and directly under it a `**Derives from:**` line that names its authority — [Principles](00-principles.md) excepted, since every other standard derives from it. The authority is one of:
 
-- An ADR — preferred when one exists (`[ADR 0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md)`).
+- An ADR — preferred when one exists (`[ADR-0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md)`).
 - An authoritative external standard — when LearnStack adopts an external rule directly (`WCAG 2.2 AA`).
-- One or more sibling standards — when the rule lives at the standards layer and no ADR is warranted (`[11-security.md § Audit Log](11-security.md)`).
+- One or more sibling standards — when the rule lives at the standards layer and no ADR is warranted (`[11-security.md § Audit Log](11-security.md#audit-log)`).
 
 Multiple sources can be listed comma-separated. A standard with no authority means the rule is folklore and either needs an ADR drafted or is a documentation bug.
 
 ## ADRs
 
-Every ADR has:
+Use the [ADR template](../decisions/template.md) for new decisions. Include
+Status with decision metadata, Decision Drivers, Considered Options (chosen
+and rejected, with reasons), Decision, Context and Consequences. Add Amendments
+only when the first amendment is needed.
 
-```markdown
-# ADR NNNN: <Title>
-
-## Status
-Proposed | Accepted | Superseded | Deprecated
-
-## Decision Drivers
-<bullet list of the forces / constraints / goals that made a decision necessary>
-
-## Considered Options
-<short numbered list — at least the chosen one and one rejected alternative>
-
-## Decision
-<the decision, present tense>
-
-## Context
-<why the decision was needed; deeper alternatives analysis>
-
-## Consequences
-<positive and negative implications>
-
-## Amendments
-<dated, append-only clarifications that do not change the Decision>
-```
-
-Rules:
-- Numbered sequentially (`0001`, `0002`, ...). Never reused.
-- Accepted ADRs are immutable except for dated Amendments and the two bounded
-  correction mechanisms in § Correcting and Amending ADRs. "Typo fixes" was the
-  earlier wording and had no test attached; [ADR-0041](../decisions/0041-correcting-false-statements-in-accepted-adrs.md)
-  replaces it with one.
-- A new decision that supersedes an old one is a **new ADR**; the old one is marked
-  `Superseded by ADR-NNNN` and reduced to a redirect stub. The full stub lives in
-  `decisions/_redirects/` when the file is otherwise empty.
+- Allocate numbers under [Authoring an ADR](../decisions/README.md#authoring-an-adr).
+  Respect reserved numbers. Never reuse a number.
+- Follow the [lifecycle rules](#correcting-and-amending-adrs) after acceptance.
+  Supersession requires a new decision. Retain the original record at its path.
 - Required for: technology choices, security-sensitive decisions, persistence strategy
   changes, provider decisions, cross-module contract changes, deployment-model
   changes, anything expensive to reverse.
@@ -209,18 +183,35 @@ Accepted, still links to that anchor; the alias keeps the link landing here. -->
 <a id="adr-amendments"></a>
 
 **Derives from:** [ADR-0041](../decisions/0041-correcting-false-statements-in-accepted-adrs.md)
+and [ADR-0112](../decisions/0112-decision-record-lifecycle.md).
 
-Accepted ADRs are otherwise immutable, but **dated Amendments** are allowed at the bottom of the file for clarifications that do not change the decision:
+Keep the accepted text and metadata in place. Only a lifecycle transition
+can change the status declaration. Record the transition in the
+[decision index](../decisions/README.md).
+
+- On full supersession, link the successor directly in the status declaration
+  using `Superseded by [ADR-NNNN](NNNN-topic.md)`.
+  For full supersession or deprecation, also append a dated disclosure to
+  the old record.
+- For a bounded replacement, keep the old status. Name the successor and
+  exact affected clauses in a dated amendment.
+- Preserve existing status banners as history. Put new navigation in the
+  index or a dated amendment and delivery evidence in the
+  [phase records](../decisions/0069-phase-documents-and-delivery-logs.md).
+
+Append clarifications without changing the Decision. Place Amendments before
+References. Where older entries already follow References or are split across
+the record, append after the last existing amendment. Read all such entries
+before assigning the next number. Keep legacy dates and headings intact and
+cite date-only entries by their existing heading.
 
 ```markdown
 ## Amendments
 
-### YYYY-MM-DD — Clarification
+### Amendment N — Clarification title (YYYY-MM-DD)
 
 …short note about what was previously ambiguous and how it should be read now.
 ```
-
-Amendments must not change the Decision section. If the decision itself changes, write a new ADR that supersedes the old one.
 
 ### When the body says something false
 

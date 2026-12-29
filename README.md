@@ -345,7 +345,7 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 ## Conventions
 
 <p align="center">
-  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=development" alt="Development branch CI status"></a>
+  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=main" alt="Main branch CI status"></a>
 </p>
 
 Documentation is **English**; diagrams use **Mermaid** with a text fallback.

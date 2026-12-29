@@ -46,8 +46,8 @@ new term lands there first; every other doc links to it instead of redefining it
 ### Step 1: Search first
 
 ```bash
-grep -n -i "<term>" docs/glossary.md
-grep -rn "<term>" docs/ --include='*.md' | head -10
+git grep -niF -e '<term>' -- docs/glossary.md
+git grep -nF -e '<term>' -- 'docs/*.md' | head -10
 ```
 
 If the term exists, edit the existing entry. If it lives under a redirect alias,
@@ -56,31 +56,14 @@ entry for the same concept.
 
 ### Step 2: Pick the section
 
-Open `docs/glossary.md`. Sections (in order):
+List the current sections from the repository root.
 
-- Platform & Tenancy
-- Identity
-- Customization (note: this section uses the phrase "Tenant Customization
-  Aggregate")
-- Content
-- Media
-- Education / Catalog
-- Learning Content
-- Assessment
-- Enrollment & Access
-- Scheduling / Live Classroom
-- Notifications
-- Billing
-- Analytics
-- Tenant Customization
-- Audit
-- Permissions
-- Page Builder
-- Custom Domains
-- Data Protection
-- Branding
-- Module-Loading Contracts
-- Marker Attributes
+```bash
+grep '^## ' docs/glossary.md
+```
+
+For example, **Tenant Customization Aggregate** lives under
+[Extension Model](../../../docs/glossary.md#extension-model).
 
 Pick the section that fits. If the term spans two, file under the **owning** module's
 section and reference from the other.
@@ -107,7 +90,7 @@ Rules:
 If you renamed or deprecated a term:
 
 ```bash
-grep -rn "<old-term>" docs/ --include='*.md' | grep -v docs/analysis/
+git grep -nF -e '<old-term>' -- 'docs/*.md'
 ```
 
 Walk the list; either update the references or, for a deprecated term, leave a
@@ -117,11 +100,8 @@ and a renaming date.
 ### Step 5: Sanity-check
 
 ```bash
-# Are all glossary terms used elsewhere?
-for term in $(grep -oE '^\| \*\*[^*]+\*\*' docs/glossary.md | sed 's/^| \*\*//;s/\*\*$//'); do
-    refs=$(grep -rln "$term" docs/ --include='*.md' | grep -v docs/glossary.md | grep -v docs/analysis/ | wc -l)
-    echo "$refs  $term"
-done | sort -n | head -20
+# Find users of the exact term in tracked documentation.
+git grep -lF -e '<term>' -- '*.md' ':(exclude)docs/glossary.md'
 ```
 
 A term with zero references outside the glossary is either dead weight or used
@@ -129,13 +109,13 @@ inconsistently. Investigate both possibilities.
 
 ## Validation
 
-- The term appears exactly once in `docs/glossary.md` (or once + one alias row).
+- The term has one primary definition in `docs/glossary.md`.
 - At least one other doc cites the glossary entry (or, if the term is fresh, the
   ADR / architecture doc introducing it does).
 - The definition contains a link to the canonical doc (ADR / standard / architecture)
   rather than repeating that doc's content.
-- A rename leaves a deprecated entry for one release before removal (per
-  [13-documentation.md](../../../docs/standards/13-documentation.md)).
+- For a rename, leave a pointer for readers of the old term while references
+  remain. Preserve historical usage in Accepted decisions and delivery logs.
 
 ## Common pitfalls
 
@@ -144,7 +124,7 @@ inconsistently. Investigate both possibilities.
 - **Restating an architecture doc.** Glossary entries are dictionary-length, not
   essay-length.
 - **Skipping the section.** A term filed in the wrong section is hard to find.
-- **Removing a deprecated term silently.** Mark **(deprecated)** for one release;
-  remove when downstream references are gone.
+- **Removing a deprecated term silently.** Mark **(deprecated)** and name the
+  successor so readers can follow historical references.
 - **Adding a term to glossary but not using it.** Glossary entries should be cited.
   An entry with zero callers is usually a sign the term shouldn't exist.

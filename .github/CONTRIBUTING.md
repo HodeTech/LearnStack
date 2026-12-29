@@ -195,11 +195,9 @@ The pre-commit hook (activated by `make install`) runs, on staged files only:
 `.cts`); SDK/UI workspace lint when their JS/TS changes; and, when the binary is
 on PATH, `leakwatch scan fs <staged-file>`. Web source, scripts and root configs
 share one subject census with CI; generated `next-env.d.ts`, `.next` and `.server`
-are excluded deliberately. So the
-three commands above are mostly a sanity check. There is deliberately no
-`make secret-scan` to pair with them — the hook and CI are the scanner's only
-runners, and CI re-runs every check as a hard gate, so a bypassed local commit
-will fail the PR build.
+are excluded deliberately. CI verifies backend formatting, frontend lint,
+Compose configuration and the repository secret scan. The staged Prettier
+pass runs locally. There is no separate `make secret-scan` target.
 
 The **commit-msg** hook (same activation) checks the subject against
 [Git Workflow § Commits](../docs/standards/14-git-workflow.md#commits): Conventional
@@ -260,12 +258,12 @@ If Leakwatch flags an intentional dev credential, prefer:
 - `git push --force` to `main`. Branch protection blocks it; do not work
   around it.
 - Bypass the pre-commit hook (`--no-verify`) for anything but a documented
-  emergency — CI will catch it and the PR will fail.
+  emergency. Local formatting checks have their own coverage.
 - Edit an Accepted ADR's body outside the two bounded mechanisms in
   [Documentation Standards § Correcting and Amending ADRs](../docs/standards/13-documentation.md)
   ([ADR-0041](../docs/decisions/0041-correcting-false-statements-in-accepted-adrs.md)):
   an inline erratum by default, in-place replacement only for a canonical
   artifact for reuse, both only for a statement false when it entered the record,
   and both owing a dated Amendment in every Accepted ADR the diff changes. A
-  changed decision is a new ADR that supersedes the old one, with the same number
-  rule preserved.
+  changed decision needs a new number. Preserve the original record under
+  [ADR-0112](../docs/decisions/0112-decision-record-lifecycle.md).

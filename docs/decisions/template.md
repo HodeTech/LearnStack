@@ -2,11 +2,18 @@
 
 ## Status
 
-Proposed | Accepted | Superseded by ADR-NNNN | Deprecated
+Proposed
 
-**Date:** YYYY-MM-DD
+**Date:** YYYY-MM-DD (authored)
+**Accepted:** YYYY-MM-DD (when accepted)
 **Deciders:** @name, @name
 **Supersedes:** ADR-NNNN (optional)
+**Bounded supersession:** ADR-NNNN and exact clauses (if partial)
+
+<!-- Change Proposed to Accepted on approval. For a lifecycle transition
+     preserve existing metadata and link the successor in the declaration,
+     for example Superseded by [ADR-0112](0112-decision-record-lifecycle.md).
+     Follow the disclosure rules in Standard 13. -->
 
 ## Decision Drivers
 
@@ -71,13 +78,18 @@ years figure out whether circumstances have changed enough to re-open the ADR.
 - Architecture-test names that enforce the rule.
 - Links to standards / architecture docs where the day-to-day rules live.
 
+## Architecture Tests (optional)
+
+Link the relevant [catalogue](../standards/21-architecture-tests-catalogue.md)
+entries and describe the negative controls.
+
 ## Amendments
 
 Dated, append-only clarifications that do not change the Decision section. If the
 decision itself changes, write a new ADR that supersedes this one. Omit this whole
 section until there is an amendment to put in it.
 
-### YYYY-MM-DD — Clarification title
+### Amendment N — Clarification title (YYYY-MM-DD)
 
 …short note about what was previously ambiguous and how it should be read now.
 

@@ -215,8 +215,8 @@ Two things this boundary does **not** change:
 - **Implementing every LMS standard on day one.** SCORM, LTI, xAPI come later as
   pluggable adapters when a tenant needs them.
 - **Starting with microservices.** Modular monolith with extract-when-proven seams.
-- **Optimising for hypothetical education domains before the first tenant exists.** The
-  generic-only model is precisely so we don't over-fit on the first vertical.
+- **Optimising for a single tenant domain.** Test shared primitives against
+  several education domains before generalising a requirement.
 
 ## What success looks like
 

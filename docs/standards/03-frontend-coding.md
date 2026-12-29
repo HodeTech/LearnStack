@@ -1,7 +1,7 @@
 # 03 — Frontend Coding Standards
 
 **Status:** Active
-**Derives from:** [ADR 0009 — Frontend Single App First](../decisions/0009-frontend-single-app-first.md).
+**Derives from:** [ADR-0009 — Frontend Single App First](../decisions/0009-frontend-single-app-first.md).
 Public UI localization derives from [ADR-0027](../decisions/0027-frontend-i18n.md).
 Exact frontend toolchain requirements derive from
 [ADR-0083](../decisions/0083-owned-next-response-compression-cleanup.md).

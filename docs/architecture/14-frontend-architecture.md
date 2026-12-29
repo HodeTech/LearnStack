@@ -444,9 +444,8 @@ Three UI patterns flow from these:
    never an in-app "upgrade now" form, because the storefront and billing for the
    tenant's *own* LearnStack subscription live on Hub-side, not in `apps/web`.
 
-The entitlement projection is invalidated eagerly on the
-`learnstack.hub.entitlement` Dapr pub/sub event (15-min TTL is the upper bound, not the
-typical refresh window).
+The UI reads the server's effective flags. The [Hub cache policy](24-learnstack-hub.md#cache-ttl)
+governs backend freshness, including the planned cross-instance invalidation.
 
 ## Custom Domains
 
@@ -564,7 +563,6 @@ mechanical.
   have stored content against the older shape. The renderer's placeholder path keeps
   this safe; the customization editor surfaces the drift at save time and offers a
   migration hint.
-- **Entitlement projection staleness** — the 15-min TTL is a fallback; eager
-  invalidation via the Dapr event is the typical path. A tenant whose plan was just
-  upgraded but whose UI hasn't refreshed sees the new features within seconds of the
-  Hub publishing the event, not 15 minutes.
+- **Entitlement projection staleness.** After a plan change the UI can lag
+  behind the provider. Recheck the effective capability on the server for
+  each gated action under the [cache policy](24-learnstack-hub.md#cache-ttl).

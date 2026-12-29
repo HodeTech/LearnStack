@@ -346,3 +346,10 @@ per-month migrations.
 [ADR-0044](0044-audit-write-path.md), [Audit Coverage Standards](../standards/18-audit-coverage.md),
 [Audit Subsystem](../architecture/31-audit-subsystem.md) § 14, and
 [the architecture-test catalogue](../standards/21-architecture-tests-catalogue.md).
+
+### Amendment 4 — Reading the partitioning chronology (2026-12-29)
+
+The date-only entry of 2026-08-08 is Amendment 1. The 2026-09-07
+entry after References, “Phase 02a creates a plain table”, is the
+Amendment 2 cited in [ADR-0044](0044-audit-write-path.md). Amendment 3
+follows both in time. The partitioning decision is unchanged.

@@ -55,8 +55,7 @@ flowchart TB
   subgraph education["Education Layer"]
     catalog[Education Catalog]
     learning[Learning Content]
-    enrollment[Enrollment]
-    progress[Progress]
+    enrollment[Enrollment and progress]
     assessment[Assessment]
   end
 
@@ -67,10 +66,12 @@ flowchart TB
   end
 
   subgraph commerce["Commerce & Ops"]
-    analytics[Analytics]
-    reporting[Reporting]
+    billing[Billing]
+    analytics[Analytics and reporting]
     integrations[Integrations]
   end
+
+  adapters["Composition root<br/>IEntitlementProvider, IUsageReporter, IHubTenantSync"]
 
   subgraph external["External: LearnStack Hub (separate codebase)"]
     hubapi["Hub API<br/>tenant lifecycle,<br/>plans, entitlements,<br/>billing, custom domains,<br/>compliance caps"]
@@ -97,8 +98,7 @@ flowchart TB
   learning --> customization
   enrollment --> catalog
   enrollment --> identity
-  progress --> learning
-  progress --> enrollment
+  enrollment --> learning
   assessment --> tenancy
   assessment --> identity
   assessment --> customization
@@ -110,24 +110,26 @@ flowchart TB
   notifications --> customization
 
   analytics --> tenancy
-  reporting --> analytics
+  billing -. OrderPaidV1 .-> enrollment
   integrations --> tenancy
 
   enrollment -. integration event .-> notifications
   classroom -. integration event .-> analytics
   scheduling -. integration event .-> notifications
   cms -. read model .-> catalog
-  audit -. integration event consumer .-> identity
-  audit -. integration event consumer .-> enrollment
-  audit -. integration event consumer .-> classroom
+  identity -. provider observation .-> audit
+  tenancy -. tenant created .-> customization
 
-  hubapi -. "mTLS + signed JWT + HMAC<br/>POST /api/internal/*" .-> tenancy
-  identity -. "mTLS + JWT + HMAC<br/>POST /api/v1/internal/license/verify" .-> hubapi
+  hubapi -. internal HTTPS .-> adapters
+  adapters --> tenancy
+  adapters -. "IEntitlementProvider<br/>POST /api/v1/internal/license/verify" .-> hubapi
 ```
 
-The dashed arrows are **integration events** (through `IEventBus`; in-process today,
-Dapr pub/sub → Kafka after the Phase 11 trigger per ADR-0038), **read-model
-projections**, or **Hub HTTPS contracts** — not direct calls or shared tables.
+Enrollment tracks progress and consumes paid-order events from Billing.
+Analytics owns the reporting projections. The composition root selects
+the [Hub adapters](24-learnstack-hub.md#3-communication-contracts), including
+`IEntitlementProvider` for licence verification. Dashed arrows show events,
+read models or external HTTPS contracts.
 
 ## Backend Modules
 
@@ -213,22 +215,22 @@ custom lesson-item types resolve through Tenant Customization
 `TenantCompletionRule`.
 
 ### Enrollment
-Owns enrollments, entitlements (per-learner access grants — distinct from Hub-side
-plan-level `Entitlement`), cohorts. Consumes integration events from Billing and Hub
-(via the entitlement projection) to grant access.
-
-### Progress
-Owns lesson / module / course progress for an enrollment. Subscribes to learning events.
+Owns enrollments, [course access grants](../glossary.md#enrollment--access),
+cohorts and lesson, module and course progress.
+[Phase 07](../roadmap/phase-07-enrollment-learner-portal.md) keeps these in one
+module. A paid storefront order can supply evidence for a `CourseAccess` grant.
+Hub plan entitlements apply to tenants.
 
 ### Assessment
 Owns assessments, question banks, questions, attempts, answers, and result publication.
 Scoring rules resolve through Tenant Customization (`TenantScoringRule`).
 
 ### Scheduling
-Owns instructor availability, live sessions, bookings, attendance, session materials.
+Owns instructor availability, live sessions, bookings and session materials.
 
 ### Live Classroom
-Owns the runtime concepts (rooms, tokens, recordings, classroom events) and wraps `ILiveClassProvider`.
+Owns rooms, tokens, attendance, recordings and classroom events. Wraps the
+planned `ILiveClassProvider` port.
 
 ### Notifications
 Owns notification dispatch orchestration, delivery channels, and user preferences.

@@ -4,7 +4,7 @@ description: >
   Bring up the LearnStack local stack — Postgres, Keycloak (two realms),
   SeaweedFS, LiveKit OSS, Meilisearch, Mailpit, Coturn by default, and Valkey,
   Kafka, kafka-ui, Vault, APISIX and the two Dapr services behind the `gated` profile — via
-  `docker-compose` plus the project's `make dev` orchestrator. USE FOR: first-time
+  Docker Compose V2 plus the project's `make dev` orchestrator. USE FOR: first-time
   workstation setup, restoring a broken local environment, switching between
   `DeploymentMode` for testing. DO NOT USE FOR: production deployment (separate
   topic), CI environment configuration (integration uses Testcontainers; P02d-7
@@ -86,7 +86,7 @@ make .env                 # creates a missing local-only file with private permi
 # A new file gets a generated KEYCLOAK_ACCOUNT_REMOVAL_SECRET and matching
 # AccountRemoval__ClientSecret. The account-removal runbook covers existing realms.
 
-(cd backend && dotnet restore LearnStack.slnx --locked-mode)
+(cd backend && dotnet restore LearnStack.slnx)
 node frontend/scripts/install-frontend.mjs
 ```
 
@@ -256,7 +256,7 @@ Phase 01 packet that introduced each one. It is not repeated here; a second copy
 is a second thing to keep true, and this file has no way to notice when
 `dev.yml` changes.
 
-Three properties of that inventory matter while you are setting up:
+Four properties of that inventory matter while you are setting up:
 
 - **Every published port binds `127.0.0.1`, never `0.0.0.0`** — see
   [Infrastructure Standards § Published ports](../../../docs/standards/12-infrastructure.md).

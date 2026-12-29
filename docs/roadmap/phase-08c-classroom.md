@@ -16,7 +16,8 @@ This phase is also where LiveKit actually arrives.
 [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) lists it, but names it a
 **deliberate exception** to demand-gating rather than an instance of it:
 `ILiveClassProvider` ships with **no default implementation**, because a null classroom
-is not a degraded classroom — it is no product. There is nothing to default to before the
+is not a degraded classroom — it is no product. There is nothing
+to default to before the
 feature exists, so the block is *scheduled* rather than gated, and its trigger is stated
 as the product fact — live classes become a requirement — rather than the circular "the
 classroom phase begins". This is that phase.
@@ -44,11 +45,8 @@ Recording activation brings its own data and consent obligations.
 
 ### Deployment posture: which LiveKit, and when
 
-The cost model in
-[08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md) does not agree
-with itself. Its Recommendation section says the first production deployment should be
-self-hosted LiveKit OSS. Its own scenarios say otherwise at the volumes LearnStack will
-actually see first:
+The [cost model](../architecture/08-livekit-cost-model.md) compares the two
+deployment targets under its dated assumptions.
 
 | Cost-model scenario | Workload | Cheaper mode |
 |---|---|---|
@@ -58,13 +56,10 @@ actually see first:
 | D — 1,000 sessions / month, every session recorded | growth + recording | **self-hosted**, by ~5× |
 | E — 5,000 sessions / month, every session recorded | scale | **self-hosted**, by ~6× |
 
-The scenarios are right and the recommendation is stale. Self-hosting pays back on
-**recording volume and bandwidth**, not on existing. At pilot volume a self-hosted
-deployment buys a TURN server, a Valkey node, an Egress node and an on-call rotation in
-exchange for saving nothing, and it buys them during the phase with the most novel
-failure modes. [ADR-0005](../decisions/0005-live-classroom-media-stack.md) does not
-force the issue either way: it names self-hosted OSS "a supported path" and Cloud "an
-optional managed path", and leaves the sequencing to the roadmap. This phase sets it.
+Recording volume and downstream transfer drive the break-even point.
+At pilot volume, operating our own media servers adds infrastructure and
+on-call costs. [ADR-0005](../decisions/0005-live-classroom-media-stack.md)
+allows both targets and leaves their sequencing to this phase.
 
 **The decision rule.**
 
@@ -166,8 +161,8 @@ For either offer type, joining a live session requires, in order:
    type. Existing tenant-scoped admission checks verified context and live Membership.
    Qualify any new operation under its own accepted admission contract. Resolve that
    authority independently of platform login, offer identifiers and payment status.
-3. Permission to join the session. On a standalone offer, use the accepted booking-backed
-   path. On a course-linked offer, also check the applicable
+3. Permission to join the session. On a standalone offer, use the accepted
+   booking-backed path. On a course-linked offer, also check the applicable
    [Phase 07](phase-07-enrollment-learner-portal.md) course access. Each path uses
    the authorization facts of the actual purchased offer.
 4. Resource-scope match on **this** session. The learner's reservation is still
@@ -302,12 +297,9 @@ which means the answer defaults to "no" forever.
 
 ### Operational readiness
 
-- LiveKit and Coturn have been in the dev compose file since
-  [Phase 01](phase-01-repository-tooling.md).
-  [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) leaves them out of the
-  default local loop until a phase can call them; this is that phase, and it turns them
-  back on. Local development runs against LiveKit OSS in compose regardless of which
-  target production uses — the adapter is the same.
+- [Development Compose](../../infra/compose/dev.yml) already includes LiveKit
+  OSS and Coturn. Exercise the same adapter locally regardless of the
+  production target.
 - Coturn (TURN / STUN) configured and reachable, and verified from a network that
   blocks UDP, which is where TURN either works or silently does not.
 - LiveKit Cloud credentials live behind `ISecretProvider`, not in configuration files.
@@ -356,10 +348,8 @@ which means the answer defaults to "no" forever.
 - **Treating live classes as meeting links** instead of a product capability. The
   `ManualMeetingLinkProvider` exists to serve a tenant edge case; if it becomes the path
   most sessions take, the phase failed.
-- **The cost model's stale recommendation gets followed anyway.** Self-hosting at pilot
-  volume costs more money and far more attention than Cloud, during the phase least able
-  to spare either. The decision rule in this document overrides that recommendation
-  until the cost model is rechecked.
+- **Using stale prices to choose a deployment.** Recalculate the break-even
+  point with current rates and measured usage before changing targets.
 - **The provider switch is never exercised.** A one-switch fallback that has never been
   switched is not a fallback. The completion criterion above exists because this failure
   is silent until the day it matters.

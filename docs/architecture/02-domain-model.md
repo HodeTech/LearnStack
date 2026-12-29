@@ -282,9 +282,9 @@ per ADR-0018, not on `Membership` extension tables.
 
 > **Course vs. CourseVersion.** `Course` carries identity, catalog metadata, SEO, public visibility. `CourseVersion` carries the structure (modules, lessons, items) and is what enrollments and progress bind to. Editing a course never breaks a learner currently progressing through a published version.
 
-> **Phase 02d interim model — Accepted 2026-09-14.** `Course` and `Lesson` are
-> independent roots; no `CourseVersion` or `Module` exists in the walking skeleton.
-> [ADR-0048](../decisions/0048-walking-skeleton-publication.md) gives each root its own
+> **Phase 02d interim model.** `Course` and `Lesson` are independent roots.
+> The walking skeleton has no `CourseVersion` or `Module`.
+> [ADR-0050](../decisions/0050-publication-and-course-content-access.md) retains each root's
 > `draft → published` lifecycle. Course publication does not freeze or snapshot its
 > independently published lesson set. The catalog/version split above is Phase 05's
 > target model; the [Education spec](../modules/education/README.md) records the
@@ -479,7 +479,7 @@ mirrors only a minimal subset for runtime entitlement reads.
 |---------------------------|----------------|--------------------|
 | `Plan` | `learnstack-hub` repo | No |
 | `HubSubscription` | `learnstack-hub` repo | No |
-| `Entitlement` | `learnstack-hub` repo | **Yes** — projected into `platform_entitlement_cache` (15-min cache TTL; eager-invalidated on `learnstack.hub.entitlement` Dapr pub/sub event). |
+| `Entitlement` | `learnstack-hub` repo | **Yes** — the durable `platform_entitlement_cache` projection. [Cache lifetimes and invalidation](24-learnstack-hub.md#cache-ttl) apply separately. |
 | `HubInvoice` / `HubInvoiceLine` | `learnstack-hub` repo | No |
 | `WebhookLedger` | `learnstack-hub` repo | No |
 | `LicenseKey` | `learnstack-hub` repo | Air-gapped: signed `.lic` file on disk (read by `SignedLicenseKeyEntitlementProvider`). |
@@ -487,11 +487,8 @@ mirrors only a minimal subset for runtime entitlement reads.
 | `CompliancePolicy` | `learnstack-hub` repo | Embedded in entitlement projection's `compliance.caps` field. |
 | `UsageAggregate` | `learnstack-hub` repo | No (LearnStack reports usage to Hub via `POST /api/v1/usage/report`; Hub aggregates). |
 
-The LearnStack ↔ Hub contract surface is narrow:
-`POST /api/v1/internal/license/verify`, `POST /api/v1/usage/report`,
-`PUT /api/internal/tenants/{id}/entitlements` (Hub→LearnStack),
-`POST /api/internal/tenants` (Hub→LearnStack tenant create). See
-[24-learnstack-hub.md §3](24-learnstack-hub.md).
+The [Hub communication contracts](24-learnstack-hub.md#3-communication-contracts)
+identify the inbound and outbound operations and the adapter for each crossing.
 
 ## Cross-module references
 

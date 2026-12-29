@@ -83,8 +83,9 @@ Rules:
 - `{module}` matches the backend module key. `platform.*` is reserved for
   Platform-scope permissions.
 - Snake_case for multi-word resources (`live_session`, `content_type_definition`).
-- **No domain-flavoured keys.** Architecture test
-  `Core_Modules_HaveNo_DomainSpecific_Names` rejects them.
+- **Reject domain-specific permission keys in review.**
+  `Core_Modules_HaveNo_DomainSpecific_Names` inspects names and selected
+  catalogues. It does not inspect permission-key string values.
 
 ### Step 2: Register in the module
 

@@ -154,10 +154,14 @@ Internet
    ├──► Dedicated Valkey instance
    ├──► Dedicated SeaweedFS instance
    ├──► Dedicated Meilisearch
-   ├──► Dedicated Keycloak realm (could be in shared Keycloak cluster with realm-per-tenant)
+   ├──► Keycloak (learnstack tenant realm)
    ├──► Shared LiveKit pool (with per-tenant resource caps) OR dedicated SFU
    └──► Dapr sidecars
 ```
+
+The [identity model](13-identity-and-auth.md#multi-tenant-identity-model)
+applies to Dedicated deployments. A different issuer strategy requires a
+new decision.
 
 - **Tenant**: Exactly one. Domain model still includes `Tenant` aggregate with a default
   organization; tenant_id is fixed.
@@ -226,7 +230,7 @@ Customer responsibilities (air-gapped):
 Target LearnStack deliverables for the supported Phase 11 air-gapped release:
 - Helm chart with air-gapped mode pre-configured.
 - Pre-signed license keys per agreement.
-- Documentation runbook (`docs/operations/hub-on-prem-setup.md`).
+- Documentation runbook (`docs/runbooks/hub-on-prem-setup.md`).
 - Optional: bundled container registry mirror script for air-gapped image pulls.
 
 ## 5. `DeploymentMode` configuration
@@ -457,17 +461,17 @@ Target operating policy, not an implemented deployment pipeline:
 
 To be authored:
 
-- `docs/operations/tenant-operations.md` — Tenant provisioning (per mode), suspend,
+- `docs/runbooks/tenant-operations.md` — Tenant provisioning (per mode), suspend,
   archive, terminate.
-- `docs/operations/helm-installation.md` — Self-Hosted Helm chart installation guide.
-- `docs/operations/hub-on-prem-setup.md` — Optional customer-hosted Hub OR signed license
+- `docs/runbooks/helm-installation.md` — Self-Hosted Helm chart installation guide.
+- `docs/runbooks/hub-on-prem-setup.md` — Optional customer-hosted Hub OR signed license
   key air-gapped setup.
-- `docs/operations/license-key-management.md` — RSA key generation, distribution,
+- `docs/runbooks/license-key-management.md` — RSA key generation, distribution,
   revocation.
-- `docs/operations/migration-orchestration.md` — Schema migration coordination.
-- `docs/operations/security-incident.md` — Security incident response.
-- `docs/operations/data-export-and-portability.md` — GDPR data export per tenant.
-- `docs/operations/resource-fairness.md` — the SaaS contention controls named in
+- `docs/runbooks/migration-orchestration.md` — Schema migration coordination.
+- `docs/runbooks/security-incident.md` — Security incident response.
+- `docs/runbooks/data-export-and-portability.md` — GDPR data export per tenant.
+- `docs/runbooks/resource-fairness.md` — the SaaS contention controls named in
   [§ 2](#2-saas-mode): `statement_timeout` classes, pool partitioning, query cost
   ceilings, Hangfire queue fairness, per-tenant rate limits.
 

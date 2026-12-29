@@ -235,7 +235,8 @@ The marketplace pilot can use a smaller fixture independently of this showcase.
 - **An English-specific module "just for now".** Rejected. The answer is always an
   aggregate extension, and an extension that cannot express the need is a genuine
   finding for the gap list rather than a reason to write a module.
-- **Smuggling a platform feature in as tenant data.** Session credit packs are the likely
+- **Smuggling a platform feature in as tenant data.** Session
+  credit packs are the likely
   candidate — they look like a custom field and behave like a ledger. If it holds a
   balance or calls out of the process, it is not customization data
   ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md)).
@@ -259,4 +260,5 @@ An unresolved customization gap blocking the school's operation keeps this showc
 open. [Phase 11's marketplace pilot
 readiness](phase-11-production-hardening.md#marketplace-pilot-production-readiness)
 can proceed independently for the selected standalone offer. Any production launch of
-the school uses the operational qualification applicable to its own product and deployment.
+the school uses the operational qualification applicable to its own
+product and deployment.

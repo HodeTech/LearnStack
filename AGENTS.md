@@ -12,15 +12,8 @@ without a guide.
 
 ## Skills
 
-Both Claude Code and Codex respect skills declared as `SKILL.md` files. LearnStack's
-skill catalogue lives in [`.claude/skills/`](.claude/skills/) and applies to every
-agent runtime — there is no Codex-specific skills directory. Entry-point selection
-(when to use [implement-task](.claude/skills/implement-task/SKILL.md) vs
-[start-task](.claude/skills/start-task/SKILL.md) vs
-[standards-check](.claude/skills/standards-check/SKILL.md) +
-[code-review](.claude/skills/code-review/SKILL.md)) is defined once in
-[CLAUDE.md § Where to start](CLAUDE.md#where-to-start) and applies to every runtime. The full
-catalogue lives in [.claude/skills/README.md](.claude/skills/README.md).
+Every runtime follows [CLAUDE.md § Where to start](CLAUDE.md#where-to-start)
+and the shared [skill catalogue](.claude/skills/README.md).
 
 ## Maintaining this file
 

@@ -89,7 +89,7 @@ Walk every change against the project's
 | **PII redaction** | `[PiiSensitive]` fields carry `SensitiveTokenCatalog.RedactedValue` in audit snapshots — the property stays, so the diff still records *that* it changed; logs don't carry raw PII. |
 | **File upload** | MIME sniff + extension allowlist + size limit + EXIF strip + tenant-scoped key. |
 | **Webhook receivers** | HMAC verification + replay protection + tenant id from stored provider account, never from payload. |
-| **Hub HTTPS surface** | The 4-endpoint set unchanged unless a new ADR added a 5th. mTLS + JWT + HMAC verifications all run. |
+| **Hub HTTPS surface** | Apply [ADR-0034](../../../docs/decisions/0034-hub-contract-surface-invariant.md). The Hub stores no tenant content, each crossing uses a named adapter and every new endpoint has an ADR. Check mTLS, JWT and HMAC verification. |
 | **Two Keycloak realms** | `learnstack-hub` realm tokens rejected on tenant-facing endpoints; `learnstack` realm tokens rejected on `/api/internal/*`. |
 | **CORS** | Default deny; explicit allow-list per environment. |
 
@@ -157,7 +157,8 @@ This is the lens that generic reviewers miss. Walk:
 - Four sanctioned cross-module mechanisms only. No fifth.
 - Module registration updated consistently: the module's DI extension, its
   `IAuditCatalogSource` (every request type classified — an unregistered one is
-  rejected at runtime), and its permission registration when Phase 03 lands one.
+  rejected at runtime), and its `IOperationPolicySource` registrations. Verify
+  `OperationPolicyCatalog` resolves the policy and its required permissions.
   There is no `IModule` type in `backend/src`; a diff that names one is writing
   against a contract nobody has built.
 - `docs/modules/<m>/audit.md` / `permissions.md` updated.

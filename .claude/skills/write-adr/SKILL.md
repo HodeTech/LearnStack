@@ -27,8 +27,7 @@ cross-linked.
 - A technology choice between two or more incompatible options.
 - A pattern adoption that other code must comply with.
 - A change to a cross-module contract.
-- Anything in [13-documentation.md § ADRs](../../../docs/standards/13-documentation.md)'
-  "Required for" list.
+- Decisions required by [Documentation Standards § ADRs](../../../docs/standards/13-documentation.md#adrs).
 
 ## When not to use
 
@@ -57,113 +56,53 @@ cross-linked.
 
 1. Open [decisions/README.md](../../../docs/decisions/README.md).
 2. If your topic is in the **Open ADR Drafts** table, use the reserved number.
-3. Otherwise, pick the next free number after the highest in the Active list.
-4. **Never reuse a superseded number.** Superseded ADRs become redirect stubs and
-   the original number is permanently retired from circulation.
+3. Otherwise, use the next free number after the highest existing or reserved
+   number, including Proposed records.
+4. Never reuse a number. Keep superseded ADRs at their original paths.
 
 ### Step 2: Create the file
 
-Create `docs/decisions/NNNN-<topic-kebab>.md`. Use this skeleton (from the template
-the project follows — see existing ADRs 0014–0022 for canonical examples):
+Copy the [ADR template](../../../docs/decisions/template.md) to
+`docs/decisions/NNNN-<topic-kebab>.md`. Keep the template's
+`# ADR-NNNN: <Title>` heading format, including the hyphen. Fill in the
+number, title, date and actual deciders. Start with `Proposed`, remove unused
+options and placeholders, and link the standards, decisions and phase it affects.
 
-```markdown
-# ADR-NNNN: <Title>
-
-## Status
-
-Proposed | Accepted | Superseded | Deprecated   <!-- choose one -->
-
-## Decision Drivers
-
-- <Force / constraint / goal #1>
-- <Force / constraint / goal #2>
-- <…>
-
-## Considered Options
-
-1. **Option A — <short name>** (chosen)
-2. **Option B — <short name>** (rejected because …)
-3. **Option C — <short name>** (rejected because …)
-
-## Decision
-
-LearnStack <does X / uses Y / adopts Z>. <One paragraph stating the decision in
-present tense.>
-
-## Context
-
-<Deeper background, prior-art references, why this surfaced now.>
-
-## Consequences
-
-### Positive
-
-- <…>
-
-### Negative
-
-- <…>
-
-### Neutral
-
-- <…>
-
-## Implementation notes
-
-- Phase 0Xx — <what lands>.
-- Phase 0Yy — <what lands>.
-
-## Architecture tests
-
-<List the non-skippable tests this ADR introduces or relies on, if any.>
-
-## References
-
-- Related ADRs (linked by number).
-- Related architecture docs (`docs/architecture/NN-topic.md`).
-- Related standards (`docs/standards/NN-topic.md`).
-- Prior-art (Nexora paths if applicable — see
-  [13-documentation.md § Local-Only Directories](../../../docs/standards/13-documentation.md)
-  for the rule against `docs/analysis/` references).
-```
-
-**No `## Amendments` heading at authoring time.** The corpus convention is a
-biconditional — every ADR with the heading has at least one entry, and every ADR
-without amendments omits it entirely. Append the section with the first dated
-clarification, which must not change the Decision section; one recording a
-correction names what was wrong, how it was shown wrong, and every carrier
-changed.
+Omit `## Amendments` when drafting a new record. Add it with the first dated
+entry before `## References`. In a record with split history, append after the
+last existing amendment. Use `### Amendment N — Title (YYYY-MM-DD)`. Preserve
+historical headings. A correction explains the error, evidence and every
+carrier changed under [Standard 13](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
 
 ### Step 3: Cross-link
 
 After writing the ADR:
 
-1. Add an entry to the **Active ADRs** table in
-   [decisions/README.md](../../../docs/decisions/README.md).
+1. Add the record to the matching status table in the
+   [decision index](../../../docs/decisions/README.md). Move the entry from
+   Proposed to Active when the decision is accepted.
 2. Remove the topic from the **Open ADR Drafts** table if it was reserved.
 3. Update any standard that derives from this decision — set its `Derives from`
    header to include this ADR.
 4. Update relevant architecture docs to cite the new ADR.
-5. If the decision supersedes an older ADR, **retain the older ADR in place** —
-   edit its status to `Superseded by ADR-NNNN`, add a short "why superseded"
-   note linking forward, and leave the original Decision section intact for
-   history. (Pattern: ADR-0011 → ADR-0018.) The `decisions/_redirects/`
-   directory is **only** for the early-draft renumbering stubs
-   (0004 / 0005 / 0006 — see
-   [decisions/README.md § Redirect ADRs](../../../docs/decisions/README.md));
-   never move a superseded ADR there.
+5. When a successor is accepted, update the index and preserve the older file
+   and its rationale. For full supersession, update only the declaration in
+   Status to `Superseded by [ADR-NNNN](NNNN-topic.md)`, filling in the
+   successor's actual number and filename. For partial
+   supersession, retain Status and name the affected clauses and successor.
+   Both transitions and deprecation require a dated amendment in the older
+   record. Delivery updates belong in the roadmap. Reserve `_redirects/` for
+   historical renumbering. Follow [ADR-0112](../../../docs/decisions/0112-decision-record-lifecycle.md).
 
-### Step 4: Validate
+## Validation
 
 - Ensure the **Decision Drivers** section is concrete (constraints, deadlines,
   stakeholder asks — not aesthetic preferences).
 - Ensure the **Considered Options** section lists at least the chosen option **and**
   one rejected alternative, each with a reason.
-- Ensure the **Decision** is one short paragraph in present tense.
+- State the **Decision** in a short paragraph or bullets in the present tense.
 - Ensure the **Status** is `Proposed` (flip to `Accepted` only when the team agrees).
-- Ensure no `docs/analysis/*` paths appear in the body
-  ([rule](../../../docs/standards/13-documentation.md)). Cite Nexora repo paths if
-  you're referencing prior-art.
+- Keep [local research paths](../../../docs/standards/13-documentation.md) out of the body.
 
 ## Common pitfalls
 
@@ -180,9 +119,7 @@ After writing the ADR:
   permits do not reach the decision itself: where a correction would change how
   the decision *reads* rather than what it *names*, the body stays and the
   amendment carries the reading.
-- **Reusing a number.** ADR numbers are sequential and immutable per
-  [decisions/README.md](../../../docs/decisions/README.md). The rule is enforced
-  by code review, not by an architecture test today; do not depend on a test to
-  catch it.
+- **Reusing a number.** Check all statuses and reservations in the
+  [decision index](../../../docs/decisions/README.md#authoring-an-adr).
 - **Forgetting the README index.** A new ADR that isn't in
   `decisions/README.md` is effectively unfindable.

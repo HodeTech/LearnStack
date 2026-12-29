@@ -414,7 +414,7 @@ flight can re-store the mapping it just dropped, bounded by the same positive-TT
 [ADR-0036](../decisions/0036-tenant-resolution-trusted-inputs.md) already accepts for a
 deactivated mapping.
 
-`platform_host_to_tenant` is the one **platform-scoped** table — the row is what
+`platform_host_to_tenant` is a **platform-scoped** table — the row is what
 *determines* the tenant, so it cannot be filtered by a tenant context that does not
 exist yet. That does **not** make the read unscoped: row security is enabled and forced
 here as everywhere else, and the read is keyed on `app.resolving_host`, which the
@@ -602,7 +602,7 @@ the secret store by hand. What Phase 11 removes is the operator, not the capabil
 
 ## 12. Operational runbook (Phase 11)
 
-`docs/operations/custom-domain-flow.md` will cover:
+`docs/runbooks/custom-domain-flow.md` will cover:
 
 - Tenant-facing submission walkthrough.
 - Hub operator review queue.

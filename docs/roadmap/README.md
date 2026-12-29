@@ -14,10 +14,9 @@ catalogs and learning workflows through tenant customization data.
 [Customization decision](../decisions/0018-tenant-driven-customization-model.md) ·
 [Genericity boundary](../architecture/01-platform-vision.md#genericity-boundary)
 
-The roadmap also references the **`learnstack-hub`** companion (separate repository, see
-[ADR-0019](../decisions/0019-learnstack-hub.md)). Hub's own plan lives in **its own
-repository** at `../LearnStack-Hub/docs/roadmap/`; the phases here cover only LearnStack's
-side of the boundary.
+The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md)
+owns control-plane work. The phases here cover LearnStack's side of the boundary
+([ADR-0019](../decisions/0019-learnstack-hub.md)).
 
 ## Sequencing principle
 
@@ -45,6 +44,9 @@ not deferred to the showcase phase.
 ## Execution Order After Phase 03
 
 **Next up is [P09a-0, the pilot brief](phase-09a-course-marketplace-pilot.md#pilot-brief).**
+This is the product priority. [P04-1](phase-04-cms-media-pages.md#packets-and-decision-gates)
+can proceed in parallel on the institution track under its own gates. Neither
+entry requires the other packet to finish.
 Use the [verified Phase 03 baseline](phase-03-exit-evidence.md#phase-exit-conditions)
 to scope the pilot and its dependencies.
 Phase 09a and [ADR-0049](../decisions/0049-institution-sites-and-course-marketplace.md)
@@ -225,7 +227,7 @@ flowchart TB
 |---|---|---|
 | Phase 02c — Hub Integration | Parallel. Pilot scope may consume its applicable capabilities. | A tenant needs software billing or plan enforcement |
 | Institution sites and course delivery | Phases 04–07 and the course/assessment parts of 08a–08c. Phase 10 exercises the full institution journey. | Begin independent packets against their own entry gates. A capability joins the pilot when its selected offer consumes it. |
-| Hub repository work (`P02c-*`) | Independent repository, own cadence | See `../LearnStack-Hub/docs/roadmap/` |
+| Hub repository work (`P02c-*`) | Independent repository, own cadence | See [Hub packets](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md#packets) |
 | Phase 09b — Hub Billing | Pointer; the plan lives in the Hub repository | A tenant must be invoiced for LearnStack software |
 | Phase 12 — Hub Marketplace | Pointer; post-MVP, optional | Institutions need to share reusable customization data |
 | Demand-gated adapters (Dapr, Kafka, APISIX, Vault, licence keys, custom-domain TLS, `audit_log` partitioning) | Land in Phase 11 unless their trigger fires earlier | Per the table in [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) |

@@ -122,27 +122,34 @@ answer **yes** to each item, or attach a written justification:
       relevant); consumers restore tenant + org context before handling.
 - [ ] Raw SQL queries (if any) include `tenant_id` (and `organization_id` when
       applicable) in the predicate explicitly.
-- [ ] Cache keys, search index names/filters, storage prefixes, and metric labels all
-      carry tenant id (and org id where applicable) — never as a high-cardinality
-      metric label, see [10-observability.md](10-observability.md).
+- [ ] Cache keys, search index names/filters and storage prefixes carry tenant
+      identity and, where applicable, organization identity. Keep both out of
+      [metric labels](10-observability.md#required-metrics).
 - [ ] At least one tenant-isolation integration test asserts that tenant A cannot read
       tenant B's data via the new surface, **and** that org X cannot read org Y's data
       within the same tenant where the entity is org-scoped.
 
 ## Transport
 
+[Phase 11](../roadmap/phase-11-production-hardening.md) owns production
+transport enforcement. Local HTTPS covers the native web listener while the
+paired API uses loopback HTTP.
+
 - **TLS everywhere.** HTTP redirects to HTTPS at the edge.
-- HSTS enabled (`max-age=31536000; includeSubDomains; preload`).
+- Enable HSTS only on production HTTPS responses using the [header policy](#http-headers).
 - Minimum TLS version: 1.2; prefer 1.3.
 - Certificates auto-renewed via Let's Encrypt or cloud-managed certs.
 
 ## HTTP Headers
 
-Every response from the API and the rendered apps must set:
+[Phase 11](../roadmap/phase-11-production-hardening.md) owns production
+enforcement. The following policy applies to the API and rendered apps,
+including error responses. The current foundation lacks a common header
+policy. CSP requires nonce support across the rendering path.
 
 | Header | Value |
 |--------|-------|
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` |
+| `Strict-Transport-Security` (production HTTPS only) | `max-age=31536000; includeSubDomains; preload` |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` (except embeddable LTI surfaces) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -480,63 +487,16 @@ Phase 11 owns production retention/capacity/security qualification.
 
 ## Ingress / Gateway (APISIX)
 
-All tenant-facing traffic enters through **APISIX** in standalone mode per
-[ADR-0015](../decisions/0015-api-gateway-apisix.md). The gateway is a defense-in-depth
-layer, not the sole control — the API re-verifies everything.
-
-> **When this becomes live.** APISIX is demand-gated per
-> [ADR-0035](../decisions/0035-demand-gated-infrastructure.md): its trigger is the first
-> non-development deployment that needs edge rate limiting, host routing, or JWT
-> pre-validation, and it lands in
-> [Phase 11](../roadmap/phase-11-production-hardening.md). Until then ASP.NET middleware
-> carries the same responsibilities in-process. Nothing in this section is optional once
-> the gateway is in front of production traffic; none of it is a reason to weaken the
-> in-process control, because the API re-verifies either way.
-
-- Phase 11 qualifies the route-level OIDC validation path against the tenant
-  realm. The API independently verifies the token.
-- `cors` plugin handles preflight; authenticated cross-origin traffic is allow-listed
-  per environment.
-- `limit-req` / `limit-count` plugins enforce the rate-limit policy below.
-- The [Hub contract](#hub-contract-surface) uses its own backend mTLS
-  listener and its independent credential chain.
-- Gateway config lives in `infra/apisix/` as YAML, version-controlled. No live edits.
-
-Direct ingress to backend pods (bypassing APISIX) is blocked at the network policy
-level.
+Use the [gateway policy](20-infrastructure-stack.md#apisix-gateway) for the
+activation trigger, ingress restrictions and plugin chain. The API verifies
+credentials independently and enforces the [application limits](#rate-limiting)
+even after gateway activation.
 
 ## Hub Contract Surface
 
-The LearnStack ↔ Hub API is a **separate, narrow** surface with stronger controls than
-tenant-facing endpoints. Per [ADR-0019](../decisions/0019-learnstack-hub.md) and
-[ADR-0034](../decisions/0034-hub-contract-surface-invariant.md):
-
-- **mTLS** with LearnStack-internal CA-signed client certs. Certs are rotated yearly.
-- **Signed JWT (RS256)** carrying `iss`, `aud=learnstack-internal`, `exp ≤ 5 min`,
-  `jti` (replay-protected via short-TTL inbox).
-- **HMAC body signature** in the `X-Signature` header (HMAC-SHA256 of the raw body
-  with a per-deployment shared secret).
-- All three layers must validate on **every** endpoint in the surface, but they fail at
-  two different layers. `/api/internal/*` is bound to its own mTLS listener and is never
-  proxied by APISIX, so a missing, expired or untrusted client certificate is rejected
-  **during the TLS handshake** — no HTTP request reaches the application, so there is no
-  status code and no body to leak. Only the JWT and HMAC checks return `401`, with no
-  detail. Do not write a handler that returns `401` for a certificate failure; it would
-  never be reached, and its existence implies a listener that terminates TLS without
-  requiring the client certificate.
-- The surface is governed by two invariants, not by an endpoint count: the Hub stores no
-  tenant content, and every crossing goes through `IEntitlementProvider`,
-  `IUsageReporter`, or `IHubTenantSync`. The enumerated endpoint set lives in
-  [20-infrastructure-stack.md § Hub HTTPS Contract Surface](20-infrastructure-stack.md);
-  adding an endpoint still requires an ADR, because the surface is a cross-repository
-  contract.
-- **TLS certificates and private keys never travel in the entitlement payload.** That
-  payload is cached, logged, audited and mirrored. Cert material moves by secret-store
-  replication and is referenced from `PUT /api/internal/tenants/{id}/host-mappings` by
-  path, never by value ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)).
-- **Host resolution never calls the Hub.** `IHostToTenantResolver` reads
-  `platform_host_to_tenant` and nothing else, so a Hub outage cannot take anonymous
-  public pages down.
+Apply the [Hub HTTPS contract](20-infrastructure-stack.md#hub-https-contract-surface)
+to every crossing and the [production rotation policy](#secrets-and-configuration)
+to both sides of the connection.
 
 ## Authorization
 
@@ -700,11 +660,9 @@ Every institution public read dispatches a marked request through ISender, audit
 Off and GET/HEAD only. Factory HostScope is an independent host ceiling intersected
 with normal reconciliation, query filters and RLS; it cannot widen through claims
 or the tenant-scope read hatch. Publication, access and lifecycle remain explicit
-application predicates. The four context writers remain unchanged; the current
-delivered baseline has eleven logical Tenant setters under ADR-0093;
-[ADR-0095](../decisions/0095-revision-pinned-membership-custom-fields.md) registers
-the twelfth consent-subject path below, with implementation/proof tracked
-separately. Host resolution, flag-loader connections and rejected-assertion audit keep their separately sanctioned paths.
+application predicates. These reads add no path to the
+[setter and context-writer census](05-database.md#applied-census-and-qualification).
+Host resolution, flag-loader connections and rejected-assertion audit keep their separately sanctioned paths.
 
 READ ONLY protects the enlisted ambient transaction. Structural guards detect
 controller/helper/independent-connection bypasses; real app-role HTTP/database
@@ -768,24 +726,14 @@ context writer, factory privilege or tenant retargeting authority.
 ### The out-of-band setters
 
 `TransactionBehavior` delegates the general announcement path to
-`TransactionExecutionCoordinator`. The accepted fifteen logical setter paths are
-enumerated below; ADR-0097 adds only the machine provider-recipient owner,
-[ADR-0099 Amendment 6](../decisions/0099-confined-tenant-federation.md#amendment-6--host-alias-carrier-and-test-record-carrier-2026-11-14)
-only the federation host-alias reader, and
-[ADR-0106 § 9](../decisions/0106-subject-data-requests-authority-and-status.md) only the
-retained own data-request scope owner. Implementation and source-bound proof are
-recorded in the [phase Status](../roadmap/phase-03-identity-admin.md). ADR-0076 adds the
-ninth candidate reader and ADR-0078 the tenth own-context discovery reader; their source
-bounds are in the [owner census](#owner-and-setter-census). ADR-0077's confined evidence
-methods and ADR-0080's scope-only enable/clear sites do not add logical Tenant setters.
-The set is closed
-([ADR-0040 § Who sets `app.tenant_id`, completely](../decisions/0040-ambient-unit-of-work.md),
-with its dated Amendments, is the authority; it is reproduced here because this section
-is the placement authority). Two set it on the **ambient** transaction; eight own a
-**short transaction of their own** under their exact source contract; ADR-0093 adds one
-**operation-bound invitation witness** setter and ADR-0095 one **operation-bound
-consent-subject witness** setter. Both use the existing physical unit-of-work writer
-with the exact operation mode below:
+`TransactionExecutionCoordinator`. The table below owns placement for the
+closed set of logical tenant setters under
+[ADR-0040](../decisions/0040-ambient-unit-of-work.md) and its amendments.
+[Database Standards](05-database.md#applied-census-and-qualification)
+counts SQL setters separately from context writers. The
+[owner census](#owner-and-setter-census) covers the candidate and discovery
+readers. The confined evidence methods and scope-only enable/clear sites
+add no tenant setter.
 
 | Setter | Transaction | Why it is not `TransactionBehavior` |
 |---|---|---|
@@ -828,7 +776,7 @@ variable is unset fails `WITH CHECK`
 ([ADR-0033 Amendment 2 § 5](../decisions/0033-audit-durability-model.md),
 [ADR-0044 § 9](../decisions/0044-audit-write-path.md)).
 
-Every one of the fifteen admitted setters connects as `learnstack_app`. A setter that
+Every admitted setter connects as `learnstack_app`. A setter that
 reached for `learnstack_platform` would be invisible to the isolation suite, which is
 the failure mode [ADR-0003](../decisions/0003-tenant-isolation-defense-in-depth.md)
 names by hand.
@@ -927,10 +875,13 @@ policy is inert. Isolation tests connect as `learnstack_app`; the suite is a
   [ADR-0038](../decisions/0038-cross-cutting-port-and-event-contracts.md) and
   [ADR-0035](../decisions/0035-demand-gated-infrastructure.md). Call sites are identical
   either way. `.env.example` is checked in; `.env` is gitignored.
-- Secret namespace: `learnstack/{deployment}/{module}/{key}`. The deployment segment is
-  `development | saas | dedicated | selfhosted`.
-- Production secrets rotated at least every 90 days where rotation is feasible (DB
-  passwords, provider API keys, Hub HMAC shared secret, mTLS client certs).
+- Use the [deployment secret namespace](20-infrastructure-stack.md#isecretprovider-secrets).
+- Rotate production secrets at least every 90 days where rotation is feasible.
+  This includes database passwords, provider API keys, the Hub HMAC shared
+  secret and mTLS client certificates. For `SelfHostedOnline`, rotate the
+  client certificate with its licence bundle under
+  [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md#one-auth-chain-both-directions)
+  within the same interval. Document each provider's procedure.
 - Secret access via `ISecretProvider` is logged.
 
 ADR-0053's local Node launcher is a bounded exception to the .NET provider interface:
@@ -982,8 +933,9 @@ for the native controls and their delivery/review boundary.
   owned by [16-media-pipeline.md § Validation](../architecture/16-media-pipeline.md);
   three documents used to state them and disagreed three ways about the same image.
 - Strip EXIF where appropriate.
-- Store in tenant-scoped object storage prefix.
-- Never trust the original filename. Generate a server-side key under the canonical tenant prefix: `tenants/{tenantId}/{category}/{uuid}.{ext}` (with `organizations/{orgId}/` segment for org-scoped assets), per [09-tenant-isolation.md § Storage (SeaweedFS)](../architecture/09-tenant-isolation.md) and [16-media-pipeline.md § Key Layout](../architecture/16-media-pipeline.md).
+- Generate keys on the server using the tenant and organization prefixes in
+  [Media Pipeline § Key Layout](../architecture/16-media-pipeline.md#key-layout).
+  Never use the original filename as a key.
 - Virus scan hook (ClamAV or cloud equivalent) before files become accessible.
 - Signed URLs for private files; TTL ≤ 1 hour.
 
@@ -1026,6 +978,9 @@ for the native controls and their delivery/review boundary.
 - Webhook endpoints verify signatures, not CSRF tokens.
 
 ## CORS
+
+[Phase 11](../roadmap/phase-11-production-hardening.md) owns the production
+origin policy. These requirements apply when enabling cross-origin access.
 
 - Default deny.
 - Allowed origins explicit per environment.
@@ -1274,38 +1229,13 @@ Security-relevant durability rules:
   (`{"_elided": true, "bytes": …, "sha256": …}`) that preserves the column's JSON
   type. Never a silent truncation and never a dropped field
   ([ADR-0044 §§ 7–8](../decisions/0044-audit-write-path.md)).
-- **`audit_log` is tenant-owned and organization-scoped; `audit_config` is
-  tenant-owned and tenant-wide** — it has no `organization_id`, so it carries the tenant
-  term only and no restrictive write guards
-  ([ADR-0044 Amendment 1](../decisions/0044-audit-write-path.md)). Both take the
-  canonical RLS template for their class in the current applied schema.
-  [ADR-0072](../decisions/0072-application-owned-identity-bootstrap.md) accepts the
-  exact global-identity departure for `audit_log`, implemented in Step 3; `audit_config`
-  remains unmodified. [Database Standards](05-database.md#global-central-audit-branch)
-  owns that policy, without a second template here. A tenant admin's read is
-  bounded by the policy, not by the
-  query. `audit_log` carries no foreign key to `tenants`: the record of what happened
-  to a tenant has to outlive the tenant.
-- **Append-only holds in three layers, and each stops a different actor.**
-  `learnstack_app` holds `SELECT, INSERT` only and is stopped by the absent privilege;
-  `learnstack_platform` holds `UPDATE` on the redaction columns alone — any other
-  column is refused by the column-level grant, before the trigger runs — plus the
-  retention purge `DELETE`; and the table owner is stopped by neither, because it holds
-  every privilege implicitly and, under `FORCE`, the policy constrains it by **tenant**
-  rather than by immutability — measured, an owner `UPDATE` returns `UPDATE 0` with no
-  tenant announced and `UPDATE 1` with one, so `audit_log_append_only_guard` is the one
-  layer binding `learnstack_migration`. GDPR redaction and retention purge are the only
-  sanctioned mutations, and `IAuditStore` has no update method
-  ([ADR-0044 § 9](../decisions/0044-audit-write-path.md),
-  [18-audit-coverage.md § Storage](18-audit-coverage.md); asserted by
-  `AuditLog_Update_Is_Column_Restricted`).
-- SHOULD/MAY-class audit stays best-effort, and its accepted loss is written down rather
-  than assumed.
-- Monthly partitioning and the retention job land in
-  [Phase 11](../roadmap/phase-11-production-hardening.md) per
-  [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) — audit correctness
-  cannot be retrofitted, audit scale can. Phase 02a ships `audit_log` as a single plain
-  table ([ADR-0028 Amendment, 2026-09-07](../decisions/0028-audit-log-partition-management.md)).
+- Verify the table classes, grants and append-only controls under
+  [Audit Coverage § Storage](18-audit-coverage.md#storage), including the
+  [global identity branch](05-database.md#global-central-audit-branch) and
+  [subject export read](05-database.md#subject-export-projection-and-hold-ordering).
+  Check the [write paths](18-audit-coverage.md#required-behaviours) for each
+  transaction owner. SHOULD/MAY writes retain their documented best-effort
+  loss policy.
 
 <a id="proposed-p03-1-identity-admission-annex"></a>
 
@@ -1318,8 +1248,8 @@ admission and live membership execution are implemented.** Derived from
 [ADR-0074](../decisions/0074-membership-admission-under-ordered-locks.md).
 The bounded P03-1 global owner alone does not activate new-user HTTP creation.
 The API uses the live membership adapter. The Accepted
-[native/global-self extension](#native-scope-and-global-self-admission) expands
-the nine-setter implementation baseline to a ten-setter contract. The
+[native/global-self extension](#native-scope-and-global-self-admission) uses
+the [self-discovery setter](#the-out-of-band-setters). The
 [adopted database contract](05-database.md#identity-storage-contract)
 owns the global class, authority anchor, subject-key encoding, exact policies,
 owner functions and lock/snapshot rules; they are not duplicated here.
@@ -1458,8 +1388,7 @@ execute with migration-owner rights and need their own exact privilege/body/call
 controls before admission. No general SQL executor, global User directory or
 direct self audit read follows from them.
 
-`PreContextIdentityAuthorizationReader` is the Accepted ninth logical tenant
-setter under ADR-0076. Its confined reader/source and normalized HTTP candidate
+`PreContextIdentityAuthorizationReader` is the ADR-0076 candidate setter. Its confined reader/source and normalized HTTP candidate
 minter supply the API membership adapter. A verified normalized actor
 or separately enumerated trusted execution descriptor supplies the exact candidate
 actor/tenant/org; UserId alone supplies no authority. Its isolated child uses the
@@ -1469,17 +1398,12 @@ or new global User/profile/directory projection. It closes before ordinary
 business continuation, including when a nested/post-lock parent already exists.
 Tenancy's lifecycle reader uses this same physical child owner/generation.
 
-Ten is the P03-3 logical setter baseline under ADR-0078; ADR-0093 adds the
-eleventh invitation setter. ADR-0095 registers the twelfth consent-subject setter
-and confined definer in the [retained-consent contract](#retained-consent-subject-admission). The
-[phase Status block](../roadmap/phase-03-identity-admin.md) owns current
-implementation, activation and proof for those paths.
-The ninth's reader/owner has source, database and exact trusted-source controls.
-Global subject owners and the
-confined central denial-event methods add no tenant-context writer or logical
-setter. ADR-0080's fixed-seed scope-only sites preserve the P03-3 ten-setter
-baseline; ADR-0093 retains the same four physical context writers. Standard 05 owns their distinct source/caller census and
-temporary state/write barriers as well as the source/configuration/retained-cleanup ledger.
+The [setter table](#the-out-of-band-setters) includes the invitation and
+[retained-consent](#retained-consent-subject-admission) paths. Global subject
+owners, central denial-event methods and ADR-0080's fixed-seed scope-only sites
+add no tenant setter or context writer. Standard 05 owns the
+[source and cleanup ledger](05-database.md#authorization-and-evidence-source-ledger)
+and [temporary scope barriers](05-database.md#fixed-seed-prerequisite-read-authority).
 
 <a id="proposed-bounded-contention-and-proof"></a>
 
@@ -1817,10 +1741,10 @@ tenant; OrganizationHost requires the exact organization. Changed, missing,
 foreign-purpose or reused evidence refuses before announcement. The new
 `HostAndInvitationOffer` origin admits only inspection, acceptance and original
 own-result consumers. It grants no PublicSurface, AccountSite, directory,
-ordinary protected act, Platform capability or SQL hatch. The existing four
-physical context writers implement the eleven-path invitation baseline. Standard 05
-owns its eleven confined definers and the separately registered ADR-0095 twelfth
-consent-only function/setter; accepting an extension proves no runtime body/ACL.
+ordinary protected act, Platform capability or SQL hatch. Verify the
+[invitation owner](05-database.md#invitation-entry-and-consumption) and the
+[consent owner](05-database.md#confined-consent-subject-function-and-owner)
+independently against the [current census](05-database.md#applied-census-and-qualification).
 
 New actors use deliberate opt-in global-self bootstrap first, committing and
 disposing its owner before tenant work. Disabled bootstrap stays disabled.
@@ -1975,7 +1899,7 @@ is admitted. Missing/expired handles restart sign-in without bootstrap or
 Membership creation. The accepted package owns the exact method/path/request
 census, including distinct own/admin custom-value PATCH requests; no generic
 native proxy or arbitrary dispatcher follows. The three global-self descriptors,
-roles and four physical context writers remain unchanged.
+roles and context writers remain unchanged.
 
 The retained own data-request entry of
 [ADR-0106 § 9](../decisions/0106-subject-data-requests-authority-and-status.md) is the
@@ -2004,8 +1928,7 @@ live ticket here. The batch shares the existing Chunk purpose. The
 ScopeLabel purpose admits a MUST read only after the same group lookup
 and witness binding. Tenancy projects just the witnessed organization's
 display name. A missing name or tenant-wide group yields null.
-The three global-self descriptors, roles and four physical context
-writers remain unchanged.
+The three global-self descriptors, roles and context writers remain unchanged.
 
 The native `/account/data` document and its closed POSTs
 ([ADR-0106](../decisions/0106-subject-data-requests-authority-and-status.md) § 9,

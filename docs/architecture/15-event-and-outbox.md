@@ -565,7 +565,11 @@ concurrent across keys, sequential within one. This does not establish durable
 publish order across commits and retries; ADR-0046 accepts only deterministic
 eligible selection within one processor.
 
-Topic naming convention: `learnstack.{module}.{aggregate}`. Examples:
+### Integration event topics
+
+The convention is `learnstack.{module}.{aggregate}`. The following examples
+include planned topics. The module catalogues identify active publishers
+and subscribers.
 
 - `learnstack.identity.user`
 - `learnstack.tenancy.tenant`
@@ -721,6 +725,27 @@ retention purge.
 
 ## Background job transport and maintenance
 
+This section describes the [background-job runtime](../glossary.md#background-jobs)
+(H1). A job executes one operation. An integration event delivers a fact to
+independent subscribers.
+
+1. Submission persists the job with the business change. A bridge supplies
+   the opaque wakeup to Hangfire.
+2. LearnStack validates the claimed work, restores scope and runs the registered
+   definition. Transactional jobs commit the business effect, audit and job
+   completion together. External jobs separate preparation, provider execution
+   and finalization.
+3. A timeout alone cannot prove that an external effect stopped. Retain
+   occupancy until the [recovery contract](../decisions/0047-transactional-background-job-runtime.md)
+   permits progress.
+
+The [production registry](../../backend/src/Modules/Identity/LearnStack.Modules.Identity.Infrastructure/Invitations/InvitationEmailRegistration.cs)
+includes [invitation email](#invitation-email-first-consumer), [export](../runbooks/data-export.md)
+and [erasure](../runbooks/data-erasure.md). See the
+[infrastructure standard](../standards/20-infrastructure-stack.md#background-jobs-and-hangfire)
+for runtime controls and the [database standard](../standards/05-database.md#background-jobs)
+for persistence and grants.
+
 Accepted [ADR-0047](../decisions/0047-transactional-background-job-runtime.md)
 owns H1: stock Hangfire carries opaque wakeups, while LearnStack's transactional
 job/attempt records own business intent, tenant/organization authority and
@@ -815,7 +840,7 @@ owns the source-specific receipts. Step 8 durable recurrence and restricted
 recipient submission are locally complete after both full reviews and verified
 corrections; its
 [record](../roadmap/phase-02b-delivery-log.md#p02b-4-step-8--durable-recurrence-and-restricted-fan-out-2026-10-18)
-owns final qualification. Production recurrence and business registries stay empty.
+owns final qualification of the framework's recurrence path.
 
 [Database Standards](../standards/05-database.md#background-jobs) owns canonical
 storage/grants and reset-safe source deadlines, including five-second idle-session
@@ -915,10 +940,6 @@ liveness-only, with Phase 11 owning readiness exposure and dashboards.
 - [29-dapr-integration.md](29-dapr-integration.md) — Dapr deep dive.
 - [10-cross-module-contracts.md](10-cross-module-contracts.md) — the four sanctioned
   cross-module mechanisms.
-- Nexora reference: `Nexora/docs/decisions/0005-transactional-outbox.md`,
-  `Nexora/docs/decisions/0011-outbox-service-atomicity.md`,
-  `Nexora/docs/decisions/0010-notification-delivery-kafka.md`.
-
 
 ## Invitation email first consumer
 

@@ -1049,3 +1049,11 @@ all three counts wrong.
 The Decision, Status, Date and prior amendments of this record are unchanged, apart from
 the inline erratum beside Amendment 24. Acceptance of the linked records is not proof
 that anything they decide is implemented.
+
+### Amendment 26 — Operator admission and target authority (2026-12-29)
+
+The announcement in [ADR-0101](0101-platform-operator-authority.md)
+§ Carriers is the [onboarding](0102-production-tenant-onboarding.md)
+target covered by Amendment 25. Admission supplies operator authority.
+The executor installs context and the ordinary transaction announces it.
+No setter is added. The Decision is unchanged.

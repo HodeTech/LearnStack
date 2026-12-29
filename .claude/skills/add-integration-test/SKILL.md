@@ -65,7 +65,7 @@ architecture test) plus any other invariant the change touches. See
 ### Step 1: Reuse the fixture
 
 > **Two fixtures, and picking the wrong one is the common mistake.**
-> `PostgresFixture` is the container plus the four roles and nothing else — use it
+> `PostgresFixture` provisions the container and database roles. Use it
 > for a role-level or provisioning question. `SchemaFixture` builds on it and is
 > what almost every test wants: **every** migration chain applied — through
 > `MigrationChains.ApplyAllAsync`, never a list a fixture keeps itself — and every
@@ -110,7 +110,7 @@ What the database fixtures do today:
 - Spin **Postgres** via Testcontainers. Not Valkey, not Kafka — nothing the
   backend runs today calls either, and both sit behind the `gated` compose profile
   per [ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md).
-- Provision the **four database roles** by running the same script the compose
+- Provision the database roles by running the same script the compose
   stack runs, then apply every migration chain **as `learnstack_migration`** —
   which owns every table — and expose a connection as **`learnstack_app`** for the
   tests themselves. A test that connects as the owner or as a `BYPASSRLS` role
@@ -268,98 +268,35 @@ those shipped examples for Education rather than inventing an authenticated rout
 
 ### Step 3: Outbox round-trip
 
-> **The `_fx.*` members in Steps 3 to 5 are illustrative.** P02b-1 implements
-> `IOutbox`; follow `OutboxProducerTests` and `TenantCreatedProducerTests` for
-> shipped producer fixtures. P02b-2 Step 3 implements the API-host dispatcher;
-> both independent review rounds are complete, and `OutboxProcessorTests` owns its
-> runtime proofs. P02b-3 Steps 1–5 implement shared inbox, per-subscription
-> execution and both Active production defaults. Follow `DeliveryExecutionTests`
-> for ownership/atomicity and `CustomizationDefaultDeliveryTests` for the actual
-> API-worker/Seeder flow. `audit_log` shipped in Packet 9: for a real audit assertion,
-> follow `AuditWorkflowTests`, which drives commands through
-> the seeder's composition root on `SchemaFixture` as `learnstack_app` and reads the
-> persisted columns. The durable `IIdempotencyStore` ships on the trigger
-> [ADR-0037 Amendment 1](../../../docs/decisions/0037-idempotency-key-contract.md)
-> names: the first `[Idempotent]` endpoint, or the first deployment running more
-> than one instance. Packet 6 shipped the `idempotency_keys` table, not the store.
-> The schema examples above use `PostgresFixture`, `SchemaFixture` and
-> `SchemaQueries`; production public HTTP cases use the separately shipped fixtures
-> linked above. Write against those delivered APIs until the owning phase lands.
-
-For a handler that publishes an integration event:
-
-```csharp
-[Fact]
-public async Task CreateEnrollment_publishes_EnrollmentCreated_via_outbox()
-{
-    using (_fx.AsTenant(_fx.TenantA, _fx.OrgA1)) {
-        await _fx.Mediator.Send(new CreateEnrollmentCommand(...));
-    }
-
-    var outboxRow = await _fx.Db.OutboxMessages
-        .Where(x => x.Type.Contains("EnrollmentCreatedIntegrationEventV1"))
-        .SingleAsync();
-
-    Assert.Equal("learnstack.enrollment.enrollment", outboxRow.Topic);
-    Assert.NotNull(outboxRow.Payload);
-}
-```
-
-The consumer-side assertion below remains illustrative; the shipped P02b-3
-fixtures above exercise actual workers and have no
-`_fx.RunOutboxProcessorOnceAsync()` fixture API:
-
-```csharp
-await _fx.RunOutboxProcessorOnceAsync();
-
-using (_fx.AsTenant(_fx.TenantA, _fx.OrgA1)) {
-    var auditEntry = await _fx.Audit
-        .Where(x => x.Operation == "enrollment.enrollment.create")
-        .SingleAsync();
-    Assert.Equal(OperationType.Create, auditEntry.OperationType);
-}
-```
+1. Exercise the actual handler and commit its owning transaction. Inspect
+   the event by ID from a new application-role transaction with the expected
+   tenant context. Assert the topic, version and payload, then prove a failed
+   write leaves no event. Follow
+   [OutboxProducerTests](../../../backend/tests/LearnStack.Tests.Integration/Database/OutboxProducerTests.cs)
+   and [TenantCreatedProducerTests](../../../backend/tests/LearnStack.Tests.Integration/Database/TenantCreatedProducerTests.cs).
+2. Use [OutboxProcessorTests](../../../backend/tests/LearnStack.Tests.Integration/Database/OutboxProcessorTests.cs)
+   for the dispatcher and [DeliveryExecutionTests](../../../backend/tests/LearnStack.Tests.Integration/Database/DeliveryExecutionTests.cs)
+   for transaction ownership. For a full worker test, follow
+   [CustomizationDefaultDeliveryTests](../../../backend/tests/LearnStack.Tests.Integration/Database/CustomizationDefaultDeliveryTests.cs).
+   Verify redelivery repeats neither the business effect nor its audit row.
 
 ### Step 4: Audit assertion
 
-```csharp
-[Fact]
-public async Task CreateEnrollment_writes_audit_entry_with_after_snapshot()
-{
-    using (_fx.AsTenant(_fx.TenantA, _fx.OrgA1)) {
-        await _fx.Mediator.Send(new CreateEnrollmentCommand(...));
-
-        var entry = await _fx.Audit
-            .Where(x => x.Operation == "enrollment.enrollment.create")
-            .SingleAsync();
-
-        // `Operation` is the `{module}.{resource}.{verb}` slug; `OperationType` is
-        // what kind of act produced the row and `OperationClass` is the MUST /
-        // SHOULD / MAY tier — never the same value.
-        Assert.Equal(OperationType.Create, entry.OperationType);
-        Assert.Equal(AuditOutcome.Success, entry.Outcome);
-        Assert.NotNull(entry.AfterState);
-        Assert.Null(entry.BeforeState);
-        Assert.Contains("\"learnerId\":", entry.AfterState);
-    }
-}
-```
+Use [AuditWorkflowTests](../../../backend/tests/LearnStack.Tests.Integration/Database/AuditWorkflowTests.cs)
+to drive the composed command pipeline and read persisted evidence as
+`learnstack_app` in the correct tenant and organization. Check the operation
+slug, operation type, outcome, actor and expected snapshots. A create should
+have an after snapshot and no prior state. Test that a refused MUST write
+rolls back the business change as well.
 
 ### Step 5: Idempotency
 
-For commands with an `Idempotency-Key`:
-
-```csharp
-[Fact]
-public async Task Create_with_same_idempotency_key_returns_same_result()
-{
-    var key = "idem-12345";
-    var a = await _fx.PostAsync("/api/v1/enrollments", payload, key);
-    var b = await _fx.PostAsync("/api/v1/enrollments", payload, key);
-    Assert.Equal(a.EnrollmentId, b.EnrollmentId);
-    Assert.Equal(1, await _fx.Db.Enrollments.CountAsync());
-}
-```
+For a command with an `Idempotency-Key`, repeat the same request and prove the
+business change happens once. Test the same key with a different fingerprint
+and check that protected replay rechecks access before disclosure. Use
+[ProtectedIdempotencyHttpTests](../../../backend/tests/LearnStack.Tests.Integration/ProtectedIdempotencyHttpTests.cs)
+for the HTTP contract and [PostgresIdempotencyStoreTests](../../../backend/tests/LearnStack.Tests.Integration/Database/PostgresIdempotencyStoreTests.cs)
+for durable storage.
 
 ### Step 6: Use real containers, not in-memory substitutes
 

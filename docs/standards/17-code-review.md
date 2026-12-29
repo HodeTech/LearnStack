@@ -1,7 +1,7 @@
 # 17 — Code Review Standards
 
 **Status:** Active
-**Derives from:** [ADR 0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR 0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md), [ADR 0041 — Correcting False Statements in Accepted ADRs](../decisions/0041-correcting-false-statements-in-accepted-adrs.md), [ADR-0047 — Transactional Background Job Runtime](../decisions/0047-transactional-background-job-runtime.md) (every zero-tolerance blocker maps back to these authorities).
+**Derives from:** [ADR-0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md), [ADR-0041 — Correcting False Statements in Accepted ADRs](../decisions/0041-correcting-false-statements-in-accepted-adrs.md), [ADR-0047 — Transactional Background Job Runtime](../decisions/0047-transactional-background-job-runtime.md) (every zero-tolerance blocker maps back to these authorities).
 Public accessibility enforcement additionally derives from
 [ADR-0027](../decisions/0027-frontend-i18n.md) and
 [ADR-0056](../decisions/0056-public-demo-browser-and-lighthouse-enforcement.md).
@@ -25,7 +25,7 @@ The following findings are always `blocker:`. No discussion needed; the PR does 
 | Finding | Standard |
 |---------|----------|
 | Tenant-owned entity missing `[TenantOwned]`, EF query filter, or RLS policy | [01-architecture-standards.md](01-architecture-standards.md) § Tenant-Scoped Code, [05-database.md](05-database.md) |
-| `IgnoreQueryFilters()` used outside platform-admin code paths | [11-security.md](11-security.md) § Tenant Isolation |
+| `IgnoreQueryFilters()` used outside platform-admin code paths | [Tenant + Organization Isolation](11-security.md#tenant--organization-isolation) |
 | `app.tenant_id` not set on a tenant-scoped DB connection (or `app.organization_id` not set for org-scoped reads) | [05-database.md](05-database.md) § Connection Management |
 | Raw SQL with interpolated user input | [05-database.md](05-database.md) § Raw SQL, [11-security.md](11-security.md) § SQL & ORM |
 | Secret, token, or password committed to the repo | [11-security.md](11-security.md) § Secrets. One narrow exemption: development-only `${VAR:-fallback}` defaults inside `infra/compose/`, per [12-infrastructure.md](12-infrastructure.md) § Secrets Management |
@@ -128,7 +128,11 @@ If the standard you'd cite is "I'd do it differently," it's a suggestion, not a 
 ## Approval
 
 - Approve when the change is correct, safe, and follows the standards — even if not how you'd write it.
-- Two approvals required for: security-sensitive changes, schema migrations, provider integrations, cross-module contract changes.
+- Require two approvals for security-sensitive changes, schema migrations,
+  provider integrations and cross-module contract changes. The
+  [one-contributor deferral](14-git-workflow.md#checks) applies until the
+  [activation trigger](../../.github/CONTRIBUTING.md#branch-protection-settings-on-main)
+  from the 2026-08-10 decision is met.
 - Self-review your own PR before requesting reviews; catch the obvious things yourself.
 
 ## Review SLAs

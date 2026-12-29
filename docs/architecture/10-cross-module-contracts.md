@@ -69,7 +69,7 @@ Use for asynchronous reactions.
 Examples:
 
 - Billing emits `OrderPaidV1`.
-- Enrollment consumes it and grants entitlements.
+- Enrollment consumes it and grants [course access](../glossary.md#enrollment--access).
 - Classroom emits `LiveSessionEndedV1`.
 - Analytics consumes it and updates reporting projections.
 
