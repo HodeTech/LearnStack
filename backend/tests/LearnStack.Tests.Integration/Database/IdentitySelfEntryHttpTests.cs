@@ -16,6 +16,7 @@ using LearnStack.Modules.Tenancy.Application.Contracts.IdentityLifecycle;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Permissions;
+using LearnStack.SharedKernel.Secrets;
 using LearnStack.SharedKernel.Time;
 using Npgsql;
 using LearnStack.Tools.Seeder;
@@ -395,7 +396,8 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
     {
         await using var issuer = await TenantAuthenticationIssuer.StartAsync();
         await using var database = await IdentityPublicReadFixture.CreateAsync(parent, issuer.Issuer);
-        var sink = new CursorSink();
+        const string CursorCanary = "private-self-cursor-canary-28bd79";
+        var sink = new CursorSink(CursorCanary);
         var traces = new ConcurrentQueue<string>();
         using var listener = new ActivityListener
         {
@@ -404,14 +406,16 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
             ActivityStopped = activity => traces.Enqueue(activity.OperationName + " " + string.Join(" ", activity.TagObjects)),
         };
         ActivitySource.AddActivityListener(listener);
-        using var client = Client(database, services => services.AddSingleton<ILogEventSink>(sink));
+        // The Microsoft.AspNetCore category overrides the default log level.
+        // Exercise the same narrow opt-in as the demo without changing host defaults.
+        using var client = Client(database, services => services.AddSingleton<ILogEventSink>(sink),
+            builder => builder.UseSetting("Serilog:MinimumLevel:Override:Microsoft.AspNetCore.Hosting.Diagnostics", "Information"));
         var token = issuer.Token(issuer.Without("user_id", "tenant_id", "organization_id"));
-        const string CursorCanary = "private-self-cursor-canary-28bd79";
         using var response = await SendAsync(client, token, Self + "/contexts?cursor=" + CursorCanary);
         await TenantAuthenticationHttpTests.Problem(response, HttpStatusCode.BadRequest, "validation_failed");
-        sink.Events.Should().Contain(value => value.Contains("Request", StringComparison.Ordinal),
-            "the real hosting logger must reach the configured production sink");
-        sink.Events.Should().NotContain(value => value.Contains(CursorCanary, StringComparison.Ordinal),
+        sink.SawRedactedQuery.Should().BeTrue(
+            "the real hosting logger must emit a redacted query for the self-discovery request");
+        sink.SawCursor.Should().BeFalse(
             "raw cursor text is personal relationship input, including when malformed");
         traces.Should().NotBeEmpty("the real ASP.NET request activity must be sampled by the control");
         traces.Should().NotContain(value => value.Contains(CursorCanary, StringComparison.Ordinal),
@@ -582,11 +586,27 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         };
     }
 
-    private sealed class CursorSink : ILogEventSink
+    private sealed class CursorSink(string canary) : ILogEventSink
     {
-        private readonly ConcurrentQueue<string> _events = new();
-        internal string[] Events => _events.ToArray();
-        public void Emit(LogEvent logEvent) => _events.Enqueue(logEvent.RenderMessage(System.Globalization.CultureInfo.InvariantCulture));
+        private int _redactedQuery;
+        private int _cursor;
+        internal bool SawRedactedQuery => Volatile.Read(ref _redactedQuery) != 0;
+        internal bool SawCursor => Volatile.Read(ref _cursor) != 0;
+
+        public void Emit(LogEvent logEvent)
+        {
+            using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            new Serilog.Formatting.Compact.RenderedCompactJsonFormatter().Format(logEvent, output);
+            var json = output.ToString();
+            if (json.Contains(canary, StringComparison.Ordinal))
+                Interlocked.Exchange(ref _cursor, 1);
+            if (logEvent.Properties.TryGetValue("SourceContext", out var source)
+                && source is ScalarValue { Value: "Microsoft.AspNetCore.Hosting.Diagnostics" }
+                && logEvent.Properties.TryGetValue("QueryString", out var query)
+                && query is ScalarValue { Value: SensitiveTokenCatalog.RedactedValue }
+                && json.Contains(Self + "/contexts", StringComparison.Ordinal))
+                Interlocked.Exchange(ref _redactedQuery, 1);
+        }
     }
 
     private sealed class ExpiryClock(DateTimeOffset initial) : IClock
