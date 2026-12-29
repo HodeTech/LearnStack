@@ -344,7 +344,10 @@ ssl:
       -----BEGIN CERTIFICATE-----
       ...
       -----END CERTIFICATE-----
-    key: "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n" # leakwatch:ignore
+    key: |
+      -----BEGIN PRIVATE KEY-----
+      ...
+      -----END PRIVATE KEY-----
 ```
 
 In production, cert / key materialise from Vault via Vault Agent injection (annotation on
@@ -411,7 +414,7 @@ Two blocker-level architecture tests added (when Hub repository scaffolded — P
    parameter in body/query for custom-domain submission; tenant always derived from
    authenticated session.
 2. `Cert_PrivateKey_NeverLeavesVault_To_Logs` — log redaction filter strips any string
-   containing `-----BEGIN PRIVATE KEY-----` before emission. <!-- leakwatch:ignore -->
+   containing `-----BEGIN PRIVATE KEY-----` before emission.
 
 ## Consequences
 
@@ -598,16 +601,6 @@ not depend on a control plane being reachable
 authority for the mechanism.
 
 **The Decision is unchanged:** a custom domain resolves to a tenant at the edge, by host.
-
-### Amendment 6 — Narrow the illustrative key exclusions (2026-12-29)
-
-The document-wide exclusions in `.leakwatchignore` hid every detector in
-this ADR and [architecture/27](../architecture/27-custom-domain-tls.md).
-Running `leakwatch scan fs` with the repository configuration and those
-exclusions removed identified only the example key and the two descriptions
-of its opening marker. The YAML example represents the same literal on one
-line. Only these three lines carry the scanner annotation. The TLS decision
-and the production key custody requirements are unchanged.
 
 ## References
 

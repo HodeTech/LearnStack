@@ -5,7 +5,7 @@ import { composeSelection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment } from './demo-database.mjs';
 import { reconcileRealm, realmPassMilliseconds } from './development-realm-core.mjs';
-import { accountRemovalEnvironment, acquireRealmLock, eventReaderEnvironment, federationAdminEnvironment, isLocalDockerEndpoint, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateRealmTarget } from './development-realm-owner.mjs';
+import { acquireRealmLock, isLocalDockerEndpoint, readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateRealmTarget } from './development-realm-owner.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
 import { developmentBackchannelConfiguration, validateKeycloakBackchannelTrust } from './development-backchannel.mjs';
 
@@ -27,10 +27,7 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
       refuse('preflight', 'configuration');
     const source = await readRealmEnvironmentFile(selected.file);
     const backchannel = await developmentBackchannelConfiguration({ source });
-    const values = realmEnvironment(source);
-    const eventReaderSecret = eventReaderEnvironment(source);
-    const federationSecret = federationAdminEnvironment(source);
-    const accountRemovalSecret = accountRemovalEnvironment(source);
+    const { values, eventReaderSecret, federationSecret, accountRemovalSecret } = realmCredentials(source);
     const identityEnvironment = seedIdentityFoundation ? seedAuthorityEnvironment(source) : undefined;
     const context = JSON.parse(await run(['context', 'inspect']));
     const model = JSON.parse(await run([...selected.args, 'config', '--format', 'json']));

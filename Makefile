@@ -239,7 +239,7 @@ seed-admin-origins: .env ## Explicitly adopt the two fixed administration hosts 
 # ─── Bootstrap ────────────────────────────────────────────────────────────
 .PHONY: install
 install: .env hooks ## Restore .NET tools, NuGet and frontend packages and activate git hooks.
-	dotnet tool restore
+	(cd backend && dotnet tool restore)
 	(cd backend && dotnet restore LearnStack.slnx)
 	node frontend/scripts/install-frontend.mjs
 
@@ -250,10 +250,11 @@ hooks: ## Activate the repo's pre-commit hook (.githooks/pre-commit).
 
 # ─── Env scaffolding ──────────────────────────────────────────────────────
 # `.env` is gitignored. On first run the bootstrap creates it from the
-# template with an installation-specific account-removal credential.
+# template with installation-specific client, audit and encryption keys.
 # `touch .env` afterward keeps the timestamp ahead of `.env.example` so the
 # rule does not re-fire on every invocation after a rebase shifts mtimes.
 .env: .env.example scripts/development-env.mjs
 	@node scripts/development-env.mjs
-	@touch .env
+	@test -s .env || { echo "Missing development environment. Check the pinned Node.js version." >&2; exit 1; }
+	@touch -c .env
 	@printf "$(CYAN).env ready.$(RESET)\n"

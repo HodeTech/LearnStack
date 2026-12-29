@@ -108,6 +108,8 @@ export async function ${method}() { appendFileSync(${JSON.stringify(join(root, '
     'KEYCLOAK_ADMIN=fixture-admin',
     `KEYCLOAK_ADMIN_PASSWORD=${randomBytes(16).toString('hex')}`,
     `KEYCLOAK_WEB_CLIENT_SECRET=${randomBytes(16).toString('hex')}`,
+    `KEYCLOAK_FEDERATION_ADMIN_SECRET=${randomBytes(24).toString('hex')}`,
+    `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${randomBytes(24).toString('hex')}`,
     `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}`,
     '',
   ].join('\n');

@@ -1,16 +1,3 @@
-# LearnStack — Leakwatch path ignores.
-#
-# Glob syntax (same as .gitignore). Each entry must cite WHY the path
-# carries intentional dev-only literals; production never reads from these
-# files, and every production credential surface goes through
-# `ISecretProvider` per Standards 20 § `ISecretProvider` (secrets), and the
-# development-default exemption in Standards 12 § Secrets Management.
-#
-# Prefer inline `# leakwatch:ignore` over .leakwatchignore for single
-# literals — path-level exclusion turns off EVERY detector on the file.
-
-# The root template includes six deliberately local database connection
-# strings. Trailing overrides on those lines would change values for readers
-# that preserve literal bytes. Other templates, service configs and READMEs
-# are scanned. Keep real credentials exclusively in the private local file.
-.env.example
+# No file-wide exceptions. Keep this file for identical staged and CI
+# semantics. scripts/scan-examples.py preserves all other bytes in both
+# the development template and the immutable TLS decision.

@@ -8,12 +8,15 @@ import {
   normalizeCustomFieldEditorLines,
 } from '@learnstack/sdk';
 import type { CustomFieldTextMode } from '@learnstack/sdk';
-import { useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { FieldControlsProps } from './custom-field-controls';
 import { authoredText, fieldPropertyKeys } from './custom-field-schema';
 import type { FieldSchema } from './custom-field-schema';
+
+/** Edited controls of this one form, only during the first hydration commit. */
+export const HydratingAnswers = createContext<ReadonlyMap<string, string> | null>(null);
 
 type ControlNodeProps = Omit<FieldControlsProps, 'schema' | 'value' | 'required'> &
   Readonly<{
@@ -127,6 +130,21 @@ function ControlNode({
         )
       : normalizeCustomFieldEditorLines(submitted['answer_' + name]!),
   );
+  const edits = useContext(HydratingAnswers);
+  useLayoutEffect(() => {
+    if (!edits) return;
+    const source = edits.get('answer_' + name);
+    const mode = edits.get('textmode_' + name);
+    const presence = edits.get('presence_' + name);
+    const length = edits.get('count_' + name);
+    if (source !== undefined && node.type === 'string' && !node.enum) setTextSource(source);
+    if (mode === 'plain' || mode === 'escaped') setTextMode(mode);
+    if (presence !== undefined && !mandatory) setPresent(presence === 'on');
+    if (length !== undefined && node.type === 'array') {
+      const next = Number(length);
+      if (Number.isInteger(next) && next >= minimumCount && next <= maximumCount) setCount(next);
+    }
+  }, [edits, name, node, mandatory, minimumCount, maximumCount]);
   let allowsPlainText = false;
   try {
     allowsPlainText = !decodeCustomFieldText(textSource, textMode).includes('\r');
@@ -317,7 +335,7 @@ function ControlNode({
             <textarea
               id={id}
               name={'answer_' + name}
-              value={textSource}
+              value={edits?.get('answer_' + name) ?? textSource}
               onChange={(event) => setTextSource(event.target.value)}
               maxLength={node.maxLength * 2}
               rows={3}

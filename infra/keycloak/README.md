@@ -288,6 +288,13 @@ against it, including the host's default organization where applicable.
   fallback. See
   [secret continuity and recovery](#secret-continuity-and-recovery).
 
+Before starting the stack or running migrations, `make seed-config`, `make seed`
+and `make demo` check both the federation and account-removal client secrets.
+Each Keycloak secret must match its API counterpart when the selected file
+declares both. A fresh local setup checks the generated candidate before writing
+it and checks the actual file again if another process created it first.
+Reconciliation repeats these checks on the selected file.
+
 Compose and the reconciler read the selected file through one no-follow handle
 and verify that it is a regular file owned by the current user, has one hard link
 and has no group/other permission bits. A new Makefile-created `.env` is private;
@@ -1004,9 +1011,10 @@ rotation and leak response.
 - **API.** The API reads the same value as `AccountRemoval__ClientSecret`. When the
   private file declares both, they must be identical. Without the API value the port
   keeps its fail-closed default and refuses every call; nothing reaches the provider.
-  The managed launcher behind `make public-api` and `make demo` hands the API a closed
-  inventory that carries no `AccountRemoval__*`, so under it no closure can begin;
-  the real-provider proof runs against the test fixtures.
+  The managed launcher behind `make public-api` and `make demo` passes
+  `AccountRemoval__ClientSecret` only to the API. Nonempty values from the root
+  file, web projection and process environment must agree. The launcher rejects
+  values over 256 bytes. The real-provider proof runs against the test fixtures.
 - **Continuity.** Reconciliation creates the client on a realm that lacks it and
   verifies an existing one exactly. An existing secret that differs refuses with
   `secret_conflict`; an extra role, scope, mapper or flow refuses too. Nothing is

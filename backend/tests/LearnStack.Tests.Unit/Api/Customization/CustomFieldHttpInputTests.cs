@@ -63,13 +63,14 @@ public sealed class CustomFieldHttpInputTests
     [Fact]
     public void Derived_notice_maps_cannot_crowd_out_forty_admitted_revisions_or_change_consent_text()
     {
-        const string BooleanSchema = """{"type":"object","properties":{"value":{"type":"boolean"}},"required":["value"],"additionalProperties":false}""";
+        const string BooleanSchema = """{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"value":{"type":"boolean"}},"required":["value"],"additionalProperties":false}""";
         var locales = "en tr de fr it uk es pt nl hy ka ko ja zh ar fa bg hr hu pl sv no da fi et el ro sk cs he hi bn lv lt id kk th cy ur vi".Split(' ');
         var labels = locales.ToDictionary(key => key, _ => "x", StringComparer.Ordinal);
         var notices = locales.ToDictionary(key => key, _ => new string('a', 70), StringComparer.Ordinal);
         notices["tr"] = "İzin — test";
         var authoring = new CustomFieldDefinitionInput("Membership", "key-01", 1, BooleanSchema, labels,
             PersonalDataCategory.Sensitive, false, 0, "purpose", notices);
+        Assert.True(new CustomFieldFormProfile(new JsonSchemaNetValidator()).Admit(BooleanSchema).IsSuccess);
         Assert.True(CustomFieldFormProfile.FitsAuthoringInput(authoring));
         Assert.True(CustomFieldFormProfile.ValidLocalizedLabels(notices, "en", locales, 512));
         var revisions = Enumerable.Range(0, 40).Select(i => new MembershipCustomFieldDto(

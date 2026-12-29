@@ -2,7 +2,7 @@
 #
 # Active hygiene: every commit is scanned by `leakwatch scan fs <staged>`
 # in the pre-commit hook (when the binary is on PATH) + `leakwatch scan fs .`
-# in CI (`.github/workflows/ci.yml` § secret-scan). Per Standards 12
+# in a private checkout of the index in CI. Per Standards 12
 # § Secrets Management:
 #     "No secret may appear in code, in `appsettings.*.json` checked into
 #      git, or in container env vars. The pre-commit hook scans for
@@ -12,8 +12,8 @@
 # admin password, LiveKit dev key, …) are filtered out by:
 #   1. `detection.entropy.threshold: 4.2` — short low-entropy literals like
 #      `admin-dev-secret` / `demo-dev-secret` fall below the threshold.
-#   2. `.leakwatchignore` — only the root .env.example development template
-#      with local database connection strings is excluded by path.
+#   2. scripts/scan-examples.py — projects only reviewed, exact connection
+#      string examples and two historical markers in copies of staged files.
 #   3. Inline `# leakwatch:ignore` comments where a single high-entropy
 #      literal must stay in an otherwise-scanned file.
 #

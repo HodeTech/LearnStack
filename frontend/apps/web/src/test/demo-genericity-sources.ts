@@ -81,6 +81,7 @@ const nonRuntimeFiles = new Set([
   'scripts/connection-string.awk',
   'scripts/delivery-log-index.py',
   'scripts/install-leakwatch.py',
+  'scripts/scan-examples.py',
   'scripts/install-oasdiff.py',
   'scripts/markdown-fragment-audit.py',
   'scripts/openapi-ci.py',

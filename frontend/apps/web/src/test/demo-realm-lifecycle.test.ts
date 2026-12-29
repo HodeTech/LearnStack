@@ -143,14 +143,18 @@ export function publicServerConfiguration(values) {
 `,
   );
   const canaries = [randomBytes(20).toString('hex'), randomBytes(20).toString('hex')];
+  const federation = randomBytes(24).toString('hex');
+  const removal = randomBytes(24).toString('hex');
   const values: Record<string, string> = {
     POSTGRES_DB: 'learnstack',
     POSTGRES_PASSWORD: 'fixture-postgres',
     KEYCLOAK_ADMIN: 'fixture-admin',
     KEYCLOAK_ADMIN_PASSWORD: canaries[0]!,
     KEYCLOAK_WEB_CLIENT_SECRET: canaries[1]!,
-    KEYCLOAK_ACCOUNT_REMOVAL_SECRET: '',
-    AccountRemoval__ClientSecret: '',
+    KEYCLOAK_FEDERATION_ADMIN_SECRET: federation,
+    Federation__ClientSecret: federation,
+    KEYCLOAK_ACCOUNT_REMOVAL_SECRET: removal,
+    AccountRemoval__ClientSecret: removal,
     DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
     IdentityEvents__ClientSecret: randomBytes(24).toString('hex'),
     Identity__AuthorityId: '01930000-0000-7000-8000-000000009001',
@@ -174,9 +178,9 @@ export function publicServerConfiguration(values) {
     Object.entries(values)
       .map(([key, value]) => `${key}=${value}`)
       .join('\n') + '\n';
-  canaries.push(values.DataExport__AuditWitnessKey!);
+  canaries.push(values.DataExport__AuditWitnessKey!, federation, removal);
   const template =
-    source.replace(values.DataExport__AuditWitnessKey!, '') +
+    source.replaceAll(removal, '').replace(values.DataExport__AuditWitnessKey!, '') +
     'DataExport__KeyRing=\nInvitationEmail__KeyRing=\n';
   writePrivateFileSync(join(root, '.env.example'), template);
   const env = {
@@ -326,7 +330,10 @@ DemoProcesses.prototype.run = async function(command, args, options = {}) {
     if (startup) f.events.push('stack-up');
     if (migration) f.events.push('migrate');
   }
-  if (command === 'dotnet' && args.includes('--demo-manifest')) return JSON.stringify([{ host: 'localhost' }]);
+  if (command === 'dotnet' && args.includes('--demo-manifest')) {
+    if (existsSync('competing.env')) copyFileSync('competing.env', '.env');
+    return JSON.stringify([{ host: 'localhost' }]);
+  }
   if (command === 'docker' && args[0] === 'context')
     return JSON.stringify([{ Endpoints: { docker: { Host: f.scenario === 'remote-context'
       || (f.scenario === 'selected-remote-context' && env.DOCKER_CONTEXT === undefined)
@@ -758,7 +765,16 @@ DemoProcesses.prototype.run = function(command, args, options = {}) {
   }
   return observeReadiness(run.call(this, command, args, options));
 };
-const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; } };
+// The kernel may report EPERM during retirement on Darwin. Presence is
+// uncertain until ESRCH. Keep polling within the same retirement deadline.
+const alive = pid => {
+  try { process.kill(pid, 0); return true; }
+  catch (error) {
+    if (error.code === 'ESRCH') return false;
+    if (error.code === 'EPERM') return true;
+    throw error;
+  }
+};
 let retired = false;
 const ownedDockerAlive = pid => {
   retired ||= existsSync(${JSON.stringify(dockerRetired)});
@@ -829,8 +845,7 @@ try {
   }
   for (const child of tracked) {
     while (child.pid !== undefined && !retiredGroups.has(child.pid)) {
-      try { process.kill(-child.pid, 0); }
-      catch (error) { if (error.code === 'ESRCH') break; throw error; }
+      if (!alive(-child.pid)) break;
       if (Date.now() >= retirementDeadline) throw new Error('Fixture group did not stop');
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -857,6 +872,7 @@ process.stdout.write(JSON.stringify(result));
         process.kill(-value.pid, 0);
         return true;
       } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return true;
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
         retired = true;
         writeFileSync(dockerRetired, 'retired');
@@ -888,7 +904,9 @@ process.stdout.write(JSON.stringify(result));
           cwd: f.root,
           env: f.environment,
           encoding: 'utf8',
-          timeout: 12000,
+          // Leave room for the 9s abort watchdog, both 5s shutdown
+          // phases, and the final 3s retirement observation.
+          timeout: 25000,
         });
       } finally {
         // A failed driver cannot leave its one recorded fixture group behind.
@@ -1048,7 +1066,7 @@ DemoProcesses.prototype.dispose = async function() {
       expect(nested.childSurvivesOwnerCleanup).toBe(true);
       expect(nested.heartbeatContinuesAfterCleanup).toBe(true);
     },
-    30000,
+    60000,
   );
 
   it('confines actual make seed preparation and rejects the old prerequisite topology', () => {
@@ -1653,7 +1671,13 @@ describe('private configuration refuses launch before commands', () => {
     },
   );
 
-  const keys = ['KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET'];
+  const keys = [
+    'KEYCLOAK_ADMIN',
+    'KEYCLOAK_ADMIN_PASSWORD',
+    'KEYCLOAK_WEB_CLIENT_SECRET',
+    'KEYCLOAK_FEDERATION_ADMIN_SECRET',
+    'KEYCLOAK_ACCOUNT_REMOVAL_SECRET',
+  ];
   it('checks the selected Docker environment without reintroducing an inherited HOME', () => {
     const f = fixture();
     writePrivateFileSync(join(f.root, 'selected.env'), f.source + `HOME=${f.env.HOME}\n`);
@@ -1767,12 +1791,108 @@ describe('private configuration refuses launch before commands', () => {
         }
       }
       const result = execute(f, 'demo', 'preflight');
-      expect(result.failure).toMatch(/^realm: preflight\/(?:configuration|missing_web_secret)$/);
+      expect(result.failure).toMatch(
+        /^realm: preflight\/(?:configuration|missing_web_secret|missing_federation_secret|missing_account_removal_secret)$/,
+      );
       expect(result.commands).toEqual([]);
       expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(source);
     },
     10_000,
   );
+
+  it.each(['Federation__ClientSecret', 'AccountRemoval__ClientSecret'])(
+    'refuses a mismatched %s in validation, seed and local demo before stack startup',
+    (key) => {
+      const f = fixture();
+      const mismatch = randomBytes(24).toString('hex');
+      f.canaries.push(mismatch);
+      const source = f.source.replace(`${key}=${f.values[key]}`, `${key}=${mismatch}`);
+      for (const subject of ['seed', 'demo'] as const) {
+        const file = join(f.root, subject === 'seed' ? 'selected.env' : '.env');
+        writePrivateFileSync(file, source);
+        const result = execute(f, subject, 'preflight', 'local', true);
+        expect(result.exitCode).toBe(1);
+        expect(result.notice).toBe('realm: preflight/configuration');
+        expect(result.commands).toEqual([]);
+        expect(readFileSync(file, 'utf8') === source).toBe(true);
+      }
+      const validation = spawnSync('bash', ['scripts/seed.sh', '--validate-config'], {
+        cwd: f.root,
+        env: f.env,
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      expect(validation.status).toBe(1);
+      expect(validation.stdout).toBe('');
+      expect(validation.stderr).toBe('realm: preflight/configuration\n');
+      expect(existsSync(join(f.root, 'actions'))).toBe(false);
+      expect(existsSync(join(f.root, '.data'))).toBe(false);
+    },
+  );
+
+  it('checks generated realm credentials before cold seed or demo writes a private file', () => {
+    const f = fixture();
+    const template = join(f.root, '.env.example');
+    const target = join(f.root, '.env');
+    const mismatch = randomBytes(24).toString('hex');
+    f.canaries.push(mismatch);
+    writePrivateFileSync(
+      template,
+      f.template.replace(
+        `Federation__ClientSecret=${f.values.Federation__ClientSecret}`,
+        `Federation__ClientSecret=${mismatch}`,
+      ),
+    );
+    writeFileSync(
+      join(f.root, 'Makefile'),
+      readFileSync(new URL('../../../../../Makefile', import.meta.url)),
+    );
+    const validate = () =>
+      spawnSync('make', ['seed-config'], {
+        cwd: f.root,
+        env: f.env,
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+    const refused = validate();
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toContain('realm: preflight/configuration');
+    for (const canary of f.canaries) expect(refused.stdout + refused.stderr).not.toContain(canary);
+    expect(existsSync(target)).toBe(false);
+    for (const mode of ['local', 'ci'] as const) {
+      const result = execute(f, 'demo', 'preflight', mode, true);
+      expect(result.exitCode).toBe(1);
+      expect(result.notice).toBe('realm: preflight/configuration');
+      if (mode === 'local') expect(result.commands).toEqual([]);
+      expect(result.commands.some(({ args }) => args.includes('--project-name'))).toBe(false);
+      expect(existsSync(target)).toBe(false);
+    }
+    writePrivateFileSync(template, f.template);
+    expect(validate().status).toBe(0);
+    const generated = parseEnv(readFileSync(target, 'utf8'));
+    expect(Boolean(generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)).toBe(true);
+    expect(
+      generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET === generated.AccountRemoval__ClientSecret,
+    ).toBe(true);
+    expect(existsSync(join(f.root, 'actions'))).toBe(false);
+  });
+
+  it('rechecks the competing private file before local demo preparation', () => {
+    const f = fixture();
+    const mismatch = randomBytes(24).toString('hex');
+    f.canaries.push(mismatch);
+    const competing = f.source.replace(
+      `AccountRemoval__ClientSecret=${f.values.AccountRemoval__ClientSecret}`,
+      `AccountRemoval__ClientSecret=${mismatch}`,
+    );
+    writePrivateFileSync(join(f.root, 'competing.env'), competing);
+    const result = execute(f, 'demo', 'preflight', 'local', true);
+    expect(result.exitCode).toBe(1);
+    expect(result.notice).toBe('realm: preflight/configuration');
+    expect(result.commands.at(-1)?.label).toBe('Seed-derived manifest');
+    expect(readFileSync(join(f.root, '.env'), 'utf8') === competing).toBe(true);
+    expect(existsSync(join(f.root, '.data/demo.lock'))).toBe(false);
+  });
 
   it('keeps the seed CLI closed and validates configuration without starting work', () => {
     const f = fixture();

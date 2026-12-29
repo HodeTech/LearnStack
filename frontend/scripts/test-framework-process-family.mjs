@@ -206,13 +206,18 @@ ${['next-success', 'late-cancel'].includes(mode) ? "compiler.once('message', mes
       child.kill('SIGTERM');
       child.kill('SIGINT');
     } else process.kill(actual.parent, mode === 'next-exit' ? 'SIGTERM' : 'SIGKILL');
+    // pnpm and the compiler may each be descheduled while forwarding SIGTERM.
+    // Observe delivery before checking that the lease is still held.
+    if (mode === 'pnpm-lifecycle')
+      await observed(
+        () => existsSync(selfSignal) && readFileSync(selfSignal, 'utf8') === 'actual SIGTERM',
+      );
     // This is a bounded negative observation, never a retirement witness.
     await delay(35);
     if (mode !== 'owner-death') assert.equal(child.exitCode, null);
     assert.equal(alive(actual.pid), true);
     assert.equal(existsSync(late), false);
     assert.equal(existsSync(signalAudit), false);
-    if (mode === 'pnpm-lifecycle') assert.equal(existsSync(selfSignal), true);
     assert.throws(
       () => acquireFrameworkLease({ frontendRoot, appRoot, kind }),
       (error) => error.reason === 'owner_busy',

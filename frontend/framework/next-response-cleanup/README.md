@@ -56,6 +56,11 @@ ordinary Next source HMR remains supported. App-root private dotenv configuratio
 stays outside identity. Every reserved environment path inside inventoried source
 refuses before its contents are read or hashed, regardless of its suffix.
 
+In development, each response header write, body chunk and end synchronously
+checks the restart inputs against a shared baseline. This catches edits during
+streaming. The cost grows with the input size and number of writes. Production
+verifies its immutable output at startup.
+
 For an intentional dependency-manifest change, from the repository root:
 
 ```bash

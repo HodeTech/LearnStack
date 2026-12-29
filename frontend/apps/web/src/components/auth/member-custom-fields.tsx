@@ -335,7 +335,7 @@ export function MemberCustomFields({
   );
 }
 
-/** A bounded scope page did not establish whether this Membership has history. */
+/** Use the dedicated history page when scope or combined document limits apply. */
 export function OwnConsentHistoryContinuation({
   membershipId,
   copy,

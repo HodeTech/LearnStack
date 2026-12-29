@@ -6,14 +6,33 @@ import {
   decodeCustomFieldText,
 } from '@learnstack/sdk';
 import type { CustomFieldPatch, JsonValue } from '@learnstack/sdk/administration-server';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
+import { HydratingAnswers } from './custom-field-control-node';
 import type { FieldCopy } from './custom-field-controls';
 import { fieldPropertyKeys } from './custom-field-schema';
 import type { FieldEnvelopeSchema, FieldSchema } from './custom-field-schema';
 
 const answerName = /^(?:answer|presence|count|textmode)_/;
+
+// React 19 initializes a prefilled textarea before refs and effects run. Read
+// only this editor's changed answer controls, never proof fields or metadata.
+function editedAnswers(editor: HTMLElement | null) {
+  if (!editor) return null;
+  const edits = new Map<string, string>();
+  for (const control of editor.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  >('input, textarea, select')) {
+    if (!answerName.test(control.name)) continue;
+    if (control instanceof HTMLSelectElement) {
+      const baseline = [...control.options].findIndex((option) => option.defaultSelected);
+      if (control.selectedIndex === Math.max(0, baseline)) continue;
+    } else if (control.value === control.defaultValue) continue;
+    edits.set(control.name, control.value);
+  }
+  return edits.size ? edits : null;
+}
 
 function readAnswer(
   schema: FieldSchema,
@@ -87,9 +106,21 @@ export function CustomFieldNativeForm({
 }: CustomFieldNativeFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const native = useRef<HTMLDivElement>(null);
+  const editorId = useId();
+  const [edits, setEdits] = useState(() =>
+    typeof document === 'undefined' ? null : editedAnswers(document.getElementById(editorId)),
+  );
   const preparedPayload = useRef<string | null>(null);
   const [enhanced, setEnhanced] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  useLayoutEffect(() => {
+    if (!edits) return;
+    const form = complex ? native.current?.querySelector('form') : formRef.current;
+    if (form) form.dataset.editedBeforeHydration = '';
+    // Each controlled field has adopted its own edit. Retain just the form's
+    // dirty marker for session navigation and discard the temporary handoff.
+    setEdits(null);
+  }, [complex, edits]);
   useEffect(() => {
     const form = formRef.current;
     if (!form) return;
@@ -108,19 +139,8 @@ export function CustomFieldNativeForm({
     if (
       !fallback ||
       (!fallback.contains(document.activeElement) &&
-        ![
-          ...fallback.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-            'input, textarea, select',
-          ),
-        ].some((control) => {
-          if (control instanceof HTMLSelectElement) {
-            const baseline = [...control.options].findIndex((option) => option.defaultSelected);
-            return baseline >= 0 && control.selectedIndex !== baseline;
-          }
-          return control.type === 'checkbox' || control.type === 'radio'
-            ? control instanceof HTMLInputElement && control.checked !== control.defaultChecked
-            : control.value !== control.defaultValue;
-        }))
+        !fallback.querySelector('form[data-edited-before-hydration]') &&
+        !editedAnswers(fallback))
     )
       setEnhanced(true);
     return () => form.removeEventListener('formdata', serialize);
@@ -160,8 +180,13 @@ export function CustomFieldNativeForm({
   }
   return (
     <>
-      {complex && !enhanced && <div ref={native}>{nativeFallback}</div>}
+      {complex && !enhanced && (
+        <div id={editorId} ref={native}>
+          <HydratingAnswers.Provider value={edits}>{nativeFallback}</HydratingAnswers.Provider>
+        </div>
+      )}
       <form
+        id={complex ? undefined : editorId}
         ref={formRef}
         action={action}
         method="post"
@@ -169,7 +194,9 @@ export function CustomFieldNativeForm({
         hidden={complex && !enhanced}
         onSubmit={submit}
       >
-        {children}
+        <HydratingAnswers.Provider value={complex ? null : edits}>
+          {children}
+        </HydratingAnswers.Provider>
         {invalid && (
           <p role="alert">
             {copy.errors} {copy.value_budget}

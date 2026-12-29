@@ -5,7 +5,7 @@ import { composeProcessEnvironment, composeSelection, composeSelectionFailure, r
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
-import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { waitCompose } from './wait-compose.mjs';
 import { developmentBackchannelConfiguration } from './development-backchannel.mjs';
@@ -38,8 +38,7 @@ async function selectedConfiguration(selected) {
     }).trim();
   } catch { refuse('preflight', 'configuration'); }
   if (role !== 'learnstack_app') throw new SeedRoleError();
-  realmEnvironment(source);
-  eventReaderEnvironment(source);
+  realmCredentials(source);
   seedAuthorityEnvironment(source);
   await developmentBackchannelConfiguration({ source });
   for (const key of ['ConnectionStrings__Default', 'ConnectionStrings__Migration'])

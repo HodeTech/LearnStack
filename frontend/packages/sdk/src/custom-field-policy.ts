@@ -10,14 +10,20 @@ export const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 2147483647;
 export const digest = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+// Match CustomFieldFormProfile.ValidLocalizedLabels. Preserve authored line
+// endings for consent verification and use Unicode whitespace for blank text.
+function authoredText(value: unknown, maximum: number): boolean {
+  return (
+    text(value, maximum, true, true) &&
+    /\P{White_Space}/u.test(value) &&
+    new TextEncoder().encode(value).length <= maximum
+  );
+}
 export const localized = (value: unknown, maximum = 512): boolean =>
   object(value) &&
   Object.keys(value).length >= 1 &&
   Object.keys(value).length <= 50 &&
-  Object.entries(value).every(
-    ([key, item]) =>
-      text(key, 35) && text(item, maximum) && new TextEncoder().encode(item).length <= maximum,
-  );
+  Object.entries(value).every(([key, item]) => text(key, 35) && authoredText(item, maximum));
 const nullableId = (value: unknown) => value === null || identifier(value);
 const category = (value: unknown) =>
   ['None', 'Identity', 'Behaviour', 'Sensitive'].includes(value as string);
@@ -259,8 +265,7 @@ export function consent(value: unknown): boolean {
     text(value.noticeLocale, 35) &&
     digest(value.noticeHash) &&
     localized(value.labels, 128) &&
-    text(value.noticeText, 512) &&
-    new TextEncoder().encode(value.noticeText).length <= 512
+    authoredText(value.noticeText, 512)
   );
 }
 export function consentReceipt(value: unknown): boolean {

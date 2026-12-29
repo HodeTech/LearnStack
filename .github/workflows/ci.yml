@@ -1087,8 +1087,8 @@ jobs:
   # We install the CLI via `go install` (not the third-party action wrapper)
   # so we control the version pin and the verification posture explicitly.
   # `--no-verify` skips the live-API verifier because CI runners must stay
-  # hermetic — dev credentials are filtered out via entropy threshold +
-  # `.leakwatchignore`; production secrets never reach the repo.
+  # hermetic. Scan the entire index after projecting only approved examples
+  # in a disposable copy. Keep production credentials out of the repo.
   secret-scan:
     name: secret scan (leakwatch)
     runs-on: ubuntu-24.04
@@ -1119,12 +1119,7 @@ jobs:
 
       - name: Scan
         run: |
-          leakwatch scan fs . \
-            --config .leakwatch.yaml \
-            --format sarif \
-            --output results.sarif \
-            --min-severity medium \
-            --no-verify
+          python3 scripts/scan-examples.py
 
       - name: Upload SARIF artifact
         if: always()

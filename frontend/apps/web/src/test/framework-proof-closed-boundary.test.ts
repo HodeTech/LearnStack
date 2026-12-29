@@ -22,6 +22,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type * as FiniteDiagnostic from './framework-finite-diagnostic';
 import {
   bodylessFailureLine,
+  bodylessInstallationFailure,
   ownershipDiagnostic,
   provenanceCountDiagnostic,
   provenanceDiagnostic,
@@ -58,6 +59,26 @@ function refuses(action: () => unknown) {
   return error;
 }
 
+it('reports installation failures using only fixed lines understood by the relay', () => {
+  const prefix = 'Framework bodyless proof failed: installation';
+  const getter = vi.fn(() => canary);
+  for (const [failure, suffix] of [
+    [Object.assign(new Error(canary), { code: 'MODULE_NOT_FOUND' }), ':missing'],
+    [{ code: 'ENOENT', path: canary }, ':missing'],
+    [{ reason: 'installed_bytes', message: canary }, ':drift'],
+    [{ reason: 'patch_identity' }, ':drift'],
+    [Object.assign(new Error(canary), { code: canary }), ''],
+    [Object.create({ code: 'ENOENT' }), ''],
+    [Object.defineProperty({}, 'reason', { get: getter }), ''],
+    [Object.defineProperty({}, 'message', { get: getter }), ''],
+  ] as const) {
+    const line = bodylessInstallationFailure(failure);
+    expect(line).toBe(prefix + suffix + '\n');
+    expect(bodylessFailureLine(line)).toBe(line);
+  }
+  expect(getter).not.toHaveBeenCalled();
+});
+
 it('relays only one complete closed bodyless failure line', () => {
   const prefix = 'Framework bodyless proof failed: ';
   const line = prefix + 'https-204-empty-stream-early-held-peer-close-patched:peer-end\n';
@@ -84,6 +105,8 @@ it('relays only one complete closed bodyless failure line', () => {
     prefix + 'http-999-empty-direct-patched:setup\n',
     prefix + 'http-204-empty-direct-foreign:setup\n',
     prefix + 'installation:setup\n',
+    prefix + 'installation:drift:' + canary + '\n',
+    prefix + 'installation (' + canary + ')\n',
     prefix + 'certificate\n',
     prefix + 'certificate:setup:0\n',
     line.slice(0, -1),
@@ -115,7 +138,7 @@ it('relays only one complete closed bodyless failure line', () => {
   expect(touched).toBe(false);
 });
 
-it('keeps bodyless receiver vocabulary equal to the unchanged finite producer', () => {
+it('keeps bodyless receiver vocabulary equal to the finite producer', () => {
   const producer = readFileSync(
     new URL('../../../../scripts/framework-response-bodyless.test.mjs', import.meta.url),
     'utf8',
@@ -261,6 +284,7 @@ it('keeps the actual bodyless wrapper assertions closed while relaying only vali
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
   const line = 'Framework bodyless proof failed: https-fence-write-patched:native-credit:1\n';
+  const missing = bodylessInstallationFailure({ code: 'MODULE_NOT_FOUND' });
   const success = JSON.stringify({
     kind: 'qualified-response-bodyless',
     transports: 2,
@@ -274,6 +298,7 @@ it('keeps the actual bodyless wrapper assertions closed while relaying only vali
     installedUnchanged: true,
   });
   for (const scenario of [
+    { stderr: missing, status: 1, close: false, delivered: missing },
     { stderr: line, status: 3, close: false, delivered: line },
     { stderr: line, status: 0, close: false, delivered: line, spawnFault: true },
     { stderr: line, status: 0, close: false, delivered: line, signal: 'SIGTERM' },

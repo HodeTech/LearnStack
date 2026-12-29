@@ -4,8 +4,11 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CustomFieldNativeForm } from './custom-field-native-form';
+import { envelopeSchema } from './custom-field-schema';
 import { SessionControls } from './session';
 import { extendBffSession } from '../../client/bff-session';
+import enAdmin from '../../i18n/messages/en/admin.json';
 import en from '../../i18n/messages/en/auth.json';
 import tr from '../../i18n/messages/tr/auth.json';
 import { isNativeReturnPath } from '../../server/auth/session-path';
@@ -135,6 +138,46 @@ describe('DOM-local unsaved edit navigation guard', () => {
     fireEvent.submit(form);
     expect(leaving()).toBe(true);
     fireEvent.submit(form);
+    expect(leaving()).toBe(false);
+  });
+  it('retains unsaved answers until React validation allows a native submission', () => {
+    render(
+      page(
+        initial(),
+        <CustomFieldNativeForm
+          action="/api/account/custom-fields"
+          patch={{
+            set: [
+              {
+                conceptKey: 'count',
+                definitionId: '019a154b-0000-7000-8000-000000000099',
+                schemaVersion: 1,
+                consentEvidenceId: null,
+                envelope: { value: null },
+              },
+            ],
+            remove: [],
+          }}
+          schemata={[envelopeSchema({ type: 'integer', minimum: 0, maximum: 10 })]}
+          complex={false}
+          copy={enAdmin.custom_fields}
+        >
+          <label>
+            Count
+            <input name="answer_0_root" defaultValue="1" />
+          </label>
+        </CustomFieldNativeForm>,
+      ),
+    );
+    const answer = screen.getByRole<HTMLInputElement>('textbox', { name: 'Count' });
+    fireEvent.input(answer, { target: { value: '17' } });
+    expect(fireEvent.submit(answer.form!)).toBe(false);
+    expect(screen.getByRole('alert')).toHaveTextContent(enAdmin.custom_fields.errors);
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
+    expect(leaving()).toBe(true);
+    fireEvent.input(answer, { target: { value: '7' } });
+    expect(fireEvent.submit(answer.form!)).toBe(true);
+    expect(screen.queryByText(en.session.unsaved)).toBeNull();
     expect(leaving()).toBe(false);
   });
   it('ignores proof, readonly and disabled controls', () => {

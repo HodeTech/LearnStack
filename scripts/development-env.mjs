@@ -46,10 +46,13 @@ if (import.meta.main) {
       && resolve(process.env.LEARNSTACK_COMPOSE_ENV_FILE ?? '.env') === resolve('.env')) {
     const { readLocalWebProjection } = await import('./compose.mjs');
     const { auditWitnessEnvironment } = await import('./demo-database.mjs');
+    const { realmCredentials } = await import('./development-realm-owner.mjs');
     const { realmFailureNotice } = await import('./development-realm-errors.mjs');
     preflight = source => {
-      try { auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env')); }
-      catch (error) {
+      try {
+        auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
+        realmCredentials(source);
+      } catch (error) {
         console.error(realmFailureNotice(error));
         process.exit(1);
       }

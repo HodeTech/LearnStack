@@ -2245,6 +2245,10 @@ try {
           join(frontendRoot, 'scripts/framework-runtime-child-control.mjs'),
           'workspace/scripts/framework-runtime-child-control.mjs',
         ],
+        [
+          join(frontendRoot, 'scripts/next-response-patch/patch-hash.mjs'),
+          'workspace/scripts/next-response-patch/patch-hash.mjs',
+        ],
       ]) {
         const original = readFileSync(path);
         try {

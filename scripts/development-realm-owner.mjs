@@ -120,6 +120,16 @@ export function accountRemovalEnvironment(source, ambient = process.env) {
   return value;
 }
 
+/** Seed, demo and reconciliation qualify the same set of credentials on each private read. */
+export function realmCredentials(source, ambient = process.env) {
+  return Object.freeze({
+    values: realmEnvironment(source, ambient),
+    eventReaderSecret: eventReaderEnvironment(source, ambient),
+    federationSecret: federationAdminEnvironment(source, ambient),
+    accountRemovalSecret: accountRemovalEnvironment(source, ambient),
+  });
+}
+
 /** Require the selected deployment's explicit immutable pair before migrations. */
 export function seedAuthorityEnvironment(source, ambient = process.env) {
   const values = parseEnv(source);

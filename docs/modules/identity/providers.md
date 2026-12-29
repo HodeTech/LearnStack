@@ -317,6 +317,14 @@ the old acceptance token; it cannot release an old unknown reservation or promis
 that previously started mail will not arrive. Duplicate or delayed notices never
 authorize a second membership grant.
 
+An Unknown outcome can follow a cleanly closed transport. In that case the
+physical slot can drain while the durable reservation remains. Unconfirmed
+physical cleanup closes provider admission and keeps the connector, transport
+and source shutdown pending. Concurrent disposers join the same operation.
+A supervisor must establish process retirement before replacement. Record the
+unresolved job for reconciliation. Neither a shutdown deadline nor process
+exit proves that the provider rejected the message.
+
 Provider qualification includes final-250-before-runtime-checkpoint restart,
 crash-before-provider-receipt quarantine, fenced delayed Execute, exact terminal
 receipt replay/conflict refusal, late original-owner evidence, uncertain provider

@@ -1153,6 +1153,13 @@ the displayed notice using the same UTF-8 domain prefix and NUL separator as
 `MembershipFieldConsentNotice.ComputeHash`. It submits the actual authored
 locale. The API still verifies the notice, revision and current consent.
 
+A profile may fit its membership fields and a consent-history page separately
+while exceeding the 256 KiB native snapshot limit together. After inspecting
+the complete input, the owner may replace only the optional history with the
+membership-bound continuation to `/account/consents`. Revalidate and measure
+that document before publication. Refuse if it still exceeds the limit. Never
+discard a field, shorten a notice or silently present partial history.
+
 Required missing answers are completed before an optional selected answer.
 Validation recovery preserves submitted numeric lexemes and the original version;
 only an actual validation refusal may obtain matching descriptors through one

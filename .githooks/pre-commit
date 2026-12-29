@@ -137,11 +137,8 @@ restage() { git add -- "$@"; }
 # file ON TOP of the repo's own ignore stack rather than replacing it, and that
 # broke it in both directions. Measured:
 #
-#   - `.gitignore` carries `!.env.example` and `!frontend/apps/web/.env.local.example`
-#     — negations, needed so git tracks those files at all — and a negation
-#     outranks `core.excludesFile`. Both files are listed in `.leakwatchignore`
-#     and both came back NOT ignored: 2 of the 14 paths still blocked locally
-#     while CI passed, which is the very defect the fix existed to remove.
+#   - A negation from .gitignore used to override the scanner's own
+#     exclusions, making local and CI results differ for tracked templates.
 #   - The reverse leaked in too: patterns from `.gitignore` and from the
 #     developer-local `.git/info/exclude` were honoured as if they were
 #     leakwatch's. A tracked file a developer had quietly excluded would have
@@ -241,13 +238,17 @@ elif command -v leakwatch >/dev/null 2>&1; then
             # the developer (suppressing it would leave them guessing which
             # detector fired). Exit code drives the gate; output drives the
             # diagnosis.
-            if ! scan_output=$(leakwatch scan fs "$f" --config .leakwatch.yaml --min-severity medium --no-verify 2>&1); then
+            case "$f" in
+                .env.example|docs/decisions/0022-custom-domain-tls.md)
+                    scan=(python3 scripts/scan-examples.py --file "$f") ;;
+                *) scan=(leakwatch scan fs "$f" --config .leakwatch.yaml --min-severity medium --no-verify) ;;
+            esac
+            if ! scan_output=$("${scan[@]}" 2>&1); then
                 printf "\npre-commit: leakwatch found a likely secret in %s\n\n" "$f" >&2
                 printf "%s\n\n" "$scan_output" >&2
                 printf "If it is a legitimate dev credential, add an inline\n" >&2
                 printf "\`# leakwatch:ignore\` comment (preferred — it disables one\n" >&2
-                printf "detector on one line), or add the path to .leakwatchignore\n" >&2
-                printf "with a comment saying why.\n" >&2
+                printf "detector on one line). Preserve file-wide scanner coverage.\n" >&2
                 exit 1
             fi
         done

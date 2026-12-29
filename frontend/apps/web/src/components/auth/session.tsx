@@ -123,7 +123,12 @@ export function SessionControls({
     if (!root || ended) return;
     // Keep only DOM identities: field values stay in their native controls.
     // Replacing the admitted content discards this set and every listener.
-    const forms = new Set<HTMLFormElement>();
+    const forms = new Set(
+      root.querySelectorAll<HTMLFormElement>('form[data-edited-before-hydration]'),
+    );
+    // Consume the one-time handoff. A replacement projection starts clean even
+    // when React reuses the same form element.
+    for (const form of forms) delete form.dataset.editedBeforeHydration;
     let listening = false;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (forms.size === 0) return;
@@ -164,11 +169,14 @@ export function SessionControls({
     };
     root.addEventListener('input', edit);
     root.addEventListener('change', edit);
-    root.addEventListener('submit', submit);
+    // React delegates submit to its root. A descendant's validation can still
+    // cancel the event after it has bubbled past the protected container.
+    window.addEventListener('submit', submit);
+    synchronize();
     return () => {
       root.removeEventListener('input', edit);
       root.removeEventListener('change', edit);
-      root.removeEventListener('submit', submit);
+      window.removeEventListener('submit', submit);
       window.removeEventListener('beforeunload', beforeUnload);
       forms.clear();
     };

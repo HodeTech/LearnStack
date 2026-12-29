@@ -31,7 +31,7 @@ import { apiCompletionObserver } from './demo-observation.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
-import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { seedAdministrationOriginTenantIds, adoptSeedAdministrationOrigins } from './seed-admin-origins.mjs';
 import { resolveQualifiedPnpm } from '../frontend/scripts/framework-installation.mjs';
@@ -311,8 +311,7 @@ export async function startDemo(mode) {
           readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
         );
       const source = pendingLocalEnvironment ?? (await readRealmEnvironmentFile(rootEnv));
-      realmEnvironment(source);
-      eventReaderEnvironment(source);
+      realmCredentials(source);
       preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
     }
@@ -389,7 +388,7 @@ export async function startDemo(mode) {
       const exampleSource = developmentEnvironment(
         readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
       );
-      eventReaderEnvironment(exampleSource);
+      realmCredentials(exampleSource);
       const values = parseLocalEnvironment(exampleSource);
       for (const [name, suffix] of [
         ['LEARNSTACK_MIGRATION_PW', 'Migration'],
@@ -425,14 +424,14 @@ export async function startDemo(mode) {
       values.LEARNSTACK_PUBLIC_HOP_SECRET = randomBytes(32).toString('base64url');
       values.LEARNSTACK_PUBLIC_TLS_CERT = join(privateRoot, 'leaf.pem');
       values.LEARNSTACK_PUBLIC_TLS_KEY = join(privateRoot, 'leaf-key.pem');
-      ownedEnvironment =
+      const candidate =
         Object.entries(values)
           .map(([key, value]) => `${key}=${value}`)
           .join('\n') + '\n';
-      auditWitnessEnvironment(ownedEnvironment, values);
-      writeFileSync(rootEnv, ownedEnvironment, { flag: 'wx', mode: 0o600 });
-      realmEnvironment(ownedEnvironment);
-      eventReaderEnvironment(ownedEnvironment);
+      auditWitnessEnvironment(candidate, values);
+      realmCredentials(candidate);
+      writeFileSync(rootEnv, candidate, { flag: 'wx', mode: 0o600 });
+      ownedEnvironment = candidate;
       await run(
         'openssl',
         [
@@ -459,15 +458,13 @@ export async function startDemo(mode) {
       if (pendingLocalEnvironment !== undefined)
         createLocalDemoEnvironment(rootEnv, pendingLocalEnvironment);
       const source = await readRealmEnvironmentFile(rootEnv);
-      realmEnvironment(source);
-      eventReaderEnvironment(source);
+      realmCredentials(source);
       preflightAuditWitness(source);
       await developmentBackchannelConfiguration({ source });
       await run('node', ['scripts/public-local.mjs', 'prepare'], 'Private local preparation');
     }
     const privateSource = await readRealmEnvironmentFile(rootEnv);
-    realmEnvironment(privateSource);
-    eventReaderEnvironment(privateSource);
+    realmCredentials(privateSource);
     const backchannel = await developmentBackchannelConfiguration({ source: privateSource });
     const identityEnvironment = seedAuthorityEnvironment(privateSource);
     const rawValues = parseLocalEnvironment(privateSource);

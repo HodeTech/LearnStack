@@ -249,8 +249,10 @@ If Leakwatch flags an intentional dev credential, prefer:
 1. **Inline ignore** at the literal — `# leakwatch:ignore` (or
    `# leakwatch:ignore:<detector-id>` for a targeted skip) at the end
    of the line carrying the dev credential. Lowest blast radius.
-2. **`.leakwatchignore`** path entry — reserved for the root development
-   template. Service configs and their READMEs remain in scope.
+2. For immutable examples, review the exact projection in
+   `scripts/scan-examples.py`. The hook and CI check the remaining content of
+   both files. No development template or service configuration is exempt.
+   Run `python3 scripts/scan-examples.py` on the staged tree for CI parity.
 3. **`.leakwatch.yaml` config tweak** — last resort; document the why.
 
 ## Never
