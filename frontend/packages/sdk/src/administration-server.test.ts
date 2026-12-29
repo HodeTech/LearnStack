@@ -13,7 +13,11 @@ const profile = { displayName: 'İpek', preferredLocale: 'tr' };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
+    headers: {
+      'Content-Type':
+        status >= 400 ? 'application/problem+json' : 'application/json; charset=utf-8',
+      ...headers,
+    },
   });
 const version = (status = 200, headers: Record<string, string> = {}) =>
   json({ version: rowVersion }, status, { ETag: '"' + rowVersion + '"', ...headers });

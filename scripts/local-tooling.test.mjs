@@ -7,6 +7,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createLocalDemoEnvironment } from './demo.mjs';
 
+test('local backend tests inspect the same Release IL as CI', () => {
+  const result = spawnSync('make', ['-n', 'test-backend'], {
+    cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /dotnet test [^\n]*--configuration Release\b/);
+});
+
 function inspect(field, input) {
   return spawnSync('awk', [
     '-f', fileURLToPath(new URL('./connection-string.awk', import.meta.url)),

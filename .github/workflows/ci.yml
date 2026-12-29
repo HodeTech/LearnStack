@@ -871,8 +871,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          range="${BASE_SHA}..${HEAD_SHA}"
           if [[ "$EVENT_NAME" == "push" && "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
-              BASE_SHA="${HEAD_SHA}^"
+              # A new branch has no previous tip. Include its root and every reachable subject.
+              range="$HEAD_SHA"
           fi
           fail=0
 
@@ -881,9 +883,8 @@ jobs:
           # does not reach a process substitution — so an unresolvable BASE_SHA
           # would feed the loop nothing and the check would report success on a
           # range it never read.
-          if ! git rev-list --no-merges --reverse \
-                  "${BASE_SHA}..${HEAD_SHA}" > "${RUNNER_TEMP}/commits"; then
-              echo "::error::could not read ${BASE_SHA}..${HEAD_SHA}"
+          if ! git rev-list --no-merges --reverse "$range" -- > "${RUNNER_TEMP}/commits"; then
+              echo "::error::could not read ${range}"
               exit 1
           fi
 

@@ -189,7 +189,9 @@ Keep the accepted text and metadata in place. Only a lifecycle transition
 can change the status declaration. Record the transition in the
 [decision index](../decisions/README.md).
 
-- On full supersession, link the successor directly in the status declaration
+- A new or Proposed record can be Proposed or Accepted. Only an Accepted
+  record can enter Deprecated or Superseded status.
+- On full supersession, link another Accepted decision directly in the status declaration
   using `Superseded by [ADR-NNNN](NNNN-topic.md)`.
   For full supersession or deprecation, also append a dated disclosure to
   the old record.

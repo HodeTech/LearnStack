@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { nativePublicSdk } from './auth/native-invitation-http';
 import { createConfiguredPublicClient, validatedTraceparent } from './configured-public-client';
 import { INGRESS_HEADER, mintProvenance } from './ingress';
 
@@ -89,6 +90,56 @@ async function listen(listener: RequestListener): Promise<string> {
   if (address === null || typeof address === 'string') throw new Error('Test listener failed');
   return `http://127.0.0.1:${address.port}`;
 }
+
+describe.each(['configured', 'native'])('%s public problem budget', (owner) => {
+  function read(response: Response) {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(response);
+    vi.stubGlobal('fetch', transport);
+    return owner === 'configured'
+      ? client().getSite()
+      : nativePublicSdk(
+          { apiOrigin: 'http://127.0.0.1:5080', secret },
+          context,
+          new AbortController().signal,
+          transport,
+        ).getSite();
+  }
+
+  it('accepts exactly 256 KiB of problem JSON', async () => {
+    const response = new Response(JSON.stringify(problem).padEnd(256 * 1024), {
+      status: 429,
+      headers: { 'content-type': 'application/problem+json' },
+    });
+    expect(await read(response)).toMatchObject({ kind: 'api-error', status: 429 });
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it.each([null, '1', '1048576'])(
+    'cancels a 1 MiB problem at the first overflow (length %s)',
+    async (declared) => {
+      let pulls = 0;
+      const cancel = vi.fn();
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            controller.enqueue(new Uint8Array(64 * 1024));
+            if (++pulls === 16) controller.close();
+          },
+          cancel,
+        },
+        { highWaterMark: 0 },
+      );
+      const headers = new Headers({ 'content-type': 'application/problem+json' });
+      if (declared) headers.set('content-length', declared);
+      expect(await read(new Response(stream, { status: 503, headers }))).toEqual({
+        kind: 'transport-error',
+      });
+      expect(pulls).toBe(declared === '1048576' ? 0 : 5);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(stream.locked).toBe(false);
+    },
+  );
+});
 
 describe('configured public authority and operation boundary', () => {
   it('emits only the closed hop headers from private config and authenticated provenance', async () => {

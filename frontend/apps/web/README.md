@@ -134,9 +134,9 @@ with an explicit persisted-event control. It does not claim a full browser OIDC
 journey, a universal browser cache or a new assistive-technology result.
 
 With JavaScript enabled, edits made before hydration also trigger the navigation
-warning. The warning stays until the edited form submits without cancellation
-or its protected page expires or is replaced. If client validation cancels the
-submission, the form keeps the editable text. If a profile and its consent history exceed
+warning. Submitting one form still warns about other edited forms. Choosing
+to stay or cancelling a submission during validation keeps every draft and
+its warning until the protected page expires or is replaced. If a profile and its consent history exceed
 the combined document allowance, the profile offers the separate consent
 history page for that membership. A new sign-in may be required. Granting
 consent uses an enabled authored language. Earlier evidence remains readable in

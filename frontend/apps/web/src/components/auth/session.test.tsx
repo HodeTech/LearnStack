@@ -104,7 +104,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
       expect(extendBffSession).not.toHaveBeenCalled();
     },
   );
-  it('tracks select change events and clears only the form that actually submits', () => {
+  it('exempts a submitted select edit only for its own navigation attempt', () => {
     render(page());
     fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
       target: { value: 'tr' },
@@ -112,7 +112,8 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     fireEvent.submit(screen.getByRole('form', { name: 'Profile' }));
     expect(leaving()).toBe(false);
-    expect(screen.queryByText(en.session.unsaved)).toBeNull();
+    expect(leaving()).toBe(true);
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
   });
   it.each(['text', 'locale', 'radio', 'checkbox', 'pristine'] as const)(
     'checks %s submitted defaults once when native controls hydrate',
@@ -184,7 +185,23 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     expect(screen.getByText(en.session.unsaved)).toBeInTheDocument();
     fireEvent.submit(screen.getByRole('form', { name: 'Other edit' }));
-    expect(leaving()).toBe(false);
+    expect(leaving()).toBe(true);
+    expect(leaving()).toBe(true);
+  });
+  it('drops a pending exemption on another action or when no navigation starts', () => {
+    vi.useFakeTimers();
+    render(page());
+    editName();
+    const form = screen.getByRole('form', { name: 'Profile' });
+    fireEvent.submit(form);
+    fireEvent.keyDown(form, { key: 'Escape' });
+    expect(leaving()).toBe(true);
+    fireEvent.submit(form);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(leaving()).toBe(true);
+    form.setAttribute('target', '_blank');
+    fireEvent.submit(form);
+    expect(leaving()).toBe(true);
   });
   it('does not drop a dirty marker for a cancelled submission', () => {
     render(page());
@@ -233,8 +250,9 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     fireEvent.input(answer, { target: { value: '7' } });
     expect(fireEvent.submit(answer.form!)).toBe(true);
-    expect(screen.queryByText(en.session.unsaved)).toBeNull();
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
     expect(leaving()).toBe(false);
+    expect(leaving()).toBe(true);
   });
   it('ignores proof, readonly and disabled controls', () => {
     render(page());

@@ -146,20 +146,16 @@ sdk: ## Regenerate @learnstack/sdk types from the committed v1 snapshot.
                 # prerequisites would start together, and the first thing to fail would be
                 # a restore racing the build that needs it.
 
+# Restore first so a fresh checkout has the local Vitest binary.
 test: install test-backend test-frontend test-scripts ## Run backend, frontend and local tooling tests.
 
 .PHONY: test-scripts
 test-scripts: ## Check demo setup, connection-string handling and seed administration.
 	node --test scripts/demo-database.test.mjs scripts/demo-dotnet-owner.test.mjs scripts/seed-admin-origins.test.mjs scripts/local-tooling.test.mjs
-	@# `install` first, and it is not belt and braces: on a clean checkout
-	@# `test-frontend` runs vitest out of `frontend/apps/web/node_modules`, which does
-	@# not exist until `pnpm install` has run — the failure is a missing binary rather
-	@# than a red test, which reads as "the repository is broken". Both halves of
-	@# `install` are idempotent and fast once warm.
 
 .PHONY: test-backend
-test-backend: ## `dotnet test` — every suite, INCLUDING the Docker-bound ones CI splits across two jobs.
-	(cd backend && dotnet test LearnStack.slnx --nologo)
+test-backend: ## Run all backend suites in Release, including Docker tests.
+	(cd backend && dotnet test LearnStack.slnx --configuration Release --nologo)
 
 .PHONY: test-integration
 test-integration: ## Just the LearnStack.Tests.Integration assembly (a subset of test-backend).
@@ -169,7 +165,7 @@ test-integration: ## Just the LearnStack.Tests.Integration assembly (a subset of
 	@# this target and `make test-backend` run both, because a developer's machine
 	@# has the daemon CI has to arrange for. Narrow with
 	@# `--filter "Requires!=Docker"` when Docker is down.
-	(cd backend && dotnet test tests/LearnStack.Tests.Integration/LearnStack.Tests.Integration.csproj --nologo)
+	(cd backend && dotnet test tests/LearnStack.Tests.Integration/LearnStack.Tests.Integration.csproj --configuration Release --nologo)
 
 .PHONY: test-frontend
 test-frontend: ## Guarded workspace Vitest run (nonempty, zero skips/todos).

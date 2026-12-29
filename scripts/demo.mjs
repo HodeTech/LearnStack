@@ -26,7 +26,7 @@ import {
 } from './demo-process.mjs';
 import { demoRequest, vacant } from './demo-http.mjs';
 import { defaultServices, waitCompose } from './wait-compose.mjs';
-import { publicDemoApiEnvironment, publicWebEnvironment } from './public-runtime.mjs';
+import { publicDemoApiEnvironment, publicWebEnvironment, validAccountRemovalSecret } from './public-runtime.mjs';
 import { apiCompletionObserver } from './demo-observation.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
@@ -48,7 +48,13 @@ const seederDll = join(
 function preflightLocalCredentials(source) {
   const webSource = readLocalWebProjection('.env');
   realmCredentials(source, process.env, webSource);
-  auditWitnessEnvironment(source, parseEnv(source), process.env, webSource);
+  const values = parseEnv(source);
+  const key = 'AccountRemoval__ClientSecret';
+  // realmCredentials already checked that all present counterparts agree.
+  const accountRemoval = values[key] ?? parseEnv(webSource)[key] ?? process.env[key];
+  if (accountRemoval !== undefined && !validAccountRemovalSecret(accountRemoval))
+    throw new RealmError('preflight', 'configuration');
+  auditWitnessEnvironment(source, values, process.env, webSource);
 }
 
 class DemoSetupCancellation extends Error {

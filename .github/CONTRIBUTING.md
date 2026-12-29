@@ -179,12 +179,12 @@ about to run rather than reporting a failure that is really a missing package. T
 is that a workspace whose `frontend/pnpm-lock.yaml` disagrees with its `package.json` —
 or an offline clone missing a package from the local store — now stops at that
 prerequisite. For a backend-only change, `make test-backend` runs the .NET suites without
-it.
+it. Both commands use Release to match the compiled instruction checks in CI.
 
 `make test` starts Testcontainers since Phase 02a Packet 6, so it needs a Docker
 socket and takes noticeably longer than it did. The Docker-bound cases are split
 out by `[Trait("Requires","Docker")]`; to skip them, run
-`dotnet test backend/LearnStack.slnx --filter "Requires!=Docker"` locally.
+`dotnet test backend/LearnStack.slnx --configuration Release --filter "Requires!=Docker"` locally.
 CI partitions that population into base and architecture producers, with exact
 coverage checked by the required backend aggregate under
 [ADR-0063](../docs/decisions/0063-complete-bounded-ci-test-shards.md).

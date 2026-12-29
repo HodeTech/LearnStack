@@ -2,6 +2,11 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { authorizationSourceEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 
+export function validAccountRemovalSecret(value) {
+  return typeof value === 'string' && !!value.trim()
+    && !/[\x00-\x1f\x7f]/.test(value) && Buffer.byteLength(value) <= 256;
+}
+
 /** Give the API its explicit application/dispatcher credentials and bounded configuration. */
 export function publicApiEnvironment(values, configuration, base = process.env) {
   const environment = {};
@@ -73,12 +78,7 @@ export function publicApiEnvironment(values, configuration, base = process.env) 
     throw new Error('Invalid API data export configuration');
   const accountRemoval = values.AccountRemoval__ClientSecret;
   if (accountRemoval !== undefined && accountRemoval !== '') {
-    if (
-      typeof accountRemoval !== 'string' ||
-      !accountRemoval.trim() ||
-      /[\x00-\x1f\x7f]/.test(accountRemoval) ||
-      Buffer.byteLength(accountRemoval) > 256
-    )
+    if (!validAccountRemovalSecret(accountRemoval))
       throw new Error('Invalid API account removal configuration');
     environment.AccountRemoval__ClientSecret = accountRemoval;
   }

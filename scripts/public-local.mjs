@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publicApiEnvironment } from './public-runtime.mjs';
+import { publicApiEnvironment, validAccountRemovalSecret } from './public-runtime.mjs';
 
 import {
   loadLocalEnvironment,
@@ -52,6 +52,9 @@ try {
       let source = bytes.subarray(0, size).toString('utf8');
       if (Buffer.byteLength(source) > maximumBytes) throw new Error();
       const values = parseLocalEnvironment(source);
+      const accountRemoval = values.AccountRemoval__ClientSecret;
+      if (accountRemoval !== undefined && accountRemoval !== '' && !validAccountRemovalSecret(accountRemoval))
+        throw new Error();
       const defaults = {
         LEARNSTACK_PUBLIC_API_ORIGIN: 'http://127.0.0.1:5080',
         LEARNSTACK_PUBLIC_TLS_CERT: '.data/tls/public.pem',

@@ -180,8 +180,28 @@ export function SessionControls({
       }
     }
     let listening = false;
+    // A submit is only an attempt. The browser can keep this document alive
+    // after a dismissed prompt, a cancelled navigation or a 204 response.
+    let submitting: SubmitEvent | undefined;
+    let reset: number | undefined;
+    const clearAttempt = () => {
+      window.clearTimeout(reset);
+      submitting = undefined;
+    };
+    const navigation =
+      'navigation' in window && window.navigation instanceof EventTarget ? window.navigation : null;
+    const navigate = (event: Event) => {
+      // A link, reload or history traversal can supersede a pending POST.
+      if (!('formData' in event && event.formData)) clearAttempt();
+    };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (forms.size === 0) return;
+      const form = submitting?.defaultPrevented ? null : submitting?.target;
+      clearAttempt();
+      if (
+        forms.size === 0 ||
+        (forms.size === 1 && form instanceof HTMLFormElement && forms.has(form))
+      )
+        return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -193,6 +213,7 @@ export function SessionControls({
       listening = changed;
     };
     const edit = (event: Event) => {
+      clearAttempt();
       const control = event.target;
       if (!editable(control)) return;
       const form = control.form;
@@ -200,24 +221,34 @@ export function SessionControls({
       forms.add(form);
       synchronize();
     };
-    const submit = (event: Event) => {
-      if (
-        !event.defaultPrevented &&
-        event.target instanceof HTMLFormElement &&
-        forms.delete(event.target)
-      )
-        synchronize();
+    const submit = (event: SubmitEvent) => {
+      clearAttempt();
+      const form = event.target;
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !forms.has(form)) return;
+      const target = event.submitter?.getAttribute('formtarget') ?? form.target;
+      if (target && target.toLowerCase() !== '_self') return;
+      submitting = event;
+      // Native form navigation runs in a later task. Bound a submission that
+      // never reaches beforeunload, including in browsers without navigate.
+      reset = window.setTimeout(clearAttempt, 1000);
     };
     root.addEventListener('input', edit);
     root.addEventListener('change', edit);
     // React delegates submit to its root. A descendant's validation can still
     // cancel the event after it has bubbled past the protected container.
     window.addEventListener('submit', submit);
+    window.addEventListener('click', clearAttempt, true);
+    window.addEventListener('keydown', clearAttempt, true);
+    navigation?.addEventListener('navigate', navigate);
     synchronize();
     return () => {
+      clearAttempt();
       root.removeEventListener('input', edit);
       root.removeEventListener('change', edit);
       window.removeEventListener('submit', submit);
+      window.removeEventListener('click', clearAttempt, true);
+      window.removeEventListener('keydown', clearAttempt, true);
+      navigation?.removeEventListener('navigate', navigate);
       window.removeEventListener('beforeunload', beforeUnload);
       forms.clear();
     };

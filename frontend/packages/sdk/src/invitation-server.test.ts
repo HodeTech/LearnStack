@@ -29,7 +29,10 @@ const pageInfo = { nextCursor: null, previousCursor: null, hasNext: false, hasPr
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: {
+      'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+      ...headers,
+    },
   });
 }
 

@@ -17,7 +17,11 @@ const account = {
   organizationId: null,
   site,
 };
-const response = (body: unknown, status = 200) => Response.json(body, { status });
+const response = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: status >= 400 ? { 'Content-Type': 'application/problem+json' } : {},
+  });
 const problem = (status: number, code: string) => ({
   type: 'https://errors.learnstack.dev/' + code,
   title: 'Refused',
@@ -184,7 +188,7 @@ describe('exact authenticated AccountSite SDK', () => {
         JSON.stringify({ ...payload, secret: 'private-problem-canary' }),
         {
           status,
-          headers: { 'Retry-After': '17' },
+          headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '17' },
         },
       );
       expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual({
@@ -198,7 +202,7 @@ describe('exact authenticated AccountSite SDK', () => {
   it('does not turn an unsafe retry header into an authenticated retry hint', async () => {
     const received = new Response(JSON.stringify(problem(429, 'rate_limited')), {
       status: 429,
-      headers: { 'Retry-After': '9999999999999999999' },
+      headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '9999999999999999999' },
     });
     expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual({
       kind: 'api-error',

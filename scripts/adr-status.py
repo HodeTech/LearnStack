@@ -140,9 +140,12 @@ def check_record(previous, current, path=None, records=()):
             raise ValueError('keep the numbered decision at its original path')
         return
     state, before, declaration, after = parse_status(current)
-    if old not in ('Accepted', 'Superseded', 'Deprecated'):
-        if state == 'Accepted':
-            check_acceptance(current)
+    if old in (None, 'Proposed'):
+        if state == 'Proposed':
+            return
+        if state != 'Accepted':
+            raise ValueError('only an accepted decision can be retired')
+        check_acceptance(current)
         return
 
     previous_text, current_text = normalize_links(previous), normalize_links(current)
@@ -163,8 +166,8 @@ def check_record(previous, current, path=None, records=()):
         if not match:
             raise ValueError('link the superseding decision')
         successor = 'docs/decisions/' + match[2]
-        if path and (successor not in records or path.startswith(f'docs/decisions/{match[1]}-')
-                     or lifecycle(git('show', f'HEAD:{successor}')) != 'Accepted'):
+        if (not path or successor not in records or path.startswith(f'docs/decisions/{match[1]}-')
+                or lifecycle(git('show', f'HEAD:{successor}')) != 'Accepted'):
             raise ValueError('successor must be another accepted decision')
     elif state != 'Deprecated':
         raise ValueError('invalid lifecycle transition')

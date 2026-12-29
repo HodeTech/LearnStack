@@ -243,6 +243,10 @@ server caller in `apps/web/src/server/configured-public-client.ts`.
   transport that resolves relative URLs; no global-fetch default.
 - The unused client factory/export is removed. No tenant-ID option, authority-header
   option, hop secret or request-header lookup enters this package contract.
+- Public GETs admit up to 8 MiB of decoded `application/json` on HTTP 200 and
+  256 KiB for errors. Both public BFF transports apply the SDK budget during
+  the first read and cancel on overflow, including for streams with no length.
+  Require `application/problem+json` before treating a body as an API error.
 - Parse Problem Details as unknown, validate it and map to the existing closed
   AppError union, including unknown codes. Localization parameter values are
   strings, matching Standards 09's carrier. Transport failure, malformed JSON,
@@ -470,9 +474,10 @@ unused keys, and release adoption remains a distinct deliberate action.
 Session controls track only the DOM identities of edited enabled forms. On
 initial hydration they include changes already present in the native controls.
 Reusing a control on a replacement page does not carry over its edited status.
-A localized unsaved-edit notice and native `beforeunload` warning remain until
-that edited form submits without cancellation, or private content expires,
-is replaced or unmounts. Sign-out and
+Keep the localized unsaved-edit notice and native `beforeunload` guard until
+private content expires, is replaced or unmounts. Exempt the submitted form
+only for its own same-window navigation attempt. If validation cancels it or
+the user chooses to stay, keep every edited form protected. Sign-out and
 unrelated form submission do not clear another form's warning. This guard never
 copies field values into client state, storage, logs or history. Explicit session
 extension with dirty forms first asks for a localized confirmation that a failed

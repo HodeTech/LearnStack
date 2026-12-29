@@ -91,6 +91,49 @@ async function verifyExactTextRoundtrip(page, site, enhanced) {
   );
 }
 
+/** Both real editors share one page. Dismissing either native prompt must preserve both. */
+export async function verifyCancelledProfileNavigation(page, site) {
+  await page.goto('https://' + site.host + '/portal/profile?field=' + exactTextId);
+  const profile = page.locator('form[action="/api/account/profile"]');
+  const editor = page.locator('form.custom-field-editor');
+  const name = profile.locator('input[name="displayName"]');
+  const answer = editor.locator('textarea[name^="answer_"]').first();
+  await answer.waitFor({ state: 'visible' });
+  await name.fill('Pending profile edit');
+  const resetLocale = profile.locator('input[type="radio"][name="preferredLocale"][value=""]');
+  if (await resetLocale.count()) await resetLocale.check();
+  await answer.fill('Pending answer');
+  let posts = 0;
+  const observe = (request) => {
+    if (request.isNavigationRequest() && request.method() === 'POST') ++posts;
+  };
+  page.on('request', observe);
+  try {
+    for (const form of [profile, editor]) {
+      const [type] = await withProofWaiters(
+        [
+          page.waitForEvent('dialog').then(async (dialog) => {
+            await dialog.dismiss();
+            return dialog.type();
+          }),
+        ],
+        () => form.locator('button[type="submit"]').click({ noWaitAfter: true }),
+      );
+      assert.equal(type, 'beforeunload');
+      assert.equal(await name.inputValue(), 'Pending profile edit');
+      assert.equal(await answer.inputValue(), 'Pending answer');
+      assert.equal(posts, 0);
+    }
+    // Explicitly leave the edited document before the next journey.
+    await withProofWaiters([page.waitForEvent('dialog').then((dialog) => dialog.accept())], () =>
+      page.reload(),
+    );
+    assert.equal(posts, 0);
+  } finally {
+    page.off('request', observe);
+  }
+}
+
 export async function verifyCustomFieldBrowser({ page, site, mark }) {
   const origin = 'https://' + site.host;
   const copy = copies[site.locale.startsWith('tr') ? 'tr' : 'en'];

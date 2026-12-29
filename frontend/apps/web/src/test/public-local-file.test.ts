@@ -87,6 +87,21 @@ function refused(f: ReturnType<typeof fixture>) {
 }
 
 describe('public-local prepare private file ownership', () => {
+  it.each([256, 257])('checks the API account removal limit before writing (%i bytes)', (bytes) => {
+    const f = fixture();
+    const value = 'é'.repeat(128) + (bytes === 257 ? 'x' : '');
+    const source = `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${value}\nAccountRemoval__ClientSecret=${value}\n`;
+    writeFileSync(f.path, source, { mode: 0o600 });
+    const result = prepare(f.root);
+    expect(result.status).toBe(bytes === 256 ? 0 : 1);
+    expect((result.stdout + result.stderr).includes(value)).toBe(false);
+    const after = readFileSync(f.path, 'utf8');
+    if (bytes === 256) {
+      expect(after.startsWith(source)).toBe(true);
+      expect(after.includes('LEARNSTACK_PUBLIC_HOP_SECRET=')).toBe(true);
+    } else expect(after === source).toBe(true);
+  });
+
   it.each(['absent', 'empty'])(
     'prepares a private file with an %s hop secret through the actual copied CLI',
     (state) => {

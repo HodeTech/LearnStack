@@ -45,7 +45,7 @@ class LifecycleTests(unittest.TestCase):
         note = '### Amendment 1 — History (2026-12-29)\nNote.\n'
         status.check_record(base, base + note)
         status.check_record(base, base.replace('old.md', 'new.md'))
-        status.check_record(base, base.replace('Accepted', 'Superseded by [ADR-0112](0112-next.md)') + note)
+        status.check_record(base, base.replace('Accepted', 'Deprecated') + note)
         for current in (None, base.replace('Accepted', 'Proposed') + note,
                         base.replace('Accepted', 'Accepted — edit') + note,
                         base.replace('Accepted', 'Superseded') + note,
@@ -83,6 +83,54 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'lifecycle declaration'):
             status.check_record(base, base.replace('(0050-publication-and-course-content-access.md)',
                                                    '(0112-decision-record-lifecycle.md)'))
+
+    def test_only_accepted_decisions_can_be_retired(self):
+        for before in (None, '## Status\nProposed\n'):
+            for state in ('Superseded', 'Superseded by [ADR-0002](0002-next.md)', 'Deprecated'):
+                with self.subTest(before=before, state=state), self.assertRaisesRegex(ValueError, 'only an accepted'):
+                    status.check_record(before, '## Status\n' + state + '\n## Context\nOld.\n'
+                                        '### Amendment 1 — Retirement (2026-12-30)\nReplaced.\n')
+
+    def test_cli_requires_an_accepted_successor_and_new_disclosure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+
+            def git(*args):
+                return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null', *args],
+                                               cwd=root, env=env, text=True).strip()
+
+            git('init', '-q')
+            git('config', 'user.name', 'ADR fixture')
+            git('config', 'user.email', 'fixture@example.invalid')
+            folder = root / 'docs/decisions'
+            folder.mkdir(parents=True)
+            accepted = '## Status\nAccepted\n## Decision\nOriginal.\n'
+            proposed = '## Status\nProposed\n## Decision\nDraft.\n'
+            retired = '## Status\nSuperseded by [ADR-0002](0002-next.md)\n## Decision\nOriginal.\n'
+            note = '### Amendment 1 — Replacement (2026-12-30)\nFollow the successor.\n'
+            for name, body in [('0001-old', accepted), ('0002-next', accepted), ('0003-draft', proposed)]:
+                (folder / (name + '.md')).write_text(body)
+            git('add', '.')
+            git('commit', '-qm', 'Base')
+            base = git('rev-parse', 'HEAD')
+            for name, body, expected in [
+                ('0004-new', '## Status\nSuperseded\n', 1),
+                ('0003-draft', '## Status\nSuperseded\n', 1),
+                ('0001-old', retired, 1),
+                ('0001-old', retired.replace('0002-next', '0002-absent') + note, 1),
+                ('0001-old', retired.replace('0002', '0003').replace('next', 'draft') + note, 1),
+                ('0001-old', retired + note, 0),
+            ]:
+                with self.subTest(name=name, body=body):
+                    (folder / (name + '.md')).write_text(body)
+                    git('add', '.')
+                    git('commit', '-qm', 'Transition')
+                    check = subprocess.run([sys.executable, str(SCRIPT), '--check', base],
+                                           cwd=root, env=env, capture_output=True, text=True)
+                    self.assertEqual(expected, check.returncode, check.stdout + check.stderr)
+                    self.assertIn('UNDISCLOSED:' if expected else 'disclosure: clean.', check.stdout)
+                    git('restore', '--source', base, '--staged', '--worktree', '.')
 
     def test_successor_number_and_path_must_match(self):
         base = '## Status\nAccepted\n## Context\nExample.\n'

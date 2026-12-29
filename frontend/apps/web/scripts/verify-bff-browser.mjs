@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { readBrowserDevToolsPort, waitForBrowserDevTools } from './admission-browser.mjs';
 import {
+  verifyCancelledProfileNavigation,
   verifyCustomFieldBrowser,
   verifyCustomFieldNoScript,
 } from './bff-custom-fields-browser.mjs';
@@ -604,6 +605,7 @@ try {
       });
       // Explicit private fixture setup for the later profile journeys; consent grants no permission.
       await host.restoreCustomFieldProfilePermission();
+      await verifyCancelledProfileNavigation(page, site);
     }
     // Preserve the exact existing GET history mutation witness below.
     await page.goto(origin(site) + '/studio');

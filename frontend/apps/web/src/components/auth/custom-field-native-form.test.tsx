@@ -140,7 +140,7 @@ it.each([
         ['payload', JSON.stringify({ set: [{ ...operation, envelope: { value } }], remove: [] })],
       ]);
       expect(host.querySelector('[role="alert"]')).toBeNull();
-      expect(host).not.toHaveTextContent(enAuth.session.unsaved);
+      expect(host).toHaveTextContent(enAuth.session.unsaved);
     } finally {
       act(() => root?.unmount());
       host.remove();

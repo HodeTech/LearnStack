@@ -6,9 +6,13 @@ import type {
   GetContractOwnership,
 } from './authenticated-contract.js';
 import type { operations, paths } from './generated/schema.js';
-import { readJsonResponse } from './response-body.js';
+import { publicResponseLimits, readJsonResponse } from './response-body.js';
 import { appError, isSuccess, parseProblem } from './response-policy.js';
 import type { PublicGetOperation, PublicSuccess } from './response-policy.js';
+
+export function publicResponseByteLimit(status: number): number {
+  return status === 200 ? publicResponseLimits.successBytes : publicResponseLimits.problemBytes;
+}
 
 export type { ApiProblem, AppError } from './response-policy.js';
 
@@ -122,9 +126,7 @@ export function createServerSdk(transport: PublicFetch): ServerSdk {
         ? { kind: 'invalid-request' }
         : { kind: 'transport-error' };
     }
-    const result = await readJsonResponse(response, 200, options?.signal, {
-      successBytes: 8 * 1024 * 1024,
-    });
+    const result = await readJsonResponse(response, 200, options?.signal, publicResponseLimits);
     if (options?.signal?.aborted) return { kind: 'cancelled' };
     if (result.kind !== 'decoded') return result;
     const body = result.value;

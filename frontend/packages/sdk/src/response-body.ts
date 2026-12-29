@@ -1,6 +1,12 @@
 import type { ApiResult } from './api-result.js';
 
 const NATIVE_RESPONSE_BYTES = 256 * 1024;
+
+/** Public GETs only succeed with 200. Other responses never need the catalog budget. */
+export const publicResponseLimits = Object.freeze({
+  successBytes: 8 * 1024 * 1024,
+  problemBytes: NATIVE_RESPONSE_BYTES,
+});
 type BodyPolicy = Readonly<{
   successBytes?: number;
   problemBytes?: number;
@@ -82,12 +88,8 @@ export async function readJsonResponse(
     try {
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
       const value: unknown = policy.parse ? policy.parse(source, limit) : JSON.parse(source);
-      if (
-        success &&
-        response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-          'application/json'
-      )
-        return invalid;
+      const media = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+      if (media !== (success ? 'application/json' : 'application/problem+json')) return invalid;
       return { kind: 'decoded', value };
     } catch {
       return { kind: 'invalid-response', reason: 'malformed-json' };

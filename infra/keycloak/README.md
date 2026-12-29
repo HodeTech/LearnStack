@@ -1025,7 +1025,9 @@ rotation and leak response.
   The managed launcher behind `make public-api` and `make demo` passes
   `AccountRemoval__ClientSecret` only to the API. Nonempty values from the root
   file, web projection and process environment must agree. The launcher rejects
-  values over 256 bytes. The real-provider proof runs against the test fixtures.
+  values over 256 UTF-8 bytes. Demo preflight checks this limit before local
+  preparation, which also checks the open root file before writing it.
+  The real-provider proof runs against the test fixtures.
 - **Continuity.** Reconciliation creates the client on a realm that lacks it and
   verifies an existing one exactly. An existing secret that differs refuses with
   `secret_conflict`; an extra role, scope, mapper or flow refuses too. Nothing is

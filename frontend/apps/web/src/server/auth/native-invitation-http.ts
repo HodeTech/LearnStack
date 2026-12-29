@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
-import { createServerSdk } from '@learnstack/sdk/public-server';
+import { createServerSdk, publicResponseByteLimit } from '@learnstack/sdk/public-server';
 
 import type { IngressContext } from '../ingress.js';
 import type { PublicAdmissionHolder } from '../public-admission-runtime.js';
-import { PUBLIC_API_DEADLINE_MS, MAX_PUBLIC_RESPONSE_BYTES } from '../public-api-limits.js';
+import { PUBLIC_API_DEADLINE_MS, readPublicBody } from '../public-api-limits.js';
 import { BFF_COOKIES, bffCookies, bffCookie, clearBffCookie } from './cookies.js';
 import { bffForm, bffQuery, checkProviderOrigin, exactBffOrigin } from './http-input.js';
 import type { BffHttpRequest } from './http-input.js';
@@ -71,23 +71,14 @@ export function nativePublicSdk(
         response.headers.has('set-cookie')
       )
         throw new Error('Invitation host admission refused');
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      while (reader) {
-        const chunk = await reader.read();
-        current.throwIfAborted();
-        if (chunk.done) break;
-        length += chunk.value.length;
-        if (length > MAX_PUBLIC_RESPONSE_BYTES)
-          throw new Error('Invitation host admission refused');
-        chunks.push(chunk.value);
-      }
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const source = reader;
+      const bytes = source
+        ? await readPublicBody(response, publicResponseByteLimit(response.status), async () => {
+            const chunk = await source.read();
+            current.throwIfAborted();
+            return chunk;
+          })
+        : null;
       return new Response(bytes, { status: response.status, headers: response.headers });
     } finally {
       current.removeEventListener('abort', cancel);

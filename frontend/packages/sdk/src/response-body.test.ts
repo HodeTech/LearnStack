@@ -45,7 +45,10 @@ describe.each(calls)('%s streaming response', (_name, limit, call) => {
       const stream = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
       const response = new Response(stream, {
         status,
-        headers: { 'Content-Length': '1', 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Length': '1',
+          'Content-Type': status === 200 ? 'application/json' : 'application/problem+json',
+        },
       });
       expect(await call(response, new AbortController().signal)).toEqual({
         kind: 'invalid-response',

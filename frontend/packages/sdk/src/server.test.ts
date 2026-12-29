@@ -48,8 +48,12 @@ const problem = (status = 404, code = 'not_found') => ({
   messageKey: 'lockey_' + code,
   correlationId: 'request-123',
 });
-const json = (value: unknown, status = 200, headers?: HeadersInit) =>
-  Response.json(value, { status, headers });
+function json(value: unknown, status = 200, headers?: HeadersInit) {
+  const fields = new Headers(headers);
+  if (status >= 400 && !fields.has('content-type'))
+    fields.set('content-type', 'application/problem+json');
+  return Response.json(value, { status, headers: fields });
+}
 const calls: [string, (sdk: ServerSdk, options?: RequestOptions) => Promise<unknown>, unknown][] = [
   ['getSite', (sdk, options) => sdk.getSite(options), site],
   ['getCourses', (sdk, options) => sdk.getCourses({ locale: 'en' }, options), catalog],
@@ -218,6 +222,31 @@ describe('public GET transport', () => {
         ...problem(400, 'validation_failed'),
         errors: { locale: [{ key: 'lockey_required', params: { maxLength: '35' } }] },
       },
+    });
+  });
+  it.each([null, 'text/plain', 'application/json', 'application/problem+json-extra'])(
+    'rejects a valid public problem with media type %s',
+    async (media) => {
+      const response = new Response(
+        new TextEncoder().encode(JSON.stringify(problem(404, 'not_found'))),
+        {
+          status: 404,
+          headers: media === null ? {} : { 'content-type': media },
+        },
+      );
+      expect(await createServerSdk(async () => response).getSite()).toEqual({
+        kind: 'invalid-response',
+        reason: 'invalid-problem',
+      });
+    },
+  );
+  it('accepts a problem media type with parameters irrespective of case', async () => {
+    const response = json(problem(404, 'not_found'), 404, {
+      'Content-Type': 'Application/Problem+JSON; charset=utf-8',
+    });
+    expect(await createServerSdk(async () => response).getSite()).toMatchObject({
+      kind: 'api-error',
+      status: 404,
     });
   });
   it.each([35, { hidden: 'raw' }, null])(

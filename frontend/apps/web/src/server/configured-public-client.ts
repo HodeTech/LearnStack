@@ -2,11 +2,15 @@ import { randomBytes } from 'node:crypto';
 
 import 'server-only';
 
-import { createServerSdk, PublicRequestRefusalError } from '@learnstack/sdk/server';
+import {
+  createServerSdk,
+  PublicRequestRefusalError,
+  publicResponseByteLimit,
+} from '@learnstack/sdk/server';
 import type { ServerSdk } from '@learnstack/sdk/server';
 
 import { publicServerConfiguration, verifyProvenance } from './ingress';
-import { MAX_PUBLIC_RESPONSE_BYTES, PUBLIC_API_DEADLINE_MS } from './public-api-limits';
+import { PUBLIC_API_DEADLINE_MS, readPublicBody } from './public-api-limits';
 import { canonicalRouteLocale } from './public-entry';
 
 type ClientOptions = {
@@ -88,26 +92,12 @@ async function boundedResponse(
       controller.abort();
       throw new Error('Invalid public API response media type');
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    if (reader) {
-      while (true) {
-        const chunk = await Promise.race([reader.read(), interrupted]);
-        if (chunk.done) break;
-        size += chunk.value.byteLength;
-        if (size > MAX_PUBLIC_RESPONSE_BYTES) {
-          controller.abort();
-          throw new Error('Public API response exceeds the consumer limit');
-        }
-        chunks.push(chunk.value);
-      }
-    }
-    const body = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
+    const source = reader;
+    const body = source
+      ? await readPublicBody(response, publicResponseByteLimit(response.status), () =>
+          Promise.race([source.read(), interrupted]),
+        )
+      : null;
     const responseHeaders = new Headers();
     for (const name of ['content-type', 'retry-after']) {
       const value = response.headers.get(name);

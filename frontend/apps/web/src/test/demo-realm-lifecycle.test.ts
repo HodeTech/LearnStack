@@ -1881,6 +1881,19 @@ describe('private configuration refuses launch before commands', () => {
     },
   );
 
+  it('rejects matching 257-byte API credentials before private file preparation', () => {
+    const f = fixture();
+    const value = 'é'.repeat(128) + 'x';
+    f.canaries.push(value);
+    const source = f.source.replaceAll(f.values.AccountRemoval__ClientSecret!, value);
+    writePrivateFileSync(join(f.root, '.env'), source);
+    const result = execute(f, 'demo', 'preflight');
+    expect(result.failure).toBe('realm: preflight/configuration');
+    expect(result.commands).toEqual([]);
+    expect(existsSync(join(f.root, '.data'))).toBe(false);
+    expect(readFileSync(join(f.root, '.env'), 'utf8') === source).toBe(true);
+  });
+
   it.each(['comment', 'duplicate', 'projection', 'ambient', 'legacy default'])(
     'checks %s disagreement before local preparation and offline validation',
     (kind) => {
