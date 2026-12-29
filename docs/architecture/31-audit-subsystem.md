@@ -1645,21 +1645,11 @@ of service; see [§ 5](#5-the-mediatr-behavior), which is the authority.
 
 ## 8. Per-module coverage matrix (baseline)
 
-Standard 18 defines the MUST / SHOULD / MAY matrix per module. Excerpt for Tier-1 core
-modules:
-
-| Module | create | update | delete | read-sensitive | security-event |
-|--------|:------:|:------:|:------:|:-------------:|:--------------:|
-| Identity | MUST | MUST | MUST | MUST (export users) | MUST (login, logout, MFA, permission change, role change, impersonation) |
-| Tenancy | MUST | MUST | MUST | MUST (export tenant settings) | MUST (tenant create/suspend/terminate, custom-domain change) |
-| Organization | MUST | MUST | MUST | SHOULD (export members) | MUST (org admin role assignment) |
-| Content | SHOULD | SHOULD | SHOULD | MAY | MAY |
-| Catalog | MUST | MUST | MUST | SHOULD (bulk export) | MUST (publish, unpublish) |
-| Enrollment | MUST | MUST | MUST | MUST (export enrollments / progress) | MUST (manual override of progress) |
-| Classroom | MUST | MUST | MUST | SHOULD (recording download) | MUST (recording start/stop, consent change, instructor change) |
-| Notifications | SHOULD | SHOULD | SHOULD | MAY | MUST (template change affecting recipients) |
-| Audit | n/a | n/a | n/a | MUST (any read of audit log) | MUST (retention purge, admin query) |
-| Media | SHOULD | SHOULD | MUST (especially recordings) | SHOULD (download of restricted asset) | MAY |
+[Standard 18](../standards/18-audit-coverage.md) owns the baseline
+classifications and the index of module matrices. Use the
+[Audit matrix](../modules/audit/audit.md) for ordinary tenant views,
+sensitive reads, exports and privileged operations. Phase 06 must settle
+the read boundaries before exposing the protected API.
 
 Hub-side modules audit to **Hub's own audit stream**, separate from LearnStack's; same
 shape, different table.
@@ -1912,8 +1902,8 @@ for MUST-class would lock in exactly the defect ADR-0033 removes.
 | P02b-1 Steps 1–3 | Common audit/transaction coordinators, capture-owned audit frames, producer ancestry/receipts and no-listener trace groundwork; Steps 2–3 deliver immediate outbox enqueue, successful-save collection/promotion and owner-only domain drain. Hosted dispatch is implemented in P02b-2 Step 3; P02b-3 implements consumer delivery/inbox. |
 | P02b-2 Steps 1–4 | Schema/grants and confined producer transitions with MUST audit through the row-bound fifth seam; real-role atomicity/identity proofs. Steps 1–2 completed both review rounds. Step 3 implements hosted dispatch and observation, with both independent review rounds complete; Step 4 enforcement and local closeout are complete; all four steps completed both independent review rounds. The [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-2-merge-and-closeout-2026-10-13) owns CI/merge status. |
 | P02b-3 Steps 1–6 | Shared transport-owned inbox and retained delivery envelopes, durable acceptance, per-subscription audit frames and fenced business completion; independent scheduling/replay and Tenancy-owned subscriber terminal audit through the row-bound fifth seam. Ordinary executor refuses privileged subscriptions. Both real default subscriptions are Active with nested initializer MUST audits and semantic Seeder handoff; Step 6 extends classification to each concrete integration handler, with actual API/Seeder catalogue and missing-Off controls. P02b-3 is complete and merged through PR #31; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-3-merge-and-closeout-2026-10-15) owns final verification. |
-| [03](../roadmap/phase-03-identity-admin.md) | Admin API endpoints over the audit stream; the privileged redaction executor behind `IAuditRedactor` and per-module `IUserReferenceLocator` declarations ([ADR-0108](../decisions/0108-privileged-audit-redaction.md)). |
-| [06](../roadmap/phase-06-renderer-admin-studio.md) | Admin Studio audit UI: timeline view, filters, diff viewer, CSV / JSON export. |
+| [03](../roadmap/phase-03-identity-admin.md) | The privileged redaction executor behind `IAuditRedactor` and per-module `IUserReferenceLocator` declarations ([ADR-0108](../decisions/0108-privileged-audit-redaction.md)). |
+| [06](../roadmap/phase-06-renderer-admin-studio.md) | Protected audit API and Studio timeline, filters and diffs. Settle read classification before exposure. Export requires a separate decision including retention. |
 | [09](../roadmap/phase-09-billing-integrations-analytics.md) | Hub-side `hub_audit_log` + cross-stream correlation query. |
 | [11](../roadmap/phase-11-production-hardening.md) | **Scale, not correctness**, and nothing in [ADR-0028](../decisions/0028-audit-log-partition-management.md) is executed by the Packet 9 migration ([its 2026-09-07 amendment](../decisions/0028-audit-log-partition-management.md)): `PARTITION BY RANGE (timestamp)` plus monthly partitions, the daily partition-management job, the daily retention purge, off-archive policy for partitions older than a year, per-tenant retention enforcement under plan limits. Trigger: measured `audit_log` growth ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md)). |
 

@@ -308,7 +308,7 @@ not prove implementation or production fit.
 | Customization | `TenantContentType` / `TenantPageBlock` / `TenantLessonItemType` / `TenantLevelTaxonomy` / `TenantScoringRule` / `TenantCompletionRule` / `TenantCustomFieldDef` / `TenantTemplateLibrary` created / updated / deleted (schema changes are MUST; both `before` and `after` snapshots required). |
 | Content / Pages | Page published / unpublished; content type schema changed; redirect created / changed. |
 | Catalog / Learning | Course published / unpublished; CourseVersion published; lesson item replaced post-publish. |
-| Enrollment | Enrollment created / suspended / cancelled / completed; entitlement granted / revoked. |
+| Enrollment | Enrollment created / suspended / cancelled / completed, course access granted / revoked. |
 | Assessment | Attempt graded; score published; question added/removed from a published assessment. |
 | Scheduling | LiveSession scheduled / rescheduled / cancelled; booking created / cancelled. |
 | Classroom | Room opened / ended; participant joined / left (security-event); join token issued; consent state changed. |

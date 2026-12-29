@@ -92,7 +92,8 @@ Walk every item in [CLAUDE.md § Hard rules](../../../CLAUDE.md) and
 - [ ] **Tenant + organization isolation defense-in-depth from day one** —
   marker + filter + RLS + arch test wherever a tenant-owned entity lands.
 - [ ] **Self-hosted infrastructure preferred** (Keycloak with two realms,
-  LiveKit OSS, SeaweedFS, Meilisearch, Kafka, Vault).
+  SeaweedFS, Meilisearch, Kafka, Vault). Apply the
+  [LiveKit Cloud exception and migration trigger](../../../docs/roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when).
 - [ ] **No domain-specific code in any module.** Domain shape = tenant data
   per ADR-0018.
 - [ ] **Irreversible now, additive on demand — the one-way-door test**
@@ -274,8 +275,9 @@ domain the diff doesn't touch.
   integration-event consumption.
 
 #### `11-security.md`
-- [ ] 4-step auth order on every write (Authn → Tenant membership →
-  Role/permission → Resource scope).
+- [ ] Check protected tenant acts in order (Authn → Tenant membership →
+  Role/permission → Resource scope). Apply each declared admission policy
+  to operator, self-service and trusted-source operations.
 - [ ] Tenant id from the resolved context, never from request body — the host lookup of
   the effective host, or validated claims plus live membership on a platform host, per
   [ADR-0036](../../../docs/decisions/0036-tenant-resolution-trusted-inputs.md);

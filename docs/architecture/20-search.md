@@ -118,10 +118,12 @@ Rules:
 
 ### Reindex
 
-Full reindex is a platform-admin operation:
+Full reindex is a planned operator action outside the tenant OpenAPI document.
+It requires a Platform-scope permission under
+[ADR-0101](../decisions/0101-platform-operator-authority.md).
 
 ```
-POST /api/v1/platform/search/reindex
+POST /api/platform/v1/search/reindex
 { "kind": "course", "locale": "en", "tenantId": null }
 ```
 

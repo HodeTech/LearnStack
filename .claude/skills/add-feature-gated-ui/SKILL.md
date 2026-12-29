@@ -123,26 +123,25 @@ Tone:
 - > 95% — danger.
 - 100% + soft — banner, action allowed.
 - 100% + hard — blocked at the API (the action returns
-  `403 ProblemDetails type=urn:learnstack:errors:limit-exceeded`). The frontend
-  renders the Problem Details message inline.
+  `403` with Problem Details `code=limit_exceeded`).
 
 ### Step 3: Blocked action handling
 
-When the API returns a hard-limit error, render the message and surface an
-upgrade link:
+Use the response status and machine code to choose local UI copy. Keep
+the action guidance available without a server-supplied detail string.
+This pseudocode assumes a typed SDK result and translated labels.
 
 ```tsx
 async function onCreateLearner() {
   const result = await sdk.identity.createLearner(payload);
-  if (result.errorType === "urn:learnstack:errors:limit-exceeded") {
+  if (result.status === 403 && result.error?.code === "limit_exceeded") {
     showUpgradeBanner({
-      message: result.detail,
-      cta: deploymentMode === "SelfHostedOnline" || deploymentMode === "SelfHostedAirGapped"
-        ? { label: "Contact your administrator", href: "mailto:support@learnstack.dev" }
-        : { label: "Manage subscription", href: hubManagementUrl() },
+      message: labels.limitReached,
+      cta: approvedPlanAction,
     });
     return;
   }
+  if (!result.ok) return showError(labels.actionFailed);
   // success path
 }
 ```

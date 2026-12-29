@@ -222,16 +222,13 @@ never a reason to fail a tenant's request.
 the allowance — and every `LimitKey` declares its `LimitEnforcement` (`Soft` | `Hard`).
 It shipped no gate. The first hard authoring gate is the
 [approved content-type quota](phase-04-cms-media-pages.md#content-type-quota-accounting),
-which introduces the shared `403 limit_exceeded` mapping. The soft-limit reporting
-path lands here, because this is the first phase in which it has anywhere to report to
-([ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md)).
+which uses the existing `403 limit_exceeded` mapping. Soft-limit reporting
+lands here under [ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md).
 
-- **Hard** — the gated operation refuses with `403` and an RFC 7807 body carrying
-  `code=limit_exceeded` when current usage has reached the limit. The first gate
-  supplies the code in [Error Handling Standards](../standards/09-error-handling.md) and in
-  `HttpStatusMap` explicitly rather than by fallthrough — which is what makes the status
-  a `403` instead of a `500`. Its `type` URI is minted from the code, as every other
-  error's is.
+- **Hard** — when current usage reaches the limit the consumer refuses
+  with `403` and Problem Details carrying `code=limit_exceeded`. The shared
+  [status map](../../backend/src/LearnStack.Api/Common/HttpStatusMap.cs) already
+  defines the refusal. Each consumer supplies its enforcement and tests.
 - **Soft** — the operation succeeds; a banner is surfaced and a
   `usage.alert.soft_limit_reached` signal goes to the Hub through `IUsageReporter` and
   `POST /api/v1/usage/report`.
@@ -434,13 +431,12 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
 - `IEntitlementAdminQuery`, the cross-tenant operator read, landing with the operator
   surface that needs it — the operator portal, tracked as the Hub repository's `P02c-4`,
   so it arrives with that packet and not before
-  ([ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md)). It reaches
-  rows no tenant context makes visible the way every operator list screen does: through
-  the audited `EnterPlatformAdminScope(reason)` path as `learnstack_platform`, never from
-  an ambient tenant context ([Database Standards](../standards/05-database.md)). Its
-  permission key ships with it: [Permissions](../standards/19-permissions.md) reserves none
-  for entitlements yet, and the scope's gate refuses everyone until
-  [Phase 03](phase-03-identity-admin.md) brings the Platform-scope permission it reads.
+  ([ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md)). P02c-4
+  must define and register the Platform act and permission and prove denial
+  under [ADR-0101](../decisions/0101-platform-operator-authority.md).
+  Require human operator admission through the Phase 03 gate before entering
+  the audited platform scope as `learnstack_platform`. Hub service credentials
+  and portal roles confer no authority for this read.
 - The Hub → LearnStack internal-API handlers, on an internal-only listener, behind the
   full mTLS + RS256 JWT + HMAC + replay-protection chain.
 - `entitlement-v1.schema.json` checked in, with a snapshot test asserting the accepted

@@ -777,6 +777,9 @@ production delivery.
   the other target through the same adapter.
 - Define recording storage and retention rules.
 - Define session recording consent workflow if recordings are enabled.
+- Before launch, refresh vendor prices, recalculate the break-even point
+  with measured pilot use and exercise budget alerts at their thresholds.
+  Follow the [cost model recheck cadence](../architecture/08-livekit-cost-model.md#recheck-cadence).
 - Monitor participant minutes, outbound data transfer, and recording/transcoding usage per [08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md).
 - Define fallback behavior when the classroom provider is unavailable.
   Use the [standalone delivery rules](phase-08c-classroom.md#standalone-session-delivery-readiness)

@@ -47,6 +47,15 @@ class CatalogueReferences(unittest.TestCase):
         self.assertIn('Missing_Second', self.check())
         self.assertIn('Missing_Third', self.check())
 
+    def test_companion_cannot_replace_explicit_primary(self):
+        self.write(catalogue.CATALOGUE, RULE.replace('`TenantTests`',
+                   '`TenantTests.Tenant_Is_Present` and `HttpTests.Other_Proof`'))
+        self.write(SUITE / 'HttpTests.cs', SOURCE.replace('TenantTests', 'HttpTests')
+                   .replace('Tenant_Is_Present', 'Other_Proof'))
+        self.assertEqual('', self.check())
+        self.write(SUITE / 'TenantTests.cs', SOURCE.replace('Is_Present', 'Was_Renamed'))
+        self.assertIn('unknown xUnit test method TenantTests.Tenant_Is_Present', self.check())
+
     def test_both_explicit_owners_must_cover_the_method(self):
         self.write(catalogue.CATALOGUE, RULE.replace('`TenantTests`',
                    '`TenantTests.Tenant_Is_Present` and `HttpTests.Tenant_Is_Present`'))

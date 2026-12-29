@@ -132,7 +132,7 @@ LiveKit owns:
 | `LiveBooking` | The act of reserving a slot, with status (`pending`, `confirmed`, `cancelled`, `no_show`). |
 | `LiveAttendance` | Computed participation record per `LiveSessionParticipant`. |
 | `LiveRoom` | A provider room instance (e.g. LiveKit room name + sid), bound 1:1 to a `LiveSession` while open. |
-| `LiveRoomProvider` | Adapter discriminator (`livekit_self_hosted`, `livekit_cloud`, `manual_link`). |
+| `LiveRoomProvider` | Provider target discriminator (`livekit_self_hosted`, `livekit_cloud`, `manual_link`). |
 | `LiveRoomToken` | A short-lived join token, issued per participant, never persisted long-term. |
 | `LiveRecording` | Metadata for a stored recording file (storage key, duration, status, retention). |
 | `LiveSessionMaterial` | Files or links surfaced inside the classroom (lesson plan, slides, vocab list). |

@@ -122,6 +122,12 @@ manifest before assignment. It calls `filter_for` before asking for
 `selected_discovery` on each assembly. The erratum above covers the
 opening sentence of Amendment 1. No test ran in the refused shard.
 
+### Amendment 3 — Qualification sequence (2026-12-29)
+
+Amendment 2 corrects the discovery order in Amendment 1. The filter
+calculation at `82d18d8d` used the manifest and ran before selection.
+The Decision is unchanged.
+
 ## References
 
 - [ADR-0063](0063-complete-bounded-ci-test-shards.md): the bounds this record

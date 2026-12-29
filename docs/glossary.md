@@ -127,12 +127,12 @@ Entries are grouped by subject. Related terms appear together within a section.
 
 | Term | Definition |
 |------|------------|
-| **Live Session** | A scheduled live event in which one or more participants meet inside the LearnStack classroom. Owns time, participants, materials, attendance. |
+| **Live Session** | A scheduled live event in which one or more participants meet inside the LearnStack classroom. Scheduling owns the schedule, participants and materials. Classroom computes attendance. |
 | **Live Booking** | A reservation tying a learner (or cohort) to a Live Session. |
 | **Live Room** | The runtime media room provisioned by a live-class provider. Lives for the duration of a Live Session. |
-| **Live Room Provider** | The backing implementation of `ILiveClassProvider` that creates rooms and tokens (e.g. self-hosted LiveKit, LiveKit Cloud, Daily). |
+| **Live Room Provider** | The target that served a room. One LiveKit adapter supports both Cloud and self-hosted targets. The manual link has its own value. |
 | **Live Room Token** | A short-lived join token issued by the provider, scoped to a user, a room, and a role. |
-| **Live Attendance** | A computed or recorded record of who joined a Live Session, for how long, and in what role. |
+| **Live Attendance** | A Classroom projection derived from session events. It records who joined a Live Session, for how long and in what role. |
 | **Live Session Material** | A file, link, or content entry attached to a Live Session and visible inside the classroom. |
 | **Live Session Event** | An append-only event emitted during a Live Session (join, leave, screen-share start, recording start, etc.). |
 | **Live Recording** | Metadata for a recording produced by the provider's egress pipeline. The file lives in SeaweedFS / S3; LearnStack stores the metadata and consent state. |

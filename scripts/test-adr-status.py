@@ -67,9 +67,22 @@ class LifecycleTests(unittest.TestCase):
         note = '\n### Amendment 3 — Disclosure (2026-12-29)\nExplanation.\n'
         status.check_record(base, base + note)
         for text in ('## Status\nSuperseded\n', base.replace('Amendment 1 —', 'Amendment 1 — Edited'),
+                     base + note.replace('Explanation.', '<!-- TBD -->'),
                      base + note.replace('Explanation.', ''), base + note.replace('3 —', '1 —')):
             with self.assertRaises(ValueError):
                 status.check_record(base, text)
+
+    def test_legacy_date_heading_cannot_be_reused_as_disclosure(self):
+        base = next((ROOT / 'docs/decisions').glob('0013-*.md')).read_text()
+        with self.assertRaisesRegex(ValueError, 'preserve amendment headings'):
+            status.check_record(base, base.replace('### 2026-05-19 — Tenant-defined block keys per ADR-0018',
+                                                   '### Amendment 1 — Replacement (2026-12-29)'))
+
+    def test_retired_successor_is_part_of_the_lifecycle(self):
+        base = next((ROOT / 'docs/decisions').glob('0048-*.md')).read_text()
+        with self.assertRaisesRegex(ValueError, 'lifecycle declaration'):
+            status.check_record(base, base.replace('(0050-publication-and-course-content-access.md)',
+                                                   '(0112-decision-record-lifecycle.md)'))
 
     def test_successor_number_and_path_must_match(self):
         base = '## Status\nAccepted\n## Context\nExample.\n'
@@ -85,6 +98,13 @@ class LifecycleTests(unittest.TestCase):
                     '## Decision\nC.\n## Context\nD.\n## Consequences\nE.\n')
         for previous in (None, '## Status\nProposed\n'):
             status.check_record(previous, decision)
+            with self.assertRaisesRegex(ValueError, 'metadata'):
+                status.check_record(previous, decision.replace('## Decision Drivers',
+                                    '**Implementation:** Shipped today\n## Decision Drivers'))
+            with self.assertRaisesRegex(ValueError, 'Decision'):
+                status.check_record(previous, decision.replace('C.', '<!-- an empty section -->'))
+            with self.assertRaises(ValueError):
+                status.check_record(previous, decision.replace('\nAccepted\n', '\n<!--\nAccepted\n-->\n'))
             for invalid in ('**Deciders:** Team', '**Date:** 2026-01-01', '**Accepted:** 2026-01-02'):
                 with self.assertRaises(ValueError):
                     status.check_record(previous, decision.replace(invalid, ''))

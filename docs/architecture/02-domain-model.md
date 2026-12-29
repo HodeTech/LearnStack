@@ -385,7 +385,7 @@ These entities cover the **runtime** of a Live Session: actual rooms, tokens, re
 |--------|-----------------|-------|
 | `LiveRoom` | Yes | Runtime room created via `ILiveClassProvider`. Lives for the duration of a `LiveSession`. |
 | `LiveRoomToken` | Inside LiveRoom | Short-lived join token; scoped to user + room + role. |
-| `LiveRoomProvider` | Reference | The provider implementation that owns this room. |
+| `LiveRoomProvider` | Discriminator | Records which provider target served the room. |
 | `LiveRecording` | Yes | Recording metadata, consent state, retention. File lives in SeaweedFS/S3. |
 | `LiveAttendance` | Projection | Per-participant attendance computed from classroom events. References the scheduled `LiveSession` by ID. |
 | `LiveSessionEvent` | Append-only | join / leave / screen-share / recording started / network drop. Feeds `ClassroomEvent` analytics. |

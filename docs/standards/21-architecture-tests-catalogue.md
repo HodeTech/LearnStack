@@ -3520,7 +3520,9 @@ which decides identity, multiplicity, capture and classification;
 - **Source:** ADR-0033 § Decision;
   [31-audit-subsystem.md § 5](../architecture/31-audit-subsystem.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented** — `AuditPipelineTests` (integration), Packet 10. With
+- **Status:** **Implemented** —
+  `AuditPipelineTests.Audit_Classification_Does_Not_Read_The_Database_On_The_Request_Path`
+  (integration), Packet 10. With
   `SELECT` on `audit_config` **revoked** from `learnstack_app`, the seed's MUST commands still
   complete and still write their rows. Then the property itself, which is **not** about the
   answer: a failed read and a read that never happened return the same tier, because
@@ -3565,17 +3567,17 @@ which decides identity, multiplicity, capture and classification;
 - **Status:** **Implemented** (Packet 9 step 3, `LearnStack.Tests.Integration`,
   `AuditSchemaTests.ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant`). Six cases carry it, one per clause rather than one per rule,
   because the three layers fail with three different errors and a single case asserting
-  "refused" would not tell them apart: `TheRuntimeRoleCannotMutateTheLog` (the absent
-  privilege, three statements), `ARedactingUpdateByThePlatformRoleSucceeds` and
-  `ThePlatformRoleCannotUpdateAnythingElse` (the column GRANT, in both directions —
+  "refused" would not tell them apart: `AuditSchemaTests.TheRuntimeRoleCannotMutateTheLog` (the absent
+  privilege, three statements), `AuditSchemaTests.ARedactingUpdateByThePlatformRoleSucceeds` and
+  `AuditSchemaTests.ThePlatformRoleCannotUpdateAnythingElse` (the column GRANT, in both directions —
   including the mixed `UPDATE` naming one redactable column and one other, which is
-  refused whole rather than applied in part), `TheRetentionDeleteByThePlatformRoleSucceeds`,
-  `TheOwnerIsStoppedOnlyByTheTrigger` (which asserts the trigger's message, so a case
+  refused whole rather than applied in part), `AuditSchemaTests.TheRetentionDeleteByThePlatformRoleSucceeds`,
+  `AuditSchemaTests.TheOwnerIsStoppedOnlyByTheTrigger` (which asserts the trigger's message, so a case
   passing on a policy refusal would fail), and
-  `ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant` — the last because
+  `AuditSchemaTests.ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant` — the last because
   `information_schema.role_table_grants` reports table privileges only, so the column
   list is invisible to the GRANT-matrix assertion in `TenancySchemaTests`.
-  `TruncateIsRefusedEvenForTheOwner` carries the second trigger, which no clause of this
+  `AuditSchemaTests.TruncateIsRefusedEvenForTheOwner` carries the second trigger, which no clause of this
   rule named because a row trigger cannot see `TRUNCATE`.
 - **Phase:** 02a (Packet 9).
 

@@ -242,7 +242,7 @@ Backend:
 ```csharp
 if (!await featureFlags.IsEnabledAsync(FeatureKeys.ClassroomRecording, ct))
     return Result.Fail<RecordingDto>(
-        new Error(LocalizedMessage.Of("lockey_classroom_recording_disabled")));
+        new Error(LocalizedMessage.Of("lockey_feature_disabled")));
 ```
 
 ```csharp
@@ -252,15 +252,14 @@ var limit = await featureFlags.GetLimitAsync(LimitKeys.MaxUsers, ct);
 // refuse exactly the tenants the plan means to let through.
 if (limit != -1 && currentUsers >= limit)
     return Result.Fail<UserDto>(
-        new Error(LocalizedMessage.Of("lockey_limit_exceeded_max_users")));
+        new Error(LocalizedMessage.Of("lockey_limit_exceeded")));
 ```
 
-The gate ships **with the feature it gates**, never speculatively. The enforcement path
-itself — the `403` refusal and the `usage.alert.soft_limit_reached` signal — lands in
-[Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md) with `IUsageReporter` and
-`POST /api/v1/usage/report`, the first phase in which a soft limit has anywhere to
-report to. Packet 9 ships the port, the catalog default and the `LimitEnforcement`
-descriptor.
+Each feature owns its gate and tests. The API already maps `feature_disabled`
+and `limit_exceeded` to 403. Refuse a hard limit at the consumer. A soft
+limit allows the operation. [Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md)
+owns the `usage.alert.soft_limit_reached` signal through `IUsageReporter`
+and `POST /api/v1/usage/report`.
 
 The Phase 06 UI could consume these keys as follows. The current
 [SDK](../../../frontend/packages/sdk/package.json) exports neither hook.

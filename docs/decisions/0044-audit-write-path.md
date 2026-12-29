@@ -1388,3 +1388,9 @@ ADR-0033 Amendment 13 specifies the null actor, closed reason,
 `metadata.operator` and target tenant transaction. Amendment 14
 excludes a durable row on authorization refusal. The erratum in
 Amendment 20 corrects that reference alone.
+
+## Amendment 22 — Onboarding evidence (2026-12-29)
+
+Amendment 21 corrects the attribution reference in Amendment 20.
+ADR-0033 Amendments 13 and 14 distinguish admitted writes from refusals.
+The Decision is unchanged.

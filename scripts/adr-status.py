@@ -25,7 +25,8 @@ def parse_status(source: str):
     sections = []
     inside = False
     end = None
-    for index, line in prose(source):
+    visible = re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'), source, flags=re.S)
+    for index, line in prose(visible):
         if re.match(r'^ {0,3}#{1,2}\s+', line):
             if inside:
                 end = index
@@ -50,15 +51,22 @@ def lifecycle(source: str) -> str:
     return parse_status(source)[0]
 
 
-def numbered_entries(source):
+def visible_prose(source):
+    text = '\n'.join(line for _, line in prose(source))
+    return re.sub(r'<!--.*?(?:-->|\Z)', '', text, flags=re.S).splitlines()
+
+
+def amendment_entries(source):
     """Keep legacy titles and numbering. Only a new, dated entry is disclosure."""
     entries = []
     pending = None
-    for _, line in prose(source):
+    for line in visible_prose(source):
         if re.match(r'^#{1,3} ', line):
             pending = None
             match = re.match(r'^#{2,3} Amendment ([1-9][0-9]*)\b', line)
-            if match:
+            if re.match(r'^#{2,3} [0-9]{4}-[0-9]{2}-[0-9]{2}\b', line):
+                entries.append((0, line, False))
+            elif match:
                 entries.append((int(match[1]), line, False))
                 pending = len(entries) - 1
         elif pending is not None and line.strip() and not line.startswith('#'):
@@ -69,8 +77,8 @@ def numbered_entries(source):
 
 
 def check_disclosure(previous, current):
-    old = numbered_entries(previous)
-    entries = numbered_entries(current)
+    old = amendment_entries(previous)
+    entries = amendment_entries(current)
     if [title for _, title, _ in old] != [title for _, title, _ in entries[:len(old)]]:
         raise ValueError('preserve amendment headings and append after the last entry')
     additions = entries[len(old):]
@@ -104,7 +112,8 @@ def check_acceptance(source):
     _, before, declaration, after = parse_status(source)
     metadata = '\n'.join(before[1:] + after)
     metadata = re.sub(r'<!--.*?-->', '', metadata, flags=re.S)
-    if declaration != 'Accepted' or any(line.strip() and not line.startswith('**') for line in metadata.splitlines()):
+    allowed = re.compile(r'^\*\*(?:Date|Accepted|Deciders|Supersedes|Bounded supersession):\*\*\s+\S')
+    if declaration != 'Accepted' or any(line.strip() and not allowed.match(line) for line in metadata.splitlines()):
         raise ValueError('new Status sections contain only the lifecycle and metadata')
     for field in ('Date', 'Accepted', 'Deciders'):
         value = re.findall(r'^\*\*' + field + r':\*\*[ \t]+(\S.*)$', metadata, re.M)
@@ -115,7 +124,7 @@ def check_acceptance(source):
     required = {'## Decision Drivers', '## Considered Options', '## Decision',
                 '## Context', '## Consequences'}
     section = None
-    for _, line in prose(source):
+    for line in visible_prose(source):
         if line.startswith('## '):
             section = line
         elif line.strip() and not line.startswith('#'):
@@ -144,7 +153,8 @@ def check_record(previous, current, path=None, records=()):
     if (before, after) != (original_before, original_after):
         raise ValueError('preserve Status metadata and delivery history')
     if old == state:
-        if normalized_declaration != original_declaration:
+        if (normalized_declaration != original_declaration
+                or (old == 'Superseded' and declaration != parse_status(previous)[2])):
             raise ValueError('preserve the lifecycle declaration')
     elif old != 'Accepted':
         raise ValueError('a retired decision cannot be reassigned')
