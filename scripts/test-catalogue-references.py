@@ -41,6 +41,21 @@ class CatalogueReferences(unittest.TestCase):
         (self.root / SUITE / 'TenantTests.cs').unlink()
         self.assertIn('unknown xUnit test class TenantTests', self.check())
 
+    def test_each_method_in_a_shared_heading_requires_coverage(self):
+        self.write(catalogue.CATALOGUE, RULE.replace('`Tenant_Is_Present`',
+                   '`Tenant_Is_Present` / `Missing_Second` / `Missing_Third`'))
+        self.assertIn('Missing_Second', self.check())
+        self.assertIn('Missing_Third', self.check())
+
+    def test_both_explicit_owners_must_cover_the_method(self):
+        self.write(catalogue.CATALOGUE, RULE.replace('`TenantTests`',
+                   '`TenantTests.Tenant_Is_Present` and `HttpTests.Tenant_Is_Present`'))
+        other = SOURCE.replace('TenantTests', 'HttpTests')
+        self.write(SUITE / 'HttpTests.cs', other)
+        self.assertEqual('', self.check())
+        self.write(SUITE / 'HttpTests.cs', other.replace('Is_Present', 'Was_Renamed'))
+        self.assertIn('unknown xUnit test method HttpTests.Tenant_Is_Present', self.check())
+
     def test_partial_entry_requires_real_witnesses_including_across_partial_classes(self):
         self.write(SUITE / 'TenantTests.Extra.cs', """public sealed partial class TenantTests
 {

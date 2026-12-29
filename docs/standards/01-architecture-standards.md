@@ -194,7 +194,7 @@ Every external dependency that crosses the LearnStack boundary lives behind an i
 | Email | `IEmailProvider` |
 | SMS | `ISmsProvider` |
 | Storage | `IStorageProvider` |
-| Search | `ISearchProvider` |
+| Search | `ITenantSearch` ([Phase 04](../roadmap/phase-04-cms-media-pages.md#search--the-port-and-its-postgresql-default)) and `IPlatformSearch` ([Phase 09](../roadmap/phase-09-billing-integrations-analytics.md)) |
 | Live classroom | `ILiveClassProvider` |
 | Recording egress | `IRecordingEgressProvider` |
 | Identity | `IIdentityProvider` |

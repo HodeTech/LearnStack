@@ -283,8 +283,10 @@ those shipped examples for Education rather than inventing an authenticated rout
 ### Step 4: Audit assertion
 
 Use [AuditWorkflowTests](../../../backend/tests/LearnStack.Tests.Integration/Database/AuditWorkflowTests.cs)
-to drive the composed command pipeline and read persisted evidence as
-`learnstack_app` in the correct tenant and organization. Check the operation
+to drive the composed command pipeline. Its observation connection uses
+`learnstack_platform`. For isolation evidence follow
+[OutboxProducerTests](../../../backend/tests/LearnStack.Tests.Integration/Database/OutboxProducerTests.cs)
+and announce tenant and organization on a fresh `learnstack_app` transaction. Check the operation
 slug, operation type, outcome, actor and expected snapshots. A create should
 have an after snapshot and no prior state. Test that a refused MUST write
 rolls back the business change as well.

@@ -111,7 +111,8 @@ builder.Services.AddLearnStackObservabilityServices();
 [ObservabilityRegistration](../../../backend/src/LearnStack.Infrastructure.Observability/ObservabilityRegistration.cs)
 owns the singleton accessor. Its `AsyncLocal` context is set and restored by
 `TenantResolverMiddleware` for HTTP, `JobExecutor` for validated durable jobs
-and `DeliveryExecutor` for integration events. Modules never write it.
+and `InProcessEventBus` and `DeliveryExecutor` for integration events.
+`PlatformOperatorActExecutor` owns the operator act scope. Modules never write it.
 `HubCorrelationMiddleware` for `/api/internal/*` is a
 [Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md) target.
 

@@ -20,7 +20,7 @@ trigger.
 - Subscription.
 - Invoice reference.
 - Payment provider account.
-- **Billing-source entitlement bridge.** Phase 09 does not own the `CourseAccess`
+- **Course access from eligible purchases.** Phase 09 does not own the `CourseAccess`
   aggregate ([Phase 07](phase-07-enrollment-learner-portal.md) does). It owns the
   producer side: an `Order` becoming paid emits a purchase fact through the
   outbox, currently planned as `OrderPaidV1`. Before the first applicable billing consumer

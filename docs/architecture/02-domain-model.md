@@ -142,7 +142,6 @@ flowchart LR
     InstructorAvailability
     LiveSession
     LiveBooking
-    LiveAttendance
     LiveSessionMaterial
   end
 
@@ -152,6 +151,7 @@ flowchart LR
     LiveRoomProvider
     LiveRecording
     LiveSessionEvent
+    LiveAttendance
   end
 
   subgraph billing["Billing"]
@@ -191,6 +191,7 @@ flowchart LR
   LiveBooking -.referencesId.-> LiveSession
   LiveBooking -.referencesId.-> User
   LiveRoom -.referencesId.-> LiveSession
+  LiveAttendance -.referencesId.-> LiveSession
   TenantContentType -.referencesId.-> Tenant
   TenantPageBlock -.referencesId.-> Tenant
   TenantLessonItemType -.referencesId.-> Tenant
@@ -374,7 +375,6 @@ Lifecycle interactions:
 | `InstructorAvailability` | Yes | Available teaching windows. |
 | `LiveSession` | Yes | Scheduled live event. Owns time, role mix, and lifecycle (scheduled → opened → in-progress → ended → archived). |
 | `LiveBooking` | Yes | Reservation that ties a learner or cohort to a `LiveSession`. |
-| `LiveAttendance` | Inside LiveSession | Per-participant attendance record computed from classroom events. |
 | `LiveSessionMaterial` | Inside LiveSession | Files, links, or content entries attached to the session. |
 
 ## Live Classroom Runtime
@@ -387,6 +387,7 @@ These entities cover the **runtime** of a Live Session: actual rooms, tokens, re
 | `LiveRoomToken` | Inside LiveRoom | Short-lived join token; scoped to user + room + role. |
 | `LiveRoomProvider` | Reference | The provider implementation that owns this room. |
 | `LiveRecording` | Yes | Recording metadata, consent state, retention. File lives in SeaweedFS/S3. |
+| `LiveAttendance` | Projection | Per-participant attendance computed from classroom events. References the scheduled `LiveSession` by ID. |
 | `LiveSessionEvent` | Append-only | join / leave / screen-share / recording started / network drop. Feeds `ClassroomEvent` analytics. |
 
 See [In-App Live Classroom](07-in-app-live-classroom.md) for the provider abstraction.

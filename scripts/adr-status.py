@@ -50,23 +50,68 @@ def lifecycle(source: str) -> str:
     return parse_status(source)[0]
 
 
-def amendments(source):
+def numbered_entries(source):
+    """Keep legacy titles and numbering. Only a new, dated entry is disclosure."""
+    entries = []
+    pending = None
     for _, line in prose(source):
-        match = re.fullmatch(r'#{2,3} Amendment [1-9][0-9]* — .+ \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)', line)
-        if match:
-            datetime.date.fromisoformat(match[1])
-            yield line
+        if re.match(r'^#{1,3} ', line):
+            pending = None
+            match = re.match(r'^#{2,3} Amendment ([1-9][0-9]*)\b', line)
+            if match:
+                entries.append((int(match[1]), line, False))
+                pending = len(entries) - 1
+        elif pending is not None and line.strip() and not line.startswith('#'):
+            number, title, _ = entries[pending]
+            entries[pending] = number, title, True
+            pending = None
+    return entries
+
+
+def check_disclosure(previous, current):
+    old = numbered_entries(previous)
+    entries = numbered_entries(current)
+    if [title for _, title, _ in old] != [title for _, title, _ in entries[:len(old)]]:
+        raise ValueError('preserve amendment headings and append after the last entry')
+    additions = entries[len(old):]
+    if not additions:
+        raise ValueError('missing new dated amendment')
+    last = max((number for number, _, _ in old), default=0)
+    for number, title, body in additions:
+        date = re.fullmatch(r'#{2,3} Amendment \d+ — .+ \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)', title)
+        if not date or not body or number <= last:
+            raise ValueError('append a new numbered, dated amendment with disclosure text')
+        datetime.date.fromisoformat(date[1])
+        last = number
+
+
+# A code example is literal, including an entire link inside a code span.
+INLINE = re.compile(r'(`+)(?:(?!\1).)+?\1|(\[[^\]]+\])\([^()\s]+\)')
 
 
 def normalize_links(source):
     lines = source.splitlines()
     for index, line in prose(source):
-        if '`' not in line:
-            lines[index] = re.sub(r'(\[[^\]]+\])\([^()\s]+\)', r'\1(LINK)', line)
-    return lines
+        lines[index] = INLINE.sub(lambda m: m[0] if m[1] else m[2] + '(LINK)', line)
+    return '\n'.join(lines)
+
+
+def historical_metadata(source):
+    return re.findall(r'^## (?:Date|Deciders)\s*\n[\s\S]*?(?=^## |\Z)', source, re.M)
 
 
 def check_acceptance(source):
+    _, before, declaration, after = parse_status(source)
+    metadata = '\n'.join(before[1:] + after)
+    metadata = re.sub(r'<!--.*?-->', '', metadata, flags=re.S)
+    if declaration != 'Accepted' or any(line.strip() and not line.startswith('**') for line in metadata.splitlines()):
+        raise ValueError('new Status sections contain only the lifecycle and metadata')
+    for field in ('Date', 'Accepted', 'Deciders'):
+        value = re.findall(r'^\*\*' + field + r':\*\*[ \t]+(\S.*)$', metadata, re.M)
+        if len(value) != 1:
+            raise ValueError(f'expected one {field} field at acceptance')
+        if field != 'Deciders':
+            datetime.date.fromisoformat(value[0].split()[0])
     required = {'## Decision Drivers', '## Considered Options', '## Decision',
                 '## Context', '## Consequences'}
     section = None
@@ -79,34 +124,42 @@ def check_acceptance(source):
         raise ValueError('missing or empty sections at acceptance: ' + ', '.join(sorted(required)))
 
 
-def check_record(previous, current):
+def check_record(previous, current, path=None, records=()):
     old = lifecycle(previous) if previous is not None else None
     if current is None:
         if old in ('Accepted', 'Deprecated', 'Superseded'):
             raise ValueError('keep the numbered decision at its original path')
         return
     state, before, declaration, after = parse_status(current)
-    if old in ('Superseded', 'Deprecated') and state != old:
-        raise ValueError('a retired decision cannot be reassigned')
-    if old != 'Accepted':
+    if old not in ('Accepted', 'Superseded', 'Deprecated'):
         if state == 'Accepted':
             check_acceptance(current)
         return
 
-    _, original_before, original_declaration, original_after = parse_status(previous)
+    previous_text, current_text = normalize_links(previous), normalize_links(current)
+    _, original_before, original_declaration, original_after = parse_status(previous_text)
+    _, before, normalized_declaration, after = parse_status(current_text)
+    if historical_metadata(previous_text) != historical_metadata(current_text):
+        raise ValueError('preserve standalone metadata')
     if (before, after) != (original_before, original_after):
         raise ValueError('preserve Status metadata and delivery history')
-    if state == 'Accepted':
-        if declaration != original_declaration:
-            raise ValueError('preserve the Accepted declaration')
+    if old == state:
+        if normalized_declaration != original_declaration:
+            raise ValueError('preserve the lifecycle declaration')
+    elif old != 'Accepted':
+        raise ValueError('a retired decision cannot be reassigned')
     elif state == 'Superseded':
-        if not re.match(r'^Superseded by \[ADR-[0-9]{4}\]\(', declaration):
+        match = re.fullmatch(r'Superseded by \[ADR-([0-9]{4})\]\((\1-[a-z0-9-]+\.md)\)', declaration)
+        if not match:
             raise ValueError('link the superseding decision')
+        successor = 'docs/decisions/' + match[2]
+        if path and (successor not in records or path.startswith(f'docs/decisions/{match[1]}-')
+                     or lifecycle(git('show', f'HEAD:{successor}')) != 'Accepted'):
+            raise ValueError('successor must be another accepted decision')
     elif state != 'Deprecated':
         raise ValueError('invalid lifecycle transition')
-    if normalize_links(previous) != normalize_links(current):
-        if not set(amendments(current)).difference(amendments(previous)):
-            raise ValueError('missing new dated amendment')
+    if previous_text != current_text:
+        check_disclosure(previous, current)
 
 
 def git(*arguments):
@@ -133,7 +186,7 @@ def check_diff(base):
             previous = git('show', f'{ancestor}:{path}')
         current = git('show', f'HEAD:{path}') if path in tip else None
         try:
-            check_record(previous, current)
+            check_record(previous, current, path, tip)
         except ValueError as error:
             print(f'UNDISCLOSED: {path} — {error}')
             failures += 1

@@ -182,7 +182,8 @@ domain the diff doesn't touch.
 - [ ] Hooks called at the top level, conditional hooks absent.
 
 #### `04-api-design.md`
-- [ ] URL versioning `/v1/...`.
+- [ ] Check `/api/v1/` and [versioning exceptions](../../../docs/standards/04-api-design.md#versioning)
+  for platform operators and internal routes.
 - [ ] Problem Details (RFC 7807) for errors.
 - [ ] Cursor pagination for list endpoints.
 - [ ] Idempotency-Key header on write endpoints with external side effects.
@@ -192,16 +193,13 @@ domain the diff doesn't touch.
 #### `05-database.md`
 - [ ] Naming conventions (snake_case, plural tables, `ix_` / `ux_` / `ck_` /
   `tg_` / `fn_` prefixes).
-- [ ] Every `[TenantOwned]` table has `tenant_id` + index, `ENABLE` **and**
-  `FORCE ROW LEVEL SECURITY`, and **exactly one** policy whose `USING` predicate
-  `AND`-s the tenant term with the organization term, plus an explicit `WITH CHECK`.
-  **Two policies is a defect, not a style choice** — both are `PERMISSIVE`, PostgreSQL
-  `OR`-s them, and the intended `AND` becomes an `OR` that exposes every tenant-wide
-  row across tenants
+- [ ] Check the [table class](../../../docs/standards/05-database.md#table-classes)
+  before reviewing keys, indexes and policies. Tenant-owned tables require
+  `ENABLE` and `FORCE`, one permissive policy and explicit `WITH CHECK`.
+  A self-keyed tenant uses its primary key. For organization scope combine
+  both predicates in the permissive policy and verify the two additional
+  restrictive write guards. Two permissive policies would combine with OR
   ([ADR-0003 Amendment 3](../../../docs/decisions/0003-tenant-isolation-defense-in-depth.md)).
-- [ ] Every `[OrganizationScoped]` table additionally has nullable
-  `organization_id` + index, and its organization term is **inside** that same policy —
-  not in a second one.
 - [ ] `current_setting` is always called with the missing-OK second argument **and**
   wrapped in `NULLIF(…, '')` — `NULLIF(current_setting('app.tenant_id', true), '')`.
   The two cover different failure paths and both are required: missing-OK handles a
@@ -304,7 +302,7 @@ domain the diff doesn't touch.
 #### `13-documentation.md`
 - [ ] ADR template followed (Decision Drivers + Considered Options). For a
   lifecycle transition, verify the [status and disclosure rules](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
-- [ ] Standards have `Derives from:` header.
+- [ ] Standards 01–21 have a `Derives from:` header. Principles (00) is exempt.
 - [ ] Diagrams in Mermaid with text fallback.
 - [ ] Glossary updated for new project-specific terms.
 - [ ] **No `docs/analysis/` references in committed files.**
@@ -366,8 +364,8 @@ domain the diff doesn't touch.
   in the closed set (`read` / `write` / `delete` / `admin`).
 - [ ] Scope (Platform / Tenant / Organization) declared at registration.
 - [ ] Module's `docs/modules/<m>/permissions.md` matrix updated.
-- [ ] Endpoint has `[Authorize(Policy = "...")]` matching the registered
-  key.
+- [ ] Endpoint metadata selects the correct operation policy. Verify its scoped
+  permission checks against [Standard 19](../../../docs/standards/19-permissions.md#http-endpoints).
 - [ ] Denied test present per registered key.
 
 #### `20-infrastructure-stack.md`

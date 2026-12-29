@@ -546,14 +546,18 @@ APISIX in standalone mode is the only tenant-facing ingress. Block direct
 ingress to API pods by network policy. Use versioned YAML in `infra/apisix/`
 without etcd or live edits. APISIX watches `apisix.yaml` for route changes.
 
-Apply the route plugins in order.
+Follow [the gateway request order](../../infra/apisix/README.md).
 
-1. `cors` handles preflight and the environment's allowed origins.
-2. [Phase 11](../roadmap/phase-11-production-hardening.md) qualifies
-   `openid-connect` against the tenant realm. The API also verifies tokens.
-3. `limit-req` / `limit-count` enforce [edge limits](11-security.md#rate-limiting).
-4. `proxy-rewrite` / `request-id` propagate correlation.
-5. `prometheus` exports metrics.
+1. `real-ip` resolves the client address through the trusted hop before
+   per-client limits. Reject untrusted forwarding information.
+2. `cors` handles preflight and the environment's allowed origins.
+3. [Phase 11](../roadmap/phase-11-production-hardening.md) qualifies
+   `openid-connect` for protected requests. Preserve anonymous public reads
+   and preflight. The API also verifies tokens.
+4. `limit-req` and `limit-count` enforce [edge limits](11-security.md#rate-limiting).
+5. `request-id` assigns correlation before `proxy-rewrite` forwards the request.
+
+The `prometheus` plugin exports metrics.
 
 [Hub traffic](#hub-https-contract-surface) uses its own internal listener.
 

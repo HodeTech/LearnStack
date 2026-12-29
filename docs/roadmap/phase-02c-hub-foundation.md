@@ -12,8 +12,8 @@
 > | [P02c-1](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-1-hub-domain-core.md) | Domain core | Hub only |
 > | [P02c-2](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-2-internal-api-and-contract.md) | Hub API and client | Hub only |
 > | [P02c-3](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-3-learnstack-integration.md) | Coordinated integration | Awaiting trigger |
-> | [P02c-4](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-4-operator-portal.md) | Operator portal | Hub only |
-> | [P02c-5](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-5-custom-domain-lifecycle.md) | Custom-domain lifecycle | Hub only |
+> | [P02c-4](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-4-operator-portal.md) | Operator portal | Awaiting coordinated realm roles, MFA flow and operator read |
+> | [P02c-5](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-5-custom-domain-lifecycle.md) | Custom-domain lifecycle | Awaiting coordinated consumer, handler and projection writes |
 > | [P02c-6](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-6-license-key.md) | Licence verification | Awaiting trigger |
 > | [P02c-7](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-7-exit-gate.md) | Joint exit evidence | Awaiting integration |
 
@@ -49,7 +49,10 @@ billing. Seller admission, publication consent and purchase support stay with
 LearnStack even when the institution has a qualifying plan.
 
 The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md)
-owns the control plane, its realm, operator portal and infrastructure.
+owns the control plane, operator portal and DNS verification. LearnStack owns
+the [realm export](../../infra/keycloak/realms/learnstack-hub.json), including
+the paired P02c-4 operator roles and MFA flow, and receives verified host
+mappings in P02c-5. Phase 11 owns edge configuration.
 
 Decisions this phase implements:
 
@@ -409,7 +412,7 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
 |---|---|
 | `Plan`, `HubSubscription`, `Entitlement`, `LicenseKey`, `CustomDomain`, `CompliancePolicy` aggregates | Hub repository, `P02c-1` |
 | Hub-side internal API and outbound `LearnStackApiClient` | Hub repository, `P02c-2` |
-| `learnstack-hub` Keycloak realm, operator portal, operator MFA | Hub repository, `P02c-4` |
+| Operator portal UI and Hub-side operator access | Hub repository, `P02c-4` |
 | DNS-01 / HTTP-01 challenge runner, ACME provider adapter | Hub repository, `P02c-5` |
 | Licence-key issuance and the `.lic` file format | Hub repository, `P02c-6` |
 | `SignedLicenseKeyEntitlementProvider` (LearnStack side) | Skeleton: Hub repository `P02c-6`, as a coordinated pull request into this repository. Operational hardening: [Phase 11](phase-11-production-hardening.md), on a signed Self-Hosted contract ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md)) |

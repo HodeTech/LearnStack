@@ -14,7 +14,8 @@ prose = import_module('adr-status').prose
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = Path('docs/standards/21-architecture-tests-catalogue.md')
 # Match the heading and first Status field understood by CorpusConsistencyTests.
-ENTRY = re.compile(r'^#{3,4} `([\w-]+)`(.*?)(?=\n#{2,4} |\Z)', re.M | re.S)
+ENTRY = re.compile(r'^#{3,4} (`[\w-]+`(?: / `[\w-]+`)*)(.*?)(?=\n#{2,4} |\Z)', re.M | re.S)
+IDENTIFIER = re.compile(r'`([\w-]+)`')
 STATUS = re.compile(r'^- \*\*Status:\*\* \*\*([^*\n]+)\*\*[^\n]*(?:\n(?!- \*\*|#{1,6} )[^\n]*)*', re.M)
 OWNER = re.compile(r'`(\w+Tests)(?:\.(\w+))?`')
 FILE = re.compile(r'`((?:frontend/[\w./-]+\.test\.[cm]?[jt]sx?|scripts/test-[\w-]+\.py))`')
@@ -71,7 +72,7 @@ def references(root, catalogue, methods):
     before, _, after = catalogue.partition('## Canonical names and superseded spellings')
     mapping, _, rest = after.partition('## How to add an entry')
     aliases = set(TABLE_ROW.findall(mapping))
-    names = {m[1] for m in ENTRY.finditer(catalogue)}
+    names = {name for entry in ENTRY.finditer(catalogue) for name in IDENTIFIER.findall(entry[1])}
     names.update(TABLE_ROW.findall(before + rest))
     # A named companion is also checkable, but only if both sources actually cite it.
     companions = set(RULE.findall(catalogue)) & set().union(*methods.values())
@@ -101,7 +102,8 @@ def audit(root):
         status = STATUS.search(entry[2])
         if status and status[1] in ('Implemented', 'Partial'):
             checked += 1
-            yield from owner_errors(root, entry[1], status[0], methods)
+            for name in IDENTIFIER.findall(entry[1]):
+                yield from owner_errors(root, name, status[0], methods)
     if not checked:
         yield 'No Implemented or Partial catalogue entries discovered'
     yield from references(root, catalogue, methods)

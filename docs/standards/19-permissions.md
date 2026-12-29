@@ -309,7 +309,7 @@ Permission grants and revocations are MUST-audit security-events ([18-audit-cove
 - [11-security.md](11-security.md) — security headers, transport, secrets, threat model.
 - [18-audit-coverage.md](18-audit-coverage.md) — audit entries for permission changes.
 - [13-identity-and-auth.md](../architecture/13-identity-and-auth.md) — Keycloak vs LearnStack identity split (Keycloak does authentication, LearnStack does authorization).
-- [01-architecture-standards.md](01-architecture-standards.md) — module layout for `IPermissionRegistry`.
+- [Operation policy catalogue](../../backend/src/LearnStack.SharedKernel/Permissions/OperationPolicy.cs) — `IOperationPolicyCatalog`.
 
 <a id="proposed-identity-foundation-contract"></a>
 

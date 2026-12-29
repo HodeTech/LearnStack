@@ -67,10 +67,12 @@ This would mean building a custom SFU on top of an open-source WebRTC library (M
 | Compute (SFU + Valkey + TURN) | included | ~$150 | ~$200 | ~$150 |
 | Storage (recordings) | included up to 600 min | $5 | $5 | $5 |
 | Engineering (amortised) | ~$0 | ~$300/mo SRE slice | ~$300/mo SRE slice | **~$3,000–5,000/mo for 12 months, then ongoing** |
-| **Monthly steady-state** | **~$596** | **~$155** | **~$515** | **~$3,155–5,155** |
+| **Monthly steady-state** | **~$596** | **~$455** | **~$815** | **~$3,155–5,155** |
 
 Notes:
 
+- Both self-hosted totals include the stated $300 monthly SRE allocation.
+  Under these assumptions the Cloud estimate falls between Hetzner and AWS.
 - The "engineering amortised" line for the custom Mediasoup column reflects 6–12 months of senior development to reach feature parity with LiveKit OSS, then ongoing maintenance. This is the line that kills custom builds for a small team.
 - Hetzner bandwidth quota includes 20 TB on most VM tiers; LiveKit traffic at this scale fits comfortably. AWS charges egress at roughly $0.09/GB after the first 100 GB, which is where the AWS column climbs.
 - LiveKit Cloud numbers come from the LiveKit Cloud pricing page (see snapshot below).

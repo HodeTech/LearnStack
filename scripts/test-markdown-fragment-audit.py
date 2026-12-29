@@ -95,11 +95,13 @@ class AuditTests(unittest.TestCase):
                  'source.py': 'from docs.' + 'analysis import example\n',
                  'src/use.mts': f'import("../{local}/entry")\n',
                  'src/use.cts': f'require("../{local}/entry")\n',
+                 'examples.ts': f'// Read {local}/file.md',
+                 'docs/guide/page.md': '[note](../analysis/a.md)',
                  'rules.md': f'Never reference `{local}/` in a document.'}
         directory, root = tree({**files, f'{local}/a.md': '# Local\n'})
         with directory:
             problems, _ = audit.audit(root, files, whole_tree=True)
-            self.assertEqual([f'{name}:1: private reference' for name in list(files)[:4]], problems)
+            self.assertEqual([f'{name}:1: private reference' for name in list(files)[:6]], problems)
 
     def test_actual_repository_has_no_broken_fragment(self):
         problems, checked = audit.audit(ROOT, audit.tracked(ROOT), whole_tree=True)

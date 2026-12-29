@@ -72,6 +72,11 @@ the storage row only; the rest of ADR-0002 stands)
 
 ## Decision
 
+> **Erratum — 2026-12-29.** The compatibility claim below assumes an
+> existing MinIO adapter. There was none. The SeaweedFS choice is
+> unchanged. [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md)
+> owns the storage contract. Recorded in Amendment 2.
+
 LearnStack adopts **SeaweedFS** as the object-storage backend behind the
 `IStorageProvider` adapter for all four deployment modes (Development /
 SaaS / Dedicated / SelfHosted). The S3 gateway exposes the same S3 API
@@ -226,6 +231,12 @@ claims. The Phase 02a implementation note is historical planning.
 port and upload contract. [Extension model](../architecture/06-extension-model.md)
 and [cross-cutting concerns](../architecture/33-cross-cutting-concerns.md)
 describe the proposed integration. The SeaweedFS decision is unchanged.
+
+### Amendment 2 — Adapter compatibility (2026-12-29)
+
+The first paragraph of the Decision also assumes a shipped adapter.
+The `9c4a0c62` source inventory in Amendment 1 rules out that premise.
+The adjacent erratum preserves the original wording and the S3 target.
 
 ## References
 

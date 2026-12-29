@@ -430,8 +430,10 @@ and one tenant's config outage does not deny requests platform-wide.
 ### Step 6: Tests
 
 Follow [AuditWorkflowTests](../../../backend/tests/LearnStack.Tests.Integration/Database/AuditWorkflowTests.cs)
-to send the real command through the composed pipeline and read back its
-persisted evidence in a fresh transaction.
+for composed command dispatch. Its platform read cannot prove isolation.
+Follow [OutboxProducerTests](../../../backend/tests/LearnStack.Tests.Integration/Database/OutboxProducerTests.cs)
+to read persisted evidence in a fresh application transaction after announcing
+the tenant and organization.
 
 - On creation, assert the operation slug, `OperationType.Create`,
   `AuditOutcome.Success`, actor, after snapshot and absence of a prior state.

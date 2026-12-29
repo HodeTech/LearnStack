@@ -2364,9 +2364,10 @@ diagnostic above row security, not the boundary, as its own note says.
 - **Source:** ADR-0003 Amendment 3 § Test requirement.
 - **Type:** **integration** test (Testcontainers + PostgreSQL), not an architecture
   test. **Kind:** behavioural.
-- **Status:** **Implemented**, twice. The schema-level case is Packet 6 step 4
-  (`TenancySchemaTests`); the request-level one is Packet 7 step 11
-  (`TenantIsolationHttpTests`), which drives it through
+- **Status:** **Implemented**, twice. Packet 6 step 4 covers the schema in
+  `TenancySchemaTests.TenantWide_Row_Of_TenantB_Is_Invisible_To_TenantA`.
+  Packet 7 step 11 covers the request in
+  `TenantIsolationHttpTests.TenantWide_Row_Of_TenantB_Is_Invisible_To_TenantA`, through
   `HostClassificationMiddleware`, `TenantResolverMiddleware`, the announcement and the
   EF query filters, with the host header as the only input and no stubbed
   `ITenantContext`. The schema-level case moved forward because that class's own
@@ -2387,11 +2388,13 @@ diagnostic above row security, not the boundary, as its own note says.
 - **Source:** ADR-0003 Amendment 3 § Test requirement;
   [05-database.md](05-database.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented**, twice. Packet 6 step 4 (`TenancySchemaTests`): a
+- **Status:** **Implemented**, twice. Packet 6 step 4 uses
+  `TenancySchemaTests.Write_With_Foreign_TenantId_Is_Rejected_By_WithCheck`, a
   `[Theory]` over every table carrying a `WITH CHECK` for the `INSERT` half, and
-  `Reassigning_An_Owned_Row_To_Another_Tenant_Is_Rejected` for the `UPDATE` half, because
+  `TenancySchemaTests.Reassigning_An_Owned_Row_To_Another_Tenant_Is_Rejected` for the `UPDATE` half, because
   `WITH CHECK` guards both and a rule covering one leaves the other open. Packet 7 step 11
-  (`TenantIsolationHttpTests`) issues the write through a request: raw SQL on
+  uses `TenantIsolationHttpTests.Write_With_Foreign_TenantId_Is_Rejected_By_WithCheck`
+  to issue the write through a request using raw SQL on
   the ambient connection, so no query filter is in front of it and only `WITH CHECK` can
   refuse. The first version of that case asserted merely that an anonymous POST failed,
   and passed against a **deleted endpoint** and against a database with every policy
@@ -4920,7 +4923,8 @@ implements it.
 #### `Every_Endpoint_Is_Under_Versioned_Route`
 
 - **Asserts:** every route in the production host's `EndpointDataSource` is
-  under `/api/v{N}/`, except the unversioned infrastructure endpoints
+  under `/api/v{N}/`, except the separately routed `/api/platform/` prefix
+  (operator endpoints use `/api/platform/v1/`), the infrastructure endpoints
   (`/healthz`, `/readyz`), the OpenAPI document and its UI, and the
   `/api/internal/*` Hub surface, which versions itself per ADR-0019. Paired
   with `The_Endpoint_Set_Is_Not_Empty` and
@@ -4933,15 +4937,9 @@ implements it.
 - **Status:** **Implemented** (`VersionedRouteEnforcementTests`, in
   `LearnStack.Tests.Integration`).
 - **Phase:** 02a (Packet 4).
-- **Note:** with no production controller yet, this assertion runs over the
-  host's infrastructure routes only — mutating `VersionedRouteConvention` or
-  removing `app.MapControllers()` leaves it green, which was measured. What
-  carries the rule today is the four startup guards below, each of which fails
-  a real host. This entry becomes load-bearing the moment the first controller
-  ships, which is why it is written against the endpoint set rather than
-  against a controller list. It was also **first written as a reflection scan
-  and was wrong twice over**, which is worth recording because both mistakes look like working
-  tests. It scanned `Assembly.GetReferencedAssemblies()` — the emitted
+- **Note:** the production host now supplies real controller routes. The
+  startup probes below independently exercise invalid declarations. The
+  original reflection scan missed two cases. It scanned `Assembly.GetReferencedAssemblies()` — the emitted
   AssemblyRef table, not the project's references, and the compiler elides a
   reference whose types the IL never touches — so it reached four assemblies
   and no module, while MVC discovers controllers from the runtime dependency
@@ -5206,10 +5204,9 @@ implements it.
 - **Type:** xUnit over the host's real `EndpointDataSource`. **Kind:**
   structural.
 - **Status:** **Implemented** in
-  `IdempotentEndpointConventionTests.No_Endpoint_Marks_A_Safe_Method_Idempotent`. The
-  current production surface has no keyed endpoint; ADR-0079 selects the
-  protected administration activation tracked by the
-  [phase Status block](../roadmap/phase-03-identity-admin.md). A companion test
+  `IdempotentEndpointConventionTests.No_Endpoint_Marks_A_Safe_Method_Idempotent`. See the
+  [protected replay rule](#protected_idempotent_replay_reauthorizes_original_target)
+  for production administration. A companion test
   drives the same predicate over a probe host that *does* violate it, which
   distinguishes the guard from an empty assertion.
 - **Phase:** 02a (Packet 4).
@@ -7306,8 +7303,9 @@ complete assertion. The
 retains the original local enforcement scope; the
 [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-4-merge-and-closeout-2026-10-19)
 records final packet/review and PR-source CI/job-budget qualification.
-Production business/recurrence registries remain empty; real framework subjects
-and fixture definitions make the implemented controls non-vacuous.
+At Step 9 the registries were empty. Framework subjects and fixtures
+exercised the controls. The [production manifest rule](#backgroundjob_runtime_has_only_approved_production_definitions_and_no_dashboard)
+covers the current definitions and recurrences.
 
 ### `BackgroundJob_Submission_Is_Transactional_And_Stamped`
 

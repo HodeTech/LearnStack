@@ -88,7 +88,7 @@ Every security review walks this lens before signing off.
 
 | OWASP | LearnStack control |
 |-------|---|
-| A01 Broken Access Control | 4-step auth order (auth → tenant membership → role/permission → resource scope); `[Authorize(Policy = ...)]` on every endpoint; RLS as defense in depth. |
+| A01 Broken Access Control | 4-step auth order (auth → tenant membership → role/permission → resource scope); closed operation classification and [policy enforcement](19-permissions.md#http-endpoints); RLS as defense in depth. |
 | A02 Cryptographic Failures | TLS 1.2+; secrets in secret manager; Keycloak-managed credentials; no handwritten crypto. |
 | A03 Injection | EF Core LINQ + parameterised raw SQL; React auto-escape; CSP nonces; DOMPurify wrapper for `dangerouslySetInnerHTML`. |
 | A04 Insecure Design | Domain invariants in aggregates, not controllers; cross-module rules go through [01-architecture-standards.md](01-architecture-standards.md) § Distributed-Consistency Tiers. |

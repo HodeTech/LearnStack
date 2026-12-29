@@ -55,15 +55,51 @@ class LifecycleTests(unittest.TestCase):
             with self.subTest(current=current), self.assertRaises(ValueError):
                 status.check_record(base, current)
 
+    def test_only_link_targets_move_freely_in_status_and_prose(self):
+        base = '## Status\nAccepted\nSee [`file`](a.md).\n## Context\n`x` [text](a.md) `[example](b.md)`'
+        status.check_record(base, base.replace('a.md', 'new.md'))
+        for token in ('file', 'text', 'b.md'):
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                status.check_record(base, base.replace(token, 'other'))
+
+    def test_new_entry_requires_new_number_and_body_and_preserves_retired_records(self):
+        base = next((ROOT / 'docs/decisions').glob('0048-*.md')).read_text()
+        note = '\n### Amendment 3 — Disclosure (2026-12-29)\nExplanation.\n'
+        status.check_record(base, base + note)
+        for text in ('## Status\nSuperseded\n', base.replace('Amendment 1 —', 'Amendment 1 — Edited'),
+                     base + note.replace('Explanation.', ''), base + note.replace('3 —', '1 —')):
+            with self.assertRaises(ValueError):
+                status.check_record(base, text)
+
+    def test_successor_number_and_path_must_match(self):
+        base = '## Status\nAccepted\n## Context\nExample.\n'
+        for path in ('template.md', '0041-wrong.md', '0001-self.md', '0001-missing.md'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                status.check_record(base, base.replace('Accepted', f'Superseded by [ADR-0001]({path})')
+                                    + '### Amendment 1 — Disclosure (2026-12-29)\nNote.',
+                                    'docs/decisions/0001-self.md', {'docs/decisions/0001-self.md'})
+
     def test_only_real_sections_count_at_acceptance(self):
-        decision = ('## Status\nAccepted\n## Decision Drivers\nA.\n## Considered Options\nB.\n'
+        decision = ('## Status\nAccepted\n**Date:** 2026-01-01\n**Accepted:** 2026-01-02\n'
+                    '**Deciders:** Team\n## Decision Drivers\nA.\n## Considered Options\nB.\n'
                     '## Decision\nC.\n## Context\nD.\n## Consequences\nE.\n')
         for previous in (None, '## Status\nProposed\n'):
             status.check_record(previous, decision)
+            for invalid in ('**Deciders:** Team', '**Date:** 2026-01-01', '**Accepted:** 2026-01-02'):
+                with self.assertRaises(ValueError):
+                    status.check_record(previous, decision.replace(invalid, ''))
+            with self.assertRaises(ValueError):
+                status.check_record(previous, decision.replace('## Decision Drivers', '> Delivered\n## Decision Drivers'))
             with self.assertRaisesRegex(ValueError, 'Context'):
                 status.check_record(previous, decision.replace('D.', ''))
             with self.assertRaisesRegex(ValueError, 'Context'):
                 status.check_record(previous, decision.replace('## Context', '~~~\n## Context\n~~~'))
+
+    def test_legacy_standalone_date_is_immutable(self):
+        base = next((ROOT / 'docs/decisions').glob('0015-*.md')).read_text()
+        with self.assertRaisesRegex(ValueError, 'standalone metadata'):
+            status.check_record(base, base.replace('2026-05-18', '2026-05-19')
+                                + '\n### Amendment 50 — Change (2026-12-29)\nExplanation.')
 
     def test_actual_cli_consumes_a_large_input_without_early_exit(self):
         source = '## Status\n> delivery banner\n\nAccepted\n## Context\n' + 'context\n' * 100000

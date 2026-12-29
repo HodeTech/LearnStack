@@ -98,11 +98,19 @@ def audit(root, files, *, whole_tree=False):
         text = source.read_text(encoding='utf-8', errors='replace')
         if whole_tree:
             for number, line in enumerate(text.splitlines(), 1):
-                if PRIVATE_USE.search(line):
+                if relative == 'docs/standards/13-documentation.md':
+                    for example in ('...', 'foo.md'):
+                        line = line.replace(f'`docs/analysis/{example}`', '')
+                if PRIVATE_USE.search(line) or re.search(r'docs/analysis/[\w.]', line):
                     problems.append(f'{relative}:{number}: private reference')
         for number, target in links(source, text, whole_tree):
             path, separator, fragment = target.partition('#')
             destination = resolve(root, source, unquote(path.split('?', 1)[0]))
+            if whole_tree and destination and destination.is_relative_to(root / 'docs' / 'analysis'):
+                problem = f'{relative}:{number}: private reference'
+                if problem not in problems:
+                    problems.append(problem)
+                continue
             if whole_tree and source.suffix == '.md' and destination is None:
                 problems.append(f'{relative}:{number}: missing link target {path}')
             # Partial fixture trees and non-Markdown destinations have no heading census.

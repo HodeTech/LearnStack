@@ -1370,8 +1370,21 @@ Accepted [ADR-0106](0106-subject-data-requests-authority-and-status.md), [ADR-01
 
 ## Amendment 20 — Onboarding audit composition (2026-12-29)
 
+> **Erratum — 2026-12-29.** The attribution rule below belongs to
+> [ADR-0033 Amendment 13](0033-audit-durability-model.md#amendment-13--operator-evidence-in-authorization-audit-composition-2026-11-19).
+> Amendment 14 concerns refusals. The Decision is unchanged.
+> Recorded in Amendment 21.
+
 For the operator onboarding branch named in
 [ADR-0102](0102-production-tenant-onboarding.md) § Carriers, see
 [ADR-0033 Amendment 14](0033-audit-durability-model.md). Apply its actor
 attribution to the tenant transaction. The platform-scope result method
 in Amendment 17 does not replace that path. The Decision is unchanged.
+
+## Amendment 21 — Operator attribution reference (2026-12-29)
+
+Amendment 20 cited the refusal rule for an admitted operation.
+ADR-0033 Amendment 13 specifies the null actor, closed reason,
+`metadata.operator` and target tenant transaction. Amendment 14
+excludes a durable row on authorization refusal. The erratum in
+Amendment 20 corrects that reference alone.
