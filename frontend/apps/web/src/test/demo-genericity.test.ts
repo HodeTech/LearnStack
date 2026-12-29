@@ -104,6 +104,7 @@ describe('P02d-7 exact demo identity boundary', () => {
       'frontend/apps/web/src/server/auth/retained-activity-html.ts',
       'frontend/apps/web/src/server/auth/invitation-html.ts',
       'frontend/apps/web/src/server/configured-public-client.ts',
+      'frontend/apps/web/src/server/bounded-response.ts',
       'frontend/apps/web/src/components/public/lesson.tsx',
       'frontend/apps/web/src/i18n/messages/en/public.json',
       'frontend/packages/sdk/src/server.ts',
