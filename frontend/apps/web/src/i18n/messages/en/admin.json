@@ -89,6 +89,9 @@
     "custom_fields": "Manage membership custom fields",
     "federation": "Manage institution single sign-on"
   },
+  "loading": {
+    "title": "Loading your account"
+  },
   "failure": {
     "title": "This view is unavailable",
     "denied": "This view is not available with your current account access.",
@@ -444,6 +447,7 @@
     "certificate_1": "Signing certificate in PEM format (manual entry)",
     "certificate_2": "Second signing certificate in PEM format (optional)",
     "client_id": "Client ID",
+    "authentication_hint": "Choose the method your identity provider expects. If you change it, enter a new client secret.",
     "client_authentication": "Client authentication",
     "client_secret_basic": "HTTP Basic",
     "client_secret_post": "Form post",

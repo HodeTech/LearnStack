@@ -3,6 +3,8 @@
 Thumbs.db
 
 # Editors
+.vs/
+.claude/worktrees/
 .idea/
 .vscode/*
 # Shared workspace recommendations + cross-language editor settings are

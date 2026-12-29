@@ -113,6 +113,7 @@ describe('native context page projection', () => {
     { items: [item], pageInfo, actorId },
     { items: [{ ...item, subjectKey: association.subjectKey }], pageInfo },
     { items: [{ ...item, tenantId: '00000000-0000-7000-8000-000000000002' }], pageInfo },
+    { items: [{ ...item, organizationId: '10000000-0000-4000-8000-000000000002' }], pageInfo },
     { items: [{ ...item, entryOrigin: 'https://institution.example.test/path' }], pageInfo },
     { items: [{ ...item, entryOrigin: 'https://user:pass@institution.example.test' }], pageInfo },
     { items: [{ ...item, canUseCurrentHost: 'true' }], pageInfo },

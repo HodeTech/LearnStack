@@ -50,8 +50,9 @@ try {
     join(frontendRoot, 'framework/next-response-cleanup/owner.mjs'),
     join(appRoot, 'src/server/auth/page-response.ts'),
   ].map((path) => ({ path, digest: sha(readFileSync(path)) }));
-} catch {
-  process.stderr.write('Framework bodyless proof failed: installation\n');
+} catch (error) {
+  const reason = error?.code ?? (error instanceof Error ? error.message : 'unknown');
+  process.stderr.write(`Framework bodyless proof failed: installation (${reason})\n`);
   process.exit(1);
 }
 

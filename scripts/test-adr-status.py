@@ -188,6 +188,7 @@ class LifecycleTests(unittest.TestCase):
                     self.assertEqual(1, refused.returncode)
                     self.assertIn('::error::ADR comparison base does not resolve.', refused.stdout)
             for event, values in (
+                    ('push', {'PUSH_BEFORE_SHA': '0' * 40}),
                     ('pull_request', {'PR_BASE_SHA': base}),
                     ('workflow_dispatch', {'MANUAL_BASE_REF': base})):
                 with self.subTest(event=event):

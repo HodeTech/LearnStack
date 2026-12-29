@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
+
+function encryptionRing() {
+  const ring = { active: 'local', keys: { local: randomBytes(32).toString('base64') } };
+  return "'" + JSON.stringify(ring) + "'";
+}
 
 export function developmentEnvironment(template) {
   const removal = randomBytes(32).toString('base64url');
@@ -11,10 +15,12 @@ export function developmentEnvironment(template) {
     ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', removal],
     ['AccountRemoval__ClientSecret', removal],
     ['DataExport__AuditWitnessKey', randomBytes(32).toString('base64')],
+    ['DataExport__KeyRing', encryptionRing()],
+    ['InvitationEmail__KeyRing', encryptionRing()],
   ]) {
-    const assignment = new RegExp('^' + key + '=([^\\r\\n]*)$', 'gm');
+    const assignment = new RegExp('^[ \\t]*(?:export[ \\t]+)?' + key + '[ \\t]*=.*$', 'gm');
     const matches = [...source.matchAll(assignment)];
-    if (matches.length !== 1 || matches[0][1] !== '')
+    if (matches.length !== 1 || matches[0][0] !== key + '=')
       throw new Error('Development configuration requires one blank template field for ' + key);
     source = source.replace(assignment, key + '=' + secret);
   }
@@ -32,7 +38,7 @@ export function createDevelopmentEnvironment(file, template, preflight) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   // make seed can materialize the default file before the seed owner starts.
   // Qualify that exact candidate without adding API dependencies to make install.
   let preflight;

@@ -1,6 +1,4 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { composeSelection } from './compose.mjs';
 import { DemoCommandError, DemoProcesses } from './demo-process.mjs';
 import { boundedBody } from './demo-http.mjs';
@@ -82,7 +80,7 @@ export async function waitCompose(selected, processes, signal, postgresOnly = fa
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const controller = new AbortController();
   const processes = new DemoProcesses(controller.signal);
   for (const name of ['SIGINT', 'SIGTERM']) process.on(name, () => controller.abort());

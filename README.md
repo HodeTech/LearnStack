@@ -58,7 +58,7 @@ and web app locally and prints working links to the demo pages.
 
 ### 1. Prepare the tools
 
-Install Docker with **Compose V2**, Git, Make, Bash, Python 3, curl, OpenSSL and
+Install Docker with **Compose 2.24.4 or newer**, Git, Make, Bash, Python 3, curl, OpenSSL and
 [mkcert](https://github.com/FiloSottile/mkcert).
 
 | Tool | Repository requirement |
@@ -189,9 +189,17 @@ run `make demo DEMO_MODE=ci` from the root.
 
 ### Everyday commands
 
+On a fresh checkout, `make install` also creates a private root `.env`.
+It generates the account removal credential, audit witness key and separate
+encryption keys for exports and invitations. Development invitation mail goes
+to local Mailpit. Preserve existing files and keys. For an older checkout,
+follow the [configuration guide](.claude/skills/local-dev-setup/SKILL.md)
+before starting the API.
+
 | Command | Purpose |
 |---|---|
 | `make help` | List available tasks. |
+| `make install` | Restore local .NET tools, backend dependencies and frontend packages, then use the repository hooks. |
 | `make hooks` | Install the optional repository Git hooks. |
 | `make demo` | Build/start the seeded production sites; Ctrl+C preserves local data. |
 | `make dev` | Start the default local infrastructure. |

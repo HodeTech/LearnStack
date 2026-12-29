@@ -12,9 +12,8 @@
 # admin password, LiveKit dev key, …) are filtered out by:
 #   1. `detection.entropy.threshold: 4.2` — short low-entropy literals like
 #      `admin-dev-secret` / `demo-dev-secret` fall below the threshold.
-#   2. `.leakwatchignore` — env templates and dev-only config files
-#      (LiveKit's 32-byte padded secret, Coturn's user/pass, the SeaweedFS
-#      S3 identity JSON) are excluded by path.
+#   2. `.leakwatchignore` — only the root .env.example development template
+#      with local database connection strings is excluded by path.
 #   3. Inline `# leakwatch:ignore` comments where a single high-entropy
 #      literal must stay in an otherwise-scanned file.
 #

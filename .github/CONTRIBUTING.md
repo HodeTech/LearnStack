@@ -202,9 +202,9 @@ pass runs locally. There is no separate `make secret-scan` target.
 The **commit-msg** hook (same activation) checks the subject against
 [Git Workflow § Commits](../docs/standards/14-git-workflow.md#commits): Conventional
 Commits shape and 72 characters, judged on the subject git will store. CI's `meta` job
-runs the **same hook** on every commit of a pull request, so the point is not a second
-rule but where the failure lands: CI catches a bad subject after a push, and a subject is
-only fixable by rewriting history; locally it is a retry. A merge is skipped, and git's
+runs the **same hook** on pull requests and pushes to main. The push check also
+covers the final squash subject. Run `make test-scripts` for the demo and
+seed tooling controls before pushing. A merge is skipped, and git's
 autosquash markers (`fixup!`, `squash!`, `amend!`) pass locally so a fixup workflow works
 — CI refuses them, so squash before review. Git's own `Revert "…"` subject is refused
 everywhere; § Reverts says what a revert's subject is. The `ADR:` and `Module:` trailers
@@ -249,8 +249,8 @@ If Leakwatch flags an intentional dev credential, prefer:
 1. **Inline ignore** at the literal — `# leakwatch:ignore` (or
    `# leakwatch:ignore:<detector-id>` for a targeted skip) at the end
    of the line carrying the dev credential. Lowest blast radius.
-2. **`.leakwatchignore`** path entry — for whole files where every
-   value is dev-only (env templates, the LiveKit / Coturn confs).
+2. **`.leakwatchignore`** path entry — reserved for the root development
+   template. Service configs and their READMEs remain in scope.
 3. **`.leakwatch.yaml` config tweak** — last resort; document the why.
 
 ## Never

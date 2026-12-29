@@ -54,6 +54,10 @@ The catch-all sends requests to the backend's JWT owner. Phase 11
 qualifies route-level OIDC against the `learnstack` Keycloak realm before
 activation. The scaffold contains no route-level OIDC configuration.
 
+The three routes share an explicit CORS allowlist for the local HTTPS web
+listener and the public and management demo origins. Credentialed CORS is
+disabled. Browser preflight is separate from backend authentication.
+
 ## Upstream addressing — `host.docker.internal:5080`
 
 The .NET API host runs **outside the container network** during active

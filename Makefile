@@ -61,7 +61,7 @@ public-env: .env ## Generate the private local renderer secret (no hosts/trust e
 	(cd frontend && pnpm --filter @learnstack/web build:ingress)
 	node scripts/public-local.mjs prepare
 
-public-api: ## Start the loopback API with the paired trusted-hop configuration.
+public-api: .env ## Start the loopback API with the paired trusted-hop configuration.
 	(cd frontend && pnpm --filter @learnstack/web build:ingress)
 	node scripts/public-local.mjs api
 
@@ -146,7 +146,11 @@ sdk: ## Regenerate @learnstack/sdk types from the committed v1 snapshot.
                 # prerequisites would start together, and the first thing to fail would be
                 # a restore racing the build that needs it.
 
-test: install test-backend test-frontend ## Run all test suites (backend + frontend).
+test: install test-backend test-frontend test-scripts ## Run backend, frontend and local tooling tests.
+
+.PHONY: test-scripts
+test-scripts: ## Check demo setup, connection-string handling and seed administration.
+	node --test scripts/demo-database.test.mjs scripts/demo-dotnet-owner.test.mjs scripts/seed-admin-origins.test.mjs scripts/local-tooling.test.mjs
 	@# `install` first, and it is not belt and braces: on a clean checkout
 	@# `test-frontend` runs vitest out of `frontend/apps/web/node_modules`, which does
 	@# not exist until `pnpm install` has run — the failure is a missing binary rather
@@ -220,21 +224,22 @@ wait-postgres: ## Wait for the selected stack's PostgreSQL before migrations.
 
 # ─── Seed ─────────────────────────────────────────────────────────────────
 .PHONY: seed seed-config seed-admin-origins
-seed-config: export LEARNSTACK_SEED_PREFLIGHT = 1
-seed-config: .env
+seed seed-admin-origins seed-config: export LEARNSTACK_SEED_PREFLIGHT = 1
+seed-config: .env ## Validate the selected seed configuration without starting services.
 	./scripts/seed.sh --validate-config
 
-seed: seed-config ## Start the selected stack, migrate, and converge application data and the development realm.
+seed: .env ## Start the selected stack, migrate, and converge application data and the development realm.
 	@# The Node owner runs dev/wait/migrate with a credential allowlist. Making
 	@# them prerequisites here would leak inherited Keycloak secrets into EF.
 	./scripts/seed.sh
 
-seed-admin-origins: seed-config ## Explicitly adopt the two fixed administration hosts after verified warm seed.
+seed-admin-origins: .env ## Explicitly adopt the two fixed administration hosts after verified warm seed.
 	./scripts/seed.sh --adopt-admin-origins
 
 # ─── Bootstrap ────────────────────────────────────────────────────────────
 .PHONY: install
-install: .env hooks ## Restore backend NuGet + frontend pnpm deps + activate git hooks.
+install: .env hooks ## Restore .NET tools, NuGet and frontend packages and activate git hooks.
+	dotnet tool restore
 	(cd backend && dotnet restore LearnStack.slnx)
 	node frontend/scripts/install-frontend.mjs
 

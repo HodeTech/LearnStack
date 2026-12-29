@@ -33,6 +33,7 @@ import type {
   ProviderIdentity,
   ProviderPurpose,
 } from './provider.js';
+import type { NativeReturnPath } from './session-path.js';
 import type { SessionProjection } from './session-projection.js';
 export type { SessionProjection } from './session-projection.js';
 
@@ -97,23 +98,7 @@ export type AccountWitness = Readonly<{
 }>;
 export type AccountBinding = NativeBinding;
 export type PublishedSessionIdentity = Readonly<NativeScope & { actorId: string }>;
-export type NativeReturnPath =
-  | '/'
-  | '/studio'
-  | '/studio/members'
-  | `/studio/members/${string}`
-  | '/studio/invitations'
-  | `/studio/invitations/${string}`
-  | '/studio/invitation-policy'
-  | '/studio/federation'
-  | '/studio/data-requests'
-  | `/studio/data-requests/${string}`
-  | '/studio/custom-fields'
-  | `/studio/custom-fields/${string}`
-  | '/studio/roles'
-  | `/studio/roles/${string}`
-  | '/portal'
-  | '/portal/profile';
+export type { NativeReturnPath } from './session-path.js';
 export type EntryProjection = Readonly<{
   state: 'entry';
   displayLabel: string | null;

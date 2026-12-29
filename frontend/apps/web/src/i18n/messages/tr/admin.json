@@ -89,6 +89,9 @@
     "custom_fields": "Üyelik özel alanlarını yönet",
     "federation": "Kurum çoklu oturum açmasını yönetme"
   },
+  "loading": {
+    "title": "Hesabınız yükleniyor"
+  },
   "failure": {
     "title": "Bu görünüm kullanılamıyor",
     "denied": "Bu görünüm mevcut hesap erişiminizle kullanılamıyor.",
@@ -444,6 +447,7 @@
     "certificate_1": "PEM biçiminde imzalama sertifikası (elle giriş)",
     "certificate_2": "PEM biçiminde ikinci imzalama sertifikası (isteğe bağlı)",
     "client_id": "İstemci kimliği",
+    "authentication_hint": "Kimlik sağlayıcınızın beklediği yöntemi seçin. Yöntemi değiştirirseniz yeni bir istemci gizli anahtarı girin.",
     "client_authentication": "İstemci kimlik doğrulaması",
     "client_secret_basic": "HTTP Basic",
     "client_secret_post": "Form gönderimi",

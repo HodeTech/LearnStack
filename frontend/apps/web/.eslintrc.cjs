@@ -1,7 +1,6 @@
-// TODO(2026-05-19, @platform, phase-02a): migrate to ESLint flat config
-// (`eslint.config.mjs`). `next lint` is deprecated in Next 15.5+ and removed
-// in Next 16 — the codemod is `npx @next/codemod@canary next-lint-to-eslint-cli .`
-// Flat config also lets us reference shared presets without `require.resolve`.
+// TODO(2026-12-29, @platform): migrate the shared preset, web lint CLI and
+// lint-rule fixtures to flat config with the Next 16 upgrade. Preserve all
+// blocking accessibility, import and transport controls when dropping next lint.
 
 // `require.resolve` is needed because legacy `.eslintrc.cjs` extends resolution
 // only handles bare package names + the `eslint-config-*` convention; subpath

@@ -20,22 +20,11 @@ export type InvitationPage = components['schemas']['InvitationPage'];
 export type InvitableRoles = components['schemas']['InvitableRoleDirectory'];
 export type InvitationPolicy = components['schemas']['InvitationPolicyResponse'];
 
-export type AdministrationError =
-  | Exclude<AppError, { code: 'concurrency_conflict' }>
-  | {
-      readonly code: 'concurrency_conflict';
-      readonly latestVersion?: string;
-    };
+export type AdministrationError = AppError;
 
-/** Aggregate versions never pass through a JavaScript number, including error hints. */
+/** Aggregate versions never pass through a JavaScript number, including write preconditions. */
 export type AdministrationResult<T, Status extends 200 | 201 | 202 = 200> =
-  | Exclude<ApiResult<T>, { kind: 'success' } | { kind: 'api-error' }>
-  | {
-      readonly kind: 'api-error';
-      readonly status: number;
-      readonly error: AdministrationError;
-      readonly problem: Extract<ApiResult<T>, { kind: 'api-error' }>['problem'];
-    }
+  | Exclude<ApiResult<T>, { kind: 'success' }>
   | {
       readonly kind: 'success';
       readonly status: Status;

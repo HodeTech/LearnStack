@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { randomUUID } from 'node:crypto';
-import { developmentSeederRuntimeEnvironment, publicSeederEnvironment } from './demo-database.mjs';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
+import { developmentEnvironment } from './development-env.mjs';
+import { publicApiEnvironment } from './public-runtime.mjs';
+import { auditWitnessEnvironment, developmentSeederRuntimeEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 
 // Per-run synthetic credentials exercise byte-preserving runtime transport;
 // they are never usable against a database or published as a credential fixture.
@@ -68,3 +76,87 @@ for (const key of Object.keys(selected)) {
     assert.throws(() => developmentSeederRuntimeEnvironment(missing, hostileAmbient));
   });
 }
+
+const template = new URL('../.env.example', import.meta.url);
+const randomKey = () => randomBytes(32).toString('base64');
+const ring = keys => JSON.stringify({ active: 'active', keys });
+
+test('a symlinked environment CLI creates private local API settings once and leaves existing custody untouched', t => {
+  const root = mkdtempSync(join(tmpdir(), 'learnstack-development-env-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  copyFileSync(template, join(root, '.env.example'));
+  const file = join(root, '.env');
+  const alias = join(root, 'create.mjs');
+  symlinkSync(fileURLToPath(new URL('./development-env.mjs', import.meta.url)), alias);
+  const run = () => {
+    const result = spawnSync(process.execPath, [alias], { cwd: root, env: {}, encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout + result.stderr, '');
+  };
+  run();
+  const source = readFileSync(file, 'utf8');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const values = parseEnv(source);
+  const witness = auditWitnessEnvironment(source, values, {});
+  const api = publicApiEnvironment(values, { apiOrigin: values.LEARNSTACK_PUBLIC_API_ORIGIN, secret: randomUUID() }, {});
+  assert.ok(api.DataExport__AuditWitnessKey === witness.DataExport__AuditWitnessKey);
+  const distinct = new Set([witness.DataExport__AuditWitnessKey]);
+  const next = parseEnv(developmentEnvironment(readFileSync(template, 'utf8')));
+  for (const key of ['DataExport__KeyRing', 'InvitationEmail__KeyRing']) {
+    assert.ok(values[key] && values[key] === api[key] && values[key] !== next[key]);
+    const { active, keys } = JSON.parse(api[key]);
+    const bytes = Buffer.from(keys[active], 'base64');
+    assert.equal(bytes.length, 32);
+    distinct.add(bytes.toString('base64'));
+    assert.equal(developmentSeederRuntimeEnvironment(values, values)[key], undefined);
+    assert.equal(witness[key], undefined);
+  }
+  assert.equal(distinct.size, 3);
+  assert.equal(api.InvitationEmail__Smtp__Host, '127.0.0.1');
+  assert.equal(api.InvitationEmail__Smtp__Port, '1025');
+  assert.equal(api.InvitationEmail__Smtp__Tls, 'DevelopmentPlaintext');
+  assert.equal(api.InvitationEmail__Smtp__Username, undefined);
+  assert.equal(api.InvitationEmail__Smtp__Password, undefined);
+  assert.equal(api.Identity__SelfBootstrap__Enabled, undefined);
+  assert.equal(api.Identity__NativeSession__CurrentSecret, undefined);
+  run();
+  assert.ok(source === readFileSync(file, 'utf8'));
+});
+
+test('a signing key remains separate from active and retained keys in both encryption rings', () => {
+  const signing = randomKey();
+  const first = randomKey();
+  const second = randomKey();
+  const valid = ring({ active: first, previous: second });
+  const alternate = ring({ active: randomKey() });
+  assert.ok(validAuditWitnessKey(signing, valid, alternate));
+  const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const equivalent = signing.slice(0, -2) + labels[labels.indexOf(signing.at(-2)) + 1] + '=';
+  for (const invalid of [
+    ring({ active: signing }), ring({ active: first, old: equivalent }), ring({ active: first, old: signing }),
+    ring({ active: first, old: first }), ring({ active: first, 'bad key': second }),
+    valid.replace('"active":', '"active":"other","active":'), valid.replace('{"active"', '{"extra":true,"active"'),
+    ring({ active: first, one: second, two: randomKey(), three: randomKey(), four: randomKey() }),
+    ring({ active: first.substring(1) }), JSON.stringify({ keys: { active: first } }),
+    ring({ inactive: first }), '{' + signing,
+  ]) {
+    assert.equal(validAuditWitnessKey(signing, invalid, alternate), false);
+    assert.equal(validAuditWitnessKey(signing, alternate, invalid), false);
+  }
+  assert.equal(validAuditWitnessKey(signing, valid, ring({ active: second })), false);
+  const source = 'DataExport__AuditWitnessKey=' + signing + '\nDataExport__KeyRing=' + valid;
+  const unsafe = ring({ active: randomKey(), retired: signing });
+  for (const [ambient, web] of [[{ InvitationEmail__KeyRing: unsafe }, ''], [{}, 'InvitationEmail__KeyRing=' + unsafe]])
+    assert.throws(() => auditWitnessEnvironment(source, parseEnv(source), ambient, web),
+      error => !error.message.includes(signing));
+});
+
+test('ambiguous and nonempty ring template fields fail closed without exposing private values', () => {
+  const source = readFileSync(template, 'utf8');
+  const canary = randomKey();
+  for (const key of ['DataExport__KeyRing', 'InvitationEmail__KeyRing']) {
+    for (const invalid of [source.replace(key + '=\n', ''), source.replace(key + '=\n', key + '=' + canary + '\n'),
+      source + '\nexport ' + key + '=' + canary])
+      assert.throws(() => developmentEnvironment(invalid), error => !error.message.includes(canary));
+  }
+});

@@ -70,7 +70,8 @@ try {
     join(sdkCopy, 'package.json'),
     JSON.stringify({
       type: 'module',
-      exports: { './administration-server': './administration-server.js' },
+      exports: { '.': './index.js', './administration-server': './administration-server.js' },
+      imports: { '#server-only': './server-marker.js' },
     }),
   );
   for (const name of readdirSync(sdk)) {

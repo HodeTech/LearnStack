@@ -19,12 +19,12 @@ if ! command -v node >/dev/null 2>&1; then
     echo "seed: node is required and was not found on PATH." >&2
     exit 1
 fi
-# The selected private source must be complete before readiness, builds, migration
-# or public-local preparation. Never copy a missing secret into an older file.
-node scripts/seed.mjs --validate-config
-if [[ "${1:-}" == "--validate-config" ]]; then exit 0; fi
+# The Node seed owner validates its own selected configuration before any work.
+# Only standalone validation or missing prerequisites need a validation-only run.
+if [[ "${1:-}" == "--validate-config" ]]; then exec node scripts/seed.mjs "$@"; fi
 for _dep in docker dotnet; do
     if ! command -v "$_dep" >/dev/null 2>&1; then
+        node scripts/seed.mjs --validate-config
         echo "seed: required tooling was not found on PATH." >&2
         exit 1
     fi

@@ -1,5 +1,4 @@
 // Builtins only: this module runs before application, SDK or framework code.
-import { isUtf8 } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -11,6 +10,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -28,6 +28,9 @@ import {
   runFrameworkProcessFamily,
 } from './framework-process-family.mjs';
 
+import { pnpmPatchHash } from './next-response-patch/patch-hash.mjs';
+
+export { pnpmPatchHash };
 export const FRAMEWORK_FORMAT = 1;
 export const FRAMEWORK_FRONTEND_ROOT = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const CENSUS = 'framework/next-response-cleanup/census.json';
@@ -222,7 +225,18 @@ function canonicalPath(root, path) {
     refuse('subject_path');
   return full;
 }
-function regularBytes(path, maximum = 128 * 1024 * 1024) {
+function readRegularFile(descriptor, size, scratch) {
+  if (!scratch || size > scratch.length) return readFileSync(descriptor);
+  let offset = 0;
+  while (offset < size) {
+    const length = readSync(descriptor, scratch, offset, size - offset);
+    if (!length) refuse('subject_changed');
+    offset += length;
+  }
+  return scratch.subarray(0, size);
+}
+
+function regularBytes(path, maximum = 128 * 1024 * 1024, scratch) {
   let descriptor;
   try {
     // O_NOFOLLOW is not portable to every supported Windows surface; the lstat
@@ -239,7 +253,7 @@ function regularBytes(path, maximum = 128 * 1024 * 1024) {
       opened.size !== before.size
     )
       refuse('subject_file');
-    const bytes = readFileSync(descriptor);
+    const bytes = readRegularFile(descriptor, opened.size, scratch);
     const after = fstatSync(descriptor);
     if (
       after.size !== bytes.length ||
@@ -299,31 +313,6 @@ function assertNode(tuple) {
     refuse('node_version');
 }
 
-// pnpm 9.12.3's patch identity is base32(MD5(normalized UTF-8)). SHA-256
-// independently authenticates the carrier; the MD5 value is only a lock key.
-export function pnpmPatchHash(text) {
-  // Valid UTF-8 without CR survives decode/normalize/re-encode byte-for-byte.
-  // Keep malformed UTF-8 and every CR on the original normalization path.
-  const normalized =
-    Buffer.isBuffer(text) && isUtf8(text) && !text.includes(13)
-      ? text
-      : (Buffer.isBuffer(text) ? text.toString('utf8') : text).replaceAll('\r\n', '\n');
-  const bytes = createHash('md5').update(normalized).digest();
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
-  let buffer = 0;
-  let bits = 0;
-  let output = '';
-  for (const byte of bytes) {
-    buffer = (buffer << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      bits -= 5;
-      output += alphabet[(buffer >>> bits) & 31];
-    }
-  }
-  if (bits) output += alphabet[(buffer << (5 - bits)) & 31];
-  return output;
-}
 function lockPatch(lock, key) {
   // A deliberately closed parser for pnpm 9's generated two-field top-level
   // patch block, rather than loading a dependency before admission.
@@ -618,12 +607,16 @@ function distributionPaths(root) {
   visit(root, '');
   return result.sort();
 }
-function subjectFiles(root, { extensions, exclude = [], privateEnvironment = false } = {}) {
-  const result = [];
+function visitSubjectFiles(
+  root,
+  { extensions, exclude = [], privateEnvironment = false },
+  inspect,
+  ordered = true,
+) {
   function visit(directory, prefix) {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
-      a.name.localeCompare(b.name, 'en'),
-    )) {
+    const entries = readdirSync(directory, { withFileTypes: true });
+    if (ordered) entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    for (const entry of entries) {
       const name = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (privateEnvironment && PRIVATE_ENVIRONMENT_SOURCE.test(name)) {
         // A normal module import can load even .env.local as code. Reserve
@@ -637,12 +630,18 @@ function subjectFiles(root, { extensions, exclude = [], privateEnvironment = fal
       if (entry.isSymbolicLink()) refuse('graph_alias');
       if (entry.isDirectory()) visit(path, name);
       else if (entry.isFile() && (!extensions || extensions.test(name))) {
-        const bytes = regularBytes(path);
-        result.push({ path: name, bytes: bytes.length, sha256: sha256(bytes) });
+        inspect(path, name);
       } else if (!entry.isFile()) refuse('graph_file');
     }
   }
   if (existsSync(root)) visit(root, '');
+}
+function subjectFiles(root, options = {}) {
+  const result = [];
+  visitSubjectFiles(root, options, (path, name) => {
+    const bytes = regularBytes(path);
+    result.push({ path: name, bytes: bytes.length, sha256: sha256(bytes) });
+  });
   return result;
 }
 function prefixed(prefix, values) {
@@ -1098,9 +1097,16 @@ function resourceLease(root, record, shared) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
       }
     }
+    // Preserve evidence for manual owner-loss recovery. A PID alone never
+    // permits stealing a gate, including one interrupted before this write.
+    const owner = join(gate, 'owner.json');
+    const evidence = Buffer.from(canonical({ ...record, pid: process.pid }) + '\n');
+    writeFileSync(owner, evidence, { mode: 0o600, flag: 'wx' });
     try {
       return action();
     } finally {
+      if (!ownerBytes(owner).equals(evidence)) refuse('owner_changed');
+      unlinkSync(owner);
       rmdirSync(gate);
     }
   }
@@ -1432,35 +1438,65 @@ export function verifyFrameworkDevelopment(options = {}) {
 // The native response fence reads only restart-critical project inputs. Actual
 // framework subjects and the broader producer graph are verified per compiler,
 // not scanned per HTTP request. Dependencies remain owned/immutable meanwhile.
-export function frameworkDevelopmentRestartGraph(identity) {
-  assertLocalEnvironmentKeys(identity.appRoot);
-  assertQualifiedConfiguration(identity.appRoot, jsonFile(join(identity.appRoot, 'package.json')));
-  assertQualifiedRouteLayout(identity.appRoot, { sourceRequired: true });
-  const result = [];
-  result.push(
-    ...prefixed(
-      'app/scripts',
-      subjectFiles(join(identity.appRoot, 'scripts'), { extensions: CODE_EXTENSIONS }),
-    ),
-    ...prefixed(
-      'workspace/scripts',
-      subjectFiles(join(identity.frontendRoot, 'scripts'), { extensions: CODE_EXTENSIONS }),
-    ),
-  );
-  for (const file of APP_CONFIG_FILES) result.push(...inputFile('app', identity.appRoot, file));
-  for (const file of OPTIONAL_APP_CONFIG_FILES)
-    result.push(...inputFile('app', identity.appRoot, file, true));
-  result.push(
-    ...prefixed(
-      'app/src/server',
-      subjectFiles(join(identity.appRoot, 'src/server'), { privateEnvironment: true }),
-    ),
-  );
-  const sdk = packageRoot(identity.appRoot, '@learnstack/sdk');
-  result.push(...prefixed('sdk/src', subjectFiles(join(sdk, 'src'))));
+function visitRestartInputs(identity, inspect) {
+  const { appRoot, frontendRoot } = identity;
+  assertLocalEnvironmentKeys(appRoot);
+  assertQualifiedConfiguration(appRoot, jsonFile(join(appRoot, 'package.json')));
+  assertQualifiedRouteLayout(appRoot, { sourceRequired: true });
+  function tree(prefix, root, options) {
+    visitSubjectFiles(root, options, (path, name) => inspect(path, prefix + '/' + name), false);
+  }
+  tree('app/scripts', join(appRoot, 'scripts'), { extensions: CODE_EXTENSIONS });
+  tree('workspace/scripts', join(frontendRoot, 'scripts'), { extensions: CODE_EXTENSIONS });
+  for (const file of APP_CONFIG_FILES) inspect(join(appRoot, file), 'app/' + file);
+  for (const file of OPTIONAL_APP_CONFIG_FILES) {
+    const path = join(appRoot, file);
+    if (existsSync(path)) inspect(path, 'app/' + file);
+  }
+  tree('app/src/server', join(appRoot, 'src/server'), { privateEnvironment: true });
+  const sdk = packageRoot(appRoot, '@learnstack/sdk');
+  tree('sdk/src', join(sdk, 'src'), {});
   for (const file of ['package.json', 'pnpm-lock.yaml', '.npmrc'])
-    result.push(...inputFile('workspace', identity.frontendRoot, file));
+    inspect(join(frontendRoot, file), 'workspace/' + file);
+}
+
+export function frameworkDevelopmentRestartGraph(identity) {
+  const result = [];
+  visitRestartInputs(identity, (path, name) => {
+    const bytes = regularBytes(path);
+    result.push({ path: name, bytes: bytes.length, sha256: sha256(bytes) });
+  });
   return result.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+}
+
+// One private baseline for the development runtime, never a request cache.
+// Every write still checks membership and reads the actual file bytes. Reuse
+// a bounded scratch buffer, compare directly, and hash only overflow subjects.
+export function createFrameworkRestartGuard(identity) {
+  const baseline = new Map();
+  let remaining = 16 * 1024 * 1024;
+  let largest = 0;
+  visitRestartInputs(identity, (path) => {
+    const bytes = regularBytes(path);
+    if (bytes.length <= remaining) {
+      baseline.set(path, bytes);
+      remaining -= bytes.length;
+    } else baseline.set(path, sha256(bytes));
+    largest = Math.max(largest, bytes.length);
+  });
+  const scratch = Buffer.allocUnsafe(Math.min(largest, 1024 * 1024));
+  return () => {
+    let count = 0;
+    visitRestartInputs(identity, (path) => {
+      const expected = baseline.get(path);
+      if (expected === undefined) refuse('development_compiler');
+      const bytes = regularBytes(path, undefined, scratch);
+      if (typeof expected === 'string' ? sha256(bytes) !== expected : !bytes.equals(expected))
+        refuse('development_compiler');
+      count++;
+    });
+    if (count !== baseline.size) refuse('development_compiler');
+  };
 }
 
 // This is the only manifest producer. It always claims/cleans output and awaits

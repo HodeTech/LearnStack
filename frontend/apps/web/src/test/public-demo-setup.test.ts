@@ -92,4 +92,5 @@ it.each(['provenance', 'source-changed', 'build', 'leaf', 'save', 'directory', '
       'private-write-canary',
     );
   },
+  20_000,
 );

@@ -36,7 +36,7 @@
 > **Packet 5 — Live media ✅**
 > LiveKit OSS v1.8.0 + Coturn 4.6 in dev compose with the dev key/secret pair
 > the eventual `ILiveClassProvider` adapter (Phase 08c) will sign tokens with.
-> Configs at `infra/livekit/livekit.yaml` and `infra/coturn/turnserver.conf`.
+> [Current media configuration](../../infra/compose/README.md#live-media-phase-01-packet-5).
 >
 > **Packet 6 — Eventing + secrets + gateway ✅**
 > Kafka 7.8 in KRaft mode (no ZooKeeper) + kafka-ui, Vault 1.18 in `-dev` mode,

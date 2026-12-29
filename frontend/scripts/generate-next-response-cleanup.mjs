@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { decode } from '@jridgewell/sourcemap-codec';
+import { pnpmPatchHash } from './next-response-patch/patch-hash.mjs';
 import { editMap, startsOf, position } from './next-response-patch/map-editor.mjs';
 import { transformJavascript, parseJavascript } from './next-response-patch/transform.mjs';
 
@@ -26,24 +27,6 @@ async function regularBytes(path, maxBytes = 12 * 1024 * 1024) {
     `unqualified input: ${path}`,
   );
   return readFile(path);
-}
-
-function patchHash(text) {
-  const bytes = createHash('md5').update(text.replaceAll('\r\n', '\n')).digest();
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
-  let bits = 0,
-    value = 0,
-    result = '';
-  for (const byte of bytes) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      result += alphabet[(value >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-  }
-  if (bits) result += alphabet[(value << (5 - bits)) & 31];
-  return result;
 }
 
 async function writeSubject(root, path, bytes) {
@@ -314,6 +297,7 @@ export async function generateNextResponseCleanup({ packageRoot, outputRoot }) {
     'scripts/generate-next-response-cleanup.mjs',
     'scripts/next-response-patch/transform.mjs',
     'scripts/next-response-patch/map-editor.mjs',
+    'scripts/next-response-patch/patch-hash.mjs',
     `${framework}/owner.mjs`,
     `${framework}/originals.json`,
     `${framework}/pnpm.json`,
@@ -336,7 +320,7 @@ export async function generateNextResponseCleanup({ packageRoot, outputRoot }) {
     patch: {
       path: 'patches/next@15.5.28.patch',
       sha256: sha(normalized),
-      pnpmHash: patchHash(normalized),
+      pnpmHash: pnpmPatchHash(normalized),
     },
     files: files.sort((a, b) => a.path.localeCompare(b.path)),
     absentPaths: absentPaths.sort(),

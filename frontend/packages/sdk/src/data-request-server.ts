@@ -37,75 +37,16 @@ import {
   subjectDataRequest,
   subjectDataRequestPage,
 } from './data-request-policy.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 export type * from './data-request-contract.js';
 
 const own = '/api/v1/identity/me/data-requests';
 const entry = '/api/v1/identity/data-request-entry';
 const administered = '/api/v1/identity/data-requests';
-const maximumBody = 256 * 1024;
 // The list contract admits 100 receipts. Each administrative receipt can carry
 // 256 UUIDs, 32 artifact truncations and the full retained-count vocabulary.
 const maximumReceiptPageBody = 2 * 1024 * 1024;
-
-class BodyLimit extends Error {
-  constructor() {
-    super('Data request response refused');
-  }
-}
-/**
- * Reads one bounded UTF-8 body and zeroes every byte buffer it holds, because a chunk body is decrypted plaintext.
- * That covers this reader's own buffers only: the transport's buffers are the transport's to clear, and the decoded
- * text and the parsed strings (the chunk's base64 included) cannot be cleared, so this is best effort. A failure to
- * decode or parse is a `SyntaxError`; a failure of the body stream itself propagates as it is.
- */
-async function read(response: Response, bodyLimit: number, signal?: AbortSignal): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new SyntaxError('Data request response refused');
-  let cancelling: Promise<void> | undefined;
-  const cancel = () => {
-    cancelling ??= reader.cancel().catch(() => undefined);
-  };
-  signal?.addEventListener('abort', cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let bytes: Uint8Array | undefined;
-  let size = 0;
-  try {
-    if (signal?.aborted) cancel();
-    for (;;) {
-      const chunk = await reader.read();
-      if (signal?.aborted) {
-        chunk.value?.fill(0);
-        throw new DOMException('Cancelled', 'AbortError');
-      }
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > bodyLimit) {
-        chunk.value.fill(0);
-        cancel();
-        throw new BodyLimit();
-      }
-      chunks.push(chunk.value);
-    }
-    bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
-    } catch {
-      throw new SyntaxError('Data request response refused');
-    }
-  } finally {
-    bytes?.fill(0);
-    for (const chunk of chunks) chunk.fill(0);
-    signal?.removeEventListener('abort', cancel);
-    if (cancelling) await cancelling;
-    reader.releaseLock();
-  }
-}
 
 type Plan = Readonly<{
   path: string | undefined;
@@ -168,32 +109,13 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
     } catch {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
-    if (response.status !== expected && response.status < 400) {
-      await response.body?.cancel().catch(() => undefined);
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let value: unknown;
-    try {
-      value = await read(
-        response,
-        response.status === expected ? (plan.bodyLimit ?? maximumBody) : maximumBody,
-        signal,
-      );
-    } catch (error) {
-      if (signal?.aborted) return { kind: 'cancelled' };
-      if (error instanceof BodyLimit)
-        return {
-          kind: 'invalid-response',
-          reason: response.status === expected ? 'invalid-success' : 'invalid-problem',
-        };
-      // Only a body that arrived and does not decode is malformed; a body that broke off is the transport's failure.
-      if (error instanceof SyntaxError)
-        return { kind: 'invalid-response', reason: 'malformed-json' };
-      return { kind: 'transport-error' };
-    }
+    const result = await readJsonResponse(response, expected, signal, {
+      successBytes: plan.bodyLimit,
+      clearChunks: true,
+    });
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const value = result.value;
     if (response.status !== expected) {
       const problem = parseProblem(value, response.status);
       if (!problem) return { kind: 'invalid-response', reason: 'invalid-problem' };
@@ -202,15 +124,13 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
         kind: 'api-error',
         status: response.status,
         problem,
-        error: error.code === 'concurrency_conflict' ? { code: 'concurrency_conflict' } : error,
+        error,
       };
     }
     const etag = response.headers.get('ETag');
     const location = response.headers.get('Location');
     const replayed = response.headers.get('Idempotency-Replayed');
     if (
-      response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-        'application/json' ||
       response.headers.get('Cache-Control') !== 'no-store' ||
       !valid(value) ||
       !object(value) ||

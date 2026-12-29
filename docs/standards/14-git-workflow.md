@@ -50,8 +50,8 @@ The rest of the grammar:
   bytes. End the subject with a blank line, or a second line joins it.
 
 One script enforces all of it. The `commit-msg` hook runs on every local commit, and
-CI's commit-hygiene step runs the **same hook** on every commit of a pull request, so the
-two cannot reach different verdicts; [`Commit_Subject_Grammar_Is_Stated_Once`](21-architecture-tests-catalogue.md#commit_subject_grammar_is_stated_once)
+CI runs the **same hook** on every non-merge commit in the pull request and
+on each push to main, including the squash commit. [`Commit_Subject_Grammar_Is_Stated_Once`](21-architecture-tests-catalogue.md#commit_subject_grammar_is_stated_once)
 fails the build if CI stops running it or if this table and the hook's types differ.
 The hook admits git's autosquash markers — `fixup!`, `squash!`, `amend!` — so a local
 fixup workflow works; CI refuses them, so squash before the pull request is reviewed. A

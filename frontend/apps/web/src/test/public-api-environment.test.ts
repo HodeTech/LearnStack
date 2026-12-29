@@ -658,6 +658,18 @@ describe('selected invitation email API environment', () => {
     ])
       expect(environment).not.toHaveProperty('DataExport__AuditWitnessKey');
     expect(publicDemoApiEnvironment(settings, configuration, root, {})).toMatchObject(dataExport);
+    for (const name of ['InvitationEmail__KeyRing', 'DataExport__KeyRing']) {
+      const ring = JSON.stringify({
+        active: 'new',
+        keys: {
+          new: randomBytes(32).toString('base64'),
+          old: dataExport.DataExport__AuditWitnessKey,
+        },
+      });
+      expect(() => publicApiEnvironment({ ...settings, [name]: ring }, configuration, {})).toThrow(
+        /^Invalid API data export configuration$/,
+      );
+    }
     expect(() =>
       loadLocalEnvironment(
         root,

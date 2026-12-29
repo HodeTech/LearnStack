@@ -672,14 +672,8 @@ describe('ADR-0053 production public boundaries', () => {
         expect(production.resolveModule(specifier, MIDDLEWARE)).toBe(
           directory +
             '/' +
-            (directory === 'packages/sdk' &&
-            [
-              './authenticated-server',
-              './administration-server',
-              './invitation-entry-server',
-              './public-server',
-            ].includes(key)
-              ? 'src/' + key.slice(2) + '.ts'
+            (directory === 'packages/sdk' && value.startsWith('./dist/')
+              ? 'src/' + (key === '.' ? 'index' : key.slice(2)) + '.ts'
               : value.slice(2)),
         );
       }

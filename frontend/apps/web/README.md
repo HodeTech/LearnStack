@@ -26,6 +26,18 @@ contracts described in this document.
 The closed `/api/auth/*` protocol runs in native middleware under ADR-0070;
 there is no general `/api/*` proxy or browser-to-backend bearer forwarding.
 
+Only `/_next/` resources and the exact `/api/healthz` and `/favicon.ico` paths
+bypass the middleware matcher. Files in `public/` have no blanket exemption.
+Before adding one, specify its exact path and caching rules at ingress and
+in the matcher, with positive and negative route tests. Keep all other requests
+behind tenant and locale admission.
+
+Studio and Portal render loading and recovery copy from the admitted page locale.
+The root still awaits native admission before any protected UI can stream.
+A protected retry reloads the document to obtain a fresh snapshot and form keys.
+A client error without a layout falls back to a small English or Turkish recovery
+message, with English as the default when no document language is available.
+
 ## Optional tenant sign-in
 
 Optional provider-driven logout uses the callback-only TLS listener in the same
@@ -101,6 +113,13 @@ RSC may consume only the admitted immutable snapshot, and `auth()` remains a rea
 session projection. Authorization/evidence database connection strings
 remain API-only. The [Phase 03 Status block](../../../docs/roadmap/phase-03-identity-admin.md)
 owns implementation and qualification, including the selected screen work.
+
+Under [ADR-0070](../../../docs/decisions/0070-owned-tenant-bff-sessions.md), a
+qualifying same-host document GET carrying a session counts as activity even
+on a public page. Native admission revalidates AccountSite and may refresh a
+near-expiry token before sliding idle expiry. The read has a ten-second limit.
+Public requests without a session skip that call. HEAD and prefetch requests
+are passive and do not extend the session.
 
 The browser receives only host-only opaque cookies and a safe session projection.
 The warning uses the actual effective expiry; an explicit extension refreshes the
@@ -198,12 +217,36 @@ invitation sender does not qualify a real new-user verification journey.
 
 ## Customization Runtime (ADR-0018)
 
-[`src/lib/customization/`](src/lib/customization/) holds the runtime resolver for
-the closed primitive + composite renderer sets. A tenant's `TenantPageBlock`
-row carries a `renderer_key` string — `resolveRendererKey()` is the only
-sanctioned path from that string to a real component. Domain-flavoured keys
-(`english.vocabulary-list`, `yoga.asana-card`) are forbidden; tenants compose
-primitives or ask LearnStack to add a new composite.
+[`src/lib/customization/`](src/lib/customization/) resolves a built-in descriptor
+with `resolveRendererKey({ key, schemaVersion })`. All current primitive and
+composite keys support version 1. The result identifies the key and version or
+reports `unknown-key` or `unknown-version`. These outcomes select
+`UnknownBlock` and `UnknownVersionBlock` respectively under
+[ADR-0013](../../../docs/decisions/0013-page-block-schema-versioning.md).
+A tenant's own block key and version must be resolved separately before
+choosing the built-in descriptor. Tenant-specific names such as
+`english.vocabulary-list` and `yoga.asana-card` cannot register components.
+
+The current public catalog uses API-resolved plain text. The
+[Phase 04 CMS](../../../docs/roadmap/phase-04-cms-media-pages.md) owns the
+first page-block renderer. Before enabling `markdown` or `embed-html`, route
+all generated markup through a reviewed allowlist sanitizer covering elements,
+attributes and URL schemes. Keep direct `dangerouslySetInnerHTML` forbidden.
+
+## Frontend test prerequisites
+
+The web suite uses a POSIX host with `/bin/bash`, `sh`, `awk`, `git`, `make`,
+`openssl` and `mkfifo` in addition to the root toolchain. These executables
+support real child processes, TLS fixtures, file-type checks and build tests.
+Tool dependencies are pinned in the manifest and frozen lockfile.
+
+The lint census and runtime tests cover the JavaScript scripts. The
+`scripts/*.d.mts` files are hand-written declarations. TypeScript checks typed
+consumers against those declarations but has no `checkJs` project verifying
+the implementations against them. Change declarations, consumers and runtime
+tests together. Migrate the shared preset, web lint command and rule fixtures
+to ESLint flat config with the Next 16 upgrade, keeping the existing blocking
+accessibility, import and transport rules.
 
 ## Local Run
 
@@ -218,7 +261,11 @@ make demo          # production API + native web; Ctrl+C joins owned processes
 Follow the root [HTTPS Quickstart](../../../README.md#quickstart) for dependencies,
 manual host/CA trust steps and leaf certificate paths. The native ingress binds
 IPv4 loopback port 3000 and serves configured hosts over HTTPS. `/api/healthz` is
-the exact web health path. The paired API origin comes from private local
+the exact web health path. The listener allows ten seconds for a TLS handshake,
+fifteen seconds for headers and thirty seconds to receive a request. It checks
+for incomplete requests every second. Headers are limited to 16 KiB and 128
+fields, with one extra field retained by the parser to detect overflow before
+dispatch. The paired API origin comes from private local
 configuration, never from the visitor's URL. Direct stock `next dev/start` does
 not establish trusted provenance and is unsupported.
 

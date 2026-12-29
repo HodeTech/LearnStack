@@ -961,6 +961,6 @@ public sealed class AliasedCollectionTests { }
 
 if __name__ == '__main__':
     # Explicit loading is intentional: unittest discover ignores hyphenated
-    # script filenames. Both actual-owner suites share meta's one 30s budget.
+    # script filenames. Both suites share 27s before TERM and 3s to exit before KILL.
     AggregateControls = module('ci_shard_result_controls', 'test-ci-test-shard-results.py').AggregateControls
     unittest.main()

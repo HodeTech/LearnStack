@@ -25,7 +25,10 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import nodeTest from 'node:test';
-import { protectFrameworkDevelopmentResponse } from './framework-development.mjs';
+import {
+  createFrameworkDevelopmentAdmission,
+  protectFrameworkDevelopmentResponse,
+} from './framework-development.mjs';
 import { runFrameworkMetadataControl } from './test-framework-metadata-contention.mjs';
 import { runFrameworkFamilyControl } from './test-framework-process-family.mjs';
 import {
@@ -525,6 +528,17 @@ function onlyInputChanged(before, after, path) {
 }
 try {
   await test('qualified manager probes and actual 59 installed subjects', () => {
+    const vanished = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `process.argv[1] = './absent-wrapper'; await import('./scripts/install-frontend.mjs');`,
+      ],
+      { cwd: frontendRoot, encoding: 'utf8', timeout: 5000 },
+    );
+    assert.equal(vanished.status, 1);
+    assert.equal(vanished.stderr.trim(), 'Framework installation refused');
     assert.equal(actual.installed.files, 59);
     assert.equal(actualManager.version, actual.tuple.pnpm);
     assert.equal(controlIdentity.installed.files, 59);
@@ -944,6 +958,8 @@ try {
       verifyFrameworkDevelopment({ appRoot, frontendRoot });
       const bound = { appRoot: realpathSync(appRoot), frontendRoot: realpathSync(frontendRoot) };
       const restart = frameworkDevelopmentRestartGraph(bound);
+      const admission = createFrameworkDevelopmentAdmission({ identity: bound });
+      admission.assert();
       for (const [index, name] of helpers.entries()) {
         const action = ['edit', 'delete', 'add'][index];
         const changed = action === 'add' ? name.replace(/([^/]+)$/, 'extra-$1') : name;
@@ -959,6 +975,7 @@ try {
             input,
           );
           onlyInputChanged(restart, frameworkDevelopmentRestartGraph(bound), input);
+          denied(admission.assert, 'development_compiler');
           if (index === 2)
             denied(() => verifyFrameworkBuild({ appRoot, frontendRoot }), 'graph_identity');
           denied(() => verifyFrameworkDevelopment({ appRoot, frontendRoot }), 'graph_identity');
@@ -2189,6 +2206,35 @@ try {
     try {
       verifyFrameworkBuild({ appRoot, frontendRoot });
       const before = frameworkDevelopmentRestartGraph(controlIdentity);
+      const admission = createFrameworkDevelopmentAdmission({ identity: controlIdentity });
+      admission.assert();
+      const writes = [];
+      const response = {
+        headersSent: true,
+        write(value) {
+          writes.push(value);
+          return true;
+        },
+        destroy() {
+          writes.push('destroy');
+        },
+      };
+      protectFrameworkDevelopmentResponse(response, admission);
+      assert.equal(response.write('first'), true);
+      const critical = join(appRoot, 'scripts/public-server-runtime.mjs');
+      altered(
+        critical,
+        (bytes) => {
+          bytes = Buffer.from(bytes);
+          bytes[0] ^= 1;
+          return bytes;
+        },
+        () => {
+          assert.equal(response.write('second'), false);
+          assert.deepEqual(writes, ['first', 'destroy']);
+        },
+      );
+      admission.assert();
       for (const [path, input] of [
         [
           join(appRoot, 'scripts/public-server-runtime.mjs'),
@@ -2216,6 +2262,7 @@ try {
         (bytes) => Buffer.concat([bytes, Buffer.from('\n')]),
         () => {
           assert.deepEqual(frameworkDevelopmentRestartGraph(controlIdentity), before);
+          admission.assert();
         },
       );
       verifyFrameworkBuild({ appRoot, frontendRoot });

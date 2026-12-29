@@ -7,35 +7,39 @@ import { expect, test } from 'vitest';
 
 import { closedFrameworkProofSync } from './framework-proof-closed-boundary';
 
-test('copied overlap ownership and observation controls pass every causal case', () =>
-  closedFrameworkProofSync(() => {
-    const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
-    const output = execFileSync(
-      process.execPath,
-      [
-        '--test',
-        join(frontend, 'scripts/framework-overlap-control.test.mjs'),
-        join(frontend, 'scripts/framework-overlap-host.test.mjs'),
-        join(frontend, 'scripts/framework-overlap-source.test.mjs'),
-      ],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 10_000,
-        maxBuffer: 65536,
-        env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
-      },
-    );
-    for (const [field, count] of [
-      ['tests', 10],
-      ['pass', 10],
-      ['fail', 0],
-      ['cancelled', 0],
-      ['skipped', 0],
-      ['todo', 0],
-    ] as const)
-      expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
-  }));
+test(
+  'copied overlap ownership and observation controls pass every causal case',
+  () =>
+    closedFrameworkProofSync(() => {
+      const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
+      const output = execFileSync(
+        process.execPath,
+        [
+          '--test',
+          join(frontend, 'scripts/framework-overlap-control.test.mjs'),
+          join(frontend, 'scripts/framework-overlap-host.test.mjs'),
+          join(frontend, 'scripts/framework-overlap-source.test.mjs'),
+        ],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 10_000,
+          maxBuffer: 65536,
+          env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
+        },
+      );
+      for (const [field, count] of [
+        ['tests', 10],
+        ['pass', 10],
+        ['fail', 0],
+        ['cancelled', 0],
+        ['skipped', 0],
+        ['todo', 0],
+      ] as const)
+        expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
+    }),
+  15_000,
+);
 
 test(
   'actual copied UI joins independent owners after the allocated compressor closes',

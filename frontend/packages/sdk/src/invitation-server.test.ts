@@ -34,6 +34,15 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
 }
 
 describe('bounded invitation administration SDK', () => {
+  it('rejects a successful response for a different invitation', async () => {
+    const sdk = createAdministrationServerSdk(async () =>
+      json(row, 200, { ETag: '"' + version + '"' }),
+    );
+    expect(await sdk.getInvitation(roleId)).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-success',
+    });
+  });
   it('creates through the exact path and preserves Int64 versions without a precondition or secret response', async () => {
     const transport = vi.fn<AdministrationFetch>(async () =>
       json({ version }, 201, {

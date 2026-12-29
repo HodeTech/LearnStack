@@ -82,6 +82,8 @@ describe('complete administration and profile UI catalogues', () => {
       expect(selected.admin('lockey_private_wire_key')).toBe(trAdmin.failure.unavailable);
       // @ts-expect-error A permission key is data, never a profile translator key.
       expect(selected.profile('identity.membership.write')).toBe(trProfile.unavailable);
+      // @ts-expect-error Unregistered keys never cross the data-request UI boundary.
+      expect(selected.dataRequest('private_unknown_key')).toBe(trData.error.unavailable);
       expect(log).not.toHaveBeenCalled();
     } finally {
       log.mockRestore();

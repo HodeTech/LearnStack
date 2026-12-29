@@ -106,6 +106,46 @@ const expectCookies = (response: Response, expected: Record<string, number>) => 
 };
 
 describe('closed BFF routes with the actual owner', () => {
+  it.each(['/api/auth/entry/consents', '/api/auth/entry/consents/withdraw'])(
+    'refuses unhandled native POST %s without signing out a valid session',
+    async (path) => {
+      const f = fixture();
+      const active = await f.login();
+      const response = await f.http.handle(
+        bffRequest(path, {
+          method: 'POST',
+          cookie: active.cookie,
+          form: 'csrfToken=' + active.finished.session.csrfToken,
+        }),
+      );
+      expect(response?.status).toBe(404);
+      expect(response?.headers.getSetCookie()).toEqual([]);
+      expect(f.store.peek(active.binding)).toEqual(active.finished.session);
+    },
+  );
+
+  it('revalidates session activity on public document navigation only after a passive prefetch', async () => {
+    const f = fixture();
+    const active = await f.login();
+    f.advance(901_000);
+    await f.http.project(
+      bffRequest('/en/courses', {
+        cookie: active.cookie,
+        headers: { rsc: '1', 'next-router-prefetch': '1' },
+      }),
+    );
+    expect(f.provider.refresh).not.toHaveBeenCalled();
+    expect(f.account).toHaveBeenCalledTimes(1);
+    const view = await f.http.project(
+      bffRequest('/en/courses', {
+        cookie: active.cookie,
+        headers: { 'sec-fetch-dest': 'document' },
+      }),
+    );
+    expect(view.session).not.toBeNull();
+    expect(f.provider.refresh).toHaveBeenCalledOnce();
+    expect(f.account).toHaveBeenCalledTimes(2);
+  });
   it('public authorization input stays anonymous without clearing a valid session or reaching its API', async () => {
     const f = fixture();
     const current = await f.login();

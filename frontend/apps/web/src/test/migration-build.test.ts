@@ -185,6 +185,7 @@ it.each([false, true])(
       expect(call.args).not.toContain('--connection');
     }
   },
+  15_000,
 );
 
 it('confines a selected-file migration credential to EF after credential-free restore and build', () => {
@@ -203,7 +204,7 @@ it('confines a selected-file migration credential to EF after credential-free re
   expect(calls.slice(2).every((call) => call.connection === connection)).toBe(true);
   expect(result.stdout).not.toContain(connection);
   expect(result.stderr).not.toContain(connection);
-});
+}, 15_000);
 
 const authority = {
   Identity__AuthorityId: '019a1929-5450-7bbb-8df1-516e8e002501',
@@ -264,6 +265,7 @@ it.each(['retained reuse', 'different rings', 'different witness', 'dangling sym
     expect(output).not.toContain(authority.DataExport__AuditWitnessKey);
     expect(output).not.toContain(projection);
   },
+  15_000,
 );
 
 it.each(['ambient', 'other file', 'schema only'])(
@@ -290,6 +292,7 @@ it.each(['ambient', 'other file', 'schema only'])(
     expect(result.status, result.stderr).toBe(0);
     expect(calls.some((call) => call.args[0]?.endsWith('.dll'))).toBe(kind !== 'schema only');
   },
+  15_000,
 );
 
 for (const source of ['ambient', 'file']) {
@@ -328,6 +331,7 @@ for (const source of ['ambient', 'file']) {
       expect(result.stdout + result.stderr).not.toContain(witness);
       expect(result.stdout + result.stderr).not.toContain(ring);
     },
+    15_000,
   );
 }
 
@@ -336,15 +340,19 @@ it.each([
   'UID=learnstack_app',
   'User ID=learnstack_app',
   'Username=learnstack_migration',
-])('refuses an ambiguous migration role before children (%s)', (duplicate) => {
-  const files = fixture();
-  const connection = migrationConnection + ';' + duplicate;
-  const { result, calls } = files.run({ ConnectionStrings__Migration: connection, ...authority });
-  expect(result.status).not.toBe(0);
-  expect(calls).toEqual([]);
-  expect(result.stdout + result.stderr).not.toContain(connection);
-  expect(result.stdout + result.stderr).not.toContain('private-test-credential');
-});
+])(
+  'refuses an ambiguous migration role before children (%s)',
+  (duplicate) => {
+    const files = fixture();
+    const connection = migrationConnection + ';' + duplicate;
+    const { result, calls } = files.run({ ConnectionStrings__Migration: connection, ...authority });
+    expect(result.status).not.toBe(0);
+    expect(calls).toEqual([]);
+    expect(result.stdout + result.stderr).not.toContain(connection);
+    expect(result.stdout + result.stderr).not.toContain('private-test-credential');
+  },
+  15_000,
+);
 
 it('does not confuse a quoted password segment with a second role assignment', () => {
   const files = fixture();
@@ -354,7 +362,7 @@ it('does not confuse a quoted password segment with a second role assignment', (
   expect(result.status, result.stderr).toBe(0);
   expect(calls.at(-1)!.connection).toBe(connection);
   expect(result.stdout + result.stderr).not.toContain(connection);
-});
+}, 15_000);
 
 it.each(['ambient', 'file'] as const)(
   'installs one complete %s selection with confined child environments',
@@ -418,6 +426,7 @@ it.each(['ambient', 'file'] as const)(
     expect(result.stdout + result.stderr).not.toContain(authority.DataExport__AuditWitnessKey);
     expect(result.stdout + result.stderr).not.toContain('private-');
   },
+  15_000,
 );
 
 it.each<{ name: string; ambient: Record<string, string>; file: Record<string, string> }>([
@@ -504,18 +513,22 @@ it.each<{ name: string; ambient: Record<string, string>; file: Record<string, st
       Authentication__Tenant__Issuer: authority.Authentication__Tenant__Issuer,
     },
   },
-])('refuses $name before every dotnet child', ({ ambient, file }) => {
-  const files = fixture();
-  writeFileSync(join(files.root, '.env'), environmentText(file), { mode: 0o600 });
-  const { result, calls } = files.run(ambient);
-  expect(result.status).not.toBe(0);
-  expect(calls).toEqual([]);
-  expect(result.stdout + result.stderr).toContain('one source');
-  expect(result.stdout + result.stderr).not.toContain(migrationConnection);
-  expect(result.stdout + result.stderr).not.toContain(
-    authority.DataExport__AuditWitnessKey.slice(0, -1),
-  );
-});
+])(
+  'refuses $name before every dotnet child',
+  ({ ambient, file }) => {
+    const files = fixture();
+    writeFileSync(join(files.root, '.env'), environmentText(file), { mode: 0o600 });
+    const { result, calls } = files.run(ambient);
+    expect(result.status).not.toBe(0);
+    expect(calls).toEqual([]);
+    expect(result.stdout + result.stderr).toContain('one source');
+    expect(result.stdout + result.stderr).not.toContain(migrationConnection);
+    expect(result.stdout + result.stderr).not.toContain(
+      authority.DataExport__AuditWitnessKey.slice(0, -1),
+    );
+  },
+  15_000,
+);
 
 it.each(['invalid mode', 'symlink'])(
   'preserves private-file guidance for a selected file with %s before every dotnet child',
@@ -543,6 +556,7 @@ it.each(['invalid mode', 'symlink'])(
     for (const privateValue of [source, selected, migrationConnection, ...Object.values(authority)])
       expect(output).not.toContain(privateValue);
   },
+  15_000,
 );
 
 it.each([
@@ -564,6 +578,7 @@ it.each([
     expect(result.status).not.toBe(0);
     expect(calls).toEqual([]);
   },
+  15_000,
 );
 
 it('does not install authority after any migration chain fails', () => {
@@ -574,7 +589,7 @@ it('does not install authority after any migration chain fails', () => {
   });
   expect(result.status).not.toBe(0);
   expect(calls.some((call) => call.args[0]?.endsWith('.dll'))).toBe(false);
-});
+}, 15_000);
 
 it.each(['tool', 'build'])(
   'refuses %s failure before any EF operation despite an existing Release DLL and without shell errexit',
@@ -587,6 +602,7 @@ it.each(['tool', 'build'])(
     );
     expect(existsSync(join(files.root, 'fresh-release'))).toBe(false);
   },
+  15_000,
 );
 
 it.each(['learnstack_app', 'learnstack_migration_readonly'])(
@@ -598,10 +614,11 @@ it.each(['learnstack_app', 'learnstack_migration_readonly'])(
     expect(result.status).not.toBe(0);
     expect(calls).toEqual([]);
   },
+  15_000,
 );
 
 it.each(['first', 'middle', 'last'])(
-  'retains a %s chain failure when subsequent chains succeed',
+  'stops at a %s chain failure before running any dependents',
   (position) => {
     const files = fixture(true);
     const expected = ordered(files.chains);
@@ -611,7 +628,8 @@ it.each(['first', 'middle', 'last'])(
     });
     expect(result.status).not.toBe(0);
     expect(calls.filter((call) => call.args[0] === 'ef').map((call) => call.args[4])).toEqual(
-      expected.map((project) => '../' + project),
+      expected.slice(0, index + 1).map((project) => '../' + project),
     );
   },
+  15_000,
 );

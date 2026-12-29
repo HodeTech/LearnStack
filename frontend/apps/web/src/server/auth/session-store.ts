@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { isPlatformId } from '@learnstack/sdk/administration-server';
 import type { OwnMembershipProfile } from '@learnstack/sdk/administration-server';
 
 import type { VerifiedLogoutToken } from './backchannel-contract.js';
@@ -36,6 +37,7 @@ import type {
 } from './native-operation-contract.js';
 import { nativeContextPage } from './native-session-client.js';
 import type { NativeEntrySnapshot, NativePageSnapshot, ScopeChoices } from './page-contract.js';
+import { pageFormCount } from './page-form-keys.js';
 import { nativeDocumentPlan, preloadPage } from './page-preload.js';
 import { bffCursor, bffQuery } from './page-query.js';
 import type {
@@ -742,10 +744,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
             site: ticket.site,
             session: this.#project(owner),
             scopeKind: owner.identity!.organizationId === null ? 'tenant' : 'organization',
-            formKeys: Array.from(
-              { length: plan!.kind === 'profile' || plan!.kind === 'member' ? 180 : 32 },
-              opaque,
-            ),
+            formKeys: Array.from({ length: pageFormCount(plan!.kind) }, opaque),
           },
           owner.identity!.organizationId,
           read,
@@ -1396,10 +1395,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
       (input.browser !== undefined && !isBffOpaque(input.browser)) ||
       (input.contextHint !== undefined &&
         input.contextHint !== 'tenant' &&
-        (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
-          input.contextHint,
-        ) ||
-          input.contextHint === '00000000-0000-0000-0000-000000000000'))
+        !isPlatformId(input.contextHint))
     )
       throw new BffSessionError('configuration');
     const invitation =
@@ -1586,7 +1582,7 @@ export class InMemoryBffSessionStore implements BffSessionStore {
       this.#assert(admin, 'active');
       if (
         !FEDERATION_ALIAS.test(started.alias) ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(started.attemptId) ||
+        !isPlatformId(started.attemptId) ||
         !/^(0|[1-9][0-9]{0,18})$/.test(started.version)
       )
         throw new BffSessionError('response');

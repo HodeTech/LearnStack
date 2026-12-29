@@ -49,7 +49,7 @@ const problem = (status = 404, code = 'not_found') => ({
   correlationId: 'request-123',
 });
 const json = (value: unknown, status = 200, headers?: HeadersInit) =>
-  new Response(JSON.stringify(value), { status, headers });
+  Response.json(value, { status, headers });
 const calls: [string, (sdk: ServerSdk, options?: RequestOptions) => Promise<unknown>, unknown][] = [
   ['getSite', (sdk, options) => sdk.getSite(options), site],
   ['getCourses', (sdk, options) => sdk.getCourses({ locale: 'en' }, options), catalog],

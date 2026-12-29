@@ -15,13 +15,13 @@ import {
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const ts = createRequire(join(frontend, 'apps/web/package.json'))('typescript');
-const runtime = readFileSync(
+const originalRuntime = readFileSync(
   join(frontend, 'apps/web/scripts/public-server-runtime.mjs'),
   'utf8',
-).replace(
-  "server.listen(PUBLIC_HTTPS_PORT, '127.0.0.1', () => {",
-  "server.listen(0, '127.0.0.1', () => {",
 );
+const listener = "server.listen(PUBLIC_HTTPS_PORT, '127.0.0.1', () => {";
+assert.equal(originalRuntime.split(listener).length, 2, 'one production listener anchor');
+const runtime = originalRuntime.replace(listener, "server.listen(0, '127.0.0.1', () => {");
 const generated = instrumentFrameworkOwnershipMatrix({
   configuration: 'export default nextConfig;',
   runtime,

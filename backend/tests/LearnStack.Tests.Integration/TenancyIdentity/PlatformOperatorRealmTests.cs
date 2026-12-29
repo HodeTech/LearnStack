@@ -174,7 +174,7 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
         // client allow-list or the step-up: it is not an operator credential for LearnStack.
         using var browser = _keycloak.Browser("learnstack-hub");
         var authorization = await browser.AuthorizeAsync(
-            "demo-operator@learnstack.test", KeycloakFixture.DemoPassword, "http://localhost:3100/callback",
+            "demo-operator@learnstack.test", KeycloakFixture.OperatorPassword, "http://localhost:3100/callback",
             clientId: "learnstack-hub-web", otpCode: () => Task.FromResult(Totp()));
         authorization.Authorized.Should().BeTrue();
         var exchange = await browser.RedeemAsync(authorization, secret: null);
@@ -197,7 +197,7 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
         using var browser = _keycloak.Browser("learnstack-hub");
         var redirect = new Uri(_keycloak.BaseAddress, "realms/learnstack-hub/account/").AbsoluteUri;
         var authorization = await browser.AuthorizeAsync(
-            "demo-operator@learnstack.test", KeycloakFixture.DemoPassword, redirect,
+            "demo-operator@learnstack.test", KeycloakFixture.OperatorPassword, redirect,
             clientId: "account-console", scope: "openid", otpCode: null);
         authorization.Authorized.Should().BeTrue(
             "premise: the console accepts a password alone, so the removal below is what is being judged");
@@ -237,7 +237,7 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
         var redirect = new Uri(_keycloak.BaseAddress, "realms/learnstack-hub/account/").AbsoluteUri;
 
         var authorization = await browser.AuthorizeAsync(
-            "demo-operator@learnstack.test", KeycloakFixture.DemoPassword, redirect,
+            "demo-operator@learnstack.test", KeycloakFixture.OperatorPassword, redirect,
             clientId: "account-console", scope: "openid", otpCode: null,
             extraQuery: new Dictionary<string, string> { ["kc_action"] = "CONFIGURE_TOTP" });
 
@@ -250,7 +250,7 @@ public sealed class PlatformOperatorRealmTests : IAsyncLifetime
     {
         using var browser = _keycloak.Browser("learnstack-hub");
         var authorization = await browser.AuthorizeAsync(
-            "demo-operator@learnstack.test", KeycloakFixture.DemoPassword, Redirect,
+            "demo-operator@learnstack.test", KeycloakFixture.OperatorPassword, Redirect,
             clientId: OperatorClient, scope: "openid", otpCode: () => Task.FromResult(Totp()));
         authorization.Authorized.Should().BeTrue("password, then the one-time password, completes the step-up");
         authorization.MfaChallenged.Should().BeTrue("the operator flow asks for the second factor on every login");

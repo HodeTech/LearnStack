@@ -18,12 +18,7 @@ rtc:
   port_range_start: 50000
   port_range_end: 50100
 
-# Dev API key + secret. The secret MUST be >= 32 bytes (LiveKit hard rule);
-# the value below is padded to satisfy that and is checked into git only
-# because this file is the dev compose config.
-keys:
-  devkey: devsecret-32-byte-min-length-padding-xyz
-
+# Compose supplies the key map through LIVEKIT_KEYS.
 turn:
   # LiveKit's built-in TURN is OFF in dev — ADR-0005 uses standalone Coturn
   # (see the `coturn` service in dev.yml) for STUN/TURN. Built-in TURN also

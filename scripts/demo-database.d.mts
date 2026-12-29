@@ -1,4 +1,4 @@
-export function validAuditWitnessKey(value: unknown, ringText?: string): boolean;
+export function validAuditWitnessKey(value: unknown, exportRing?: string, invitationRing?: string): boolean;
 export function auditWitnessEnvironment(
   source: string,
   values: Record<string, string | undefined>,

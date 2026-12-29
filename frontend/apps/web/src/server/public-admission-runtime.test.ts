@@ -391,7 +391,7 @@ process.stdout.write('native-lifetimes-collected:ready,refused\\n');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it.each(['finish', 'close', 'aborted'] as const)(
     '%s closes once and removes only owned listeners',

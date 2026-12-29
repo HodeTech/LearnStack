@@ -2,7 +2,9 @@
   "extends": "@learnstack/config/tsconfig/base.json",
   "compilerOptions": {
     "outDir": "dist",
+    "rootDir": ".",
     "incremental": false,
+    "skipLibCheck": false,
     "noEmit": true
   },
   "include": ["src/**/*"]

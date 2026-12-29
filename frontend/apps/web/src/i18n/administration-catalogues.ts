@@ -54,7 +54,7 @@ export function createAdministrationTranslator(locale: string) {
     locale: selected.locale,
     messages: selected.messages.data,
     onError: () => {},
-    getMessageFallback: () => selected.messages.admin.failure.unavailable,
+    getMessageFallback: () => selected.messages.data.error.unavailable,
   }) as DataRequestUiCopy;
   return Object.freeze({
     locale: selected.locale,

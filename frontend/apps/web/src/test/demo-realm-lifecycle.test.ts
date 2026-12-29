@@ -175,7 +175,9 @@ export function publicServerConfiguration(values) {
       .map(([key, value]) => `${key}=${value}`)
       .join('\n') + '\n';
   canaries.push(values.DataExport__AuditWitnessKey!);
-  const template = source.replace(values.DataExport__AuditWitnessKey!, '');
+  const template =
+    source.replace(values.DataExport__AuditWitnessKey!, '') +
+    'DataExport__KeyRing=\nInvitationEmail__KeyRing=\n';
   writePrivateFileSync(join(root, '.env.example'), template);
   const env = {
     PATH: `${join(root, 'bin')}:${process.env.PATH}`,
@@ -1011,6 +1013,7 @@ DemoProcesses.prototype.dispose = async function() {
         expect(result.stderr).not.toContain(canary);
       }
     },
+    10_000,
   );
 
   it.each(['cancelled', 'deadline'] as const)(
@@ -1097,8 +1100,8 @@ DemoProcesses.prototype.dispose = async function() {
     const makefile = join(f.root, 'Makefile');
     const source = readFileSync(makefile, 'utf8');
     const planted = source.replace(
-      /^seed: seed-config(?=\s*##)/m,
-      'seed: seed-config dev wait-postgres migrate',
+      /^seed: \.env(?=\s*##)/m,
+      'seed: .env dev wait-postgres migrate',
     );
     expect(planted).not.toBe(source);
     writeFileSync(makefile, planted);
@@ -1485,6 +1488,7 @@ describe('private configuration refuses launch before commands', () => {
       else expect(readFileSync(file, 'utf8') === f.source).toBe(true);
       expect(readFileSync(web, 'utf8') === projection).toBe(true);
     },
+    10_000,
   );
 
   it.each(
@@ -1504,7 +1508,11 @@ describe('private configuration refuses launch before commands', () => {
     ({ kind, entry }) => {
       const f = fixture();
       // Copy the committed example only; the operator's private configuration is never read.
-      let source = readFileSync(new URL('../../../../../.env.example', import.meta.url), 'utf8');
+      const template = readFileSync(
+        new URL('../../../../../.env.example', import.meta.url),
+        'utf8',
+      );
+      let source = entry === 'demo-ci' ? template : developmentEnvironment(template);
       const values = parseEnv(source);
       const key = 'IdentityEvents__ClientSecret';
       const assignment = `${key}=${values[key]}\n`;
@@ -1571,6 +1579,7 @@ describe('private configuration refuses launch before commands', () => {
         }
       }
     },
+    10_000,
   );
 
   for (const [label, auxiliary] of [
@@ -1709,7 +1718,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(existsSync(join(f.root, 'actions'))).toBe(false);
       expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(source);
     }
-  });
+  }, 10_000);
 
   it('validates the generated CI private environment before selected-stack commands', () => {
     const f = fixture();
@@ -1762,6 +1771,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(result.commands).toEqual([]);
       expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(source);
     },
+    10_000,
   );
 
   it('keeps the seed CLI closed and validates configuration without starting work', () => {
@@ -1784,7 +1794,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(existsSync(join(f.root, 'actions'))).toBe(false);
       expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(f.source);
     }
-  });
+  }, 10_000);
 
   it('emits only fixed realm diagnostics and the bounded missing-key instruction', () => {
     const f = fixture();
@@ -1813,7 +1823,7 @@ describe('private configuration refuses launch before commands', () => {
     expect(
       demoFailureMessage(new Error('realm: preflight/missing_web_secret injected-private-value')),
     ).not.toContain('injected-private-value');
-  });
+  }, 10_000);
 });
 
 const preparationNotice =

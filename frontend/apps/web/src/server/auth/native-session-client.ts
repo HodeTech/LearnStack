@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto';
 
 import {
+  isPlatformId,
+  isTenantId,
+  isCanonicalUuid,
+  isActorId,
+} from '@learnstack/sdk/administration-server';
+
+import {
   createNativeApiTransport,
-  canonicalUuid,
   exactFields,
   storableText,
   wireObject,
@@ -21,10 +27,6 @@ import type {
 type Configuration = NativeApiConfiguration & Readonly<{ authorityId: string; issuer: string }>;
 const digest = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
-const actor = (value: unknown): value is string =>
-  canonicalUuid(value) &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value) &&
-  value !== '00000000-0000-7000-8000-000000000001';
 /** The derived alias shape (`lsf-` and 32 lowercase hexadecimal characters) or null; anything else is a wire defect. */
 export function nativeFederationAlias(value: unknown): string | null {
   if (value === null) return null;
@@ -42,7 +44,7 @@ function cursor(value: unknown): value is string {
   );
 }
 function association(value: Record<string, unknown>): Association {
-  if (!canonicalUuid(value.authorityId) || !digest(value.subjectKey) || !actor(value.actorId))
+  if (!isCanonicalUuid(value.authorityId) || !digest(value.subjectKey) || !isActorId(value.actorId))
     throw new NativeApiError('response');
   return Object.freeze({
     authorityId: value.authorityId,
@@ -78,9 +80,8 @@ export function nativeContextPage(value: unknown, limit: number): SelfContexts {
         'entryOrigin',
         'canUseCurrentHost',
       ]) ||
-      !canonicalUuid(item.tenantId) ||
-      item.tenantId === '00000000-0000-7000-8000-000000000002' ||
-      !(item.organizationId === null || canonicalUuid(item.organizationId)) ||
+      !isTenantId(item.tenantId) ||
+      !(item.organizationId === null || isPlatformId(item.organizationId)) ||
       !storableText(item.tenantName, 200) ||
       !(item.organizationName === null || storableText(item.organizationName, 200)) ||
       typeof item.entryOrigin !== 'string' ||
@@ -113,7 +114,7 @@ export function nativeContextPage(value: unknown, limit: number): SelfContexts {
 
 /** Same unsigned big-endian framing and RFC UUID bytes as IdentitySubjectKey.Compute. */
 export function nativeSubjectKey(authorityId: string, subject: string): string {
-  if (!canonicalUuid(authorityId) || !storableText(subject, 255))
+  if (!isCanonicalUuid(authorityId) || !storableText(subject, 255))
     throw new NativeApiError('identity');
   const hash = createHash('sha256');
   for (const bytes of [
@@ -144,7 +145,7 @@ export function createNativeSessionApi(
     throw new NativeApiError('configuration');
   }
   if (
-    !canonicalUuid(authorityId) ||
+    !isCanonicalUuid(authorityId) ||
     address.href !== issuer ||
     address.username ||
     address.password ||
@@ -313,7 +314,7 @@ export function createNativeSessionApi(
       if (
         identity.issuer !== issuer ||
         witness.authorityId !== authorityId ||
-        !actor(witness.actorId) ||
+        !isActorId(witness.actorId) ||
         !digest(witness.subjectKey) ||
         witness.subjectKey !== nativeSubjectKey(authorityId, identity.subject) ||
         (identity.actorId !== null && identity.actorId !== witness.actorId)

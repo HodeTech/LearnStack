@@ -865,6 +865,13 @@ loss requests the child's latched shutdown and leaves durable parent records.
 No child release, automatic stale-PID stealing or production reconciliation
 command is selected.
 
+The same procedure covers a stranded `.framework-state/gate` directory
+under the frontend, web app or SDK. Capture its identity, contents and
+`owner.json` if present. Its format, nonce, operation kind and gate holder PID
+identify evidence to check against the launch. An empty gate can mean the
+holder stopped before publishing the record or during release. Neither that
+absence nor a PID establishes retirement.
+
 1. Stop competing supported launches/mutations and preserve mutable roots. Take
    a read-only snapshot of exact frontend/app/SDK record paths and bytes without
    following aliases; never substitute a newly discovered record at another path.
@@ -876,8 +883,11 @@ command is selected.
    cached groups. If that evidence is unavailable, retain records and roots.
 4. Under that exclusive stopped-launch condition, recheck exact unchanged record
    identity and absence of replacement/external writers. Only after complete
-   evidence may @cemil manually retire those captured record files. Remove no
-   unrelated record, output root or cache-ownership metadata. Run the normal clean
+   evidence may @cemil manually retire those captured record files.
+   For a captured gate, also recheck its directory identity and exact entries.
+   Retire its unchanged owner file if present, then the empty directory. Retain
+   any gate with unknown entries or uncertain ownership. Remove no unrelated
+   record, output root or cache-ownership metadata. Run the normal clean
    managed producer before restart; any new ownership refusal stays a refusal.
 5. Preserve the evidence and failed shutdown outcome. Missing evidence or a
    changed record retains the roots/records and escalates to @cemil. Manual
@@ -1134,6 +1144,15 @@ lossless editor. Native author forms pair text with a closed representation mode
 and validate decoded UTF-8 limits. Invalid visible input clears the prepared
 proposal; it cannot submit the previous valid text. Recovery retains the submitted
 representation, preserving notice bytes and their domain-separated hash.
+
+The membership read preserves every authorized notice. The optional
+`noticeHashes` maps across its fields share a 16 KiB allowance inside the
+256 KiB response. When the maps would exceed that allowance, the API returns
+null maps. The server-rendered consent form then computes only the hash of
+the displayed notice using the same UTF-8 domain prefix and NUL separator as
+`MembershipFieldConsentNotice.ComputeHash`. It submits the actual authored
+locale. The API still verifies the notice, revision and current consent.
+
 Required missing answers are completed before an optional selected answer.
 Validation recovery preserves submitted numeric lexemes and the original version;
 only an actual validation refusal may obtain matching descriptors through one

@@ -174,12 +174,15 @@ function privateInboundHeader(name: string): boolean {
   );
 }
 
+export const MAX_REQUEST_HEADERS = 128;
+
 /** Called before Next, including upgrades. Never signs a forwarded peer. */
 export function admitIncomingRequest(
   request: IncomingMessage,
   secret: string,
   bffEnabled = false,
 ): boolean {
+  if (request.rawHeaders.length > MAX_REQUEST_HEADERS * 2) return false;
   const hosts: string[] = [];
   for (let i = 0; i < request.rawHeaders.length; i += 2) {
     if (request.rawHeaders[i]?.toLowerCase() === 'host')

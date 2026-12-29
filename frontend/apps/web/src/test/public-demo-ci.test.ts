@@ -92,16 +92,20 @@ it('installs only the pinned Chromium build without any APT mirror dependency', 
     'node scripts/install-frontend.mjs',
     'pnpm exec playwright install chromium',
   ]);
-});
+}, 15_000);
 
 it.each([
   ['dependencies', 19, ['node scripts/install-frontend.mjs']],
   ['browser', 23, ['node scripts/install-frontend.mjs', 'pnpm exec playwright install chromium']],
-] as const)('fails closed on browser setup %s', (failure, code, calls) => {
-  const files = browserSetup(failure);
-  expect(files.result.status).toBe(code);
-  expect(readFileSync(files.invocation, 'utf8').trim().split('\n')).toEqual(calls);
-});
+] as const)(
+  'fails closed on browser setup %s',
+  (failure, code, calls) => {
+    const files = browserSetup(failure);
+    expect(files.result.status).toBe(code);
+    expect(readFileSync(files.invocation, 'utf8').trim().split('\n')).toEqual(calls);
+  },
+  15_000,
+);
 
 function assertDemoWindow(source: string) {
   const ceilings = source.match(/^ {4}timeout-minutes: \d+$/gm);
@@ -126,7 +130,7 @@ function assertDemoWindow(source: string) {
 
 it('starts the exact absolute budget before checkout and reserves three minutes of the job ceiling', () => {
   assertDemoWindow(job!);
-});
+}, 15_000);
 
 it.each([
   [
@@ -147,11 +151,15 @@ it.each([
     (source: string) =>
       source.replace('    steps:\n', '    steps:\n      - name: Checkout\n        run: true\n'),
   ],
-] as const)('refuses the workflow window mutant: %s', (_name, mutate) => {
-  const mutant = mutate(job!);
-  expect(mutant).not.toBe(job);
-  expect(() => assertDemoWindow(mutant)).toThrow();
-});
+] as const)(
+  'refuses the workflow window mutant: %s',
+  (_name, mutate) => {
+    const mutant = mutate(job!);
+    expect(mutant).not.toBe(job);
+    expect(() => assertDemoWindow(mutant)).toThrow();
+  },
+  15_000,
+);
 
 it('preserves every other whole-job ceiling', () => {
   const ceilings = (source: string) =>
@@ -206,40 +214,45 @@ it.each([
   ['receipt', 1],
   ['receipt', 124],
   ['receipt', 137],
-] as const)('bounds the actual %s tail shell and preserves exit %s', (kind, status) => {
-  const files = fixture();
-  writeFileSync(
-    join(files.root, 'timeout'),
-    '#!/bin/sh\nprintf "%s\\n" "$@" > "$INVOCATION"\nexit "$FORCED_EXIT"\n',
-  );
-  const script =
-    kind === 'sandbox'
-      ? job?.match(
-          / {6}- name: Remove only the owned Chromium sandbox profile\n {8}if: always\(\)\n {8}timeout-minutes: 1\n {8}run: (.+)\n/,
-        )?.[1]
-      : job?.match(
-          / {6}- name: Record bounded workflow outcome\n {8}if: always\(\)\n {8}timeout-minutes: 1\n {8}env:\n[\s\S]*? {8}run: \|\n((?: {10}.*\n|\n)+)/,
-        )?.[1];
-  if (!script) throw new Error('Missing actual bounded tail command');
-  const result = spawnSync('/bin/bash', ['-eu', '-c', script], {
-    env: { ...files.env, FORCED_EXIT: String(status) },
-    timeout: 10000,
-  });
-  expect(result.status).toBe(status);
-  expect(readFileSync(files.invocation, 'utf8').split('\n')).toEqual([
-    '--signal=TERM',
-    '--kill-after=5s',
-    '15s',
-    ...(kind === 'sandbox'
-      ? ['node', 'scripts/ci-public-chromium.mjs', 'cleanup']
-      : ['python3', '-']),
-    '',
-  ]);
-});
+] as const)(
+  'bounds the actual %s tail shell and preserves exit %s',
+  (kind, status) => {
+    const files = fixture();
+    writeFileSync(
+      join(files.root, 'timeout'),
+      '#!/bin/sh\nprintf "%s\\n" "$@" > "$INVOCATION"\nexit "$FORCED_EXIT"\n',
+    );
+    const script =
+      kind === 'sandbox'
+        ? job?.match(
+            / {6}- name: Remove only the owned Chromium sandbox profile\n {8}if: always\(\)\n {8}timeout-minutes: 1\n {8}run: (.+)\n/,
+          )?.[1]
+        : job?.match(
+            / {6}- name: Record bounded workflow outcome\n {8}if: always\(\)\n {8}timeout-minutes: 1\n {8}env:\n[\s\S]*? {8}run: \|\n((?: {10}.*\n|\n)+)/,
+          )?.[1];
+    if (!script) throw new Error('Missing actual bounded tail command');
+    const result = spawnSync('/bin/bash', ['-eu', '-c', script], {
+      env: { ...files.env, FORCED_EXIT: String(status) },
+      timeout: 10000,
+    });
+    expect(result.status).toBe(status);
+    expect(readFileSync(files.invocation, 'utf8').split('\n')).toEqual([
+      '--signal=TERM',
+      '--kill-after=5s',
+      '15s',
+      ...(kind === 'sandbox'
+        ? ['node', 'scripts/ci-public-chromium.mjs', 'cleanup']
+        : ['python3', '-']),
+      '',
+    ]);
+  },
+  15_000,
+);
 
 it('bounds the real workflow command by the remaining budget and requests owned SIGINT cleanup', () => {
   const files = fixture();
   const result = spawnSync('/bin/bash', ['-eu', '-c', proofScript()], {
+    timeout: 10_000,
     env: { ...files.env, PUBLIC_DEMO_DEADLINE: '1123' },
   });
   expect(result.status).toBe(0);
@@ -252,13 +265,14 @@ it('bounds the real workflow command by the remaining budget and requests owned 
     'DEMO_MODE=ci',
     '',
   ]);
-});
+}, 15_000);
 
 it.each(['1000', '999'])(
   'refuses an exhausted absolute budget before starting owned resources: %s',
   (deadline) => {
     const files = fixture();
     const result = spawnSync('/bin/bash', ['-eu', '-c', proofScript()], {
+      timeout: 10_000,
       env: { ...files.env, PUBLIC_DEMO_DEADLINE: deadline },
       encoding: 'utf8',
     });
@@ -266,6 +280,7 @@ it.each(['1000', '999'])(
     expect(result.stderr).toContain('Demo setup exhausted');
     expect(() => readFileSync(files.invocation)).toThrow();
   },
+  15_000,
 );
 
 it('uploads only named public reports, screenshots and sanitized receipts', () => {

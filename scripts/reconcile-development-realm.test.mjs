@@ -192,6 +192,13 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(events)}, JSON.stringify({ command: ${JSON.stringify(command)}, args,
   privateEnvironment: Object.keys(process.env).some(key => /keycloak|identityevents|connectionstrings|password|_pw$/i.test(key)) }) + '\\n');
 const values = ${JSON.stringify(values)};
+values.KC_BOOTSTRAP_ADMIN_USERNAME = values.KEYCLOAK_ADMIN;
+values.KC_BOOTSTRAP_ADMIN_PASSWORD = values.KEYCLOAK_ADMIN_PASSWORD;
+delete values.KEYCLOAK_ADMIN;
+delete values.KEYCLOAK_ADMIN_PASSWORD;
+values.KEYCLOAK_DEMO_PASSWORD = 'synthetic-demo-user';
+values.KEYCLOAK_HUB_DEMO_PASSWORD = 'synthetic-demo-operator';
+values.KEYCLOAK_API_CLIENT_SECRET = 'synthetic-demo-service';
 let result;
 if (${JSON.stringify(command)} === 'dotnet') {
   if (args.length === 2 && args[1] === '--identity-foundation-stdin') {
@@ -443,5 +450,26 @@ catch (error) { console.error(realmFailureNotice(error)); process.exitCode = 1; 
       && event.stage !== 'authentication').map(event => [event.stage, event.method]),
     [['prepare', 'PUT'], ...(scenario.startsWith('prepare-success')
       ? [['apply', 'POST'], ['apply', 'DELETE'], ['apply', 'POST'], ['apply', 'POST']] : [])]);
+  });
+}
+
+for (const [name, args, message] of [
+  ['compose', ['dev', 'config'], /Compose environment file is missing/],
+  ['wait-compose', ['--invalid'], /Stack\/realm readiness failed/],
+  ['migrate', [], /No migration chains selected.*make migrate/],
+  ['migrate', ['missing-chain'], /No migration chains selected.*make migrate/],
+  ['seed', ['--validate-config'], /Compose environment file is missing/],
+  ['extract-development-realm-stock-console', [], /preflight\/configuration/],
+]) {
+  test(`${name} with ${args.length ? args[0] : 'no arguments'} through a symlink still executes its entry guard`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'learnstack-cli-symlink-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const alias = join(root, 'alias.mjs');
+    await symlink(fileURLToPath(new URL(`./${name}.mjs`, import.meta.url)), alias);
+    const result = await cli(args, { LEARNSTACK_COMPOSE_ENV_FILE: join(root, 'missing.env') }, alias);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.ok(!result.stderr.includes(canary));
   });
 }

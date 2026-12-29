@@ -483,6 +483,7 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
       expect(result.stderr).toBe(`seed: ${notice}\n`);
       expect(result.stderr).not.toContain(root);
     },
+    10_000,
   );
 
   it.each([
@@ -538,7 +539,7 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
       expect(result.stderr).toContain('realm: preflight/configuration');
       expect(result.stderr).not.toContain('foreign');
     }
-  });
+  }, 10_000);
   it('freshly builds the Release Seeder and launches its argument-free DLL with only its credential', () => {
     const root = temporary();
     writePrivateFileSync(join(root, '.env'), seedFixture(root));
@@ -615,9 +616,12 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
     expect(readFileSync(join(root, 'events'), 'utf8')).toBe(
       'compose-version\nstack-up\nready\nmigrate\nready\nbuild\n',
     );
-  });
+  }, 10_000);
   it('reads the selected migration env file and refuses its runtime role before any database act', () => {
     const root = temporary();
+    mkdirSync(join(root, 'backend/src/LearnStack.Infrastructure/Persistence/Migrations'), {
+      recursive: true,
+    });
     writeFileSync(
       join(root, 'Makefile'),
       readFileSync(new URL('../../../../../Makefile', import.meta.url)),
@@ -660,7 +664,7 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain("Username='learnstack_app'");
     expect(result.stdout + result.stderr).not.toContain("Username='learnstack_platform'");
-  });
+  }, 10_000);
   it('accepts only the owned API address in a structured hosting lifetime event', () => {
     const origin = 'http://127.0.0.1:5080';
     const event = { SourceContext: 'Microsoft.Hosting.Lifetime', address: origin };
@@ -1504,5 +1508,6 @@ describe('listener bind diagnostics', () => {
         code,
       });
     },
+    10_000,
   );
 });

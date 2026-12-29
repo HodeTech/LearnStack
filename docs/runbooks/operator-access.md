@@ -87,8 +87,8 @@ You need `curl`, `openssl` and `jq`. In the local stack the API answers at
 The shipped realm provides the public client `learnstack-operator` (authorization code
 with PKCE, redirect `http://127.0.0.1:8765/*`). In the compose stack the issuer is
 `http://localhost:8080/realms/learnstack-hub`; the demo operator is
-`demo-operator@learnstack.test` with the password `demo-dev-secret`, and its first login
-asks it to set up an authenticator application (scan the code, or use the manual key
+`demo-operator@learnstack.test`. Use the [selected operator password](../../infra/keycloak/README.md#realms-and-accounts).
+Its first login asks it to set up an authenticator application (scan the code, or use the manual key
 with any TOTP tool).
 
 1. Make a verifier and its challenge:

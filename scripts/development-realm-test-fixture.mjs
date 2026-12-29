@@ -15,6 +15,10 @@ const omit = (value, keys) => Object.fromEntries(Object.entries(value).filter(([
 const storedMapper = mapper => ({ ...clone(mapper), config: Object.fromEntries(
   Object.entries(mapper.config ?? {}).filter(([, value]) => value !== null && value !== '')) });
 export const personas = desired.users.filter(user => !user.serviceAccountClientId);
+for (const user of personas) {
+  assert.equal(user.credentials[0].value, '${KEYCLOAK_DEMO_PASSWORD}');
+  user.credentials[0].value = 'private-fixture-persona';
+}
 export const manifest = { users: personas.map((user, index) => ({
   username: user.username, email: user.email, firstName: user.firstName, lastName: user.lastName,
   userId: user.attributes.user_id[0], tenantId: user.attributes.tenant_id[0],

@@ -1,0 +1,105 @@
+import type { ApiResult } from './api-result.js';
+
+const NATIVE_RESPONSE_BYTES = 256 * 1024;
+type BodyPolicy = Readonly<{
+  successBytes?: number;
+  problemBytes?: number;
+  parse?: (source: string, limit: number) => unknown;
+  clearChunks?: boolean;
+}>;
+type BodyResult =
+  | { kind: 'decoded'; value: unknown }
+  | Extract<ApiResult<never>, { kind: 'invalid-response' | 'transport-error' | 'cancelled' }>;
+
+/**
+ * Read the actual bytes, even with absent or inaccurate Content-Length. Keep no
+ * array of chunks: a one-byte view can retain an arbitrarily large backing store.
+ * A cancelled read joins the transport's cancellation before releasing its lock.
+ * Clear the owned buffers and, for sensitive responses, each delivered chunk.
+ * Decoded text, parsed strings and transport-private buffers cannot be erased here.
+ */
+export async function readJsonResponse(
+  response: Response,
+  expected: number,
+  signal?: AbortSignal,
+  policy: BodyPolicy = {},
+): Promise<BodyResult> {
+  const success = response.status === expected;
+  const limit = (success ? policy.successBytes : policy.problemBytes) ?? NATIVE_RESPONSE_BYTES;
+  const invalid = {
+    kind: 'invalid-response',
+    reason: success ? 'invalid-success' : 'invalid-problem',
+  } as const;
+  if (signal?.aborted || (!success && response.status < 400)) {
+    await response.body?.cancel().catch(() => undefined);
+    return signal?.aborted
+      ? { kind: 'cancelled' }
+      : { kind: 'invalid-response', reason: 'unexpected-status' };
+  }
+  if (!response.body) return { kind: 'invalid-response', reason: 'malformed-json' };
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    reader = response.body.getReader();
+  } catch {
+    return { kind: 'transport-error' };
+  }
+  let cancelling: Promise<void> | undefined;
+  const cancel = () => {
+    cancelling ??= reader.cancel().catch(() => undefined);
+  };
+  let bytes = new Uint8Array(0);
+  let size = 0;
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    const declared = response.headers.get('Content-Length');
+    if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit) {
+      cancel();
+      return invalid;
+    }
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      try {
+        if (signal?.aborted) return { kind: 'cancelled' };
+        const length = size + chunk.value.byteLength;
+        if (length > limit) {
+          cancel();
+          return invalid;
+        }
+        if (length > bytes.length) {
+          const next = new Uint8Array(Math.min(limit, Math.max(length, bytes.length * 2)));
+          next.set(bytes);
+          bytes.fill(0);
+          bytes = next;
+        }
+        bytes.set(chunk.value, size);
+        size = length;
+      } finally {
+        if (policy.clearChunks) chunk.value.fill(0);
+      }
+    }
+    if (signal?.aborted) return { kind: 'cancelled' };
+    try {
+      const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
+      const value: unknown = policy.parse ? policy.parse(source, limit) : JSON.parse(source);
+      if (
+        success &&
+        response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
+          'application/json'
+      )
+        return invalid;
+      return { kind: 'decoded', value };
+    } catch {
+      return { kind: 'invalid-response', reason: 'malformed-json' };
+    }
+  } catch {
+    // Even a SyntaxError originating in the stream is a transport failure.
+    cancel();
+    return { kind: 'transport-error' };
+  } finally {
+    bytes.fill(0);
+    signal?.removeEventListener('abort', cancel);
+    if (cancelling) await cancelling;
+    reader.releaseLock();
+  }
+}

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LearnStack.SharedKernel.Jobs;
 
 namespace LearnStack.Infrastructure.Jobs;
 
@@ -23,7 +24,7 @@ public sealed partial class BackgroundJobObservation
             JobTraceOperation.ExternalRead => "job.external_read",
             JobTraceOperation.ExternalCheckpoint => "job.external_checkpoint",
             JobTraceOperation.CapacityCleanup => "job.capacity_cleanup",
-            JobTraceOperation.RecipientSubmission => "job.recipient_submission",
+            JobTraceOperation.RecipientSubmission => BackgroundJobTraceNames.RecipientSubmission,
             JobTraceOperation.Terminal => "job.terminal",
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };

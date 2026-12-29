@@ -10,6 +10,9 @@
     "incremental": false
   },
   "include": [
+    "src/index.ts",
+    "src/server.ts",
+    "src/server-marker.ts",
     "src/authenticated-server.ts",
     "src/administration-server.ts",
     "src/invitation-entry-server.ts",

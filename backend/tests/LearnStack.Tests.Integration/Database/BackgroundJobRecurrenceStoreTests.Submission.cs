@@ -41,7 +41,14 @@ public sealed partial class BackgroundJobRecurrenceStoreTests
         var foreign = new BackgroundJobFixtureContext(tenant: SchemaFixture.TenantB);
         accessor.Current = foreign;
         using var processor = new TenantContextSpanProcessor(accessor);
-        using var traces = new BackgroundJobTraceProbe(observation, processor.OnStart);
+        using var otherHost = new TenantContextSpanProcessor(new BackgroundJobFixtureAccessor(new BackgroundJobFixtureContext()));
+        var clearedAtStart = false;
+        using var traces = new BackgroundJobTraceProbe(observation, activity =>
+        {
+            clearedAtStart = accessor.Current is null;
+            processor.OnStart(activity);
+            otherHost.OnStart(activity);
+        });
         JobRecipientSubmissionResult result;
         try
         {
@@ -57,7 +64,9 @@ public sealed partial class BackgroundJobRecurrenceStoreTests
         span.OperationName.Should().Be("job.recipient_submission");
         span.ParentSpanId.Should().Be(default(System.Diagnostics.ActivitySpanId));
         span.TraceId.Should().NotBe(ambient.TraceId);
-        span.GetTagItem("tenant.id").Should().BeNull("the recipient root must not inherit the caller's tenant during OnStart");
+        clearedAtStart.Should().BeTrue("the submitting host must clear its own authority before OnStart");
+        span.GetTagItem("tenant.id").Should().BeNull("process-wide listeners cannot attribute this root to either host");
+        span.GetTagItem("user.id").Should().BeNull();
         traces.Stopped.Should().ContainSingle().Which.Should().BeSameAs(span);
         metrics.Duration("recipient_submission").Tags["outcome"].Should().Be("Acknowledged");
         metrics.Points.Should().NotContain(point => point.Name == "learnstack_job_failed_total" || point.Name == "learnstack_job_unknown_outcome_total");

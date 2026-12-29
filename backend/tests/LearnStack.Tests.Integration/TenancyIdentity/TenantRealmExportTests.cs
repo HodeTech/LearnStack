@@ -303,7 +303,7 @@ public sealed partial class TenantRealmExportTests
                 }
                 else
                 {
-                    Require(Text(client["secret"]) == "learnstack-api-dev-secret", "retained development service credential");
+                    Require(Text(client["secret"]) == "${KEYCLOAK_API_CLIENT_SECRET}", "private legacy service credential placeholder");
                     Require(client["standardFlowEnabled"]?.GetValue<bool>() == false, "no API code flow");
                     Require(Strings(client["redirectUris"]).Length == 0, "no API callbacks");
                     Require(client["serviceAccountsEnabled"]?.GetValue<bool>() == true, "retain legacy service account");
@@ -356,7 +356,7 @@ public sealed partial class TenantRealmExportTests
                     "enabled verified development persona");
                 var credentials = user["credentials"]!.AsArray();
                 Require(credentials.Count == 1 && Text(credentials[0]?["type"]) == "password"
-                    && Text(credentials[0]?["value"]) == "demo-dev-secret"
+                    && Text(credentials[0]?["value"]) == "${KEYCLOAK_DEMO_PASSWORD}"
                     && credentials[0]?["temporary"]?.GetValue<bool>() == false, "one create-only development password");
                 Require(user["clientRoles"] is null, "ADR-0099: no persona account-console capability");
                 Require(Strings(user["realmRoles"]).SequenceEqual([identity.RealmRole]), "no implicit default or application role grant");

@@ -55,6 +55,7 @@ function refuses(action: () => unknown) {
   expect(error.cause).toBeUndefined();
   expect(String(error.stack)).not.toContain(canary);
   expect(JSON.stringify(Object.getOwnPropertyDescriptors(error))).not.toContain(canary);
+  return error;
 }
 
 it('relays only one complete closed bodyless failure line', () => {
@@ -1412,7 +1413,33 @@ it('contains an actual inert child nonzero stderr without exposing its output', 
     raw = error;
   }
   expect(raw).toMatchObject({ status: 3, stderr: canary });
-  refuses(() => closedFrameworkProofSync(run));
+  expect(refuses(() => closedFrameworkProofSync(run))).toMatchObject({ exitStatus: 3 });
+}, 15_000);
+
+it('drops nonnumeric, inherited and inaccessible child statuses without invoking getters', () => {
+  const getter = vi.fn(() => 42);
+  for (const failure of [
+    ...[-1, 256, 2.5, NaN, Infinity, Object(3), canary].map((status) => ({ status })),
+    Object.create({ status: 42 }),
+    Object.defineProperty({}, 'status', { get: getter }),
+    new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor() {
+          throw new Error(canary);
+        },
+      },
+    ),
+  ]) {
+    expect(
+      refuses(() =>
+        closedFrameworkProofSync(() => {
+          throw failure;
+        }),
+      ),
+    ).toMatchObject({ exitStatus: null });
+  }
+  expect(getter).not.toHaveBeenCalled();
 });
 
 it('keeps cancellation and cleanup failures closed while executing the original finally', () => {

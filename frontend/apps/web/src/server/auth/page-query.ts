@@ -1,6 +1,6 @@
 import { BffInputError } from './input-error.js';
 import type { DataRequestAdministrationResult } from './page-contract.js';
-import { isNativeReturnPath } from './session-path.js';
+import { isNativeReturnPath, isScreenId } from './session-path.js';
 
 export const MAX_TARGET_BYTES = 8192;
 
@@ -117,11 +117,7 @@ export function bffDocumentQuery(target: string, nativeFlight = false) {
   const selectedFieldId = fields.get('field');
   const membership = fields.get('membership');
   for (const value of [selectedFieldId, membership])
-    if (
-      value !== null &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-    )
-      throw new BffInputError();
+    if (value !== null && !isScreenId(value)) throw new BffInputError();
   fields.delete('membership');
   const consentCursor = bffCursor(fields.get('consentCursor'));
   const result = fields.get('result');

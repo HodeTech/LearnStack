@@ -7,6 +7,7 @@ type ErrorLabels = {
   readonly locale: string;
   readonly direction: 'ltr' | 'rtl';
   readonly title: string;
+  readonly loading?: string;
   readonly description: string;
   readonly retry: string;
   readonly recovery: string;

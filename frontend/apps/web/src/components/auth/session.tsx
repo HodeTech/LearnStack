@@ -2,12 +2,16 @@
 
 /* eslint-disable @next/next/no-html-link-for-pages -- Full document navigation prevents protected Router Cache reuse (ADR-0070). */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { extendBffSession } from '@/client/bff-session';
 import type { NativeReturnPath } from '@/server/auth/session-contract';
 import type { SessionProjection } from '@/server/auth/session-projection';
+
+import { formatSessionDeadline } from './session-deadline';
+
+const warningLeadMs = 120_000;
 
 export type SessionLabels = Readonly<{
   warning: string;
@@ -29,6 +33,7 @@ export type SessionLabels = Readonly<{
 /** Only a safe projection and already translated labels cross this client boundary. */
 export function SessionControls({
   initial,
+  initialDeadline,
   labels,
   children,
   locale,
@@ -36,6 +41,8 @@ export function SessionControls({
   recoveryActions,
 }: {
   readonly initial: SessionProjection;
+  /** Server-formatted for no-JS users and identical initial markup across ICU versions. */
+  readonly initialDeadline: string;
   readonly locale: string;
   readonly labels: SessionLabels;
   readonly children: ReactNode;
@@ -72,12 +79,44 @@ export function SessionControls({
   useEffect(() => {
     alive.current = true;
     setInteractive(true);
-    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive.current = false;
-      clearInterval(timer);
     };
   }, []);
+  useEffect(() => {
+    if (expired) return;
+    const expiry = session.expiresAt;
+    const warningAt = expiry - warningLeadMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Suspended tabs can miss both boundaries. Reconcile on return without polling
+    // or touching the owner's idle deadline, and never reopen an expired projection.
+    const reconcile = () => {
+      clearTimeout(timer);
+      const current = Date.now();
+      setNow((previous) => (previous !== null && previous >= expiry ? previous : current));
+      if (current < expiry) {
+        const next = current < warningAt ? warningAt : expiry;
+        timer = setTimeout(reconcile, Math.min(next - current, 2_147_483_647));
+      }
+    };
+    reconcile();
+    document.addEventListener('visibilitychange', reconcile);
+    window.addEventListener('pageshow', reconcile);
+    window.addEventListener('focus', reconcile);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reconcile);
+      window.removeEventListener('pageshow', reconcile);
+      window.removeEventListener('focus', reconcile);
+    };
+  }, [session.expiresAt, expired]);
+  const deadline = useMemo(
+    () =>
+      session.expiresAt === initial.expiresAt
+        ? initialDeadline
+        : formatSessionDeadline(locale, session.expiresAt),
+    [initial.expiresAt, initialDeadline, locale, session.expiresAt],
+  );
   useEffect(() => {
     const root = container.current;
     setDirty(false);
@@ -147,7 +186,7 @@ export function SessionControls({
     if (focused !== document.body && !container.current?.contains(focused)) return;
     (ended ? alert.current : recovery ? status.current : extendButton.current)?.focus();
   }, [ended, recovery, failure]);
-  const warning = !ended && now !== null && session.expiresAt - now <= 120_000;
+  const warning = !ended && now !== null && session.expiresAt - now <= warningLeadMs;
   const signin = '/api/auth/signin?returnTo=' + encodeURIComponent(returnTo);
   async function extend() {
     if (inFlight.current) return;
@@ -185,14 +224,7 @@ export function SessionControls({
         {!ended && dirty && <p>{labels.unsaved}</p>}
       </div>
       <p>
-        {labels.until}:{' '}
-        <time dateTime={new Date(session.expiresAt).toISOString()}>
-          {new Intl.DateTimeFormat(locale, {
-            timeZone: 'UTC',
-            dateStyle: 'medium',
-            timeStyle: 'long',
-          }).format(session.expiresAt)}
-        </time>
+        {labels.until}: <time dateTime={new Date(session.expiresAt).toISOString()}>{deadline}</time>
       </p>
       {ended ? (
         <>

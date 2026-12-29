@@ -166,6 +166,25 @@ describe('sensitive custom-value disclosure admission', () => {
         const expected = consent?.isGranted ? 'success' : 'invalid-response';
         expect((await sdk.getOwnCustomFields()).kind).toBe(expected);
         expect((await sdk.getMembershipCustomFields(id)).kind).toBe(expected);
+        if (consent?.isGranted) {
+          const withoutHashes = createCustomFieldServerSdk(async () =>
+            response(
+              {
+                membershipId: id,
+                version: '1',
+                fields: [
+                  { ...item, consent, definition: { ...item.definition, noticeHashes: null } },
+                ],
+              },
+              { ETag: '"1"' },
+            ),
+          );
+          expect((await withoutHashes.getMembershipCustomFields(id)).kind).toBe('success');
+          expect(await withoutHashes.getMembershipCustomFields(other)).toEqual({
+            kind: 'invalid-response',
+            reason: 'invalid-success',
+          });
+        }
         const withheld = createCustomFieldServerSdk(async () =>
           response(
             {

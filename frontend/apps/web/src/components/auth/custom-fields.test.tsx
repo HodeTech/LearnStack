@@ -393,6 +393,37 @@ describe('finite custom-field UI', () => {
     expect(document.querySelector('a[href="/account/consents"]')).not.toBeNull();
   });
 
+  it('confirms the exact authored UTF-8 fallback when a large response omits its hash maps', () => {
+    const item = field({
+      state: 'Missing',
+      envelope: null,
+      definition: {
+        ...field().definition,
+        piiCategory: 'Sensitive',
+        purposeKey: 'purpose',
+        notices: { tr: 'İzin — test' },
+        noticeHashes: null,
+      },
+    });
+    const html = renderToStaticMarkup(
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={fields([item])}
+        own
+        canWrite={false}
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />,
+    );
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const grant = document.querySelector('form[action="/api/account/consent-grant"]')!;
+    expect(grant.querySelector<HTMLInputElement>('[name="noticeLocale"]')?.value).toBe('tr');
+    expect(grant.querySelector<HTMLInputElement>('[name="expectedNoticeHash"]')?.value).toBe(
+      '88ea17ae4ceb0bf2a70d1ff506203f4b0507f9a71291c2db0a7e196d9fc4a8a7',
+    );
+    expect(document.querySelector('p[lang="tr"]')?.textContent).toBe('İzin — test');
+  });
+
   it('offers exact membership history continuation when bounded discovery is incomplete', () => {
     const html = renderToStaticMarkup(
       <OwnConsentHistoryContinuation membershipId={uiMemberId} copy={enAdmin.custom_fields} />,
@@ -926,6 +957,49 @@ describe('finite custom-field UI', () => {
     expect(JSON.parse(parsed.operation.patch as string).set[0].envelope.value).toEqual(
       Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 1)),
     );
+  });
+
+  it('keeps a usable native group form before hydration and switches to one editor after enhancement', () => {
+    const list = field({
+      state: 'Missing',
+      isRequired: true,
+      envelope: null,
+      definition: {
+        ...field().definition,
+        schema: envelopeSchema({
+          type: 'array',
+          minItems: 1,
+          maxItems: 2,
+          items: { type: 'integer', minimum: 0, maximum: 9 },
+        }),
+        formLabels: [{ location: '/0', labels: { en: 'Item' }, choices: null }],
+      },
+    });
+    const data = fields([list]);
+    const element = (
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={data}
+        canWrite
+        own
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />
+    );
+    const html = new DOMParser().parseFromString(renderToStaticMarkup(element), 'text/html');
+    const form = html.querySelector<HTMLFormElement>('form:not([hidden])')!;
+    expect(form.closest('noscript, [hidden]')).toBeNull();
+    const answer = form.querySelector<HTMLInputElement>('[name="answer_0_root_0"]')!;
+    answer.value = '7';
+    const submitted = new URLSearchParams(
+      [...new FormData(form)].map(([name, value]) => [name, String(value)]),
+    );
+    const result = customFieldForm('/api/account/custom-fields', submitted, data);
+    expect(result.operation).toMatchObject({ patch: expect.stringContaining('"value":[7]') });
+    const { container } = render(element);
+    expect(container.querySelectorAll('form')).toHaveLength(1);
+    expect(container.querySelector('form')).not.toHaveAttribute('hidden');
+    expect(container.querySelector('#custom-field-native-fallback-title')).toBeNull();
   });
 
   it('collects missing required answers before offering a separate optional edit', () => {

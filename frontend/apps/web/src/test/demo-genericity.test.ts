@@ -357,11 +357,34 @@ describe('P02d-7 exact demo identity boundary', () => {
         'Unmodeled runtime import',
       );
   });
+  it('follows the native server marker only through the exact reviewed SDK conditions', () => {
+    const marker = 'frontend/packages/sdk/src/server-marker.ts';
+    const entry = 'frontend/packages/sdk/src/server.ts';
+    const manifest = 'frontend/packages/sdk/package.json';
+    const native = 'frontend/packages/sdk/tsconfig.native.json';
+    const sources = new Map([
+      [entry, "import '#server-only'"],
+      [marker, `export const special = ${JSON.stringify(identity)};`],
+      [native, readFileSync(join(root, native), 'utf8')],
+      [manifest, readFileSync(join(root, manifest), 'utf8')],
+    ]);
+    expect(
+      demoIdentityFindings(marker, productionDemoSources(sources).get(marker)!, vocabulary),
+    ).toEqual([identity]);
+    const dirty = JSON.parse(sources.get(manifest)!);
+    dirty.imports['#server-only'].node = './dist/other.js';
+    sources.set(manifest, JSON.stringify(dirty));
+    expect(() => productionDemoSources(sources)).toThrow('Unmodeled runtime import');
+  });
   const frameworkGuard = 'frontend/scripts/framework-installation.mjs';
   const frameworkGuardSource = readFileSync(join(root, frameworkGuard), 'utf8');
   const guardSources = (source = frameworkGuardSource) =>
     new Map([
       [frameworkGuard, source],
+      [
+        'frontend/scripts/next-response-patch/patch-hash.mjs',
+        'export const pnpmPatchHash = () => 0;',
+      ],
       ['frontend/scripts/framework-process-family.mjs', 'export const family = true;'],
       ['frontend/scripts/framework-runtime-family.mjs', 'export const runtime = true;'],
     ]);
@@ -1227,6 +1250,9 @@ describe('P02d-7 exact demo identity boundary', () => {
     const publicSdk = 'frontend/packages/sdk/src/public-server.ts';
     const helper = 'frontend/apps/web/src/server/auth/owned-helper.ts';
     const sdkInputs = [
+      'src/index.ts',
+      'src/server.ts',
+      'src/server-marker.ts',
       'src/authenticated-server.ts',
       'src/administration-server.ts',
       'src/invitation-entry-server.ts',

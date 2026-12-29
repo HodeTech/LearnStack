@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { authorizationSourceEnvironment } from './demo-database.mjs';
+import { authorizationSourceEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 
 /** Give the API its explicit application/dispatcher credentials and bounded configuration. */
 export function publicApiEnvironment(values, configuration, base = process.env) {
@@ -67,6 +67,10 @@ export function publicApiEnvironment(values, configuration, base = process.env) 
       throw new Error('Invalid API data export configuration');
     environment[key] = value;
   }
+  if (environment.DataExport__AuditWitnessKey !== undefined
+      && !validAuditWitnessKey(environment.DataExport__AuditWitnessKey,
+        environment.DataExport__KeyRing, environment.InvitationEmail__KeyRing))
+    throw new Error('Invalid API data export configuration');
   const accountRemoval = values.AccountRemoval__ClientSecret;
   if (accountRemoval !== undefined && accountRemoval !== '') {
     if (

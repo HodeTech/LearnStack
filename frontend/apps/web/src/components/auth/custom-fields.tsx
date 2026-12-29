@@ -2,6 +2,7 @@
 import type { CustomFieldDefinition } from '@learnstack/sdk/administration-server';
 
 import type { NativePageSnapshot, PageView } from '@/server/auth/page-contract';
+import { pageFormKey } from '@/server/auth/page-form-keys';
 
 import { FormIdentityFields, MutationFields } from './admin-forms';
 import { CustomFieldBuilder } from './custom-field-builder';
@@ -51,7 +52,7 @@ function Author({
         initial={initial}
         successor={successor}
         csrfToken={snapshot.session.csrfToken}
-        formKey={snapshot.formKeys[10]!}
+        formKey={pageFormKey(snapshot, 'fieldBuilder')}
         locales={snapshot.site.enabledLocales}
         defaultLocale={snapshot.site.defaultLocale}
         locale={locale}
@@ -74,12 +75,12 @@ function Author({
             {revise ? (
               <MutationFields
                 snapshot={snapshot}
-                index={11}
+                form="nativeFieldBuilder"
                 version={initial.version}
                 target={['definitionId', initial.definitionId]}
               />
             ) : (
-              <FormIdentityFields snapshot={snapshot} index={11} />
+              <FormIdentityFields snapshot={snapshot} form="nativeFieldBuilder" />
             )}
             <input
               type="hidden"
@@ -365,7 +366,7 @@ export function CustomFieldDetails({
           <form action="/api/studio/custom-field-publish" method="post">
             <MutationFields
               snapshot={snapshot}
-              index={0}
+              form="publishField"
               version={definition.version}
               target={['definitionId', definition.definitionId]}
             />
@@ -395,7 +396,7 @@ export function CustomFieldDetails({
           >
             <MutationFields
               snapshot={snapshot}
-              index={1}
+              form="removeField"
               version={definition.version}
               target={['definitionId', definition.definitionId]}
             />

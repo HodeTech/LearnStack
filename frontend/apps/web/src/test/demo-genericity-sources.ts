@@ -69,7 +69,9 @@ const nonRuntimeFiles = new Set([
   'frontend/framework/next-response-cleanup/README.md',
   'frontend/pnpm-workspace.yaml',
   'scripts/adr-status.py',
-  'scripts/assert-tests-ran.py',
+  'scripts/catalogue-references.py',
+  'scripts/test-catalogue-references.py',
+  'scripts/check-compose.py',
   'scripts/ci-native-environment.py',
   'scripts/ci-native-provisioning.py',
   'scripts/ci-native-tests.py',
@@ -118,7 +120,9 @@ const nonRuntimeFiles = new Set([
   'third-party/hangfire/dependency-notices/Apache-2.0.txt',
   'third-party/hangfire/dependency-notices/Dapper-2.0.123-LICENSE.txt',
   'third-party/hangfire/dependency-notices/Dapper.AOT-1.0.48-LICENSE.txt',
+  'third-party/hangfire/dependency-notices/Microsoft.Extensions-LICENSE.txt',
   'third-party/hangfire/dependency-notices/Newtonsoft.Json-13.0.4-LICENSE.md',
+  'third-party/hangfire/dependency-notices/Npgsql-10.0.0-LICENSE.txt',
   'third-party/hangfire/material-sha256.json',
   'third-party/hangfire/original-binaries.json',
   'third-party/hangfire/postgres/COPYING',
@@ -634,6 +638,9 @@ export function productionDemoSources(
   if (sdkConfig) {
     const config = JSON.parse(sdkConfig);
     const expected = [
+      'src/index.ts',
+      'src/server.ts',
+      'src/server-marker.ts',
       'src/authenticated-server.ts',
       'src/administration-server.ts',
       'src/invitation-entry-server.ts',
@@ -691,6 +698,19 @@ export function productionDemoSources(
       const filename = fileURLToPath(new URL(edge, `file:///learnstack/${path}`));
       if (!filename.startsWith('/learnstack/')) return refused(path);
       return local(filename.slice('/learnstack/'.length), path);
+    }
+    if (edge === '#server-only' && path.startsWith('frontend/packages/sdk/')) {
+      const root = 'frontend/packages/sdk';
+      const mapping = packages.find((pkg) => pkg.root === root)?.manifest.imports?.[edge];
+      if (
+        !mapping ||
+        JSON.stringify(Object.keys(mapping)) !== JSON.stringify(['types', 'node', 'default']) ||
+        mapping.types !== './src/server-marker.ts' ||
+        mapping.node !== './dist/server-marker.js' ||
+        mapping.default !== 'server-only'
+      )
+        return refused(path);
+      return mapped(mapping.node, root, path);
     }
     if (edge === '#tls-server-qualification' && path.startsWith('frontend/apps/web/')) {
       const owner = packages.find((pkg) => pkg.root === 'frontend/apps/web');
@@ -838,10 +858,10 @@ export function productionDemoSources(
       proofHarness &&
       (
         [
-          [path, '4bd01b6e8da18086137b72c2a273ad8dff092ffc21722a538aa4b599238442ee'],
+          [path, '2c67626cedbf76da045c8efdf821689f49aa18a049fbe33e0fa6835a3d1d9325'],
           [
             'frontend/apps/web/scripts/bff-proof-host.mjs',
-            '290edcf1b04f9198c15ebc4216ac4a0b41237c94380266f65faf944e495116e5',
+            'a21fcb095ac3fda572e709cd3b7180a08d03e068052f9d24dcd58b1302d6f59a',
           ],
           [
             'frontend/apps/web/scripts/bff-custom-fields-fixture.mjs',

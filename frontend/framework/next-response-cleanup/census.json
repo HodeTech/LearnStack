@@ -34,7 +34,7 @@
   },
   "generator": {
     "path": "scripts/generate-next-response-cleanup.mjs",
-    "sha256": "32a83f66a135168a0fa6b1d960e57c0144b0b6b909cd2ef33f3e22de8de4b6b4",
+    "sha256": "59ebd8aeec0339a686d86046cec27e3005041e2face40a7a5460d1c842a62c21",
     "version": 1,
     "tools": {
       "typescript": "5.6.3",
@@ -43,7 +43,7 @@
     "inputs": [
       {
         "path": "scripts/generate-next-response-cleanup.mjs",
-        "sha256": "32a83f66a135168a0fa6b1d960e57c0144b0b6b909cd2ef33f3e22de8de4b6b4"
+        "sha256": "59ebd8aeec0339a686d86046cec27e3005041e2face40a7a5460d1c842a62c21"
       },
       {
         "path": "scripts/next-response-patch/transform.mjs",
@@ -52,6 +52,10 @@
       {
         "path": "scripts/next-response-patch/map-editor.mjs",
         "sha256": "2b2366b7817192e43d72d479b3badc1e9a6d85f81dd9c8fb2d1bd214aa30b24f"
+      },
+      {
+        "path": "scripts/next-response-patch/patch-hash.mjs",
+        "sha256": "837ecc734bda429c49befe867b263d4ac6e10b03adc6b2ff4e63894280f40333"
       },
       {
         "path": "framework/next-response-cleanup/owner.mjs",

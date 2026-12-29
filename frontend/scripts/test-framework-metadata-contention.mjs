@@ -1,8 +1,9 @@
 // Real-process controls for the short metadata mutex, separate from ownership.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import {
+import fs, {
   existsSync,
+  readFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -84,6 +86,15 @@ function startChild(args) {
   };
 }
 async function reader(frontendRoot, appRoot, kind) {
+  // Observe the actual on-disk evidence while this private child holds each
+  // short mutex. Recording it after the lease returns would miss the gate.
+  const records = [];
+  const write = fs.writeFileSync;
+  fs.writeFileSync = (path, data, options) => {
+    write(path, data, options);
+    if (path.endsWith('/gate/owner.json')) records.push(JSON.parse(readFileSync(path)));
+  };
+  syncBuiltinESMExports();
   let lease;
   process.send({ event: 'ready' });
   process.on('message', (message) => {
@@ -91,6 +102,7 @@ async function reader(frontendRoot, appRoot, kind) {
       const began = performance.now();
       try {
         lease = acquireFrameworkLease({ frontendRoot, appRoot, kind });
+        assert.deepEqual(records, Array(kind === 'install' ? 1 : 3).fill(lease.record));
         process.send({
           event: 'attempt',
           acquired: true,
@@ -106,7 +118,8 @@ async function reader(frontendRoot, appRoot, kind) {
       }
     } else if (message === 'release') {
       process.send({ event: 'releasing' });
-      lease?.release();
+      lease.release();
+      assert.deepEqual(records, Array(kind === 'install' ? 2 : 6).fill(lease.record));
       lease = undefined;
       process.send({ event: 'released' });
     } else if (message === 'stop') {

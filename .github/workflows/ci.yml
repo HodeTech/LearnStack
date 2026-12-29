@@ -14,7 +14,7 @@
 #
 # Active since Phase 02a Packet 6:
 #   - backend-integration : Testcontainers needs a real Docker socket inside the
-#     runner, which `ubuntu-latest` has natively. Brought forward from Packet 7,
+#     runner, which `ubuntu-24.04` has natively. Brought forward from Packet 7,
 #     because Packet 6 ships the first Docker-bound test — the four-role
 #     provisioning suite — and is therefore the packet that has to split them.
 #     The HTTP tests in LearnStack.Tests.Integration stay in the `backend` job:
@@ -566,7 +566,7 @@ jobs:
   # ─── Frontend ───────────────────────────────────────────────────────────
   frontend:
     name: frontend (typecheck + lint + build + test)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -630,7 +630,7 @@ jobs:
   # ─── OpenAPI breaking-change check (active — P02d-4) ─────────────────
   openapi-diff:
     name: openapi diff
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout verified history
@@ -689,11 +689,12 @@ jobs:
           name: openapi-comparison-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/openapi
           if-no-files-found: error
+          retention-days: 7
 
   # ─── Seeded production browser + Lighthouse proof (P02d-7) ────────────
   public-demo:
     name: public demo + lighthouse
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
       # Start before checkout. Reserve three minutes: 35s owner stop grace,
@@ -812,7 +813,7 @@ jobs:
   # ─── Meta (commit-message format, link audit) ─────────────────────────
   meta:
     name: meta (compose + commit hygiene + link audit)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -830,6 +831,10 @@ jobs:
       - name: Development realm transport, ownership and convergence controls
         timeout-minutes: 1
         run: python3 scripts/run-realm-node-tests.py
+
+      - name: Local demo and seed controls
+        timeout-minutes: 1
+        run: make test-scripts
 
       - name: Compose stack validates, with and without the gated profile
         run: |
@@ -853,31 +858,22 @@ jobs:
                   -f infra/compose/dev.yml -f infra/compose/e2e.yml config -q
           done
           rm -f .env
+          python3 scripts/check-compose.py
           echo "Compose files validate in every profile projection."
 
       - name: Commit hygiene (Conventional Commits, subject <= 72)
-        # The job has advertised "commit hygiene" in its name since Phase 01 and
-        # ran no such check. Measured on the branch that added this step: two of
-        # its own subjects were over the limit, at 77 and 81 characters, and
-        # nothing had said so — the only hook on disk is `.githooks/pre-commit`,
-        # which cannot see a message.
-        #
-        # The verdict is the commit-msg hook's, run on each commit's stored message —
-        # not a second copy of its grammar. Two copies drifted: the types, the scope
-        # characters, and which text each one judged (the hook read the file's first
-        # line, this step read git's joined first paragraph), so subjects passed
-        # locally and failed here. `Commit_Subject_Grammar_Is_Stated_Once` fails the
-        # build if this step stops running the hook.
-        #
-        # Scoped to the pull request's own commits. On a push event there is no
-        # base to diff against, so the step reports and passes rather than
-        # re-judging history that is already merged.
-        if: github.event_name == 'pull_request'
+        # Judge stored non-merge subjects with the same hook as local commits.
+        # A squash merge creates a new subject that was absent from the PR.
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" && "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+              BASE_SHA="${HEAD_SHA}^"
+          fi
           fail=0
 
           # Materialized to a file FIRST, so the exit status is checked. Inside
@@ -958,6 +954,8 @@ jobs:
           fi
           echo "Auditing $(printf '%s\n' "$changed" | wc -l | tr -d ' ') file(s) against base '${base:-<full tree>}'."
           broken=0
+          # Backticks in the patterns below are literal Markdown delimiters.
+          # shellcheck disable=SC2016
           while IFS= read -r f; do
               # `]\(([^)#][^)]*)\)` — capture every non-anchor link target.
               # Then filter out externals.
@@ -1067,6 +1065,10 @@ jobs:
               base="${PR_BASE_SHA}"
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
               base="${MANUAL_BASE_REF}"
+          elif [[ "$EVENT_NAME" == "push" && "$PUSH_BEFORE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+              # Branch creation, as in the OpenAPI comparison. Never silently
+              # substitute the tip for a missing or unrelated comparison.
+              base="HEAD^"
           else
               base="${PUSH_BEFORE_SHA}"
           fi
@@ -1089,7 +1091,7 @@ jobs:
   # `.leakwatchignore`; production secrets never reach the repo.
   secret-scan:
     name: secret scan (leakwatch)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -1101,7 +1103,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25"
+          go-version: "1.25.12"
+          cache: false
 
       - name: Install Leakwatch
         # HodeTech/, not cemililik/: the module renamed its path at v1.6.0, so the
@@ -1110,6 +1113,8 @@ jobs:
         # CRITICAL findings on a tree the local 1.8.0 scans clean, because every
         # one of them is an inline-ignored test input. A required check that
         # disagrees with the pre-commit hook is worse than no check.
+        env:
+          GOTOOLCHAIN: local
         run: python3 scripts/install-leakwatch.py
 
       - name: Scan

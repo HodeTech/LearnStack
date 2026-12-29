@@ -831,6 +831,11 @@ platform scope on column grants through `IDeliveryInspection` and writes no chan
 
 ## Background Jobs and Hangfire
 
+Run `python3 scripts/probe-hangfire-lifecycle.py` from the repository root
+to reproduce the isolated Hangfire Core lifecycle experiments for ADR-0059.
+The probe restores the pinned packages and builds in a temporary directory.
+It requires no database. The integration suite covers the production owner.
+
 Accepted [ADR-0047](../decisions/0047-transactional-background-job-runtime.md)
 owns H1: stock Hangfire transports opaque wakeups; LearnStack records own business
 intent, attempts, tenant/organization authority and completion. The

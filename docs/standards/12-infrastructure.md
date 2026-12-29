@@ -91,7 +91,9 @@ otel-collector          # Phase 11 (Production hardening — observability stack
   and both Dapr services sit behind the compose `gated` profile, which `make dev` does
   not start and `make dev-gated` does, and nothing the backend runs today calls them
   ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md#the-gated-set)).
-- CI runs the same image tags as developers.
+- CI runs the same image tags as developers. The
+  [Compose check](../../scripts/check-compose.py) verifies the development
+  and e2e service counts and loopback port bindings for both profiles.
 - `.env.example` lists local variables. [Secrets Management](#secrets-management)
   covers the current provider and the Vault trigger.
 - [APISIX configuration](../../infra/apisix/README.md) separates instance
@@ -156,10 +158,14 @@ and [Security Standards § Transport](11-security.md#transport).
 — `ConfigurationSecretProvider` is the shipped default, so `.env` is the local
 expression of the secret port rather than a parallel mechanism.
 
-- **Compose files carry no bare credential literals.** Every credential is
-  `${VAR:-fallback}` so `.env` can override it and the fallback is visibly a default.
-  `.env.example` lists every such variable — it is the source of truth for what a
-  developer must set.
+- **Compose files carry no bare credential literals.** Local defaults use
+  `${VAR:-fallback}`. Required confidential client credentials use
+  `${VAR:?message}` and refuse startup without an explicit source
+  ([Secrets Management](#secrets-management)). The
+  [template](../../.env.example) lists the variables. Compose supplies the
+  [media](../../infra/livekit/README.md) and [storage](../../infra/seaweedfs/README.md)
+  credentials to the corresponding services. Keycloak resolves its import
+  placeholders from the service environment.
 
 ## Image Conventions
 
@@ -175,7 +181,11 @@ expression of the secret port rather than a parallel mechanism.
 - Read-only filesystem where feasible.
 - Drop unneeded Linux capabilities.
 - One process per container.
-- Image vulnerability scan in CI (Trivy / equivalent).
+- Scan each application image in CI before its first publication (Trivy or
+  equivalent). The current CI builds source and validates the development
+  Compose stack. It publishes no application image. The first image delivery
+  must add the scan to its build job before a registry push. This applies
+  even if publication precedes the Phase 11 deployment work.
 
 ## Configuration
 
@@ -327,8 +337,8 @@ See [10-observability.md](10-observability.md).
   startup-only secret-provider behavior remains; acceptance adds no hot reload.
 - **Development-only defaults in `infra/compose/*.yml` are not committed secrets.** A
   `${VAR:-literal}` fallback that only ever reaches a container in `Development` mode is
-  exempt from [Standards 17 § Blockers](17-code-review.md)'s committed-secret rule, and
-  `.leakwatchignore` records the exemption. The exemption is narrow: it does not extend
+  exempt from [Standards 17 § Blockers](17-code-review.md)'s committed-secret rule.
+  Keep the Compose files in the secret scanner's scope. The exemption does not extend
   to a bare literal with no `${VAR:-…}` indirection, to any value reachable from a
   non-`Development` deployment, or to anything outside `infra/compose/`.
 - [CI](../../.github/workflows/ci.yml) runs integration tests without Vault.

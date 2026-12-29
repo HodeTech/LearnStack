@@ -80,15 +80,16 @@ If any of these is missing, install:
 git clone <repo> learnstack
 cd learnstack
 
-make .env                 # creates a missing local-only file with private permissions
-# Before make dev, prepare KEYCLOAK_WEB_CLIENT_SECRET and KEYCLOAK_FEDERATION_ADMIN_SECRET
-# (with the identical Federation__ClientSecret) in that private file.
-# A new file gets a generated KEYCLOAK_ACCOUNT_REMOVAL_SECRET and matching
-# AccountRemoval__ClientSecret. The account-removal runbook covers existing realms.
-
-(cd backend && dotnet restore LearnStack.slnx)
-node frontend/scripts/install-frontend.mjs
+make install              # creates a missing .env, enables hooks and restores tools and packages
 ```
+
+The private file starts with the Development client defaults and loopback
+Mailpit. On creation the generator supplies a paired account removal
+credential, a separate audit witness key and independent export and invitation
+encryption rings. Retain each key for the lifetime of its data. For existing
+files, compare the template names and follow the [provider setup](../../../docs/modules/identity/providers.md)
+to add any missing rings. Check existing web and federation client credentials
+against the realm before startup. Both federation secret names must agree.
 
 Use the guarded installer for frontend restoration; raw `pnpm install` refuses
 before dependency mutation. Follow the [framework maintenance guide](../../../frontend/framework/next-response-cleanup/README.md)

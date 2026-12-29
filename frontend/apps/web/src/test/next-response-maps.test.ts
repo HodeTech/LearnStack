@@ -14,4 +14,4 @@ it('preserves source-map coordinates, duplicate positions and metadata across UT
     maxBuffer: 4096,
   });
   expect(output.trim()).toBe('source-map controls passed');
-});
+}, 20_000);

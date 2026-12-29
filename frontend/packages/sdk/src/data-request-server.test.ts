@@ -970,6 +970,21 @@ describe('the closed data-request vocabularies', () => {
 });
 
 describe('the data-request response gate', () => {
+  it('refuses mixed tenant scopes even when the organizations differ', async () => {
+    const { sdk } = sdkWith(
+      json({
+        items: [
+          { tenantId: id, organizationId: null },
+          { tenantId: organization, organizationId: organization },
+        ],
+        pageInfo,
+      }),
+    );
+    expect(await sdk.listRetainedDataRequestScopes()).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-success',
+    });
+  });
   it('accepts the largest administrative receipt page within the documented bounds', async () => {
     const uuid = (value: number) =>
       '019a154b-0000-7000-8000-' + value.toString(16).padStart(12, '0');

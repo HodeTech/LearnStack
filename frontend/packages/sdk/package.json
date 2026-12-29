@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "exports": {
-    ".": "./src/index.ts",
-    "./server": "./src/server.ts",
+    ".": "./dist/index.js",
+    "./server": "./dist/server.js",
     "./authenticated-server": "./dist/authenticated-server.js",
     "./administration-server": "./dist/administration-server.js",
     "./invitation-entry-server": "./dist/invitation-entry-server.js",
@@ -26,5 +26,15 @@
     "vite": "6.4.4",
     "vitest": "4.1.12",
     "eslint": "9.39.4"
+  },
+  "imports": {
+    "#server-only": {
+      "types": "./src/server-marker.ts",
+      "node": "./dist/server-marker.js",
+      "default": "server-only"
+    }
+  },
+  "dependencies": {
+    "server-only": "0.0.1"
   }
 }

@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 
-import { DATA_EXPORT_BATCH_RESPONSE_BYTES } from '@learnstack/sdk/administration-server';
+import {
+  DATA_EXPORT_BATCH_RESPONSE_BYTES,
+  isTenantId,
+  isPlatformId,
+} from '@learnstack/sdk/administration-server';
 
 import { canonicalAddress, normalizeHost, validSecret } from '../ingress.js';
 import { NativeApiError } from './native-contract.js';
@@ -25,18 +29,10 @@ export type NativeApiConfiguration = Readonly<{
   nativeSourceSecret: string;
 }>;
 const trace = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/;
-export function canonicalUuid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value) &&
-    value !== '00000000-0000-0000-0000-000000000000'
-  );
-}
 export function nativeScope(value: NativeScope): boolean {
   return (
-    canonicalUuid(value.tenantId) &&
-    value.tenantId !== '00000000-0000-7000-8000-000000000002' &&
-    (value.organizationId === null || canonicalUuid(value.organizationId))
+    isTenantId(value.tenantId) &&
+    (value.organizationId === null || isPlatformId(value.organizationId))
   );
 }
 export function wireObject(value: unknown): value is Record<string, unknown> {

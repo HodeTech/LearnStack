@@ -14,7 +14,7 @@ export type ApiProblem = components['schemas']['ProblemDetails'];
 export type AppError =
   | { code: 'validation_failed'; fieldErrors: Record<string, string[]> }
   | { code: 'not_found'; resource?: string }
-  | { code: 'concurrency_conflict'; latestVersion?: number }
+  | { code: 'concurrency_conflict' }
   | { code: 'request_in_progress' }
   | { code: 'idempotency_key_reuse' }
   | { code: 'idempotency_outcome_unavailable' }

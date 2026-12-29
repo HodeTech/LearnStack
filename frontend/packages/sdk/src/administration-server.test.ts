@@ -32,6 +32,17 @@ const problem = (status: number, code: string) =>
   );
 
 describe('closed administration server SDK', () => {
+  it.each(['3&scope=other', '2', null, 0, 4, 2.5, 1 + Number.EPSILON])(
+    'refuses an untyped release version %j before I/O',
+    async (sourceReleaseVersion) => {
+      const transport = vi.fn<AdministrationFetch>();
+      const sdk = createAdministrationServerSdk(transport);
+      expect(
+        await Reflect.apply(sdk.getPermissions, undefined, [{ sourceReleaseVersion }]),
+      ).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
   it('checks runtime release semantics even when a response keeps the same schema shape', async () => {
     const pairs = [
       ['Tenant', 'identity.membership.admin'],
@@ -64,6 +75,8 @@ describe('closed administration server SDK', () => {
     body = registry(true);
     expect((await sdk.getPermissions({ sourceReleaseVersion: 2 })).kind).toBe('success');
     expect(transport.mock.calls[1]![0]).toBe('/api/v1/identity/permissions?sourceReleaseVersion=2');
+    // An otherwise valid v3 reply is not the v2 registry requested by default.
+    expect((await sdk.getPermissions()).kind).toBe('invalid-response');
     body = { ...registry(false), release: { ...registry(false).release, version: 3 } };
     expect((await sdk.getPermissions()).kind).toBe('invalid-response');
     const federation = { scope: 'Tenant', key: 'identity.federation.admin' };
@@ -296,6 +309,12 @@ describe('closed administration server SDK', () => {
       '/api/v1/identity/roles/' + member + '/manifest-adoptions',
       'POST',
       [member, 2, 'a'.repeat(64), options],
+    ],
+    [
+      'adoptRoleManifest',
+      '/api/v1/identity/roles/' + member + '/manifest-adoptions',
+      'POST',
+      [member, 4, 'a'.repeat(64), options],
     ],
     [
       'renameOrganization',
@@ -536,6 +555,23 @@ describe('closed administration server SDK', () => {
       await sdk.getOwnContexts(),
     ])
       expect(result.kind).toBe('success');
+    const misrouted = createAdministrationServerSdk(async (path) =>
+      json(
+        path.includes('/memberships/')
+          ? detail
+          : path.includes('/roles/')
+            ? role
+            : organizationDetail,
+        200,
+        { ETag: '"' + rowVersion + '"' },
+      ),
+    );
+    for (const result of [
+      await misrouted.getMembership(organization),
+      await misrouted.getRole(organization),
+      await misrouted.getOrganization(member),
+    ])
+      expect(result).toEqual({ kind: 'invalid-response', reason: 'invalid-success' });
   });
 
   it('validates the exact revoked Membership erasure target before disclosure', async () => {

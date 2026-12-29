@@ -244,12 +244,20 @@ test('an inherited account removal secret may only repeat the selected file valu
 
 function target() {
   const id = 'a'.repeat(64);
+  const environment = {
+    KC_BOOTSTRAP_ADMIN_USERNAME: values.KEYCLOAK_ADMIN,
+    KC_BOOTSTRAP_ADMIN_PASSWORD: values.KEYCLOAK_ADMIN_PASSWORD,
+    KEYCLOAK_WEB_CLIENT_SECRET: values.KEYCLOAK_WEB_CLIENT_SECRET,
+    KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-private',
+    KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-operator-private',
+    KEYCLOAK_API_CLIENT_SECRET: 'synthetic-service-private',
+  };
   return {
     selected: { project: 'selected-development' },
     model: {
       name: 'selected-development',
       services: {
-        keycloak: { image: 'quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85', environment: { ...values } },
+        keycloak: { image: 'quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85', environment },
       },
     },
     containers: [id],
@@ -261,7 +269,7 @@ function target() {
           'com.docker.compose.project': 'selected-development',
           'com.docker.compose.service': 'keycloak',
         },
-        Env: keys.map((key) => `${key}=${values[key]}`),
+        Env: Object.entries(environment).map(([key, value]) => `${key}=${value}`),
       },
       State: { Running: true },
       NetworkSettings: { Ports: { '8080/tcp': [{ HostIp: '127.0.0.1', HostPort: '8080' }] } },
@@ -438,6 +446,7 @@ const mismatches = [
   ['malformed context host', (f) => { f.context[0].Endpoints.docker.Host = { host: 'unix:///tmp/socket' }; }],
   ['multiple contexts', (f) => { f.context.push(structuredClone(f.context[0])); }],
   ['missing context', (f) => { f.context = []; }],
+  ['obsolete bootstrap override', (f) => { f.inspected.Config.Env.push('KEYCLOAK_ADMIN=legacy'); }],
   ['missing private environment', (f) => { delete f.inspected.Config.Env; }],
   ['malformed private environment', (f) => { f.inspected.Config.Env.push(null); }],
 ];
@@ -449,7 +458,7 @@ for (const [name, mutate] of mismatches) {
   });
 }
 
-for (const key of keys) {
+for (const key of Object.keys(target().model.services.keycloak.environment)) {
   test(`${key} must agree with both selected model and actual container exactly once`, () => {
     for (const mutate of [
       (f) => { f.model.services.keycloak.environment[key] = 'different'; },
@@ -567,3 +576,14 @@ for (const replacement of ['file', 'symlink', 'contents']) {
     assert.equal(await readFile(foreign, 'utf8'), 'foreign-owner');
   });
 }
+
+test('admin and client credentials cannot double as each other or an import password', () => {
+  assert.throws(() => realmEnvironment(source.replace(values.KEYCLOAK_ADMIN_PASSWORD, values.KEYCLOAK_WEB_CLIENT_SECRET), {}), refusal());
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    for (const value of [values.KEYCLOAK_ADMIN_PASSWORD, values.KEYCLOAK_WEB_CLIENT_SECRET, 'short', '${OTHER_VALUE}'])
+      assert.throws(() => realmEnvironment(source + '\n' + key + '=' + value, {}), refusal());
+    const f = target();
+    const selected = realmEnvironment(source + '\n' + key + '=different-import-password', {});
+    assert.throws(() => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, selected), refusal());
+  }
+});

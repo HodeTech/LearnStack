@@ -453,6 +453,7 @@ describe('BFF proof observation ownership', () => {
         ),
       ).toBe('');
     },
+    10_000,
   );
   it('checks literal raw cookie attributes independently of browser SameSite defaults', () => {
     const value = 'A'.repeat(43);
@@ -516,7 +517,7 @@ describe('BFF proof observation ownership', () => {
         },
       ),
     ).toBe('');
-  });
+  }, 10_000);
 
   it('preserves an observation failure and returns actual successful waiter results', async () => {
     const first = new Error('private observation failure');

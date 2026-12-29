@@ -1159,7 +1159,7 @@ and the edge has no way to know it.
 - Run as non-root.
 - Read-only filesystem where possible.
 - Drop unnecessary Linux capabilities.
-- Image vulnerability scan in CI (Trivy or equivalent).
+- Require the [CI image scan](12-infrastructure.md#image-conventions) before publishing an application image.
 - Cluster ingress restricted to documented ports.
 
 ## Live Classroom Specifics

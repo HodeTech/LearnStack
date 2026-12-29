@@ -402,8 +402,9 @@ Validated envelopes supply declared parents. A recovery read before the app-role
 envelope acknowledgement, recipient submission before a child exists, and the
 payload-free terminal lane start independent roots. Recipient startup clears the
 caller's tenant context before `Start`, then installs its route context using the
-actual span ID. Its root has no invented tenant attribution; submission spans
-inside that context receive normal enrichment. External provider and terminal
+actual span ID. Process-wide listeners skip tenant enrichment for that exact
+root, including listeners attached by another service provider. Submission
+spans inside the resolved context receive normal enrichment. External provider and terminal
 spans acquire no tenant authority for tracing. Activity restoration and tenant
 restoration are attempted independently through arbitrary observer faults.
 Step 9's delivery record owns qualification; named tracing alone does not close

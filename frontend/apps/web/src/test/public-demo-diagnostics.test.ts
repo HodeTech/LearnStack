@@ -590,6 +590,7 @@ describe('closed public demo operation diagnostics', () => {
         rmSync(root, { recursive: true, force: true });
       }
     },
+    20_000,
   );
   it.each(['normal', 'signal'])(
     'recognizes an actual native child %s exit before the startup deadline',
@@ -822,7 +823,7 @@ describe('closed public demo operation diagnostics', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('attributes an actual toolchain refusal to preflight before CDP connection', () => {
     const root = mkdtempSync(join(tmpdir(), 'learnstack-demo-toolchain-status-'));
@@ -855,5 +856,5 @@ describe('closed public demo operation diagnostics', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });

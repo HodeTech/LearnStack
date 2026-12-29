@@ -163,7 +163,7 @@ export function composeSelection(mode, environment = process.env, root = reposit
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   try {
     const commandArgs = process.argv.slice(3);
     let selected = composeSelection(

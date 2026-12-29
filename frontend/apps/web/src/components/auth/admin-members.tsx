@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Protected views use freshly admitted full document navigation. */
+import { ROLE_TEMPLATES } from '@learnstack/sdk';
+
 import type { AdminCopy, DataRequestUiCopy, ProfileCopy } from '@/i18n/administration-catalogues';
 import type { NativePageSnapshot, PageView } from '@/server/auth/page-contract';
 
@@ -120,7 +122,7 @@ export function MemberDetails({
           <form action="/api/studio/membership-profile" method="post">
             <MutationFields
               snapshot={snapshot}
-              index={0}
+              form="profile"
               version={member.version}
               target={target}
             />
@@ -167,7 +169,7 @@ export function MemberDetails({
               <ul className="auth-actions">
                 {choices?.map((role, index) => {
                   const exists = member.roleIds.includes(role.roleId);
-                  if (!exists && member.roleIds.length >= 8) return null;
+                  if (!exists && member.roleIds.length >= ROLE_TEMPLATES.length) return null;
                   const desired = exists
                     ? member.roleIds.filter((id) => id !== role.roleId)
                     : [...member.roleIds, role.roleId];
@@ -176,7 +178,7 @@ export function MemberDetails({
                       <form action="/api/studio/membership-roles" method="post">
                         <MutationFields
                           snapshot={snapshot}
-                          index={3 + index}
+                          form={['membershipRole', index]}
                           version={member.version}
                           target={target}
                         />
@@ -200,7 +202,7 @@ export function MemberDetails({
           <form action="/api/studio/membership-status" method="post">
             <MutationFields
               snapshot={snapshot}
-              index={1}
+              form="toggleMember"
               version={member.version}
               target={target}
             />
@@ -214,7 +216,7 @@ export function MemberDetails({
             <form action="/api/studio/membership-status" method="post">
               <MutationFields
                 snapshot={snapshot}
-                index={2}
+                form="revokeMember"
                 version={member.version}
                 target={target}
               />

@@ -23,7 +23,8 @@ public sealed partial class KeycloakFixture : IAsyncLifetime, IAsyncDisposable
     internal const string EventReaderSecret = "keycloak-fixture-event-reader-secret";
     internal const string FederationAdminSecret = "keycloak-fixture-federation-admin-secret";
     internal const string AccountRemovalSecret = "keycloak-fixture-account-removal-secret";
-    internal const string DemoPassword = "demo-dev-secret";
+    internal const string DemoPassword = "keycloak-fixture-persona-password";
+    internal const string OperatorPassword = "keycloak-fixture-operator-password";
     private const string AdminUsername = "fixture-admin";
     private readonly string _adminPassword = Guid.NewGuid().ToString("N");
     private readonly string _databasePassword = Guid.NewGuid().ToString("N");
@@ -179,6 +180,9 @@ public sealed partial class KeycloakFixture : IAsyncLifetime, IAsyncDisposable
                 .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", AdminUsername)
                 .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", _adminPassword)
                 .WithEnvironment("KEYCLOAK_WEB_CLIENT_SECRET", WebClientSecret)
+                .WithEnvironment("KEYCLOAK_DEMO_PASSWORD", DemoPassword)
+                .WithEnvironment("KEYCLOAK_HUB_DEMO_PASSWORD", OperatorPassword)
+                .WithEnvironment("KEYCLOAK_API_CLIENT_SECRET", Guid.NewGuid().ToString("N"))
                 .WithEnvironment("KEYCLOAK_FEDERATION_ADMIN_SECRET", FederationAdminSecret)
                 .WithEnvironment("KEYCLOAK_ACCOUNT_REMOVAL_SECRET", AccountRemovalSecret)
                 // byte[] destinations are files. Testcontainers' string/string overload treats the target as a directory.
@@ -315,6 +319,7 @@ public sealed partial class KeycloakFixture : IAsyncLifetime, IAsyncDisposable
             adminUsername = AdminUsername,
             adminPassword = _adminPassword,
             webSecret = WebClientSecret,
+            demoPassword = DemoPassword,
             federationSecret = FederationAdminSecret,
             accountRemovalSecret = AccountRemovalSecret,
             manifest = SeedIdentityManifest.Create(),

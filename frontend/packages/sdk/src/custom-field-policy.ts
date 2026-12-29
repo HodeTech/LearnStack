@@ -1,5 +1,6 @@
 import { fields, identifier, object, text, version } from './administration-policy.js';
 import { customFieldSchema } from './custom-field-schema-policy.js';
+import { isTenantId } from './identity-policy.js';
 export const customKey = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 100 &&
@@ -307,15 +308,10 @@ export function consentWithdrawal(value: unknown): boolean {
   );
 }
 export function scope(value: unknown): boolean {
-  const uuid = (value: unknown): value is string =>
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value) &&
-    value !== '00000000-0000-0000-0000-000000000000';
   return (
     fields(value, ['membershipId', 'tenantId', 'organizationId']) &&
     identifier(value.membershipId) &&
-    uuid(value.tenantId) &&
-    value.tenantId !== '00000000-0000-7000-8000-000000000002' &&
-    (value.organizationId === null || uuid(value.organizationId))
+    isTenantId(value.tenantId) &&
+    (value.organizationId === null || identifier(value.organizationId))
   );
 }

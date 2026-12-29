@@ -660,6 +660,7 @@ export async function prepareBffProof({
     'page-snapshot-contract',
     'page-snapshot-pool',
     'page-response',
+    'page-form-keys',
     'page-preload',
     'session-contract',
     'session-path',
@@ -1136,7 +1137,7 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
     const require = createRequire(join(app, 'package.json'));
     const sdkRoot = join(root, 'frontend/packages/sdk');
     for (const [resolved, target] of [
-      [require.resolve('@learnstack/sdk/server'), 'src/server.ts'],
+      [require.resolve('@learnstack/sdk/server'), 'dist/server.js'],
       [require.resolve('@learnstack/sdk/authenticated-server'), 'dist/authenticated-server.js'],
       [require.resolve('@learnstack/sdk/administration-server'), 'dist/administration-server.js'],
     ])

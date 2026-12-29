@@ -8,8 +8,11 @@ Compose stacks for local development. Operational rules live in
 Services in order they appear in `dev.yml` (data plane → identity → media →
 eventing → secrets → Dapr sidecar → gateway).
 
-Bring it up with `make dev` from the repo root (the orchestrator copies
-`.env.example` → a private `.env` on first run). Before starting Keycloak,
+Use Docker Compose 2.24.4 or newer for inline service configurations and the
+e2e volume overrides. Run `make dev` from the repository root. On first run it
+creates a private `.env` from [the template](../../.env.example), including
+[local API keys and invitation settings](../../docs/modules/identity/providers.md#configuration-surface-and-source-bindings).
+Before starting Keycloak with an existing file,
 prepare `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
 `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` in that
 selected private source; Compose refuses a missing value instead of importing a
@@ -62,10 +65,10 @@ Two realms imported on first boot from `infra/keycloak/realms/`:
   the exact identities, private secret source and callbacks.
 - `learnstack-hub` (operators) — clients `learnstack-hub-web` (the portal, public PKCE)
   and `learnstack-operator` (LearnStack's platform surface, public PKCE with MFA
-  step-up); demo user `demo-operator@learnstack.test` (`demo-dev-secret`).
+  step-up). See the [operator account](../keycloak/README.md#realms-and-accounts)
+  for its separate initial password.
   `CONFIGURE_TOTP` is a required action, so the first login sets up the authenticator
-  the step-up needs. A Keycloak volume from before the operator client keeps its old
-  realm; recreate it to import the new one.
+  the step-up needs. Existing realms retain their users and configuration.
 
 See [../keycloak/README.md](../keycloak/README.md) for the realm-isolation
 invariant, non-destructive reconciliation and the Phase 02b/03 wiring notes.
@@ -154,13 +157,12 @@ refusals and current qualification status; a database wipe is not an upgrade.
 
 | Service | Image | Local endpoint | Default credentials |
 |---------|-------|----------------|---------------------|
-| LiveKit OSS | `livekit/livekit-server:v1.12.0` | `ws://localhost:7880` (signaling), `tcp/7881` (TCP fallback), `tcp/7882` (TURN/TLS), `udp/50000-50100` (media) | API key `devkey` / secret `devsecret-32-byte-min-length-padding-xyz` |
-| Coturn | `coturn/coturn:4.11.0` | `udp+tcp/3478` (STUN/TURN), `tcp/5349` (TURN/TLS), `udp/49152-49200` (relay range) | TURN user `devuser` / password `devsecret` |
+| LiveKit OSS | `livekit/livekit-server:v1.12.0` | `ws://localhost:7880` (signaling), `tcp/7881` (TCP fallback), `udp/50000-50100` (media) | API key `devkey` / secret `devsecret-32-byte-min-length-padding-xyz` |
+| Coturn | `coturn/coturn:4.11.0` | `udp+tcp/3478` (STUN/TURN), `udp/49152-49200` (relay range) | TURN user `devuser` / password `devsecret` |
 
-LiveKit config at `infra/livekit/livekit.yaml`; Coturn config at
-`infra/coturn/turnserver.conf`. See [../livekit/README.md](../livekit/README.md)
-for the `ILiveClassProvider` integration plan (Phase 08c) + the
-recording / consent / cost-tracking story.
+Compose supplies LiveKit's key map and mounts the `coturn-local` configuration
+at `/etc/turnserver.conf`. [Media setup](../livekit/README.md) covers credentials,
+peer restrictions and Phase 08c integration.
 
 ### Eventing + secrets + Dapr sidecar + gateway (Phase 01 packet 6) — profile `gated`
 
@@ -173,6 +175,13 @@ written triggers in
 [ADR-0035](../../docs/decisions/0035-demand-gated-infrastructure.md), so until
 then they are seven containers of carrying cost. `make dev` starts **7**
 services; `make dev-gated` starts all **14**.
+
+Neither profile sets per-container CPU or memory limits. Budget the Docker
+engine on your workstation and use the default profile for normal development.
+The [production resource budgets](../../docs/standards/12-infrastructure.md#resource-budgets-initial)
+describe deployment capacity. Run `python3 scripts/check-compose.py` to check
+counts, loopback bindings and configuration overrides for both profiles and
+both storage modes without starting containers or opening a private file.
 
 Valkey is here too, though it is listed under the data plane above: it is the
 Dapr state component, and the same trigger governs it — more than one
@@ -296,10 +305,13 @@ Host ports remain fixed, so a foreign stack/listener is refused rather than stop
 
 ### Dev credentials are dev credentials
 
-The shared credentials above are checked into the repo intentionally — they are
-**only** acceptable in `Development` deployment mode. Production secrets come
-from Vault via `ISecretProvider` (Standards 12 § Secrets Management; Standards
-20). Do not reuse these strings anywhere except local Docker.
+Published defaults apply **only** to local Docker. Use single-line values
+made of letters, digits, underscores and hyphens for the media and storage
+overrides. Compose interpolates them into YAML, JSON or Coturn configuration
+without escaping. Recreate the affected service after changing a value.
+Do not print a populated Compose model or share container environment output.
+Follow [Secrets Management](../../docs/standards/12-infrastructure.md#secrets-management)
+for deployments.
 
 ### Tenant isolation in SeaweedFS S3
 

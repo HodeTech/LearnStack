@@ -72,6 +72,7 @@ type CustomFieldNativeFormProps = Readonly<{
   complex: boolean;
   copy: FieldCopy;
   children: ReactNode;
+  nativeFallback?: ReactNode;
 }>;
 
 /** Keep native navigation while submitting only the canonical answer, not hundreds of control names. */
@@ -82,8 +83,10 @@ export function CustomFieldNativeForm({
   complex,
   copy,
   children,
+  nativeFallback,
 }: CustomFieldNativeFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const native = useRef<HTMLDivElement>(null);
   const preparedPayload = useRef<string | null>(null);
   const [enhanced, setEnhanced] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -99,7 +102,27 @@ export function CustomFieldNativeForm({
       preparedPayload.current = null;
     };
     form.addEventListener('formdata', serialize);
-    setEnhanced(true);
+    // Never replace a native editor that was focused or changed before hydration.
+    // A delayed bundle must not discard an answer the user has started typing.
+    const fallback = native.current;
+    if (
+      !fallback ||
+      (!fallback.contains(document.activeElement) &&
+        ![
+          ...fallback.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+            'input, textarea, select',
+          ),
+        ].some((control) => {
+          if (control instanceof HTMLSelectElement) {
+            const baseline = [...control.options].findIndex((option) => option.defaultSelected);
+            return baseline >= 0 && control.selectedIndex !== baseline;
+          }
+          return control.type === 'checkbox' || control.type === 'radio'
+            ? control instanceof HTMLInputElement && control.checked !== control.defaultChecked
+            : control.value !== control.defaultValue;
+        }))
+    )
+      setEnhanced(true);
     return () => form.removeEventListener('formdata', serialize);
   }, []);
 
@@ -136,20 +159,23 @@ export function CustomFieldNativeForm({
     }
   }
   return (
-    <form
-      ref={formRef}
-      action={action}
-      method="post"
-      className="custom-field-editor"
-      hidden={complex && !enhanced}
-      onSubmit={submit}
-    >
-      {children}
-      {invalid && (
-        <p role="alert">
-          {copy.errors} {copy.value_budget}
-        </p>
-      )}
-    </form>
+    <>
+      {complex && !enhanced && <div ref={native}>{nativeFallback}</div>}
+      <form
+        ref={formRef}
+        action={action}
+        method="post"
+        className="custom-field-editor"
+        hidden={complex && !enhanced}
+        onSubmit={submit}
+      >
+        {children}
+        {invalid && (
+          <p role="alert">
+            {copy.errors} {copy.value_budget}
+          </p>
+        )}
+      </form>
+    </>
   );
 }

@@ -10,10 +10,9 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
 import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { developmentEnvironment } from './development-env.mjs';
@@ -123,6 +122,15 @@ export function demoFailureMessage(error) {
       ))
     ? error.message
     : 'demo: startup/proof failed; inspect prerequisites, TLS, configuration and selected stack';
+}
+
+/** The winner of a concurrent local setup owns the file. Always re-read and validate it afterwards. */
+export function createLocalDemoEnvironment(path, source) {
+  try {
+    writeFileSync(path, source, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error;
+  }
 }
 
 /** Start the same seeded, production-built topology for foreground use and CI proof. */
@@ -448,9 +456,8 @@ export async function startDemo(mode) {
         { timeout: 15000 },
       );
     } else {
-      // If a competing setup created the file after preflight, leave it untouched.
       if (pendingLocalEnvironment !== undefined)
-        writeFileSync(rootEnv, pendingLocalEnvironment, { flag: 'wx', mode: 0o600 });
+        createLocalDemoEnvironment(rootEnv, pendingLocalEnvironment);
       const source = await readRealmEnvironmentFile(rootEnv);
       realmEnvironment(source);
       eventReaderEnvironment(source);
@@ -680,7 +687,7 @@ export async function startDemo(mode) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   let runtime;
   try {
     if (process.argv.length > 3) throw new Error('Use make demo DEMO_MODE=local or ci');

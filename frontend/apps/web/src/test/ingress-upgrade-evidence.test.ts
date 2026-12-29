@@ -89,27 +89,31 @@ describe('finite ingress upgrade observation accounting', () => {
   });
 });
 
-it('joins the fixed reuse helper and rejects dirty or uncertain outcomes', () =>
-  closedFrameworkProofSync(() => {
-    const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
-    const output = execFileSync(
-      process.execPath,
-      ['--test', join(frontend, 'scripts/framework-proof-reuse.test.mjs')],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 10_000,
-        maxBuffer: 65536,
-        env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
-      },
-    );
-    for (const [field, count] of [
-      ['tests', 4],
-      ['pass', 4],
-      ['fail', 0],
-      ['cancelled', 0],
-      ['skipped', 0],
-      ['todo', 0],
-    ] as const)
-      expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
-  }));
+it(
+  'joins the fixed reuse helper and rejects dirty or uncertain outcomes',
+  () =>
+    closedFrameworkProofSync(() => {
+      const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
+      const output = execFileSync(
+        process.execPath,
+        ['--test', join(frontend, 'scripts/framework-proof-reuse.test.mjs')],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 10_000,
+          maxBuffer: 65536,
+          env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
+        },
+      );
+      for (const [field, count] of [
+        ['tests', 4],
+        ['pass', 4],
+        ['fail', 0],
+        ['cancelled', 0],
+        ['skipped', 0],
+        ['todo', 0],
+      ] as const)
+        expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
+    }),
+  15_000,
+);

@@ -48,11 +48,12 @@ transaction.
    requires a coordinated forward migration.
 2. Generate 32 random bytes once and store their canonical padded base64
    encoding in the deployment secret store. Keep this key independent of
-   every encryption key. For local development, `make .env` fills the blank
-   template field on first creation. Add the key explicitly to an existing
+   every encryption key. For local development, [first creation](../modules/identity/providers.md#configuration-surface-and-source-bindings)
+   provisions separate signing and encryption keys. Add the key explicitly to an existing
    private root file (mode `0600`) and retain it across runs. When the ring
-   is available, `make migrate`, `make seed` and `make demo` check the witness
-   against the active and every retained encryption key before deployment.
+   is available, `make migrate`, `make seed`, `make demo` and `make public-api`
+   check the witness against active and retained export and invitation keys
+   before use. The local checks reject duplicate key material across rings.
    With the default local `.env`, these checks include the optional private
    `frontend/apps/web/.env.local` projection. Repeated settings must agree
    across both files and the process environment. An explicitly selected

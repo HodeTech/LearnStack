@@ -1,6 +1,31 @@
-import type { NativeReturnPath } from './session-contract.js';
-
 const UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+// Ingress runs before the SDK can be loaded. Use the same grammar for
+// standalone screen query identifiers and dynamic return paths.
+const SCREEN_ID = new RegExp('^' + UUID_V7 + '$');
+export const isScreenId = (value: string) => SCREEN_ID.test(value);
+const SCREENS = [
+  '/',
+  '/studio',
+  '/studio/members',
+  '/studio/roles',
+  '/studio/custom-fields',
+  '/studio/invitations',
+  '/studio/invitation-policy',
+  '/studio/federation',
+  '/studio/data-requests',
+  '/studio/data-requests/erasure',
+  '/portal',
+  '/portal/profile',
+] as const;
+const DETAIL_SCREEN = new RegExp(
+  '^/studio/(?:members|roles|invitations|custom-fields|data-requests)/' + UUID_V7 + '$',
+);
+declare const detailScreen: unique symbol;
+/** Literal screens need no dynamic input. Only the validator admits a detail path. */
+export type NativeReturnPath =
+  | (typeof SCREENS)[number]
+  | (string & { readonly [detailScreen]: true });
+
 const DATA_REQUEST_ERASURE = new RegExp(
   '^/studio/data-requests/erasure\\?membership=(' + UUID_V7 + ')$',
 );
@@ -12,23 +37,7 @@ const DATA_REQUEST_RESULT = new RegExp(
 export function isNativeReturnPath(value: unknown): value is NativeReturnPath {
   return (
     typeof value === 'string' &&
-    ([
-      '/',
-      '/studio',
-      '/studio/members',
-      '/studio/roles',
-      '/studio/custom-fields',
-      '/studio/invitations',
-      '/studio/invitation-policy',
-      '/studio/federation',
-      '/studio/data-requests',
-      '/studio/data-requests/erasure',
-      '/portal',
-      '/portal/profile',
-    ].includes(value) ||
-      /^\/studio\/(?:members|roles|invitations|custom-fields|data-requests)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-        value,
-      ))
+    ((SCREENS as readonly string[]).includes(value) || DETAIL_SCREEN.test(value))
   );
 }
 

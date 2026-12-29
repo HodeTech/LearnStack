@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, readComposeEnvironmentFile, readLocalWebProjection } from './compose.mjs';
 import { auditWitnessEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
@@ -47,7 +46,8 @@ export function migrationConfiguration(environment = process.env, root = process
     if (!deploymentKeys.some(key => ambient[key] !== undefined)) {
       const file = fileConfiguration(environment, root);
       if (deploymentKeys.some(key => file[key] !== undefined)) throw configurationFailure();
-    } else if (!validAuditWitnessKey(ambient.DataExport__AuditWitnessKey, environment.DataExport__KeyRing))
+    } else if (!validAuditWitnessKey(ambient.DataExport__AuditWitnessKey,
+      environment.DataExport__KeyRing, environment.InvitationEmail__KeyRing))
       throw configurationFailure();
     selected = ambient;
   } else {
@@ -81,6 +81,9 @@ function run(args, cwd, env, quiet = false) {
 
 /** Make owns the ordered project list; each child receives only its own credential. */
 export function migrate(projects, environment = process.env, root = process.cwd()) {
+  const chains = [...new Set(projects)].filter(project => existsSync(join(root, project, 'Persistence/Migrations')));
+  if (!chains.length)
+    throw new MigrationConfigurationError('No migration chains selected. Run make migrate from the repository root.');
   // Preserve the credential-role refusal before reading any unrelated file.
   if (environment[connectionKey] && !deploymentKeys.some(key => environment[key] !== undefined))
     validateRole(environment[connectionKey], root, environment);
@@ -99,22 +102,21 @@ export function migrate(projects, environment = process.env, root = process.cwd(
     const status = run(args, backend, prerequisites, quiet);
     if (status !== 0) return status;
   }
-  let failed = 0;
-  const chains = [...new Set(projects)].filter(project => existsSync(join(root, project, 'Persistence/Migrations')));
   for (const project of chains) {
     console.log(`==> ${basename(project)}`);
-    if (run(['ef', 'database', 'update', '--project', '../' + project,
+    const status = run(['ef', 'database', 'update', '--project', '../' + project,
       '--startup-project', 'src/LearnStack.Api', '--configuration', 'Release', '--no-build'],
-    backend, { ...prerequisites, [connectionKey]: configuration[connectionKey] }) !== 0) failed = 1;
+    backend, { ...prerequisites, [connectionKey]: configuration[connectionKey] });
+    // Each subsequent chain and both deployment registrations can depend on this schema.
+    if (status !== 0) return status;
   }
-  if (chains.length === 0) console.log('No project carries Persistence/Migrations yet.');
-  if (!failed && configuration.Identity__AuthorityId)
-    failed = run(['backend/src/LearnStack.Tools.IdentityAuthorityInstaller/bin/Release/net10.0/LearnStack.Tools.IdentityAuthorityInstaller.dll'],
+  if (configuration.Identity__AuthorityId)
+    return run(['backend/src/LearnStack.Tools.IdentityAuthorityInstaller/bin/Release/net10.0/LearnStack.Tools.IdentityAuthorityInstaller.dll'],
       root, { ...publicSeederEnvironment(undefined, environment), ...configuration });
-  return failed;
+  return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   try { process.exitCode = migrate(process.argv.slice(2)); }
   catch (error) {
     // Keep closed setup guidance without exposing private reader/provider details.

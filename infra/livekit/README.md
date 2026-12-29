@@ -12,16 +12,14 @@ LearnStack module — only by `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
 |----------|---------|---------|
 | WebSocket signaling | `ws://localhost:7880` | LiveKit client connects here for room join + signaling |
 | TCP fallback | `tcp://localhost:7881` | WebRTC TCP fallback when UDP is blocked |
-| TURN/TLS | `tcp://localhost:7882` | Encrypted TURN listener (dev: no real cert) |
 | WebRTC media | UDP `50000-50100` | LiveKit media plane |
 | STUN/TURN (Coturn) | `udp/tcp://localhost:3478` | NAT reflexive-address + media relay |
-| TURN/TLS (Coturn) | `tcp://localhost:5349` | Encrypted TURN listener |
 | Relay range (Coturn) | UDP `49152-49200` | TURN relay port range (dev: narrowed from production) |
 
 ## Dev API key
 
-LiveKit room tokens are signed with a single dev key/secret pair declared in
-`infra/livekit/livekit.yaml`:
+[Compose](../compose/dev.yml) supplies the `LIVEKIT_KEYS` map from
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. The local defaults are
 
 | Key | Secret |
 |-----|--------|
@@ -38,10 +36,12 @@ do not reuse these strings.
 |------|----------|
 | `devuser` | `devsecret` |
 
-These are **static long-term credentials** — fine for a developer poking at
-TURN with `turnutils_uclient`, but production switches to the
-`use-auth-secret` shared-secret pattern so LiveKit can issue per-session
-ephemeral credentials.
+Compose renders `COTURN_USER` and `COTURN_PASSWORD` into the `coturn-local`
+file. [Local credential rules](../compose/README.md#dev-credentials-are-dev-credentials)
+apply to both services. Standalone Coturn denies multicast, loopback,
+private, shared and link-local peer addresses. Local TURN has no certificate,
+so TLS and DTLS listeners are disabled. LiveKit's built-in TURN is also disabled.
+Phase 08c owns per-session credentials and production relay addressing.
 
 ## How LearnStack uses LiveKit
 

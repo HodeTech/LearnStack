@@ -50,6 +50,21 @@ const json = (body: unknown, headers: Record<string, string> = {}, status = 200)
   });
 
 describe('ADR-0099 closed federation administration wrappers', () => {
+  it.each(['2027-02-29T03:04:05Z', 'November 18, 2026', '2026-11-18T04:00:00+01:00'])(
+    'rejects a noncanonical timestamp %s',
+    async (testExpiresAt) => {
+      const sdk = createAdministrationServerSdk(async () =>
+        json(
+          { connection: { ...connection, testExpiresAt }, provider: 'matches' },
+          { ETag: '"3"' },
+        ),
+      );
+      expect(await sdk.getFederationConnection()).toEqual({
+        kind: 'invalid-response',
+        reason: 'invalid-success',
+      });
+    },
+  );
   it('reads the detail with its ETag exactly when a connection exists', async () => {
     const transport = vi.fn<AdministrationFetch>(async () =>
       json({ connection, provider: 'matches' }, { ETag: '"3"' }),

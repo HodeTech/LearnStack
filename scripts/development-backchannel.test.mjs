@@ -175,10 +175,11 @@ test('setup failure and handled interruption retire signing work without publish
     const bin = join(isolated, 'bin');
     await mkdir(bin);
     const openssl = join(bin, 'openssl');
-    const run = () => execute(process.execPath, ['--input-type=module', '-e',
-      `import {setupDevelopmentBackchannelTls} from ${JSON.stringify(new URL('./setup-development-backchannel.mjs', import.meta.url).href)};
-       try { await setupDevelopmentBackchannelTls(${JSON.stringify(isolated)}); } catch { process.exitCode = 1; }`],
-    { env: { PATH: bin }, timeout: 10000, maxBuffer: 4096 });
+    for (const name of ['setup-development-backchannel.mjs', 'development-realm-errors.mjs'])
+      await copyFile(new URL(name, import.meta.url), join(bin, name));
+    const alias = join(isolated, 'setup-link.mjs');
+    await symlink(join(bin, 'setup-development-backchannel.mjs'), alias);
+    const run = () => execute(process.execPath, [alias], { env: { PATH: bin }, timeout: 10000, maxBuffer: 4096 });
     for (const signal of [undefined, 'SIGINT', 'SIGTERM']) {
       const retirement = join(bin, 'retired');
       await writeFile(openssl, `#!${process.execPath}\nrequire('node:fs').writeFileSync('ca-key.pem', 'synthetic-private-key');
@@ -186,7 +187,7 @@ test('setup failure and handled interruption retire signing work without publish
           require('node:fs').writeFileSync(${JSON.stringify(retirement)}, String(require('node:fs').existsSync(process.cwd())));
           process.exit(0);
         }, 40)); setTimeout(() => process.exit(2), 5000); process.kill(process.ppid, ${JSON.stringify(signal)});` : 'process.exitCode = 1;'}\n`, { mode: 0o700 });
-      await assert.rejects(run(), error => error.code === 1);
+      await assert.rejects(run(), error => signal ? error.signal === signal : error.code === 1);
       if (signal) {
         assert.equal(await readFile(retirement, 'utf8'), 'true', 'signing child closes before its staging directory is removed');
         await rm(retirement);

@@ -4,6 +4,7 @@ import type {
   FormLabel,
 } from '@learnstack/sdk/administration-server';
 import {
+  isPlatformId,
   parseCustomFieldJson,
   parseCustomFieldNumber,
   decodeCustomFieldChoice,
@@ -18,10 +19,7 @@ const fail = (): never => {
   throw new BffInputError();
 };
 const required = (fields: URLSearchParams, key: string) => fields.get(key) ?? fail();
-const id = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-    ? value
-    : fail();
+const id = (value: string) => (isPlatformId(value) ? value : fail());
 const version = (value: string) =>
   /^(0|[1-9][0-9]{0,18})$/.test(value) && (value.length < 19 || value <= '9223372036854775807')
     ? value

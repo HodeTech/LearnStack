@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, composeSelectionFailure, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
@@ -15,6 +14,12 @@ import { seedAdministrationOriginTenantIds, adoptSeedAdministrationOrigins } fro
 const backendRoot = join(repositoryRoot, 'backend');
 const seederDll = join(backendRoot,
   'src/LearnStack.Tools.Seeder/bin/Release/net10.0/LearnStack.Tools.Seeder.dll');
+
+class SeedRoleError extends Error {
+  constructor() {
+    super('seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.');
+  }
+}
 
 async function selectedConfiguration(selected) {
   const source = await readRealmEnvironmentFile(selected.file);
@@ -32,8 +37,7 @@ async function selectedConfiguration(selected) {
       maxBuffer: 2048, env: publicSeederEnvironment(), stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
   } catch { refuse('preflight', 'configuration'); }
-  if (role !== 'learnstack_app')
-    throw new Error('seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.');
+  if (role !== 'learnstack_app') throw new SeedRoleError();
   realmEnvironment(source);
   eventReaderEnvironment(source);
   seedAuthorityEnvironment(source);
@@ -104,7 +108,7 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const controller = new AbortController();
   const removeCancellation = installDemoCancellation(() => controller.abort());
   try {
@@ -128,7 +132,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } else {
       console.error(error instanceof DemoCommandError
         ? `${error.message.replace(/^demo:/, 'seed:')} (${error.reason})`
-        : error?.message === 'seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.'
+        : error instanceof SeedRoleError
           ? error.message : 'seed: setup or convergence failed; verify configuration and migrations.');
     }
     process.exitCode = controller.signal.aborted ? 130 : 1;

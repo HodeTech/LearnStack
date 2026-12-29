@@ -37,8 +37,13 @@ it('retains cancellation precedence when transport refuses the same operation', 
 });
 
 it('does not treat a response-body failure as local operation construction refusal', async () => {
-  const response = new Response(null);
-  vi.spyOn(response, 'json').mockRejectedValue(new PublicRequestRefusalError());
+  const response = new Response(
+    new ReadableStream({
+      start(stream) {
+        stream.error(new PublicRequestRefusalError());
+      },
+    }),
+  );
   await expect(createServerSdk(async () => response).getSite()).resolves.toEqual({
     kind: 'transport-error',
   });

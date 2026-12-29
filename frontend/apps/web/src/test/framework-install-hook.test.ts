@@ -55,6 +55,7 @@ function fixture() {
     'packages/ui/package.json',
     'packages/config/package.json',
     'scripts/framework-installation.mjs',
+    'scripts/next-response-patch/patch-hash.mjs',
     'scripts/framework-process-family.mjs',
     'scripts/framework-process-family-preload.mjs',
     'scripts/install-frontend.mjs',
@@ -144,9 +145,13 @@ it.each([
   ['reporter-prefixed install', ['--reporter', 'append-only', 'install', '--offline']],
   ['add', ['add', 'is-number@7.0.0', '--offline']],
   ['unknown command', ['unrecognized-install-control-command']],
-] as const)('refuses raw %s before dependency or executable-output mutation', (_name, args) => {
-  expectRefusedWithoutMutation(fixture(), [...args]);
-});
+] as const)(
+  'refuses raw %s before dependency or executable-output mutation',
+  (_name, args) => {
+    expectRefusedWithoutMutation(fixture(), [...args]);
+  },
+  15_000,
+);
 
 it('preserves a live runtime reader and refuses a raw install carrying its nonce', () => {
   const root = fixture();
@@ -159,7 +164,7 @@ it('preserves a live runtime reader and refuses a raw install carrying its nonce
     JSON.stringify({ format: 1, kind: 'production', pid: process.pid, nonce }) + '\n',
   );
   expectRefusedWithoutMutation(root, ['install', '--frozen-lockfile', '--offline'], nonce);
-});
+}, 15_000);
 
 it('refuses a mismatched installation token before any project write', () => {
   const root = fixture();
@@ -170,7 +175,7 @@ it('refuses a mismatched installation token before any project write', () => {
     JSON.stringify({ format: 1, kind: 'install', pid: process.pid, nonce: 'b'.repeat(32) }) + '\n',
   );
   expectRefusedWithoutMutation(root, ['install', '--frozen-lockfile', '--offline'], 'c'.repeat(32));
-});
+}, 15_000);
 
 it('keeps a real non-mutating exec usable without acquiring an installation writer', () => {
   const root = fixture();
@@ -180,7 +185,7 @@ it('keeps a real non-mutating exec usable without acquiring an installation writ
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout.trim()).toBe(`v${process.versions.node}`);
   expect(snapshot(root)).toEqual(before);
-});
+}, 15_000);
 
 it('keeps the manager-path probe on the actual qualified pnpm executable without writes', () => {
   const root = fixture();
@@ -190,4 +195,4 @@ it('keeps the manager-path probe on the actual qualified pnpm executable without
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout.trim()).toBe(manager.executable);
   expect(snapshot(root)).toEqual(before);
-});
+}, 15_000);

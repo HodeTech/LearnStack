@@ -8,6 +8,7 @@ import { SessionControls } from './session';
 import { extendBffSession } from '../../client/bff-session';
 import en from '../../i18n/messages/en/auth.json';
 import tr from '../../i18n/messages/tr/auth.json';
+import { isNativeReturnPath } from '../../server/auth/session-path';
 
 vi.mock('../../client/bff-session', () => ({ extendBffSession: vi.fn() }));
 const initial = () => ({
@@ -56,6 +57,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
   );
   const page = (value = initial(), children = fields(), labels = en.session) => (
     <SessionControls
+      initialDeadline="Server deadline"
       initial={value}
       labels={labels}
       locale="en"
@@ -231,6 +233,7 @@ afterEach(() => {
 const view = (value = initial()) =>
   render(
     <SessionControls
+      initialDeadline="Server deadline"
       initial={value}
       labels={en.session}
       locale="en"
@@ -247,9 +250,16 @@ const view = (value = initial()) =>
 describe('session warning, truthful extension and safe expiry', () => {
   it('keeps an exact nested member destination through failed extension and explicit sign-in recovery', async () => {
     vi.mocked(extendBffSession).mockRejectedValue(new Error('private-provider-canary'));
-    const returnTo = '/studio/members/019a154b-0000-7000-8000-000000000011' as const;
+    const returnTo = '/studio/members/019a154b-0000-7000-8000-000000000011';
+    if (!isNativeReturnPath(returnTo)) throw new Error('Invalid test screen');
     render(
-      <SessionControls initial={initial()} labels={en.session} locale="en" returnTo={returnTo}>
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={initial()}
+        labels={en.session}
+        locale="en"
+        returnTo={returnTo}
+      >
         <p>Member page</p>
       </SessionControls>,
     );
@@ -264,6 +274,31 @@ describe('session warning, truthful extension and safe expiry', () => {
     expect(document.body.textContent).not.toContain('private-provider-canary');
     expect(extendBffSession).toHaveBeenCalledExactlyOnceWith('A'.repeat(43));
   });
+  it('schedules only the warning and expiry and catches up when a suspended tab returns', () => {
+    vi.useFakeTimers();
+    const value = initial();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const page = view(value);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 30_000);
+    const count = timers.mock.calls.length;
+    act(() => vi.advanceTimersByTime(29_999));
+    expect(timers.mock.calls).toHaveLength(count);
+    expect(screen.queryByText(en.session.warning)).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 120_000);
+    expect(screen.getByText(en.session.warning)).toBeInTheDocument();
+    vi.setSystemTime(value.expiresAt + 1);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByRole('alert')).toHaveTextContent(en.session.expired);
+    vi.setSystemTime(value.expiresAt - 1);
+    fireEvent(window, new Event('pageshow'));
+    expect(screen.queryByText('Admitted account view')).toBeNull();
+    page.unmount();
+    const scheduled = timers.mock.calls.length;
+    fireEvent(window, new Event('focus'));
+    expect(timers.mock.calls).toHaveLength(scheduled);
+  });
+
   it('warns without stealing focus, then hides protected content at expiry without a polling touch', () => {
     vi.useFakeTimers();
     view();
@@ -388,7 +423,13 @@ describe('session warning, truthful extension and safe expiry', () => {
     fireEvent.click(screen.getByRole('button', { name: en.session.extend }));
     const fresh = { ...first, expiresAt: first.expiresAt + 120_000 };
     rerender(
-      <SessionControls initial={fresh} labels={en.session} locale="en" returnTo="/studio">
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={fresh}
+        labels={en.session}
+        locale="en"
+        returnTo="/studio"
+      >
         <p>Fresh account view</p>
       </SessionControls>,
     );
@@ -463,7 +504,13 @@ describe('session warning, truthful extension and safe expiry', () => {
     vi.useFakeTimers();
     vi.setSystemTime(2_000_000_000_000);
     const element = (
-      <SessionControls initial={initial()} labels={en.session} locale="en" returnTo="/studio">
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={initial()}
+        labels={en.session}
+        locale="en"
+        returnTo="/studio"
+      >
         <p>Admitted account view</p>
       </SessionControls>
     );
@@ -478,6 +525,7 @@ describe('session warning, truthful extension and safe expiry', () => {
         root = hydrateRoot(container, element, { onRecoverableError: recoverable });
       });
       expect(recoverable).not.toHaveBeenCalled();
+      expect(container.querySelector('time')?.textContent).toBe('Server deadline');
       expect(container.textContent).toContain(en.session.expired);
       expect(container.textContent).not.toContain('Admitted account view');
     } finally {
@@ -506,6 +554,7 @@ describe('session warning, truthful extension and safe expiry', () => {
   it('renders a truthful non-JavaScript fallback without an inert extension button', () => {
     const html = renderToStaticMarkup(
       <SessionControls
+        initialDeadline="Server deadline"
         initial={initial()}
         labels={en.session}
         locale="en"

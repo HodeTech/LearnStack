@@ -16,7 +16,11 @@
 // package does not resolve through the legacy config resolver under pnpm's isolated layout.
 module.exports = {
   root: true,
-  extends: [require.resolve('@learnstack/config/eslint')],
+  extends: [
+    require.resolve('@learnstack/config/eslint'),
+    'plugin:react-hooks/recommended',
+    'plugin:jsx-a11y/recommended',
+  ],
   parserOptions: {
     project: ['./tsconfig.json'],
     tsconfigRootDir: __dirname,

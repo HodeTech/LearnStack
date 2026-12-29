@@ -198,7 +198,7 @@ production MFA enforcement for the realm stays
 [Phase 11](../../docs/roadmap/phase-11-production-hardening.md). A realm import into
 production never includes the demo user.
 
-Three properties of the shared realm file that an operator of it should know:
+Operator realm settings apply to both clients.
 
 - **`browser-loa` is realm-wide.** It is the realm's browser flow, so the Hub portal's
   login (`learnstack-hub-web`) goes through it too; the portal asks for no `acr`, so it
@@ -217,9 +217,13 @@ Three properties of the shared realm file that an operator of it should know:
   recovered by the realm administrator. The LearnStack scheme does not rely on this
   alone: it accepts a token only when its `acr` is one the deployment lists, whatever
   flow produced it.
-- **An existing Keycloak volume keeps its old realm.** The import runs on an empty realm
-  only. A developer with a volume from before this change removes the volume (or the
-  realm) and starts again to get the flow, the client and the pinned demo subject.
+- **Only `CONFIGURE_TOTP` is declared.** The explicit list deliberately replaces
+  stock required actions for the closed operator realm. The pre-verified demo
+  operator must enrol a second factor. Registration, invitation verification
+  and self-service password recovery are outside this flow.
+- **Existing realm state is retained.** Review required policy changes with
+  the realm administrator. Check a fresh import using isolated storage before
+  applying any change to a populated realm.
 
 `learnstack-hub-web` keeps `fullScopeAllowed: true` as a development posture, because
 the Hub operator portal maps the `hub-*` realm roles from its token. Narrowing it needs
@@ -238,8 +242,11 @@ against it, including the host's default organization where applicable.
   accounts and passwords are preserved on upgrade.
 - `demo-admin@tenant-b.test`, `demo-learner@tenant-b.test`: the second tenant's
   default organization is included in its identity claims.
-- Fresh development accounts use `demo-dev-secret`. Existing passwords, provider
-  account IDs, MFA, required actions and unrelated attributes are not reset.
+- Fresh tenant personas use `KEYCLOAK_DEMO_PASSWORD` (default `demo-dev-secret`).
+  The operator uses `KEYCLOAK_HUB_DEMO_PASSWORD` (default `hub-demo-dev-secret`).
+  Existing passwords, provider IDs, MFA, required actions and unrelated
+  attributes survive reruns. Keep the previously installed operator password
+  on an older volume.
 - The four personas hold only their inert realm roles. The account-console
   self-service capability the
   [earlier adjustment](../../docs/roadmap/phase-02b-delivery-log.md#account-console-self-service-capability--proposal-2026-10-21)
@@ -253,7 +260,13 @@ against it, including the host's default organization where applicable.
 ## Local access and private sources
 
 - Admin console: <http://localhost:8080/admin/>; local master defaults are
-  `admin` / `admin-dev-secret`.
+  `admin` / `admin-dev-secret`. Compose maps `KEYCLOAK_ADMIN` and
+  `KEYCLOAK_ADMIN_PASSWORD` to the provider's `KC_BOOTSTRAP_ADMIN_USERNAME`
+  and `KC_BOOTSTRAP_ADMIN_PASSWORD`. The running container must match the
+  selected configuration. Retain distinct admin, client and demo credentials.
+- `KEYCLOAK_API_CLIENT_SECRET` supplies the legacy service account at import.
+  The reconciler preserves the installed value. Only a newly created persona
+  receives the selected tenant demo password during reconciliation.
 - Tenant discovery:
   <http://localhost:8080/realms/learnstack/.well-known/openid-configuration>.
 - Operator discovery:
@@ -305,8 +318,9 @@ keeps two senders separate. LearnStack queues the invitation through its own
 Keycloak sends account-verification email using the tenant realm's SMTP
 configuration. Configuring one sender does not configure or qualify the other.
 
-The local tenant export uses `mailpit:1025` from inside the Compose network;
-the Mailpit UI is the separate development capture service. This plaintext
+The local tenant export uses `mailpit:1025` from inside the Compose network.
+The local API submits to the same Mailpit on `127.0.0.1:1025` from the host.
+The inbox is at <http://localhost:8025>. This plaintext
 configuration is local-only. Production provider SMTP/TLS configuration belongs
 to Phase 11. Do not copy captured messages, action links or invitation codes into
 logs, screenshots, reports or tickets.
@@ -633,9 +647,23 @@ its access token, but after ADR-0099 no persona and no registration default hold
 `manage-account` or `manage-account-links`, and both account clients are disabled,
 so such a token authorizes no owner self-service. P02b-7 owns server-side BFF token
 custody.
-The tenant export enables open registration with email as username, password
-reset and remember-me, while email verification is disabled. It declares no
-password policy. ADR-0070 enables the selected development identity-event types
+Both fresh imports enforce a minimum of 12 characters and a five-password
+history. Keycloak uses five failures, a 600-second failure reset interval
+and a 900-second temporary lock. This counter resets after inactivity and
+does not implement a sliding window. The local image has no HIBP integration.
+The reconciler does not change password or lockout policies in existing realms.
+Review these settings explicitly on retained volumes.
+
+The tenant export permits registration with email as username, reset and
+remember-me. Realm-wide verification stays off **only for the loopback demo**
+to exercise [unverified invitation refusal and explicit verification](#invitation-email-and-recipient-verification).
+Anyone with local access can reserve an unverified address or read the Mailpit
+inbox. Never expose these fixtures to a shared environment. Outside the demo,
+disable open registration or require verified email, supply a real verification
+sender and enforce [Security § Authentication](../../docs/standards/11-security.md#authentication),
+including breach screening.
+
+ADR-0070 enables the selected development identity-event types
 and a default seven-day retention while preserving qualified prior policy; this
 is not production event capacity, retention or application-audit durability.
 These are local development settings; production provisioning owns its own
