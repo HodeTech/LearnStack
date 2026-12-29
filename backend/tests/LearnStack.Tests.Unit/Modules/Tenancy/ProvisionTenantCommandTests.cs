@@ -217,10 +217,13 @@ public sealed class ProvisionTenantCommandTests
         createOrganization.Should().Throw<ArgumentException>();
     }
 
-    [Fact]
-    public void Registry_identifiers_must_be_version_seven()
+    [Theory]
+    [InlineData("021af321-636a-40b3-b3c5-6acf582d9230")]
+    [InlineData("01944444-1111-7333-0111-111111111111")]
+    [InlineData("01944444-1111-7333-c111-111111111111")]
+    public void Registry_identifiers_must_be_version_seven(string text)
     {
-        var legacy = Guid.Parse("021af321-636a-40b3-b3c5-6acf582d9230");
+        var legacy = Guid.Parse(text);
         Refuse(command => command with { TenantId = TenantId.From(legacy) }).Should().Be("lockey_identifier_required");
         Refuse(command => command with { DefaultOrganizationId = OrganizationId.From(legacy) }).Should().Be("lockey_identifier_required");
     }

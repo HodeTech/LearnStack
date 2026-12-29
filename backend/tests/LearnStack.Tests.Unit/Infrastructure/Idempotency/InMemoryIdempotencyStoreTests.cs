@@ -104,12 +104,22 @@ public sealed class InMemoryIdempotencyStoreTests
     {
         var (store, _) = NewStore();
         var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
-        await store.CompleteAsync(Tenant, Key, claim.Token, Response(201), default);
+        string[] values = ["created"];
+        var original = Response(201) with { Headers = new Dictionary<string, IReadOnlyList<string>> { ["Location"] = values } };
+        await store.CompleteAsync(Tenant, Key, claim.Token, original, default);
+        original.Body[0] = 99;
+        values[0] = "changed";
 
         var replay = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
 
         replay.Outcome.Should().Be(IdempotencyClaim.Completed);
         replay.Stored!.StatusCode.Should().Be(201);
+        replay.Stored.Body[0].Should().Be(1);
+        replay.Stored.Headers["Location"].Should().Equal("created");
+        replay.Stored.Body[0] = 42;
+        var again = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        again.Stored!.Body[0].Should().Be(1);
+        again.Stored.Headers["Location"].Should().NotBeSameAs(replay.Stored.Headers["Location"]);
     }
 
     [Fact]

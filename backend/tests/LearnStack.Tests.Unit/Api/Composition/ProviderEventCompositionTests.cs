@@ -82,6 +82,29 @@ public sealed class ProviderEventCompositionTests
     [InlineData("CircuitBreaker:MinimumThroughput", "5")]
     public void Bounded_mirror_overrides_compose(string option, string value) => Register(option, value);
 
+    [Fact]
+    public void The_pipeline_does_not_rebind_settings_after_admission()
+    {
+        var changing = new ChangingTimeout();
+        var configuration = new ConfigurationBuilder().Add(changing).Build();
+        new ServiceCollection().AddLearnStackProviderEventMirror(configuration);
+        changing.Reads.Should().Be(1);
+    }
+
+    private sealed class ChangingTimeout : ConfigurationProvider, IConfigurationSource
+    {
+        private const string Key = "Resilience:identityEvents:Timeout:TotalSeconds";
+        internal int Reads { get; private set; }
+        public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
+        public override void Load() => Data[Key] = "4";
+        public override bool TryGet(string key, out string? value)
+        {
+            var found = base.TryGet(key, out value);
+            if (found && key == Key && ++Reads > 1) value = "90";
+            return found;
+        }
+    }
+
     private static void Register(string option, string value)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(

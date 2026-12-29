@@ -107,6 +107,7 @@ public sealed partial class PlatformOperatorHttpTests : IAsyncLifetime
         admission.Operator.CorrelationId.Should().NotBeNullOrWhiteSpace(
             "a result row is never recorded without a handle the operator can quote");
         body.GetProperty("correlationId").GetString().Should().Be(admission.Operator.CorrelationId);
+        response.Headers.GetValues("X-Correlation-Id").Should().Equal(admission.Operator.CorrelationId);
         admission.IssuedAt.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(30));
     }
 

@@ -128,7 +128,7 @@ public sealed partial class DeliveryProcessor : BackgroundService
                 {
                     break;
                 }
-                catch (Exception)
+                catch (Exception failure) when (failure is not OutOfMemoryException and not StackOverflowException)
                 {
                     _observation.LoopFailed();
                     LogIterationFailure(_logger);
@@ -246,6 +246,12 @@ public sealed partial class DeliveryProcessor : BackgroundService
             {
                 result = await attempt.Completion.WaitAsync(_options.ExecutionTimeout, _time, stoppingToken)
                     .ConfigureAwait(false);
+            }
+            catch (Exception failure) when (failure is OutOfMemoryException or StackOverflowException)
+            {
+                // The wait observed this terminal task. Do not fault StopAsync a second time.
+                lock (_attemptGate) _attempts.Remove(attempt);
+                throw;
             }
             catch (TimeoutException)
             {
@@ -369,7 +375,15 @@ public sealed partial class DeliveryProcessor : BackgroundService
         {
             // Completion includes cancellation callbacks and asynchronous scope
             // disposal; only then may this partition be acquired locally again.
-            _attempts.RemoveAll(attempt => attempt.Completion.IsCompleted);
+            // A late terminal fault must still stop the loop after its original wait expired.
+            for (var index = _attempts.Count - 1; index >= 0; index--)
+            {
+                var completion = _attempts[index].Completion;
+                if (!completion.IsCompleted) continue;
+                _attempts.RemoveAt(index);
+                if (completion.Exception?.GetBaseException() is OutOfMemoryException or StackOverflowException)
+                    completion.GetAwaiter().GetResult();
+            }
             _observation.Outstanding(_attempts.Count);
             return _attempts.Select(attempt => attempt.PartitionKey).Distinct(StringComparer.Ordinal).ToArray();
         }

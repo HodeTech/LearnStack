@@ -96,13 +96,16 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
             && current.IsUsable(clock.UtcNow) && current.State == EntryState.Completed
             && string.Equals(current.Fingerprint, fingerprint, StringComparison.Ordinal)
             ? current.Response : null;
-        return Task.FromResult(response is null ? null : response with
+        return Task.FromResult(Snapshot(response));
+    }
+
+    private static IdempotentResponse? Snapshot(IdempotentResponse? response) =>
+        response is null ? null : response with
         {
             Headers = response.Headers.ToDictionary(item => item.Key,
                 item => (IReadOnlyList<string>)item.Value.ToArray(), StringComparer.OrdinalIgnoreCase),
             Body = response.Body.ToArray(),
-        });
-    }
+        };
 
     public Task<IdempotencyClaimResult> TryClaimAsync(
         TenantId tenantId, string key, string fingerprint, CancellationToken cancellationToken)
@@ -167,7 +170,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         return Result(entry.State switch
         {
             EntryState.Completed => new IdempotencyClaimResult(
-                IdempotencyClaim.Completed, Guid.Empty, entry.Response),
+                IdempotencyClaim.Completed, Guid.Empty, Snapshot(entry.Response)),
             EntryState.Unreplayable => new IdempotencyClaimResult(
                 IdempotencyClaim.Unreplayable, Guid.Empty, null),
             _ => new IdempotencyClaimResult(IdempotencyClaim.InFlight, Guid.Empty, null),
@@ -202,7 +205,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
                 {
                     ClaimedAt = clock.UtcNow,
                     State = response is null ? EntryState.Unreplayable : EntryState.Completed,
-                    Response = response,
+                    Response = Snapshot(response),
                 },
                 current));
         }

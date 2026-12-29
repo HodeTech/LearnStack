@@ -75,7 +75,7 @@ public static class CrossCuttingFoundationExtensions
         WireOpenTelemetry(builder, deploymentMode);
 
         builder.Services.AddLearnStackErrorTracking(
-            secretProvider, builder.Configuration, deploymentMode);
+            secretProvider, builder.Configuration, deploymentMode, builder.Environment.EnvironmentName);
 
         // ITenantContext default. Transient is deliberate and pinned by
         // DeploymentModeCompositionTests

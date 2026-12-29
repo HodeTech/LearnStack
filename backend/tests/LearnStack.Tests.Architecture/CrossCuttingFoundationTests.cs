@@ -283,7 +283,7 @@ public sealed class CrossCuttingFoundationTests
         // (LiveKit.NET.LiveKitException, Stripe.StripeException,
         // Meilisearch.MeilisearchApiError, …) never escape
         // LearnStack.Infrastructure.<Adapter>. Walk known SDK namespaces
-        // against all projects, exempting only the assembly that owns each SDK.
+        // against all projects, exempting only the SMTP adapter for its two libraries.
         string[] forbiddenSdkNamespaces =
         [
             "LiveKit",
@@ -296,19 +296,17 @@ public sealed class CrossCuttingFoundationTests
 
         foreach (var assembly in ProductionAssemblies.All())
         {
+            using var image = Mono.Cecil.AssemblyDefinition.ReadAssembly(assembly.Location);
+            var types = image.MainModule.GetTypes().Where(type => type.Name != "<Module>").ToArray();
+            types.Should().NotBeEmpty();
             foreach (var sdkPrefix in forbiddenSdkNamespaces)
             {
-                if (assembly.GetName().Name == "LearnStack.Infrastructure" && sdkPrefix is "MailKit" or "MimeKit")
-                    continue;
-
-                var result = Types.InAssembly(assembly)
-                    .Should()
-                    .NotHaveDependencyOn(sdkPrefix)
-                    .GetResult();
-
-                result.IsSuccessful.Should().BeTrue(
-                    $"{assembly!.GetName().Name} references {sdkPrefix}. SDK exception types "
-                    + "must stay inside LearnStack.Infrastructure.<Adapter>.");
+                var offenders = types.Where(type => Il.NamesNamespace(type, sdkPrefix))
+                    .Where(type => !(assembly.GetName().Name == "LearnStack.Infrastructure"
+                        && sdkPrefix is "MailKit" or "MimeKit"
+                        && type.FullName.StartsWith("LearnStack.Infrastructure.Email.Smtp.", StringComparison.Ordinal)))
+                    .Select(type => type.FullName);
+                offenders.Should().BeEmpty("only the owning adapter may reference {0}", sdkPrefix);
             }
         }
     }
@@ -449,9 +447,7 @@ public sealed class CrossCuttingFoundationTests
         // would therefore run with NO behaviors — no validation, no audit,
         // and no TransactionBehavior, which issues the RLS session variables
         // inside the transaction. This test locks the "handlers return Result<T>" invariant
-        // now, while the pipeline contract is fresh. Vacuous today (no
-        // handlers yet); active the moment they land. Standards 02 § MediatR
-        // Use Cases (review-4 M1).
+        // across actual production handlers (Standard 02, MediatR Use Cases).
         // Every LearnStack.* project under backend/src, derived rather than listed.
         // A handler is wherever someone puts it, and the sibling rule in
         // RequestSurfaceTests was measured passing a marked request type that sat in

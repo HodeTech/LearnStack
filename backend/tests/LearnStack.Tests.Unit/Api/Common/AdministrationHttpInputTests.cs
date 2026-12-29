@@ -87,7 +87,9 @@ public sealed class AdministrationHttpInputTests
     {
         var request = new DefaultHttpContext().Request;
         request.QueryString = new QueryString(query);
-        Assert.Equal(valid, AdministrationHttpInput.TryPage(request, out _, out var limit));
+        Assert.Equal(valid, AdministrationHttpInput.TryPage(request, out _, out var limit, out var invalidField));
+        if (!valid && query.StartsWith("?limit=", StringComparison.Ordinal)) Assert.Equal("limit", invalidField);
+        if (valid) Assert.Null(invalidField);
         if (valid) Assert.Equal(expected, limit);
     }
 
@@ -158,9 +160,9 @@ public sealed class AdministrationHttpInputTests
         Assert.False(AdministrationHttpInput.TryRoles(repeated!.RootElement, out _));
         var http = Http(string.Empty);
         http.Request.QueryString = new QueryString("?cursor=" + new string('a', 1024));
-        Assert.True(AdministrationHttpInput.TryPage(http.Request, out _, out _));
+        Assert.True(AdministrationHttpInput.TryPage(http.Request, out _, out _, out _));
         http.Request.QueryString = new QueryString("?cursor=" + new string('a', 1025));
-        Assert.False(AdministrationHttpInput.TryPage(http.Request, out _, out _));
+        Assert.False(AdministrationHttpInput.TryPage(http.Request, out _, out _, out _));
     }
 
     /// <summary>

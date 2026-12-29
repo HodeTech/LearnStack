@@ -21,8 +21,8 @@ public sealed class OrganizationsController(ISender sender, ITenantContext tenan
     [ProducesResponseType<OrganizationDirectoryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit)
-            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField)
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         var result = await sender.Send(new ListOrganizationsQuery(cursor, limit), cancellationToken);
         if (result.IsFailure) return result.ToActionResult();
         return Ok(new OrganizationDirectoryResponse(result.Value.Items.Select(item => new OrganizationResponse(

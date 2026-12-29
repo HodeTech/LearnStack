@@ -7,6 +7,7 @@ using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -101,7 +102,15 @@ public sealed class InvitationAdministrationStore(IdentityDbContext db, IUnitOfW
     public Task SaveRevocationsAsync(IReadOnlyList<Invitation> page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
-        Admit();
+        // The locked read already enrolled this graph. Re-enrolment here would
+        // reject the revocations themselves, or risk moving dirty rows to another owner.
+        if (!unit.HasActiveTransaction || unit.IsRollbackOnly || unit.Mode != TransactionMode.ReadWrite
+            || unit is IOperationReadScopeView { IsTenantWideRead: true }
+            || !unit.IsTenantContextIssuedOn(unit.Transaction)
+            || unit.GetTenantContextAnnouncement(unit.Transaction) is not { Generation: > 0 } announcement
+            || announcement.TenantId != context.TenantId || announcement.OrganizationId != context.OrganizationId
+            || db.Database.CurrentTransaction is not { } current || !ReferenceEquals(current.GetDbTransaction(), unit.Transaction))
+            throw new TenantContextMissingException("Invitation revocation requires the locked tenant transaction.");
         if (page.Count == 0 || page.Any(row => row.Status != InvitationStatus.Revoked
             || row.TenantId != context.TenantId || row.OrganizationId != context.OrganizationId
             || db.Entry(row).State == EntityState.Detached))

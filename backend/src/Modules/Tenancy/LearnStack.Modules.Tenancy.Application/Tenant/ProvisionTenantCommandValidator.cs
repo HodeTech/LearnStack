@@ -2,6 +2,7 @@ using FluentValidation;
 using LearnStack.Modules.Tenancy.Application.Contracts.Tenant;
 using LearnStack.Modules.Tenancy.Domain;
 using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Identifiers;
 
 namespace LearnStack.Modules.Tenancy.Application.Tenant;
 
@@ -51,9 +52,9 @@ internal sealed class ProvisionTenantCommandValidator : AbstractValidator<Provis
         // without these a client's malformed id is a 500 raised inside the validator, not
         // a refusal.
         RuleFor(command => command.TenantId).Cascade(CascadeMode.Stop).MustBeAssigned()
-            .Must(id => id.Value.Version == 7).WithErrorCode("lockey_identifier_required");
+            .Must(id => id.IsInitialized() && UuidV7.IsValid(id.Value)).WithErrorCode("lockey_identifier_required");
         RuleFor(command => command.DefaultOrganizationId).Cascade(CascadeMode.Stop).MustBeAssigned()
-            .Must(id => id.Value.Version == 7).WithErrorCode("lockey_identifier_required");
+            .Must(id => id.IsInitialized() && UuidV7.IsValid(id.Value)).WithErrorCode("lockey_identifier_required");
 
         // Cascade(Stop), because the rules are not independent of the first: the shape
         // predicate runs a regex, and a regex against a null slug throws

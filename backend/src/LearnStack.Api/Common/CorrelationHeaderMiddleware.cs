@@ -44,23 +44,32 @@ public sealed class CorrelationHeaderMiddleware(RequestDelegate next)
 {
     public const string HeaderName = "X-Correlation-Id";
 
+    // Resolve before the request can branch or start a child activity. Credentials,
+    // tenant scopes, error envelopes and response callbacks share the same handle.
+    private static readonly object RequestKey = new();
+
+    internal static string Resolve(HttpContext context)
+    {
+        if (context.Items.TryGetValue(RequestKey, out var value) && value is string existing)
+            return existing;
+
+        var handle = Activity.Current?.Id;
+        if (handle is null || !ActivityContext.TryParse(handle, traceState: null, out _))
+            handle = $"00-{ActivityTraceId.CreateRandom()}-{ActivitySpanId.CreateRandom()}-00";
+        context.Items[RequestKey] = handle;
+        return handle;
+    }
+
     public Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        context.Response.OnStarting(static state =>
+        var handle = Resolve(context);
+        context.Response.OnStarting(() =>
         {
-            var http = (HttpContext)state;
-
-            // Activity.Current.Id, not TraceIdentifier: the same value
-            // ProblemDetailsFactory puts on an error body and the error tracker
-            // tags a capture with, so all three correlate. TraceIdentifier is a
-            // per-connection Kestrel string that appears nowhere else.
-            var correlationId = Activity.Current?.Id ?? http.TraceIdentifier;
-            http.Response.Headers[HeaderName] = correlationId;
-
+            context.Response.Headers[HeaderName] = handle;
             return Task.CompletedTask;
-        }, context);
+        });
 
         return next(context);
     }

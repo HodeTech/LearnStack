@@ -441,8 +441,10 @@ otherwise).
   legacy `app.UseExceptionHandler(lambda)` and inline `app.Use((ctx, next)
   => {...})` patterns are absent.
 - **Source:** ADR-0032 § Sub-decision 1.
-- **Type:** xUnit + service-collection inspection. **Kind:** structural.
-- **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`.
+- **Type:** xUnit, service inspection and the production middleware source census.
+  **Kind:** structural.
+- **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`,
+  `CrossCuttingFoundationHttpTests.cs` and `TenantAuthenticationPipelineProof.cs`.
 - **Phase:** 02a (Packet 3).
 
 #### `MediatR_Pipeline_Order_Matches_Canonical_Sequence`
@@ -625,12 +627,13 @@ otherwise).
 
 - **Asserts:** provider SDK exception types (`LiveKit.NET.LiveKitException`,
   `Stripe.StripeException`, `Meilisearch.MeilisearchApiError`,
-  `SeaweedFS.S3Exception`, …) appear only inside
+  MailKit and MimeKit, …) appear only inside
   `LearnStack.Infrastructure.<Adapter>` namespaces. They never escape into
-  `Application`, `Domain`, or another adapter's namespace.
+  `Application`, `Domain`, or another adapter's namespace. Only the SMTP
+  namespace in Infrastructure owns MailKit and MimeKit.
 - **Source:** ADR-0032 § Sub-decision 5;
   [09-error-handling.md § Provider Failures](09-error-handling.md).
-- **Type:** xUnit + NetArchTest. **Kind:** structural.
+- **Type:** xUnit + Mono.Cecil. **Kind:** structural.
 - **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`.
 - **Phase:** 02a (Packet 3).
 
@@ -3501,8 +3504,10 @@ which decides identity, multiplicity, capture and classification;
   also checks repeated refusals against existing data. The commit-uncertainty checks run in
   `AuditStoreTests.The_indeterminate_pair_is_two_rows_under_one_id` and
   `AuditStoreTests.A_duplicate_on_the_standalone_re_write_is_positive_evidence_and_is_swallowed`.
-- **Phase:** 02a (Packet 9), with the outstanding proof owned by the Audit
-  integration suite.
+  `TransactionBehaviorTests.A_faulted_commit_leaves_the_audit_state_indeterminate`
+  checks the pipeline state, while the standalone store tests construct
+  the reconciliation pairs explicitly.
+- **Phase:** 02a (Packet 9).
 
 #### `Audit_Classification_Does_Not_Read_The_Database_On_The_Request_Path`
 

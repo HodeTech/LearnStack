@@ -135,7 +135,7 @@ def main():
             # reach stdout. Both identifiers belong exclusively to this run.
             try:
                 if container_start_requested:
-                    command(["docker", "rm", "--force", container_id or container_name],
+                    command(["docker", "rm", "--force", "--volumes", container_id or container_name],
                             temporary, limit=10, cleanup=True)
                 receipt["owned_container_removed"] = True
             except Exception:

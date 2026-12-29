@@ -36,7 +36,7 @@ public sealed class IdentityAuthorityRebindLockTests(PublicReadFixture parent)
         var act = async () => await start;
         (await act.Should().ThrowAsync<InvalidOperationException>())
             .Which.Message.Should().Be("Identity authority startup qualification is unavailable or does not match deployment configuration.");
-        qualification.Current.Should().BeNull("a failed qualification stays failed until the process restarts");
+        qualification.Current.Should().BeNull("a failed qualification cannot publish a binding");
 
         await proof.Qualification(proof.Renamed).QualifyAsync();
     }

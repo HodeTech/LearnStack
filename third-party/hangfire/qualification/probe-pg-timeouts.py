@@ -171,7 +171,7 @@ def main():
             connection.close()
         if start_requested:
             try:
-                result = subprocess.run(["docker", "rm", "--force", container_id or name],
+                result = subprocess.run(["docker", "rm", "--force", "--volumes", container_id or name],
                                         capture_output=True, timeout=15, check=False)
                 receipt["owned_container_removed"] = result.returncode == 0
             except (OSError, subprocess.TimeoutExpired):

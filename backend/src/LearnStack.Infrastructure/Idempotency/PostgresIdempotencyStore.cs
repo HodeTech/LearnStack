@@ -116,10 +116,10 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
         if (token == Guid.Empty) throw new ArgumentException("Idempotency claim token is invalid.", nameof(token));
         return OwnAsync(tenantId, async (connection, transaction, cancellation) =>
             await ExecuteAsync(connection, transaction, """
-                UPDATE public.idempotency_keys SET expires_at=clock_timestamp() - interval '1 microsecond',
+                UPDATE public.idempotency_keys SET claim_token=@released, expires_at=clock_timestamp() - interval '1 microsecond',
                     status_code=NULL,content_type=NULL,headers=NULL,body=NULL,replay_target_kind=NULL,replay_target_id=NULL
                 WHERE tenant_id=@tenant AND key=@key AND claim_token=@claim AND state='in_flight'
-                """, cancellation, ("tenant", tenantId.Value), ("key", key), ("claim", token)) == 1, cancellationToken);
+                """, cancellation, ("tenant", tenantId.Value), ("key", key), ("claim", token), ("released", Guid.NewGuid())) == 1, cancellationToken);
     }
 
     private static async Task<IdempotencyClaimResult?> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

@@ -33,7 +33,7 @@ internal static class ProviderEventComposition
             || !options.CircuitBreaker.Enabled || !FederationComposition.BreakerInRange(options.CircuitBreaker)
             || options.Bulkhead is not { MaxConcurrency: 1, QueueLength: 0 })
             throw new InvalidOperationException("Identity event resilience settings exceed the mirror policy.");
-        services.AddProviderResilience<IIdentityEventProvider>(policy, "identityEvents");
+        services.AddProviderResilience<IIdentityEventProvider>(options, "identityEvents");
         services.TryAddSingleton(sp =>
         {
             if (!Guid.TryParseExact(configuration["Identity:AuthorityId"], "D", out var authority) || authority == Guid.Empty)

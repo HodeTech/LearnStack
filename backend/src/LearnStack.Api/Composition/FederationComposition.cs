@@ -40,9 +40,9 @@ internal static class FederationComposition
             || !policy.CircuitBreaker.Enabled || !BreakerInRange(policy.CircuitBreaker)
             || policy.Bulkhead is not { MaxConcurrency: 4, QueueLength: 0 })
             throw new InvalidOperationException("Federation requires finite provider resilience without write retries.");
-        services.AddProviderResilience<IFederationProvider>(policyConfiguration, "federation");
+        services.AddProviderResilience<IFederationProvider>(policy, "federation");
         // The operator's calls run under their own pipeline of the same fixed shape, so a sweep cannot starve a tenant's.
-        services.AddProviderResilience<IFederationOperator>(policyConfiguration, "federation");
+        services.AddProviderResilience<IFederationOperator>(policy, "federation");
 
         var egress = new FederationEgressOptions(configuration.GetSection(AllowedHostsKey).Get<string[]>() ?? []);
         services.TryAddSingleton(egress);

@@ -291,7 +291,9 @@ public sealed class NativeSessionSourceTests
     private static VerifiedProviderSubject Subject() => new("https://issuer.example/realms/learnstack", "subject-canary", null, null, null);
     private static NativeSessionSourcePolicy Policy() => NativeSessionSourcePolicy.Create(CurrentKey, null, null, PublicKeys, Now);
     private static EffectiveHostAccessor Hosts() => new(Options.Create(new TrustedHopOptions { Networks = ["127.0.0.0/8"], Secrets = PublicKeys }));
-    private static string Key(byte start) => WebEncoders.Base64UrlEncode(Enumerable.Range(start, 32).Select(value => (byte)value).ToArray()); private sealed class Resolver(UserId actor) : ITenantIdentityBindingResolver
+    private static string Key(byte start) => WebEncoders.Base64UrlEncode(Enumerable.Range(start, 32).Select(value => (byte)value).ToArray());
+
+    private sealed class Resolver(UserId actor) : ITenantIdentityBindingResolver
     {
         public Task<IdentityBindingResult> ResolveExistingAsync(VerifiedProviderSubject subject,
             CancellationToken cancellationToken = default) => Task.FromResult(IdentityBindingResult.Bound(actor, created: false));

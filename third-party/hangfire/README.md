@@ -112,5 +112,5 @@ recipient-replacement inspection; it does not execute a replacement assembly or
 prove API startup. The job's existing twenty-minute ceiling is unchanged.
 
 Isolated maintenance/timeout decision experiments and their prerequisites live in
-[qualification/](qualification/README.md). They are not production initialization
+the source checkout at `third-party/hangfire/qualification/README.md`. They are not production initialization
 or substitutes for the granted-role and actual-worker regression gates.

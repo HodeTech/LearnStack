@@ -207,8 +207,14 @@ public sealed class PlatformOperatorOnboardingTests(PublicReadFixture parent)
     {
         await using var proof = await Proof.CreateAsync(parent);
         var v4 = Guid.NewGuid();
+        var invalidVariant = Guid.Parse("01944444-1111-7333-0111-111111111111");
         var tenant = Ids.Next();
 
+        (await proof.PutAsync(Full, $"/tenants/{invalidVariant}", ProvisionBody("variant-" + Ids.Short(), Ids.Next()))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await proof.PutAsync(Full, $"/tenants/{tenant}", ProvisionBody("variant-" + Ids.Short(), invalidVariant))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await proof.CountAsync(invalidVariant, "tenants")).Should().Be(0);
         (await proof.PutAsync(Full, $"/tenants/{v4}", ProvisionBody("v4-" + Ids.Short(), Ids.Next()))).StatusCode
             .Should().Be(HttpStatusCode.BadRequest, "the tenant id is the act's identity and must be a UUIDv7");
         (await proof.PutAsync(Full, $"/tenants/{tenant}", ProvisionBody("v4-" + Ids.Short(), v4))).StatusCode

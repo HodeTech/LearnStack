@@ -66,6 +66,12 @@ public sealed partial class BoundedAdministrationHttpTests(PublicReadFixture par
         Assert.Equal(7, Guid.Parse(createdId).Version);
         var renamed = await MutateAsync(client, token, "PUT", location, "{\"displayName\":\"Renamed Studio\"}",
             createReceipt.GetProperty("version").GetString()!, Key());
+        foreach (var limit in new[] { "0", "-1", "1x" })
+        {
+            using var invalid = await SendAsync(client, token, "/api/v1/tenancy/organizations?limit=" + limit);
+            var problem = await JsonAsync(invalid, HttpStatusCode.BadRequest);
+            Assert.True(problem.GetProperty("errors").TryGetProperty("limit", out _));
+        }
         using (var page = await SendAsync(client, token, "/api/v1/tenancy/organizations"))
         {
             var directory = await JsonAsync(page);

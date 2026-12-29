@@ -112,6 +112,9 @@ public sealed partial class PostgresIdempotencyStoreTests(SchemaFixture schema) 
         Assert.False(await store.AbandonAsync(tenant, "expired-claim", first.Token, CancellationToken.None));
         Assert.Equal(before, await SnapshotAsync(tenant));
         Assert.True(await store.AbandonAsync(tenant, "expired-claim", next.Token, CancellationToken.None));
+        // Abandon ends ownership immediately, even when nobody else has reclaimed the key.
+        Assert.False(await store.CompleteAsync(tenant, "expired-claim", next.Token, null, CancellationToken.None));
+        Assert.False(await store.AbandonAsync(tenant, "expired-claim", next.Token, CancellationToken.None));
         var released = await store.TryClaimAsync(tenant, "expired-claim", "same", CancellationToken.None);
         Assert.Equal(IdempotencyClaim.Acquired, released.Outcome);
         Assert.NotEqual(next.Token, released.Token);

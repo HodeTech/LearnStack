@@ -214,7 +214,11 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
             && readback.State is { Enabled: true } && held is not null;
         if (!expired && !newDrift && !strayEnabled) return Result.Ok(new FederationConnectionDetail(view, status));
         var reconciled = await StepAsync(new ReconcileFederationConnectionCommand(view.Version, observed, held), cancellationToken);
-        if (reconciled.IsFailure) return Result.Ok(new FederationConnectionDetail(view, status));
+        if (reconciled.IsFailure)
+        {
+            if (logger is not null && (expired || strayEnabled)) CorrectionFailed(logger, view.ConnectionId, "Refused");
+            return Result.Ok(new FederationConnectionDetail(view, status));
+        }
         if (reconciled.Value!.Corrective is { } corrective)
             ReportCorrection(view.ConnectionId, await ProviderThenCompleteAsync(corrective, null, null, cancellationToken));
         var reread = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);

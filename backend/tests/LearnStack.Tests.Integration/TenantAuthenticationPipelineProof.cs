@@ -86,6 +86,11 @@ internal static class TenantAuthenticationPipelineProof
                 "swapping real production registrations {0}/{1} must fail the same order predicate", first, second);
         }
 
+        var handler = Statement(production, "UseExceptionHandler");
+        var legacy = SyntaxFactory.GlobalStatement(SyntaxFactory.ParseStatement("app.UseExceptionHandler(branch => { });"));
+        Inspect(production.ReplaceNode(handler, legacy)).Should().NotEqual(OrderedCalls,
+            "the legacy delegate overload would replace the closed exception policy");
+
         var authentication = Statement(production, "UseAuthentication");
         Inspect(production.RemoveNode(authentication, Microsoft.CodeAnalysis.SyntaxRemoveOptions.KeepNoTrivia)!)
             .Should().NotEqual(OrderedCalls, "missing authentication must not be a vacuous success");
@@ -231,6 +236,8 @@ internal static class TenantAuthenticationPipelineProof
                 if (candidates.Length == 0 && name is "Use" or "UseMiddleware" or "UseExceptionHandler"
                     or "UseStatusCodePages" or "UseRateLimiter" or "UseAuthentication" or "UseAuthorization" or "MapControllers" or "Run")
                 {
+                    if (name == "UseExceptionHandler" && (!instance || call.ArgumentList.Arguments.Count != 0))
+                        yield return "Unexpected exception handler overload";
                     yield return member?.Name.ToString() ?? name;
                     continue;
                 }

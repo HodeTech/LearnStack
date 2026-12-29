@@ -72,8 +72,8 @@ public sealed class OwnDataRequestsController(ISender sender, ITenantContext ten
     [ProducesResponseType<OwnDataRequestPage>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit)
-            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField)
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         var result = await sender.Send(new ListOwnDataRequestsQuery(cursor, limit), cancellationToken);
         return result.IsFailure ? result.ToActionResult()
             : Ok(new OwnDataRequestPage(result.Value.Items.Select(DataRequestProjection.Own).ToArray(), result.Value.PageInfo));
@@ -257,8 +257,8 @@ public sealed class DataRequestsController(ISender sender, ITenantContext tenant
     [ProducesResponseType<DataRequestPage>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit)
-            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField)
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         var result = await sender.Send(new ListDataRequestsQuery(cursor, limit), cancellationToken);
         return result.IsFailure ? result.ToActionResult()
             : Ok(new DataRequestPage(result.Value.Items.Select(DataRequestProjection.Administration).ToArray(), result.Value.PageInfo));

@@ -143,15 +143,7 @@ internal sealed class LearnStackExceptionHandler(
     {
         var context = tenantContextAccessor.Current;
 
-        // Prefer the full W3C traceparent (00-trace-span-flags) per the
-        // ITenantContext.CorrelationId contract — Activity.Current.Id
-        // carries it, whereas TraceId is only the 32-hex trace component.
-        // Fall through to the resolved context's CorrelationId, then the
-        // ASP.NET request id so a capture is never left without a handle
-        // that correlates to the client's Problem Details body.
-        var correlationId = Activity.Current?.Id
-            ?? context?.CorrelationId
-            ?? httpContext.TraceIdentifier;
+        var correlationId = CorrelationHeaderMiddleware.Resolve(httpContext);
 
         return new CapturedContext(
             CorrelationId: correlationId,

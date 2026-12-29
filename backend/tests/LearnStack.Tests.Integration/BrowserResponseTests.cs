@@ -29,6 +29,23 @@ public sealed class BrowserResponseTests(ProductionHostFixture fixture) : IClass
         if (path.StartsWith("/api/platform", StringComparison.Ordinal)) (headers.CacheControl?.NoStore).Should().BeTrue();
     }
 
+    [Fact]
+    public void Correlation_is_stable_without_a_request_activity()
+    {
+        var active = System.Diagnostics.Activity.Current;
+        try
+        {
+            System.Diagnostics.Activity.Current = null;
+            var context = new DefaultHttpContext { TraceIdentifier = "server-request" };
+            var first = CorrelationHeaderMiddleware.Resolve(context);
+            System.Diagnostics.ActivityContext.TryParse(first, null, out _).Should().BeTrue();
+            using var child = new System.Diagnostics.Activity("nested").Start();
+            ProblemDetailsFactory.ForStatus(400, context).Extensions["correlationId"].Should().Be(first);
+            CorrelationHeaderMiddleware.Resolve(context).Should().Be(first);
+        }
+        finally { System.Diagnostics.Activity.Current = active; }
+    }
+
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]
@@ -58,6 +75,9 @@ public sealed class BrowserResponseTests(ProductionHostFixture fixture) : IClass
             var nonce = policy.Split("script-src 'nonce-", StringSplitOptions.None).Last().Split('\'')[0];
             nonce.Should().NotBeEmpty();
             var html = await response.Content.ReadAsStringAsync();
+            html.Should().Contain("\"telemetry\":false")
+                .And.Contain("\"agent\":{\"disabled\":true}")
+                .And.Contain("\"mcp\":{\"disabled\":true}");
             var scripts = html.Split("<script", StringSplitOptions.None).Skip(1).ToArray();
             scripts.Should().NotBeEmpty();
             foreach (var script in scripts) script.Split('>')[0].Should().Contain($"nonce=\"{nonce}\"");

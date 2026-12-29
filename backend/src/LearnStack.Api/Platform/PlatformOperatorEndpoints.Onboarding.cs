@@ -257,7 +257,7 @@ internal static partial class PlatformOperatorEndpoints
         return Problem(http, StatusCodes.Status503ServiceUnavailable, "lockey_audit_unavailable");
     }
 
-    private static bool IsOperatorId(Guid id) => id != Guid.Empty && id.Version == 7 && id != TenantId.PlatformSentinel.Value;
+    private static bool IsOperatorId(Guid id) => UuidV7.IsValid(id) && id != TenantId.PlatformSentinel.Value;
 
     /// <summary>
     /// A member of the closed set by its exact name, case aside. <c>Enum.TryParse</c> is not that: it also takes

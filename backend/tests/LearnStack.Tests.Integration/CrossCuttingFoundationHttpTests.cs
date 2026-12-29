@@ -48,6 +48,8 @@ public sealed class CrossCuttingFoundationHttpTests(CrossCuttingHttpFixture fixt
     [Fact]
     public async Task L1_Handler_Returns_ProblemDetails_For_Server_Side_ProviderException()
     {
+        fixture.Services.GetServices<Microsoft.AspNetCore.Diagnostics.IExceptionHandler>()
+            .Should().ContainSingle().Which.Should().BeOfType<LearnStackExceptionHandler>();
         var response = await _client.GetAsync(new Uri("/api/v1/test/throw-provider-5xx", UriKind.Relative));
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);

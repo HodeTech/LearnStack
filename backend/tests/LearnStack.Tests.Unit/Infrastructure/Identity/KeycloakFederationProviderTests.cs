@@ -190,6 +190,17 @@ public sealed class KeycloakFederationProviderTests
         readback.ProfileConforms.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Invalid_provider_text_is_unavailable_even_when_the_json_parses(bool token)
+    {
+        var provider = new FakeKeycloak { InvalidTokenText = token, InvalidBrokerText = !token };
+        using var adapter = Create(provider);
+        (await adapter.ReadAsync(Owner)).Should().Be(FederationBrokerReadback.Unavailable);
+        provider.Requests.Should().HaveCount(token ? 1 : 2);
+    }
+
     [Fact]
     public async Task A_mapper_on_the_owned_alias_is_counted()
     {
@@ -708,6 +719,8 @@ public sealed class KeycloakFederationProviderTests
         internal ConcurrentDictionary<string, JsonObject> Brokers { get; } = new(StringComparer.Ordinal);
         internal List<Recorded> Requests { get; } = [];
         internal int Mappers { get; set; }
+        internal bool InvalidTokenText { get; init; }
+        internal bool InvalidBrokerText { get; init; }
         internal string? TokenDefect { get; init; }
         internal HttpStatusCode? WriteStatus { get; init; }
         internal HttpStatusCode? DeleteStatus { get; init; }
@@ -721,6 +734,8 @@ public sealed class KeycloakFederationProviderTests
             var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
             var path = request.RequestUri!.AbsolutePath;
             Requests.Add(new(request.Method.Method, path, request.RequestUri.Query, body));
+            if (InvalidTokenText)
+                return new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"\uD800","token_type":"Bearer"}""", Encoding.UTF8, "application/json") };
             if (path.EndsWith("/protocol/openid-connect/token", StringComparison.Ordinal))
                 return Json(HttpStatusCode.OK, new JsonObject { ["access_token"] = Token(TokenDefect), ["token_type"] = "Bearer", ["expires_in"] = 60 });
             if (request.Headers.Authorization?.Scheme != "Bearer") return new(HttpStatusCode.Unauthorized);
@@ -750,6 +765,8 @@ public sealed class KeycloakFederationProviderTests
             if (mappers) return Json(HttpStatusCode.OK, new JsonArray([.. Enumerable.Range(0, Mappers).Select(_ => (JsonNode)new JsonObject { ["name"] = "m" })]));
             if (request.Method == HttpMethod.Get)
             {
+                if (InvalidBrokerText)
+                    return new(HttpStatusCode.OK) { Content = new StringContent("""{"config":{"learnstackOwner":"\uD800"}}""", Encoding.UTF8, "application/json") };
                 if (!Brokers.TryGetValue(key, out var broker)) return new(HttpStatusCode.NotFound);
                 return Json(HttpStatusCode.OK, View(broker));
             }

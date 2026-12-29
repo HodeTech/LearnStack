@@ -20,7 +20,7 @@ public sealed class InvitationsController(ISender sender, ITenantContext tenant)
     [ProducesResponseType<InvitationPage>(200)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit) || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField) || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         var result = await sender.Send(new ListInvitationsQuery(cursor, limit), cancellationToken);
         return result.IsFailure ? result.ToActionResult() : Ok(new InvitationPage(result.Value.Items.Select(Project).ToArray(), result.Value.PageInfo));
     }
