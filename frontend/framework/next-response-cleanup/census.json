@@ -55,7 +55,7 @@
       },
       {
         "path": "scripts/next-response-patch/patch-hash.mjs",
-        "sha256": "837ecc734bda429c49befe867b263d4ac6e10b03adc6b2ff4e63894280f40333"
+        "sha256": "6242783fe0a0f562b8601bd8cdffae5b6a9ad663136344504d08c2bcf18d95c1"
       },
       {
         "path": "framework/next-response-cleanup/owner.mjs",

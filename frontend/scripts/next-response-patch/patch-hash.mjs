@@ -7,9 +7,7 @@ export function pnpmPatchHash(text) {
   // Valid UTF-8 without CR survives decode/normalize/re-encode byte-for-byte.
   // Keep malformed UTF-8 and every CR on the original normalization path.
   const normalized =
-    Buffer.isBuffer(text) && isUtf8(text) && !text.includes(13)
-      ? text
-      : (Buffer.isBuffer(text) ? text.toString('utf8') : text).replaceAll('\r\n', '\n');
+    Buffer.isBuffer(text) && isUtf8(text) && !text.includes(13) ? text : normalizePatchText(text);
   const bytes = createHash('md5').update(normalized).digest();
   const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
   let buffer = 0;
@@ -25,4 +23,9 @@ export function pnpmPatchHash(text) {
   }
   if (bits) output += alphabet[(buffer << (5 - bits)) & 31];
   return output;
+}
+
+function normalizePatchText(text) {
+  const decoded = Buffer.isBuffer(text) ? text.toString('utf8') : text;
+  return decoded.replaceAll('\r\n', '\n');
 }

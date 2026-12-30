@@ -235,6 +235,25 @@ async function verifyRetirement(first, held, readerCount) {
   assert.equal(readerCount(), 0);
 }
 
+async function verifyRefusalTiming(mode, attempt, held) {
+  if (mode === 'uncleared') {
+    assert.ok(
+      attempt.elapsedMilliseconds >= 240,
+      'an uncleared metadata gate reaches its existing bound',
+    );
+    assert.ok(attempt.elapsedMilliseconds < 1500, 'the metadata attempt stays bounded');
+    assert.equal(held.has('physically-released'), false);
+    held.send('release');
+    await held.next('physically-released');
+    return;
+  }
+  assert.equal(mode, 'incompatible');
+  assert.ok(
+    attempt.elapsedMilliseconds < 200,
+    'an actual owner conflict is refused without a metadata wait',
+  );
+}
+
 /** Timers bound observations or schedule an actual rmdir; they acknowledge no lease. */
 export async function runFrameworkMetadataControl(mode) {
   assert.ok(MODES.includes(mode));
@@ -292,20 +311,7 @@ export async function runFrameworkMetadataControl(mode) {
       assert.equal(readerCount(), 1);
       assert.equal(sdkReaderCount(), 1);
       assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
-      if (mode === 'uncleared') {
-        assert.ok(
-          attempt.elapsedMilliseconds >= 240,
-          'an uncleared metadata gate reaches its existing bound',
-        );
-        assert.ok(attempt.elapsedMilliseconds < 1500, 'the metadata attempt stays bounded');
-        assert.equal(held.has('physically-released'), false);
-        held.send('release');
-        await held.next('physically-released');
-      } else
-        assert.ok(
-          attempt.elapsedMilliseconds < 200,
-          'an actual owner conflict is refused without a metadata wait',
-        );
+      await verifyRefusalTiming(mode, attempt, held);
     }
     return { mode, result: 'pass', attempt };
   } finally {
