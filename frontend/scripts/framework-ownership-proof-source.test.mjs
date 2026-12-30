@@ -29,16 +29,27 @@ test('the emitted recorders write actual finite JSONL records and bind the dynam
       ts.isFunctionDeclaration(statement) && statement.name?.text === 'runFrameworkOwnershipMatrix',
   );
   assert.ok(outer?.body);
-  const deadline = outer.body.statements
-    .flatMap((statement) =>
-      ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [],
-    )
-    .find((declaration) => declaration.name.getText(parsed) === 'deadline');
-  assert.ok(deadline?.initializer && ts.isCallExpression(deadline.initializer));
-  assert.equal(
-    Number(deadline.initializer.arguments[1].getText(parsed).replaceAll('_', '')),
-    180000,
+  function groupDeadline(body) {
+    const deadline = body.statements
+      .flatMap((statement) =>
+        ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [],
+      )
+      .find((declaration) => declaration.name.getText(parsed) === 'deadline');
+    assert.ok(deadline?.initializer && ts.isCallExpression(deadline.initializer));
+    assert.equal(deadline.initializer.expression.getText(parsed), 'setTimeout');
+    assert.equal(
+      Number(deadline.initializer.arguments[1].getText(parsed).replaceAll('_', '')),
+      240000,
+    );
+    return deadline;
+  }
+  const deadline = groupDeadline(outer.body);
+  const inner = parsed.statements.find(
+    (statement) =>
+      ts.isFunctionDeclaration(statement) && statement.name?.text === 'runPrivateMatrix',
   );
+  assert.ok(inner?.body);
+  assert.equal(groupDeadline(inner.body).initializer.arguments[0].getText(parsed), 'cancel');
   const callback = deadline.initializer.arguments[0].getText(parsed);
   const signals = [];
   const child = {

@@ -156,6 +156,14 @@ job's existing bound. Both real cold controls still require their distinct
 retired and private root removed. All discovered files and Vitest-reported cases
 must pass with zero skips/todos; this is not independent scenario-ID discovery.
 
+## Amendments
+
+### Amendment 1 — Frontend job deadlines (2026-12-30)
+
+[ADR-0114](0114-web-test-and-ownership-matrix-deadlines.md) replaces the 30-minute frontend job allowance
+with 40 minutes and updates the retained web package and matrix settings.
+The SDK aggregate and cold command settings remain unchanged.
+
 ## References
 
 - [ADR-0090](0090-sdk-cold-prefix-proof-settings.md) and

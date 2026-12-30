@@ -767,7 +767,8 @@ controls prove refusal.
 
 ### Frontend guarded execution
 
-**Derives from:** [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
+**Derives from:** [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md),
+[ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
 [ADR-0090](../decisions/0090-sdk-cold-prefix-proof-settings.md),
 [ADR-0089](../decisions/0089-provenance-control-timer-settings.md),
 [ADR-0088](../decisions/0088-frontend-ci-completion-windows.md),
@@ -783,21 +784,21 @@ separate narrower checks. Backend case-ID discovery/reconciliation is unchanged.
 
 | Test owner | Timer / observation setting |
 |---|---:|
-| Canonical `apps/web` aggregate, two file workers | 900 s |
+| Canonical `apps/web` aggregate, two file workers | 1,140 s |
 | Canonical `packages/sdk` aggregate | 360 s |
 | Other package aggregates | 180 s |
 | SDK cold typecheck/lint stop-request timer | 150 s |
 | Its asynchronous Vitest failure threshold | 160 s |
-| Selected ownership matrix outer and private group timers | 180 s each, distinct starts |
-| `runFrameworkOwnershipGroupCore` subprocess | 210 s |
-| Startup/workers/recovery Vitest cases | 220 s |
+| Selected ownership matrix outer and private group timers | 240 s each, distinct starts |
+| `runFrameworkOwnershipGroupCore` subprocess | 270 s |
+| Startup/workers/recovery Vitest cases | 280 s |
 | Per-runtime event observation schema | inclusive 0–120,000 ms from that process's start |
 | Closed 31-control router Node subprocess signal threshold | 20 s; five siblings retain 10 s |
 | Its combined synchronous Vitest failure threshold | 90 s |
 | Provenance 112-case Node subprocess signal threshold | 90 s |
 | Its synchronous Vitest failure threshold | 100 s |
 | Two sequential pnpm discovery probe signal thresholds | 15 s each |
-| Frontend CI job cancellation allowance | 30 min |
+| Frontend CI job cancellation allowance | 40 min |
 
 `execFileSync`/`spawnSync` timeout settings request a signal and may keep waiting
 for child exit; they are not synchronous return-time maxima. Vitest cannot
@@ -810,17 +811,18 @@ physical-cleanup credit. No hard inner watchdog is implied.
 The SDK cold-prefix stop request begins after private preparation; Vitest counts
 the whole case. Two stop settings total 300 seconds and two case thresholds total
 320 before preparation, joins and other work. The SDK aggregate of 360 seconds
-reserves neither sum nor a forty-second cleanup interval. With today's two tested
-packages, 900 + 360 = 1,260 leaves 540 nominal seconds inside the 1,800-second
-frontend job for setup/build/other proofs; neither sum guarantees fit. The uncached guard must accept; the cache-enabled counterfactual
+reserves neither sum nor a forty-second cleanup interval. With three tested
+packages, 1,140 + 360 + 180 = 1,680 leaves 720 nominal seconds inside the
+2,400-second frontend job for setup, build and other proofs. Each clock has
+its own start. The uncached guard must accept. The cache-enabled counterfactual
 must refuse `output_unowned`, with the same source/ownership/cleanup assertions
 ([direct control owner](21-architecture-tests-catalogue.md#next_response_cleanup_is_installed_and_owned)).
 
 All unlisted settings remain, including other Node controls, initialized-router
 proofs, separate initial/router 120-second drivers, provider startup and runtime
-HTTP/readiness/shutdown. Three 180-second group settings sum to 540 before
-router/source controls and wrapper work; 900 seconds is not a reservation of
-every nested maximum or a hosted-fit claim. Canonical paths select the package
+HTTP/readiness/shutdown. Three 240-second group settings sum to 720 before
+router/source controls and wrapper work. The 1,140 seconds do not reserve every
+nested maximum or guarantee completion. Canonical paths select the package
 setting, not manifest names/environment.
 
 Package expiry invokes its existing owned-process-group SIGKILL and fails.

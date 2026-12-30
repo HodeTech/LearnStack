@@ -1015,8 +1015,8 @@ otherwise).
   `frontend-runner.test.ts` prove skip/todo, missing-script/report and omission
   refusals; CLI success alone cannot close the rule. Frontend completeness is
   equality of discovered/reported files and consistency/pass of reported cases;
-  there is no generic independent expected-scenario-ID census. ADR-0088–0092's
-  selected test settings follow [Testing 06](06-testing.md#frontend-guarded-execution).
+  there is no generic independent expected-scenario-ID census. ADR-0088 through ADR-0092
+  and [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md) govern the settings in [Testing 06](06-testing.md#frontend-guarded-execution).
   Controlled timers prove stop invocation/refusal, not retirement of every
   independently detached family. Acceptance alone establishes no executable or
   hosted qualification.
@@ -7163,7 +7163,8 @@ the phase Status block owns packet state and qualification.
   including the distinct public-admission commands, completion barrier and reply
   counts. Owner-loss recovery requires unchanged records and complete family
   evidence. SDK aggregate/cold-prefix/frontend job settings follow
-  [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md) and
+  [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
+  [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md) and
   [Testing 06](06-testing.md#frontend-guarded-execution).
   Cold SDK typechecking produces no unowned incremental output; the
   real compiler dirty twin retains that output and reaches `output_unowned`.

@@ -206,6 +206,12 @@ No stop, exit or arithmetic remainder establishes physical retirement or fit.
 Full same-source A/B and original-archive proof remain mandatory; this record
 remains Accepted outside the bounded successor.
 
+### Amendment 4 — Web package deadlines (2026-12-30)
+
+[ADR-0114](0114-web-test-and-ownership-matrix-deadlines.md) replaces the canonical web package allowance
+of 900 seconds with 1,140 seconds and updates the retained matrix settings.
+The router settings and source coverage remain unchanged.
+
 ## References
 
 - [ADR-0087](0087-native-frontend-proof-windows.md),
