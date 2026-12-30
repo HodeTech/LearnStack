@@ -198,11 +198,14 @@ def workflow_topology(documents, plan):
     jobs = workflow['jobs']
     require(workflow.get('permissions') == {'contents': 'read'}, 'workflow_permissions_invalid')
     require(set(jobs) == {*REQUIRED, *JOB_IDS.values()}, 'workflow_jobs_invalid')
-    realm_node_gates(jobs['meta'])
     # Queue ordering may neither skip a gate on upstream failure nor
     # launch a new wave after cancellation. No other job may join a wave.
     previous = {'backend-base': 'meta', 'backend-native': 'secret-scan', 'public-demo': 'openapi-diff'}
     for job_id, job in jobs.items():
+        if job_id == 'meta':
+            # The census owner already rejects if, needs and continue-on-error.
+            realm_node_gates(job)
+            continue
         if job_id in ('backend', 'backend-integration'):
             continue
         if job_id in previous:
