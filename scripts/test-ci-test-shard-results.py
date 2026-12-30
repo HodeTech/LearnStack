@@ -326,7 +326,11 @@ class AggregateControls(unittest.TestCase):
             for attempt in ('1', '2'):
                 with tempfile.TemporaryDirectory() as temporary:
                     paths = self.outputs(temporary, scope, attempt)
-                    result = RESULTS.validate_outputs(paths, self.context(attempt), self.plan, scope)
+                    with mock.patch.object(PLAN, 'validate_plan', wraps=PLAN.validate_plan) as validate, \
+                            mock.patch.object(PLAN, '_layout_owners', wraps=PLAN._layout_owners) as compute:
+                        result = RESULTS.validate_outputs(paths, self.context(attempt), self.plan, scope)
+                    validate.assert_called_once_with(self.plan)
+                    self.assertCountEqual(['A', 'B'], [call.args[2] for call in compute.call_args_list])
                     self.assertTrue(result['success'])
                     self.assertEqual('A' if attempt == '1' else 'B', result['variant'])
                     self.assertTrue(RESULTS.verify_jobs(self.jobs(scope, self.context(attempt)), self.context(attempt), self.plan, scope))

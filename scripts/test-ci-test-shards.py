@@ -411,8 +411,8 @@ public sealed class AliasedCollectionTests { }
                 scope, _, index = name.rpartition('-')
                 name = scope + '-' + str((int(index) + 1) % self.plan['counts'][scope])
             renamed[name] = rows
-        with mock.patch.object(OWNER, 'assign', side_effect=lambda m, p, a:
-                               {'owners': owners if a == '1' else renamed}):
+        with mock.patch.object(OWNER, '_layout_owners', side_effect=lambda m, p, layout:
+                               (owners if layout == 'A' else renamed, [])):
             self.refuses('assignment_not_distinct', OWNER.different_layouts, manifest, self.plan)
 
     def test_assignment_controls_detect_a_removed_owner_equality_predicate(self):

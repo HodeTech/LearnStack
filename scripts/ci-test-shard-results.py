@@ -659,8 +659,7 @@ def validate_outputs(outputs, context, plan, scope):
     # current-attempt immutable base artifact. Its full manifest/toolchain binds
     # the two otherwise disjoint scopes transitively across all twenty workers.
     manifest = read_json(outputs['base'] / 'discovery.json')['population']
-    assignment = PLAN.assign(manifest, plan, context['runAttempt'])
-    PLAN.different_layouts(manifest, plan)
+    assignment = PLAN.assign(manifest, plan, context['runAttempt'], require_distinct=True)
     provided, identities, images = {}, {}, {}
     for owner, output in outputs.items():
         _, selected, identity = verify_receipt(output, context, owner, plan, assignment)
@@ -674,9 +673,9 @@ def validate_outputs(outputs, context, plan, scope):
         for assembly, adapter in identity['adapters'].items():
             require(assembly not in identities or identities[assembly] == adapter, 'cross_job_adapter_mismatch')
             identities[assembly] = adapter
-    PLAN.validate_union(manifest, plan, context['runAttempt'], provided, scope)
+    PLAN.validate_assigned_union(manifest, assignment['owners'], provided, scope)
     return {'protocol': 1, 'identity': context, 'success': True, 'scope': scope,
-            'variant': PLAN.variant(context['runAttempt']), 'planDigest': PLAN.digest(plan),
+            'variant': assignment['variant'], 'planDigest': assignment['planDigest'],
             'manifestDigest': assignment['manifestDigest'],
             'toolchain': identities, 'images': images, 'cases': sum(len(cases) for cases in provided.values())}
 

@@ -200,10 +200,19 @@ def manifest_digest(manifest):
                    **{part: sorted(manifest[part], key=case_key) for part in PARTS}})
 
 
-def assign(manifest, plan, attempt):
+def assign(manifest, plan, attempt, *, require_distinct=False):
     validate_plan(plan)
     validate_manifest(manifest)
     layout = variant(attempt)
+    owners, unknown = _layout_owners(manifest, plan, layout)
+    if require_distinct:
+        other, _ = _layout_owners(manifest, plan, 'B' if layout == 'A' else 'A')
+        _require_distinct(manifest, plan, owners, other)
+    return {'variant': layout, 'planDigest': digest(plan), 'manifestDigest': manifest_digest(manifest),
+            'owners': owners, 'unknownWeights': unknown}
+
+
+def _layout_owners(manifest, plan, layout):
     architectures = set(plan['architectureAssemblies'])
     require(architectures <= set(manifest['assemblies']), 'architecture_project_missing')
     result = {'base': [], 'native': list(manifest['native'])}
@@ -233,8 +242,7 @@ def assign(manifest, plan, attempt):
     require(all(result.values()), 'empty_shard')
     for cases in result.values():
         cases.sort(key=case_key)
-    return {'variant': layout, 'planDigest': digest(plan), 'manifestDigest': manifest_digest(manifest),
-            'owners': result, 'unknownWeights': sorted(unknown)}
+    return result, sorted(unknown)
 
 
 def filter_for(owner, assembly, cases, plan):
@@ -263,6 +271,11 @@ def selected_equal(expected, actual):
 
 def validate_union(manifest, plan, attempt, provided, scope):
     expected = assign(manifest, plan, attempt)['owners']
+    validate_assigned_union(manifest, expected, provided, scope)
+
+
+def validate_assigned_union(manifest, expected, provided, scope):
+    """Use the aggregate's local assignment, never an assignment from a receipt."""
     require(scope in ('backend', 'integration') and isinstance(provided, dict), 'aggregate_scope_invalid')
     names = {name for name in expected if
              (name == 'base' or name.startswith('architecture-')) == (scope == 'backend')}
@@ -278,7 +291,11 @@ def validate_union(manifest, plan, attempt, provided, scope):
 
 
 def different_layouts(manifest, plan):
-    first, second = (assign(manifest, plan, attempt)['owners'] for attempt in ('1', '2'))
+    assign(manifest, plan, '1', require_distinct=True)
+    return True
+
+
+def _require_distinct(manifest, plan, first, second):
     fixture_classes = set(plan['sharedFixtureClasses'])
     shared = {method_key(case) for case in manifest['ordinary']
               if case['method'].rsplit('.', 1)[0] in fixture_classes}
@@ -290,7 +307,6 @@ def different_layouts(manifest, plan):
                     for name, cases in owners.items() if name.startswith(
                         ('ordinary' if scope == 'shared' else scope) + '-')}
         require(groups(first) != groups(second), 'assignment_not_distinct')
-    return True
 
 
 def fixture_class_census(root=ROOT):
