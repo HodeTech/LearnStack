@@ -59,7 +59,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
 
     /// <summary>
     /// How often the map is swept for expired entries. Reclamation only —
-    /// correctness never waits for it, because an expired entry is taken over
+    /// correctness never waits for it, because a matching expired entry is taken over
     /// by the next claim on that key whether or not a sweep has run. Throttled
     /// because the sweep snapshots the whole map, and doing that on every
     /// request turns an O(1) claim into an O(n) one.
@@ -114,9 +114,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         ArgumentNullException.ThrowIfNull(fingerprint);
 
         var now = clock.UtcNow;
-        Sweep(now);
-
         var composite = (tenantId, key);
+        Sweep(now, composite);
 
         // Admission, not eviction. A record that has not expired is a promise
         // for the rest of its window, and dropping one to make room for a new
@@ -153,15 +152,17 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         var entry = _entries.AddOrUpdate(
             composite,
             mine,
-            (_, existing) => existing.IsUsable(now) ? existing : mine);
+            (_, existing) => existing.IsUsable(now)
+                || !string.Equals(existing.Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? existing : mine);
 
         if (ReferenceEquals(entry, mine))
         {
             return Result(new IdempotencyClaimResult(IdempotencyClaim.Acquired, mine.Token, null));
         }
 
-        // The key is held by a live entry. Whether replaying it is the right
-        // answer depends on whether it answers the same question.
+        // ADR-0037: a retained row with a different fingerprint is a mismatch
+        // even after expiry. Only the same request can reclaim it in place.
         if (!string.Equals(entry.Fingerprint, fingerprint, StringComparison.Ordinal))
         {
             return Result(new IdempotencyClaimResult(IdempotencyClaim.Mismatched, Guid.Empty, null));
@@ -265,7 +266,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     /// Expiry is the <b>only</b> reason an entry leaves this map. Nothing here
     /// evicts a live claim or an unexpired record.
     /// </remarks>
-    private void Sweep(DateTimeOffset now)
+    private void Sweep(DateTimeOffset now, (TenantId Tenant, string Key) requested)
     {
         var ticks = now.UtcTicks;
         var last = Interlocked.Read(ref _lastSweepTicks);
@@ -291,7 +292,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
 
         foreach (var pair in _entries)
         {
-            if (!pair.Value.IsUsable(now))
+            // Leave the requested row to the atomic fingerprint comparison above.
+            if (pair.Key != requested && !pair.Value.IsUsable(now))
             {
                 // Value-comparing, and that is the whole point. Removing by key
                 // alone deletes whatever is at that key NOW, which — between the

@@ -228,6 +228,27 @@ public sealed class InMemoryIdempotencyStoreTests
 
     // ---- expiry ------------------------------------------------------------
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Retained_expired_entries_reject_another_request_before_reclaim(bool completed)
+    {
+        var (store, clock) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        if (completed)
+            (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeTrue();
+        clock.Advance(completed ? InMemoryIdempotencyStore.Retention : InMemoryIdempotencyStore.ClaimTimeout);
+
+        var mismatch = await store.TryClaimAsync(Tenant, Key, "fingerprint-b", default);
+
+        mismatch.Outcome.Should().Be(IdempotencyClaim.Mismatched);
+        mismatch.Token.Should().BeEmpty();
+        mismatch.Stored.Should().BeNull();
+        var retry = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        retry.Outcome.Should().Be(IdempotencyClaim.Acquired);
+        retry.Token.Should().NotBe(claim.Token);
+    }
+
     [Fact]
     public async Task Expiry_ends_ownership_even_without_a_successor()
     {

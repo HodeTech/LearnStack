@@ -12,13 +12,15 @@ Use Docker Compose 2.24.4 or newer for inline service configurations and the
 e2e volume overrides. Run `make dev` from the repository root. On first run it
 creates a private `.env` from [the template](../../.env.example), including
 [local API keys and invitation settings](../../docs/modules/identity/providers.md#configuration-surface-and-source-bindings).
-Every Compose invocation requires `KEYCLOAK_DEMO_PASSWORD`,
+Container creation and full configuration output require `KEYCLOAK_DEMO_PASSWORD`,
 `KEYCLOAK_HUB_DEMO_PASSWORD`, `KEYCLOAK_API_CLIENT_SECRET` and the three
 reconciled client secrets `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
 `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` in that
 selected private source. First setup fills the blank credential fields.
 Retain the values used at import on older installations. Compose refuses
-missing values. The federation secret is the
+missing values. Only the managed wrapper's recognized `down`, `logs`, `ps`, `stop`
+and `config --services` commands can use process-only interpolation placeholders
+for these six values. They still require a private file. The federation secret is the
 [confined federation admin client](../keycloak/README.md#federation-administration-client)'s
 (ADR-0099); the API reads the same value as `Federation__ClientSecret`. The account
 removal secret is the

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { readComposeEnvironmentFile } from './compose.mjs';
+import { validAccountRemovalSecret } from './demo-database.mjs';
 import { refuse } from './development-realm-errors.mjs';
 
 const containerKeys = {
@@ -125,9 +126,8 @@ export function accountRemovalEnvironment(source, ambient = process.env) {
   const aliases = [...source.matchAll(/^[ \t]*(?:export[ \t]+)?KEYCLOAK_ACCOUNT_REMOVAL_SECRET[ \t]*=/gm)];
   const value = values[key];
   if (exact.length === 0 && aliases.length === 0) refuse('preflight', 'missing_account_removal_secret');
-  if (!exactAssignment(source, key, value) || typeof value !== 'string' || !value.trim()
-      || value.length < 16 || Buffer.byteLength(value, 'utf8') > 256 || value === '**********' || value.startsWith('${')
-      || /[\x00-\x1f\x7f]/.test(value) || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
+  if (!exactAssignment(source, key, value) || !validAccountRemovalSecret(value)
+      || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
         values.IdentityEvents__ClientSecret, values.KEYCLOAK_FEDERATION_ADMIN_SECRET].includes(value)
       || ambient[key] !== undefined && ambient[key] !== value) refuse('preflight', 'configuration');
   checkApiCounterpart(source, values, 'AccountRemoval__ClientSecret', value, ambient);

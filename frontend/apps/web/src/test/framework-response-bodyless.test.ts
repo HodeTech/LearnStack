@@ -8,19 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { bodylessFailureLine, bodylessInstallationFailure } from './framework-finite-diagnostic';
+import { bodylessFailureLine } from './framework-finite-diagnostic';
 import { closedFrameworkProofSync } from './framework-proof-closed-boundary';
 
 describe('qualified installed response bodyless and refusal controls', () => {
-  it.each(['subject_file', 'package_resolution'])(
-    'classifies %s without exposing a path',
-    (reason) => {
-      const line = bodylessInstallationFailure({ reason, path: 'private-canary' });
-      expect(bodylessFailureLine(line)).toBe(line);
-      expect(line).toMatch(/installation:drift\n$/);
-      expect(line).not.toContain('private-canary');
-    },
-  );
   it(
     'joins the patched real encoder and handler on HTTP and HTTPS',
     () =>

@@ -84,8 +84,9 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'previous amendment'):
                 status.check_record(base, base.replace('Old [text](a.md).\n', change) + note)
         status.check_record(base, base.replace('Old', 'Updated') + note + 'Corrects Amendment 1.\n')
-        with self.assertRaisesRegex(ValueError, 'previous amendment'):
-            status.check_record(base, base.replace('Old', 'Updated') + note + 'Corrects Amendment 10.\n')
+        for invalid in ('Corrects Amendment 10.\n', '<!-- Amendment 1 -->\n', '```\nAmendment 1\n```\n'):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'previous amendment'):
+                status.check_record(base, base.replace('Old', 'Updated') + note + invalid)
 
     def test_multiline_comments_cannot_join_heading_fragments(self):
         self.assertEqual([], status.amendment_entries(

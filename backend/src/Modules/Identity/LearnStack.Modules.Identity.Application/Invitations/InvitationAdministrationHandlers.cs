@@ -124,7 +124,9 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         {
             // One statement for the whole page: a statement per row multiplied database latency by the page size.
             var delivery = await status.ReadManyAsync(page.Select(row => row.CurrentDeliveryJobId).ToArray(), pageBudget.Token);
-            var databaseNow = await store.DatabaseNowAsync(pageBudget.Token);
+            // Only pending offers can expire. Share one instant across the entire page.
+            DateTimeOffset? databaseNow = page.Exists(row => row.Status == InvitationStatus.Pending)
+                ? await store.DatabaseNowAsync(pageBudget.Token) : null;
             foreach (var row in page) items.Add(Project(row, delivery[row.CurrentDeliveryJobId], databaseNow));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && pageBudget.IsCancellationRequested)
@@ -142,7 +144,7 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         var target = await store.ReadAsync(InvitationId.From(request.InvitationId), cancellationToken);
         if (target is null) return Fail<InvitationDto>("lockey_not_found");
         var result = Project(target, await status.ReadAsync(target.CurrentDeliveryJobId, cancellationToken),
-            await store.DatabaseNowAsync(cancellationToken));
+            target.Status == InvitationStatus.Pending ? await store.DatabaseNowAsync(cancellationToken) : null);
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
         if (check.IsFailure) return Result<InvitationDto>.Fail(check.Error);
         subject.Designate(target); return Result.Ok(result);
@@ -174,11 +176,12 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (target is null) return Fail<None>("lockey_not_found");
         subject.Designate(target); return Result.Ok(None.Value);
     }
-    private static InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery, DateTimeOffset databaseNow) => new(target.Id.Value,
+    private static InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery, DateTimeOffset? databaseNow) => new(target.Id.Value,
         target.RecipientEmail, target.OrganizationId, target.RoleId.Value, target.PinnedRoleVersion,
         target.Status switch
         {
-            InvitationStatus.Pending when target.IsExpired(databaseNow) => InvitationDisplayStatus.Expired,
+            InvitationStatus.Pending when databaseNow is null => throw new InvalidOperationException("Pending invitation requires database time."),
+            InvitationStatus.Pending when target.IsExpired(databaseNow.Value) => InvitationDisplayStatus.Expired,
             InvitationStatus.Pending => InvitationDisplayStatus.Pending,
             InvitationStatus.Accepted => InvitationDisplayStatus.Accepted,
             InvitationStatus.Revoked => InvitationDisplayStatus.Revoked,

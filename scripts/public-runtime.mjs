@@ -1,11 +1,8 @@
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { authorizationSourceEnvironment, validAuditWitnessKey } from './demo-database.mjs';
+import { authorizationSourceEnvironment, validAccountRemovalSecret, validAuditWitnessKey } from './demo-database.mjs';
 
-export function validAccountRemovalSecret(value) {
-  return typeof value === 'string' && !!value.trim()
-    && !/[\x00-\x1f\x7f]/.test(value) && Buffer.byteLength(value) <= 256;
-}
+export { validAccountRemovalSecret };
 
 /** Give the API its explicit application/dispatcher credentials and bounded configuration. */
 export function publicApiEnvironment(values, configuration, base = process.env) {

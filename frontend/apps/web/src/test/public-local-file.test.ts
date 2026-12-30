@@ -113,6 +113,21 @@ describe('public-local prepare private file ownership', () => {
     expect(readFileSync(f.path, 'utf8')).toBe(original);
   });
 
+  it.each(['short', '**********', '${vault.account-removal}'])(
+    'rejects invalid provider input before modifying the private source (%#)',
+    (value) => {
+      const f = fixture();
+      const original = 'AccountRemoval__ClientSecret=' + value + '\n';
+      writeFileSync(f.path, original, { mode: 0o600 });
+      const result = prepare(f.root);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toBe('Local public configuration or launch failed\n');
+      expect(readFileSync(f.parsed, 'utf8')).toBe('parsed\n');
+      expect(readFileSync(f.path, 'utf8')).toBe(original);
+    },
+  );
+
   it.each([256, 257])('checks the API account removal limit before writing (%i bytes)', (bytes) => {
     const f = fixture();
     const value = 'é'.repeat(128) + (bytes === 257 ? 'x' : '');

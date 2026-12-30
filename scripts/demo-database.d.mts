@@ -1,3 +1,4 @@
+export function validAccountRemovalSecret(value: unknown): boolean;
 export function requireApiCustody(values: Record<string, string | undefined>): void;
 export function validAuditWitnessKey(value: unknown, exportRing?: string, invitationRing?: string): boolean;
 export function auditWitnessEnvironment(

@@ -215,6 +215,42 @@ export async function runFrameworkMetadataControl(mode) {
     const first = await spawnReader('one');
     first.send('go');
     assert.equal((await first.next('attempt')).acquired, true);
+    if (mode === 'compatible') {
+      // The app is busy. A replaced workspace reader must survive rollback
+      // without obscuring that primary refusal or printing the changed bytes.
+      const readers = join(fs.realpathSync(frontendRoot), '.framework-state/readers');
+      const write = fs.writeFileSync;
+      const report = console.error;
+      const messages = [];
+      let changed;
+      try {
+        console.error = (...args) => messages.push(args);
+        fs.writeFileSync = (path, ...args) => {
+          write(path, ...args);
+          if (typeof path === 'string' && path.startsWith(readers + '/')) {
+            changed = path;
+            write(path, '{"owner":"foreign"}');
+          }
+        };
+        syncBuiltinESMExports();
+        assert.throws(
+          () =>
+            acquireFrameworkLease({
+              frontendRoot,
+              appRoot: join(frontendRoot, 'one'),
+              kind: 'build',
+            }),
+          { reason: 'owner_busy' },
+        );
+        assert.deepEqual(messages, [['Framework ownership cleanup failed']]);
+        assert.equal(readFileSync(changed, 'utf8'), '{"owner":"foreign"}');
+      } finally {
+        console.error = report;
+        fs.writeFileSync = write;
+        syncBuiltinESMExports();
+        if (changed) rmSync(changed);
+      }
+    }
     if (mode === 'retirement') {
       held = await spawnHolder();
       first.send('release');

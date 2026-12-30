@@ -334,10 +334,14 @@ describe('shared explicit demo stack selection', () => {
       join(root, 'bin/docker'),
       `#!${process.execPath}
 const argv = process.argv.slice(2);
-if (process.env.KEYCLOAK_WEB_CLIENT_SECRET !== 'learnstack-lifecycle-placeholder') {
+const keys = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET',
+  'KEYCLOAK_WEB_CLIENT_SECRET', 'KEYCLOAK_FEDERATION_ADMIN_SECRET', 'KEYCLOAK_ACCOUNT_REMOVAL_SECRET'];
+const supplied = keys.filter(key => process.env[key] !== undefined);
+if (supplied.length === 0) {
   console.error('fixture: required web secret is absent');
   process.exit(43);
 }
+if (!keys.every(key => process.env[key] === 'learnstack-lifecycle-placeholder')) process.exit(44);
 process.stdout.write(JSON.stringify({ argv, placeholder: true,
   inheritedSecret: Object.keys(process.env).some(key => /bff|unrelated_private/i.test(key)) }));
 `,

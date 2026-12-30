@@ -67,6 +67,8 @@ it('reports installation failures using only fixed lines understood by the relay
     [{ code: 'ENOENT', path: canary }, ':missing'],
     [{ reason: 'installed_bytes', message: canary }, ':drift'],
     [{ reason: 'patch_identity' }, ':drift'],
+    [{ reason: 'subject_file', path: canary }, ':drift'],
+    [{ reason: 'package_resolution', path: canary }, ':drift'],
     [Object.assign(new Error(canary), { code: canary }), ''],
     [Object.create({ code: 'ENOENT' }), ''],
     [Object.defineProperty({}, 'reason', { get: getter }), ''],

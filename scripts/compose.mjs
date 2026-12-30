@@ -140,6 +140,9 @@ export function composeSelection(mode, environment = process.env, root = reposit
   // This process-only value never reaches a container-creating command or the
   // private source. Full config output also remains strict.
   if (lifecycleOnly(commandArgs)) {
+    env.KEYCLOAK_DEMO_PASSWORD = 'learnstack-lifecycle-placeholder';
+    env.KEYCLOAK_HUB_DEMO_PASSWORD = 'learnstack-lifecycle-placeholder';
+    env.KEYCLOAK_API_CLIENT_SECRET = 'learnstack-lifecycle-placeholder';
     env.KEYCLOAK_WEB_CLIENT_SECRET = 'learnstack-lifecycle-placeholder';
     env.KEYCLOAK_FEDERATION_ADMIN_SECRET = 'learnstack-lifecycle-placeholder';
     env.KEYCLOAK_ACCOUNT_REMOVAL_SECRET = 'learnstack-lifecycle-placeholder';

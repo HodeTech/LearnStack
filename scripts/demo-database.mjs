@@ -3,6 +3,13 @@ import { parseEnv } from 'node:util';
 
 const invalidConfiguration = () => new Error('Local demo database configuration is invalid');
 
+/** Shared private-source bounds for the realm and managed API launchers. */
+export function validAccountRemovalSecret(value) {
+  return typeof value === 'string' && !!value.trim() && value.length >= 16
+    && Buffer.byteLength(value) <= 256 && !/[\x00-\x1f\x7f]/.test(value)
+    && value !== '**********' && !value.startsWith('${');
+}
+
 /** Compare decoded bytes, including retained versions and equivalent base64 spellings. */
 function distinctFromEncryptionKeys(used, ringText) {
   if (ringText === undefined) return true; // Deployment owners may hold the ring separately.

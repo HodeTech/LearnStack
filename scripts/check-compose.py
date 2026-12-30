@@ -2,11 +2,11 @@
 """Check the effective development and e2e models without opening private configuration."""
 import argparse
 import json
-import uuid
 import os
 from pathlib import Path
 import re
 import subprocess
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'infra' / 'compose'

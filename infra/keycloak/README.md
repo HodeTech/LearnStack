@@ -323,8 +323,10 @@ Compose, seed and reconciliation report these file-property refusals as
 `preflight/private_file`, with the same fixed ownership/permission instruction.
 
 Recognized `down`, `logs`, `ps`, `stop` and `config --services` invocations can
-parse an older private file without the web key by using a process-only nonsecret
-placeholder. This does not write the private file or install a provider secret.
+parse an older private file missing any of the demo and Hub passwords, API client
+secret or web, federation and account-removal client secrets. The wrapper supplies
+nonsecret placeholders only to the process. It never writes them to the private
+file or installs them in the provider.
 Container-creating commands, full configuration output and unknown argument forms
 retain the required-secret check. The private-file prerequisite still applies.
 
@@ -1018,8 +1020,9 @@ rotation and leak response.
   selected private environment must declare `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` exactly
   once. Local preflight requires at least 16 characters and at most 256 UTF-8
   bytes across seed, reconciliation and managed API launchers. It rejects
-  control characters, the provider's mask literal `**********`, the `${` prefix and reuse of web, admin,
-  event-reader or federation admin secrets.
+  control characters, the provider's mask literal `**********` and the `${` prefix.
+  Seed, demo and reconciliation also reject reuse of web, admin, event-reader
+  or federation admin secrets.
   Reconciliation refuses with `missing_account_removal_secret` when it is absent.
   An existing private `.env` must add it before `make dev` will start: compose's `:?`
   guard stops the provider without it. It should also add the same value as

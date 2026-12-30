@@ -117,7 +117,7 @@ def check_disclosure(previous, current):
         # ADR-0041 allows explicit corrections inside earlier amendments.
         # Reviewers still judge the evidence and the permitted mechanism.
         marker = rf'\bAmendment {number}\b' if number else re.escape(title.split()[1])
-        if not changed or not any(re.search(marker, disclosure, re.I)
+        if not changed or not any(re.search(marker, '\n'.join(visible_prose(disclosure)), re.I)
                                   for _, disclosure in updated[len(old):]):
             raise ValueError('preserve previous amendment text or name the corrected entry in the disclosure')
     last = max((number for number, _, _ in old), default=0)

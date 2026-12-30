@@ -1207,7 +1207,11 @@ export function acquireFrameworkLease({
     }
     return { record: Object.freeze(record), release };
   } catch (error) {
-    release();
+    try {
+      release();
+    } catch {
+      console.error('Framework ownership cleanup failed');
+    }
     throw error;
   }
 }
