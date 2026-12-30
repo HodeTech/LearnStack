@@ -190,7 +190,7 @@ under the `(portal)` route group:
 - Lesson resources.
 - Progress summary (driven by `TenantCompletionRule`).
 - Profile basics (with optional tenant-defined custom fields via `TenantCustomFieldDef`
-  on `Membership`, per
+  for Membership, stored on `MembershipProfile` per
   [Phase 03 § Tenant Data Ownership](phase-03-identity-admin.md#tenant-data-ownership-dsar-boundary-and-pii-classification)).
 
 Help returning learners resume the right course version. Show the last saved
@@ -221,7 +221,7 @@ engine behind that rule is chosen in **ADR-0025** (open; see
 [decisions/README.md § Open ADR Drafts](../decisions/README.md)) and its runtime
 evaluator ships in [Phase 05](phase-05-education-learning-content.md).
 
-Phase 07 is a **consumer** of that evaluator: Progress hands it the learner's lesson,
+Phase 07 is a **consumer** of that evaluator: Enrollment hands it the learner's lesson,
 module, and attempt state and stores the verdict. It writes no rule-evaluation code of
 its own. If it does, the platform has two engines and they will eventually disagree
 about whether a learner finished a course.

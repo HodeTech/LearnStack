@@ -202,7 +202,8 @@ Permission grants the **capability**; resource-scope decides **on which rows**. 
   consumes the declared operation policy. A successful HTTP check alone grants
   no authority over a specific row.
 
-Combining: an `instructor` role has `education.course.write`, but a policy class limits writes to courses where `Course.OwnerId == actor.UserId`.
+For example, an instructor with `education.course.write` may still need
+an application check that `Course.OwnerId == actor.UserId` before editing.
 
 ### Frontend
 

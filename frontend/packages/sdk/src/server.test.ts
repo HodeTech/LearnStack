@@ -379,7 +379,11 @@ describe('public GET transport', () => {
     });
   });
   it('distinguishes malformed JSON, failed transport, unexpected status and pre-cancelled calls', async () => {
-    expect(await createServerSdk(async () => new Response('{')).getSite()).toEqual({
+    expect(
+      await createServerSdk(
+        async () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
+      ).getSite(),
+    ).toEqual({
       kind: 'invalid-response',
       reason: 'malformed-json',
     });
@@ -407,6 +411,7 @@ describe('public GET transport', () => {
             stream.error(new Error('Stream failed'));
           },
         }),
+        { headers: { 'Content-Type': 'application/json' } },
       );
     expect(await createServerSdk(async () => broken()).getSite()).toEqual({
       kind: 'transport-error',
@@ -426,6 +431,7 @@ describe('public GET transport', () => {
           stream.error(new DOMException('Aborted', 'AbortError'));
         },
       }),
+      { headers: { 'Content-Type': 'application/json' } },
     );
     expect(
       await createServerSdk(async () => response).getSite({ signal: duringBody.signal }),

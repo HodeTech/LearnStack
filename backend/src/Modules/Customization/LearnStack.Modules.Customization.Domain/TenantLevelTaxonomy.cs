@@ -126,8 +126,7 @@ public sealed class TenantLevelTaxonomy
 
         // Then the item, validated before anything mutates, so a refused call
         // leaves the aggregate exactly as it was.
-        var item = TenantLevelTaxonomyItem.Create(
-            TenantId, Key, SchemaVersion, itemKey, displayName, sort, metadata);
+        var item = TenantLevelTaxonomyItem.Create(this, itemKey, displayName, sort, metadata);
 
         if (_items.Count >= MaxItems)
         {
@@ -251,20 +250,14 @@ public sealed class TenantLevelTaxonomyItem : ITenantOwned
     public string? Metadata { get; private set; }
 
     internal static TenantLevelTaxonomyItem Create(
-        TenantId tenantId,
-        string taxonomyKey,
-        int schemaVersion,
+        TenantLevelTaxonomy taxonomy,
         string key,
         LocalizedText displayName,
         short sort,
         string? metadata)
     {
-        // `tenantId` and `taxonomyKey` are the parent's own TenantId and Key, both
-        // validated in CustomizationDefinition's constructor and immutable after it,
-        // and AddItem is this internal factory's only caller as of 2026-09-04. They
-        // are not re-validated here: a guard no caller can reach is a guard no test
-        // can kill. A second caller owes its own validation.
-        //
+        // Derive ownership and the complete revision key from one validated parent.
+        ArgumentNullException.ThrowIfNull(taxonomy);
         // The same guard as a concept key, not a second copy of it: an item key is
         // referenced from a tenant-authored JSON Schema (`levelKey: "b2"`), reaches
         // a URL filter, and is half of this row's primary key. Two constants and
@@ -290,9 +283,9 @@ public sealed class TenantLevelTaxonomyItem : ITenantOwned
 
         return new TenantLevelTaxonomyItem
         {
-            TenantId = tenantId,
-            TaxonomyKey = taxonomyKey,
-            SchemaVersion = schemaVersion,
+            TenantId = taxonomy.TenantId,
+            TaxonomyKey = taxonomy.Key,
+            SchemaVersion = taxonomy.SchemaVersion,
             Key = key,
             DisplayName = displayName,
             Sort = sort,

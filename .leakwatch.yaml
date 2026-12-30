@@ -1,8 +1,8 @@
 # LearnStack — Leakwatch configuration.
 #
 # Active hygiene: every commit is scanned by `leakwatch scan fs <staged>`
-# in the pre-commit hook (when the binary is on PATH) + `leakwatch scan fs .`
-# in a private checkout of the index in CI. Per Standards 12
+# in the pre-commit hook (when the binary is on PATH). CI uses
+# scripts/scan-examples.py to scan a private projection of the index. Per Standards 12
 # § Secrets Management:
 #     "No secret may appear in code, in `appsettings.*.json` checked into
 #      git, or in container env vars. The pre-commit hook scans for
@@ -11,7 +11,7 @@
 # The intentional dev credentials in this repo (Vault root token, Keycloak
 # admin password, LiveKit dev key, …) are filtered out by:
 #   1. `detection.entropy.threshold: 4.2` — short low-entropy literals like
-#      `admin-dev-secret` / `demo-dev-secret` fall below the threshold.
+#      `admin-dev-secret` fall below the threshold.
 #   2. scripts/scan-examples.py — projects only reviewed, exact connection
 #      string examples and two historical markers in copies of staged files.
 #   3. Inline `# leakwatch:ignore` comments where a single high-entropy
@@ -31,7 +31,7 @@ detection:
     enabled: true
     threshold: 4.2        # Slightly more selective than the 4.0 default
                           # so short low-entropy dev literals
-                          # (admin-dev-secret, demo-dev-secret) don't fire
+                          # (admin-dev-secret) don't fire
 
 # ── Verification ────────────────────────────────────────────────────────
 # Disabled in this config: CI must stay hermetic (no outbound API calls to

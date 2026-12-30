@@ -2,6 +2,7 @@ using System.Diagnostics;
 using FluentAssertions;
 using LearnStack.Infrastructure.Observability;
 using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -28,6 +29,28 @@ public sealed class TenantContextSpanProcessorTests
 
         first.GetRequiredService<ITenantContextAccessor>().Current.Should().BeSameAs(UnresolvedTenantContext.Instance);
         second.GetRequiredService<ITenantContextAccessor>().Current.Should().BeNull();
+    }
+
+    [Fact]
+    public void Recipient_submission_root_ignores_ambient_context_but_its_child_is_enriched()
+    {
+        var tenant = TenantId.From(Guid.CreateVersion7());
+        using var processor = new TenantContextSpanProcessor(new TestAccessor(
+            new TestTenantContext(true, tenant, null, null, "request", "education")));
+        using var source = new ActivitySource(BackgroundJobTraceNames.Source);
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = candidate => ReferenceEquals(candidate, source),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+        };
+        ActivitySource.AddActivityListener(listener);
+        using var root = source.StartActivity(BackgroundJobTraceNames.RecipientSubmission)!;
+        processor.OnStart(root);
+        root.GetTagItem("tenant.id").Should().BeNull();
+        root.GetTagItem("correlation.id").Should().BeNull();
+        using var child = source.StartActivity("route")!;
+        processor.OnStart(child);
+        child.GetTagItem("tenant.id").Should().Be(tenant.Value.ToString());
     }
 
     [Fact]

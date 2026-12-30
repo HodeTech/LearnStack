@@ -988,6 +988,11 @@ describe('P02d-7 exact demo identity boundary', () => {
       expect(omitDemoSourceDirectory(path)).toBe(false);
   });
   it('omits only ignored known machine files and retains ignored source and unknown formats', () => {
+    const cache = 'scripts/__pycache__/catalogue-references.cpython-312.pyc';
+    expect(omitIgnoredDemoLocalFile(cache, () => true)).toBe(true);
+    expect(omitIgnoredDemoLocalFile(cache, () => false)).toBe(false);
+    expect(omitIgnoredDemoLocalFile(cache + '.py', () => true)).toBe(false);
+    expect(omitIgnoredDemoLocalFile('scripts/tool.pyc', () => true)).toBe(false);
     for (const name of ['.env.local', '.DS_Store', 'Thumbs.db', 'editor.swp', 'runtime.log']) {
       const path = `frontend/apps/web/${name}`;
       expect(omitIgnoredDemoLocalFile(path, () => true)).toBe(true);

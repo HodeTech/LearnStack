@@ -103,6 +103,7 @@ function verify(code, map, edits) {
   verifySegmentCounts(expected, updated);
   return a;
 }
+assert.throws(() => verifySegmentCounts(new Map([['[0,0]', 2]]), [[[0]]]), /lost segment/);
 assert.throws(() => verifySegmentCounts(new Map([['[0,0]', 1]]), [[[0], [0]]]), /surplus segment/);
 const m = {
   version: 3,

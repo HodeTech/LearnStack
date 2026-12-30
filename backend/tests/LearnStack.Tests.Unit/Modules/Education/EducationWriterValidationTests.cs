@@ -22,7 +22,10 @@ public sealed class EducationWriterValidationTests : IDisposable
     [InlineData("unknown")]
     public void Course_creation_requires_explicit_closed_policy(string? policy)
     {
-        Validator<CreateCourseCommand>().Validate(new(Guid.CreateVersion7(), "course", policy)).IsValid.Should().BeFalse();
+        var failure = Validator<CreateCourseCommand>().Validate(new(Guid.CreateVersion7(), "course", policy))
+            .Errors.Should().ContainSingle().Which;
+        failure.PropertyName.Should().Be(nameof(CreateCourseCommand.ContentAccess));
+        failure.ErrorCode.Should().Be("lockey_education_content_access_invalid");
     }
 
     [Theory]
@@ -48,10 +51,21 @@ public sealed class EducationWriterValidationTests : IDisposable
     public void Every_existing_root_write_requires_an_exact_nonnegative_version(long? version, bool valid)
     {
         var id = Guid.CreateVersion7();
-        Validator<PublishCourseCommand>().Validate(new(id, version)).IsValid.Should().Be(valid);
-        Validator<PublishLessonCommand>().Validate(new(id, version)).IsValid.Should().Be(valid);
-        Validator<AddCourseTranslationCommand>().Validate(new(id, version, "EN-us", "Title", null, "course")).IsValid.Should().Be(valid);
-        Validator<AddLessonTranslationCommand>().Validate(new(id, version, "en", "Title", "lesson", "{}")).IsValid.Should().Be(valid);
+        var results = new[]
+        {
+            Validator<PublishCourseCommand>().Validate(new(id, version)),
+            Validator<PublishLessonCommand>().Validate(new(id, version)),
+            Validator<AddCourseTranslationCommand>().Validate(new(id, version, "EN-us", "Title", null, "course")),
+            Validator<AddLessonTranslationCommand>().Validate(new(id, version, "en", "Title", "lesson", "{}")),
+        };
+        foreach (var result in results)
+        {
+            result.IsValid.Should().Be(valid);
+            if (valid) continue;
+            var failure = result.Errors.Should().ContainSingle().Which;
+            failure.PropertyName.Should().Be(nameof(PublishCourseCommand.ExpectedVersion));
+            failure.ErrorCode.Should().Be("lockey_invalid_value");
+        }
     }
 
     [Theory]

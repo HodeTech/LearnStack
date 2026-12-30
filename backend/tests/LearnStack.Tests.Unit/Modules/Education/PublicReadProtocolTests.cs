@@ -6,7 +6,12 @@ using LearnStack.Modules.Education.Application.Abstractions;
 using LearnStack.Modules.Education.Application.Contracts.PublicReads;
 using LearnStack.Modules.Education.Application.PublicReads;
 using LearnStack.Modules.Education.Domain;
+using LearnStack.Modules.Customization.Application.Contracts.Definitions;
+using LearnStack.Modules.Tenancy.Application.Contracts.PublicReads;
 using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Results;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using LearnStack.SharedKernel.Tenancy;
 using Xunit;
 
@@ -189,6 +194,43 @@ public sealed class PublicReadProtocolTests
         var detail = new GetPublicCourseQueryValidator(context);
         foreach (var invalid in new[] { "UPPER", "-bad", "bad--slug", Course.Value.ToString("D"), Course.Value.ToString("N"), new string('a', 161) })
             detail.Validate(new GetPublicCourseQuery(invalid, input)).Errors.Should().Contain(error => error.PropertyName == "Slug");
+    }
+
+    [Fact]
+    public async Task Head_checks_the_bound_cursor_and_visibility_without_loading_catalog_rows_outlines_or_content()
+    {
+        var context = TenantContextFactory.Create(new TenantResolutionAttempt { HostTenantId = Tenant }).Value!;
+        var configuration = Substitute.For<IPublicTenantConfigurationReader>();
+        configuration.ReadAsync(default).Returns(Result.Ok(new PublicTenantConfiguration("Tenant", ["en"], "en")));
+        var store = Substitute.For<IPublicEducationReadStore>();
+        var projections = Substitute.For<ICustomizationDefinitionProjectionReader>();
+        var display = new PublicEducationDisplay(projections, NullLogger<PublicEducationDisplay>.Instance);
+        var input = new PublicReadInput("en", null, null, Digest, [], HeadOnly: true);
+        var catalog = new GetPublicCoursesQueryHandler(configuration, store, context, display);
+        (await catalog.Handle(new(input), default)).Value!.Items.Should().BeEmpty();
+        store.ReceivedCalls().Should().BeEmpty();
+
+        var outline = PublicCursorCodec.EncodeOutline(PublicCursorCodec.Scope(Tenant, null, Digest, "en", true),
+            new OutlineContinuation(Course, 1, Lesson));
+        var validator = new GetPublicCourseQueryValidator(context);
+        var query = new GetPublicCourseQuery("course", input with { Cursor = outline });
+        validator.Validate(query).IsValid.Should().BeTrue();
+        validator.Validate(query with { Input = input with { Cursor = PublicCursorCodec.EncodeCatalog(Scope, Anchor) } })
+            .Errors.Should().Contain(error => error.PropertyName == "lessonCursor");
+        var row = new PublicCourseReadRow(Course, Anchor.CreatedAt, "course", "Course", null, CourseContentAccess.Public, null, null, null);
+        store.ReadCourseAsync("course", "en", default).Returns(row);
+        var course = new GetPublicCourseQueryHandler(configuration, store, context, display);
+        (await course.Handle(query, default)).Value!.Lessons.Should().BeNull();
+        store.ReadCourseAsync("course", "en", default).Returns(row with { Id = CourseId.From(Guid.CreateVersion7()) });
+        (await course.Handle(query, default)).Error!.Code.Should().Be("validation_failed");
+        store.ReceivedCalls().Should().OnlyContain(call => call.GetMethodInfo().Name == nameof(IPublicEducationReadStore.ReadCourseAsync));
+
+        store.ReadLessonAsync("course", "lesson", "en", false, default).Returns(
+            new PublicLessonReadRow(Course, "course", "Course", Lesson, "lesson", "Lesson", "content", 1, ""));
+        var lesson = new GetPublicLessonQueryHandler(configuration, store, display);
+        (await lesson.Handle(new("course", "lesson", input), default)).IsSuccess.Should().BeTrue();
+        await store.Received(1).ReadLessonAsync("course", "lesson", "en", false, default);
+        projections.ReceivedCalls().Should().BeEmpty();
     }
 
     private static JsonObject Decode(string raw) => JsonNode.Parse(Convert.FromBase64String(raw.Replace('-', '+').Replace('_', '/') + new string('=', (4 - raw.Length % 4) % 4)))!.AsObject();

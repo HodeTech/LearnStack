@@ -1,10 +1,10 @@
 # LiveKit OSS + Coturn (Dev)
 
-Self-hosted live-classroom media stack per
-[ADR-0005 (Live Classroom Media Stack)](../../docs/decisions/0005-live-classroom-media-stack.md).
-The .NET application talks to LiveKit through the `ILiveClassProvider`
-abstraction (Phase 08c); the LiveKit server SDK is never imported by any
-LearnStack module — only by `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
+Local development uses LiveKit OSS and standalone Coturn.
+[Phase 08c](../../docs/roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+starts the hosted classroom on LiveKit Cloud and owns the trigger for
+self-hosting. The planned .NET adapter uses `ILiveClassProvider` under
+[ADR-0005](../../docs/decisions/0005-live-classroom-media-stack.md).
 
 ## Access
 
@@ -42,6 +42,9 @@ apply to both services. Standalone Coturn denies multicast, loopback,
 private, shared and link-local peer addresses. Local TURN has no certificate,
 so TLS and DTLS listeners are disabled. LiveKit's built-in TURN is also disabled.
 Phase 08c owns per-session credentials and production relay addressing.
+Keep IPv6 loopback as a single denied address (`::1`). In the pinned image
+a range starting at `::` also rejects public IPv4 peers. Use the
+[relay check](../compose/README.md#live-media-phase-01-packet-5) after changing this policy.
 
 ## How LearnStack uses LiveKit
 
@@ -65,5 +68,4 @@ The full integration arrives in Phase 08c. Summary:
 - Production TLS cert provisioning — ADR-0022 + the same Let's Encrypt
   adapter family APISIX uses.
 - Custom WebRTC SFU — explicitly out of scope per ADR-0005 + ADR-0018.
-- Cloud LiveKit (managed) — supported as a swap-in path through the same
-  `ILiveClassProvider` adapter; dev defaults to self-hosted OSS.
+- LiveKit Cloud credentials and production configuration.

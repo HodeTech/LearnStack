@@ -1,15 +1,10 @@
 ---
 name: add-page-block
 description: >
-  Add a page block to LearnStack's two-tier block registry — either a **built-in
-  primitive** (code; closed set; ships with the platform) or a **tenant-defined
-  block** (data; `TenantPageBlock` row pointing at a composite renderer key).
-  USE FOR: adding a generic block every tenant might use (built-in primitive),
-  authoring a tenant-specific block via tenant customization data, defining a new
-  composite renderer key the runtime resolves to a React component.
-  DO NOT USE FOR: per-domain block keys (`english.vocabulary-list` is forbidden —
-  use a `TenantPageBlock` row for the English tenant), bypassing the schema versioning
-  rules in ADR-0013, or registering a tenant's block in code.
+  Plan a primitive, composite renderer or tenant-defined block for the
+  Phase 04 and 06 registry. Verify the accepted block contract first.
+  The current public views cover only a subset. Keep domain-specific block
+  shapes in tenant data.
 ---
 
 # Adding a page block

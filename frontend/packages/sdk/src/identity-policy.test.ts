@@ -1,17 +1,38 @@
+import { fileURLToPath } from 'node:url';
+
 import * as ts from 'typescript';
 import { expect, it } from 'vitest';
 
 import { CAPABILITY_FLAGS, REGISTRY_RELEASES } from './administration-policy.js';
-import { PERMISSION_PAIRS, ROLE_TEMPLATES } from './identity-policy.js';
+import {
+  isActorId,
+  isTenantId,
+  PERMISSION_PAIRS,
+  PLATFORM_TENANT_ID,
+  ROLE_TEMPLATES,
+} from './identity-policy.js';
 import snapshot from '../../../../backend/openapi/v1.json';
 
 const domain = 'Modules/Identity/LearnStack.Modules.Identity.Domain/';
 const permissions = 'LearnStack.SharedKernel/Permissions/';
 function read(name: string) {
-  const source = ts.sys.readFile('../../../backend/src/' + name + '.cs');
+  const source = ts.sys.readFile(
+    fileURLToPath(new URL('../../../../backend/src/' + name + '.cs', import.meta.url)),
+  );
   if (!source) throw new Error('Missing registry source ' + name);
   return source;
 }
+it('binds the reserved tenant and system identities to their backend values', () => {
+  const sentinel = (name: string) =>
+    read('LearnStack.SharedKernel/Identifiers/' + name).match(
+      /(?:PlatformSentinel|SystemActor) \{ get; \} =\s*From\(Guid.Parse\("([0-9a-f-]+)"\)\)/,
+    )?.[1];
+  expect(sentinel('TenantId')).toBe(PLATFORM_TENANT_ID);
+  expect(isTenantId(PLATFORM_TENANT_ID)).toBe(false);
+  const actor = sentinel('UserId');
+  expect(actor).toBeDefined();
+  expect(isActorId(actor)).toBe(false);
+});
 it('binds the accepted role templates and permission releases to their backend declarations', () => {
   const manifest = read(domain + 'IdentityFoundationManifest');
   const release = read(domain + 'IdentityRoleRelease');

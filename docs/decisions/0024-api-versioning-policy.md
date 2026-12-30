@@ -388,18 +388,20 @@ hosted A/B remain independently required.
 
 ### Amendment 4 — Hub contract inventory (2026-12-29)
 
-The References entry for ADR-0019 repeats the four-endpoint claim.
 The original inventories compared in [ADR-0034](0034-hub-contract-surface-invariant.md)
-already exceeded that count. This disclosure covers the local erratum
-at that occurrence. The [endpoint set](0034-hub-contract-surface-invariant.md#the-endpoint-set)
-and authentication chain there govern both directions. The Decision is
-unchanged.
+already exceeded four endpoints. Its [endpoint set](0034-hub-contract-surface-invariant.md#the-endpoint-set)
+governs. The errata cover the ADR-0019 reference in
+[ADR-0024 Amendment 4](0024-api-versioning-policy.md#amendment-4--hub-contract-inventory-2026-12-29)
+and the Hub driver and Sub-decision 11 in
+[ADR-0032 Amendment 8](0032-exception-handling-logging-and-observability.md#amendment-8--hub-contract-inventory-2026-12-29).
+The Decision is unchanged.
 
 ## References
 
 - [Standards 04 § Versioning](../standards/04-api-design.md)
 - [ADR-0015 API Gateway with APISIX](0015-api-gateway-apisix.md) — APISIX routes on
   URL prefix; URL versioning is gateway-friendly.
+
 > **Erratum — 2026-12-29.** The four-endpoint count below was already
 > incorrect, as shown by the inventories in
 > [ADR-0034](0034-hub-contract-surface-invariant.md). Its endpoint set

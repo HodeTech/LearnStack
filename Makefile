@@ -1,8 +1,7 @@
 # LearnStack — repo-root orchestrator.
 #
-# Run `make help` for the target list. Every recipe runs from the repo root,
-# so `${VAR:-default}` interpolation in `infra/compose/dev.yml` reads the
-# repo-root `.env` (the developer's copy of `.env.example`).
+# Use `make help` for targets. The Compose launcher explicitly selects the
+# private environment file. First setup generates keys from the root template.
 
 # /bin/bash, not `/usr/bin/env bash`: GNU Make execs SHELL without splitting
 # it on whitespace, so the two-word form makes every recipe die with
@@ -247,7 +246,7 @@ hooks: ## Activate the repo's pre-commit hook (.githooks/pre-commit).
 # ─── Env scaffolding ──────────────────────────────────────────────────────
 # `.env` is gitignored. On first run the bootstrap creates it from the
 # template with installation-specific client, audit and encryption keys.
-# `touch .env` afterward keeps the timestamp ahead of `.env.example` so the
+# `touch -c .env` afterward keeps the timestamp ahead of `.env.example` so the
 # rule does not re-fire on every invocation after a rebase shifts mtimes.
 .env: .env.example scripts/development-env.mjs
 	@node scripts/development-env.mjs

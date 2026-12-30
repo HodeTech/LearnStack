@@ -36,6 +36,12 @@ def projected(path, content):
     return content
 
 
+def reject_index_links():
+    entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z']).split(b'\0')
+    if any(entry.startswith(b'120000 ') for entry in entries):
+        raise ValueError('The scanner needs regular files in the staged tree')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--file', type=Path, choices=(TEMPLATE, TLS))
@@ -43,6 +49,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='learnstack-scan-') as directory:
         root = Path(directory).resolve()
         if args.file is None:
+            reject_index_links()
             subprocess.run(['git', 'checkout-index', '--all', '--prefix=' + str(root) + '/'], check=True)
         for path in ([args.file] if args.file else [TEMPLATE, TLS]):
             target = root / path

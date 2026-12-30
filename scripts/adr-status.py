@@ -53,7 +53,7 @@ def lifecycle(source: str) -> str:
 
 def visible_prose(source):
     text = '\n'.join(line for _, line in prose(source))
-    return re.sub(r'<!--.*?(?:-->|\Z)', '', text, flags=re.S).splitlines()
+    return re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'), text, flags=re.S).splitlines()
 
 
 def amendment_entries(source):
@@ -76,6 +76,26 @@ def amendment_entries(source):
     return entries
 
 
+def amendment_sections(source, entries):
+    """Preserve examples in the body but only use visible headings as boundaries."""
+    lines = source.splitlines()
+    visible = list(prose(source))
+    heading_text = re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'),
+                          '\n'.join(line for _, line in visible), flags=re.S)
+    headings = [(index, line) for (index, _), line in zip(visible, heading_text.split('\n'))
+                if re.match(r'^#{1,3} ', line)]
+    references = next((i for i, line in headings if line.strip() == '## References'), len(lines))
+    titles = {title for _, title, _ in entries}
+    sections = []
+    for offset, (start, title) in enumerate(headings):
+        if title not in titles:
+            continue
+        end = next((i for i, line in headings[offset + 1:] if line in titles or
+                    line.startswith(('# ', '## '))), len(lines))
+        sections.append((start > references, '\n'.join(lines[start + 1:end]).strip()))
+    return sections
+
+
 def check_disclosure(previous, current):
     old = amendment_entries(previous)
     entries = amendment_entries(current)
@@ -84,6 +104,22 @@ def check_disclosure(previous, current):
     additions = entries[len(old):]
     if not additions:
         raise ValueError('missing new dated amendment')
+    history = amendment_sections(normalize_links(previous), old)
+    updated = amendment_sections(normalize_links(current), entries)
+    if len(history) != len(old) or len(updated) != len(entries):
+        raise ValueError('ambiguous amendment boundaries')
+    after_references = bool(history and history[-1][0])
+    if any(after != after_references for after, _ in updated[len(old):]):
+        raise ValueError('place amendments before References unless continuing legacy history')
+    for (number, title, _), (_, body), (_, changed) in zip(old, history, updated):
+        if changed == body:
+            continue
+        # ADR-0041 allows explicit corrections inside earlier amendments.
+        # Reviewers still judge the evidence and the permitted mechanism.
+        marker = rf'\bAmendment {number}\b' if number else re.escape(title.split()[1])
+        if not changed or not any(re.search(marker, disclosure, re.I)
+                                  for _, disclosure in updated[len(old):]):
+            raise ValueError('preserve previous amendment text or name the corrected entry in the disclosure')
     last = max((number for number, _, _ in old), default=0)
     for number, title, body in additions:
         date = re.fullmatch(r'#{2,3} Amendment \d+ — .+ \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)', title)
@@ -105,7 +141,10 @@ def normalize_links(source):
 
 
 def historical_metadata(source):
-    return re.findall(r'^## (?:Date|Deciders)\s*\n[\s\S]*?(?=^## |\Z)', source, re.M)
+    lines = source.splitlines()
+    headings = [i for i, line in prose(source) if line.startswith('## ')]
+    return [lines[start:end] for start, end in zip(headings, headings[1:] + [len(lines)])
+            if lines[start].rstrip() in ('## Date', '## Deciders')]
 
 
 def check_acceptance(source):

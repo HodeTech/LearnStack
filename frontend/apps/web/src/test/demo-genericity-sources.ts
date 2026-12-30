@@ -216,6 +216,9 @@ export function omitIgnoredDemoLocalFile(
   ]);
   return (
     (environment.has(name) ||
+      (path.startsWith('scripts/') &&
+        posix.basename(posix.dirname(path)) === '__pycache__' &&
+        name.endsWith('.pyc')) ||
       name === '.DS_Store' ||
       name === 'Thumbs.db' ||
       /\.(?:swp|log|suo|rsuser)$/.test(name)) &&

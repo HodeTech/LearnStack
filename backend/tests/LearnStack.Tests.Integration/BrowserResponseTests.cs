@@ -1,7 +1,9 @@
 using System.Text.Json;
 using FluentAssertions;
 using LearnStack.Api.Common;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace LearnStack.Tests.Integration;
@@ -50,6 +52,7 @@ public sealed class BrowserResponseTests(ProductionHostFixture fixture) : IClass
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
     public void Hsts_Requires_Both_Production_And_Https(bool production, bool https, bool expected)
     {
         var context = new DefaultHttpContext();
@@ -57,6 +60,27 @@ public sealed class BrowserResponseTests(ProductionHostFixture fixture) : IClass
         BrowserResponseHeaders.Apply(context, production);
         context.Response.Headers.StrictTransportSecurity.ToString().Should().Be(
             expected ? "max-age=31536000; includeSubDomains; preload" : "");
+    }
+
+    [Fact]
+    public async Task Production_middleware_adds_hsts_to_direct_https_responses_only()
+    {
+        await using var production = fixture.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(Environments.Production);
+            builder.UseSetting("Deployment:Mode", "SelfHostedOnline");
+            builder.UseSetting("Tenancy:PlatformHosts:0", "localhost");
+            builder.UseSetting("Authentication:Tenant:Issuer", "https://identity.example/realms/learnstack");
+        });
+        using var client = production.CreateClient();
+        using var secure = await client.GetAsync(new Uri("https://localhost/healthz"));
+        secure.EnsureSuccessStatusCode();
+        secure.Headers.GetValues("Strict-Transport-Security").Should().Equal("max-age=31536000; includeSubDomains; preload");
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("http://localhost/healthz"));
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        using var direct = await client.SendAsync(request);
+        direct.EnsureSuccessStatusCode();
+        direct.Headers.Contains("Strict-Transport-Security").Should().BeFalse();
     }
 
     [Fact]

@@ -17,8 +17,8 @@ is not a way to take a feature away from one tenant; tenant flags and the plan d
 | `killswitch.analytics.ingest` | Analytics ingest |
 
 `FeatureFlags.IsEnabledAsync` applies the recording switch to an otherwise
-granted classroom recording feature. No production capability currently calls
-a gated path for these switches. A toggle is recorded and visible to the overlay
+granted feature only when its descriptor names that switch. No production
+capability currently calls a gated path for these switches. A toggle is recorded and visible to the overlay
 but has no effect on delivery until a capability checks it.
 
 ## What it needs

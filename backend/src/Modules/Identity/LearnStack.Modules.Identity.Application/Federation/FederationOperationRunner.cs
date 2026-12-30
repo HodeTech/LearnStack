@@ -220,7 +220,7 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         var reconciled = await StepAsync(new ReconcileFederationConnectionCommand(view.Version, observed, held), cancellationToken);
         if (reconciled.IsFailure)
         {
-            if (logger is not null && (expired || strayEnabled)) CorrectionFailed(logger, view.ConnectionId, "Refused");
+            if (logger is not null) CorrectionFailed(logger, view.ConnectionId, "Refused");
             return Result.Ok(new FederationConnectionDetail(view, status));
         }
         if (reconciled.Value!.Corrective is { } corrective)

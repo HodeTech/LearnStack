@@ -168,7 +168,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
     {
         // A timed-out build can leave a child holding a file briefly. Cleanup
         // must not mask the original diagnostic or disclose temporary paths.
-        for (var attempt = 1; attempt <= 3; attempt++)
+        for (var attempt = 0; attempt <= 5; attempt++)
         {
             try
             {
@@ -178,7 +178,7 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
             catch (DirectoryNotFoundException) { return; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                if (attempt < 3) Thread.Sleep(TimeSpan.FromMilliseconds(50));
+                if (attempt < 5) Thread.Sleep(TimeSpan.FromMilliseconds(50 << attempt));
             }
         }
         Trace.TraceWarning("Unable to remove the disposable analyzer build directory.");

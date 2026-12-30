@@ -174,7 +174,7 @@ scoring and does not re-decide it.
   composes with the target `Level` identity.
 - Tag.
 - Instructor profile reference. [Phase 03](phase-03-identity-admin.md) supports
-  custom values on Membership. Decide the public profile fields and publication
+  Membership custom values on `MembershipProfile`. Decide the public profile fields and publication
   authority before exposing attributes such as `dialects-taught` or
   `certifications`. A separate custom-field target needs its own contract.
 - Catalog visibility.

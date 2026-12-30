@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, readFileSync } from 'node:fs';
+import { constants } from 'node:fs';
 import { lstat, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,7 +61,7 @@ export function realmEnvironment(source, ambient = process.env) {
   if (typeof source !== 'string' || Buffer.byteLength(source) > 256 * 1024 || source.includes('\0'))
     refuse('preflight', 'configuration');
   const values = parseEnv(source);
-  // Older files may omit the import-only defaults. Compose owns their fallback.
+  // This parser also supports the narrower bootstrap credentials check.
   const selectedKeys = [...privateKeys, ...importKeys.filter(key => values[key] !== undefined)];
   for (const key of selectedKeys) {
     if (!exactAssignment(source, key, values[key]) || !values[key] || /[\r\n\0]/.test(values[key]))
@@ -113,7 +113,7 @@ export function federationAdminEnvironment(source, ambient = process.env) {
 
 /**
  * ADR-0107 section 7's account-removal client secret (manage-users only): required, one assignment, and
- * refused by the same rule the API applies (empty, over 1,024 bytes, the mask literal or a `${` vault
+ * bounded by the managed API launcher (256 UTF-8 bytes, no controls, mask or vault
  * reference). It is distinct from every other private credential, the federation admin secret
  * included; the API's `AccountRemoval__ClientSecret`, when the same file carries it, must be the
  * identical value.
@@ -126,8 +126,8 @@ export function accountRemovalEnvironment(source, ambient = process.env) {
   const value = values[key];
   if (exact.length === 0 && aliases.length === 0) refuse('preflight', 'missing_account_removal_secret');
   if (!exactAssignment(source, key, value) || typeof value !== 'string' || !value.trim()
-      || value.length < 16 || Buffer.byteLength(value, 'utf8') > 1024 || value === '**********' || value.startsWith('${')
-      || /[\r\n\0]/.test(value) || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
+      || value.length < 16 || Buffer.byteLength(value, 'utf8') > 256 || value === '**********' || value.startsWith('${')
+      || /[\x00-\x1f\x7f]/.test(value) || [values.KEYCLOAK_WEB_CLIENT_SECRET, values.KEYCLOAK_ADMIN_PASSWORD,
         values.IdentityEvents__ClientSecret, values.KEYCLOAK_FEDERATION_ADMIN_SECRET].includes(value)
       || ambient[key] !== undefined && ambient[key] !== value) refuse('preflight', 'configuration');
   checkApiCounterpart(source, values, 'AccountRemoval__ClientSecret', value, ambient);
@@ -146,19 +146,7 @@ export function realmCredentials(source, ambient = process.env, webSource = '') 
   checkApiCounterpart(webSource, projection, 'AccountRemoval__ClientSecret', accountRemovalSecret, ambient);
   values.KEYCLOAK_FEDERATION_ADMIN_SECRET = federationSecret;
   values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET = accountRemovalSecret;
-  // Legacy sources can omit import-only defaults. Offline seed validation
-  // uses their public template values. Check Compose's actual selection before up.
-  if (importKeys.some(key => values[key] === undefined)) {
-    let template;
-    try { template = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8')); }
-    catch { refuse('preflight', 'configuration'); }
-    for (const key of importKeys) {
-      values[key] ??= template[key];
-      if (!values[key] || values[key].length < 12 || values[key].includes('${')
-          || Buffer.byteLength(values[key]) > 256 || (ambient[key] !== undefined && ambient[key] !== values[key]))
-        refuse('preflight', 'configuration');
-    }
-  }
+  if (importKeys.some(key => !values[key])) refuse('preflight', 'configuration');
   const passwords = [eventReaderSecret, ...serviceKeys.filter(key => key !== 'KEYCLOAK_ADMIN').map(key => values[key])];
   if (new Set(passwords).size !== passwords.length) refuse('preflight', 'configuration');
   return Object.freeze({ values: Object.freeze(values), eventReaderSecret, federationSecret, accountRemovalSecret });

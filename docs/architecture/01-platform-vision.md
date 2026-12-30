@@ -210,8 +210,9 @@ Two things this boundary does **not** change:
 - **Writing per-vertical code (English, Yoga, Coding modules).** ADR-0018 forbids domain-
   specific names in LearnStack modules. The whole point of the PaaS positioning is that
   LearnStack doesn't ship verticals — customers build theirs.
-- **Building a custom WebRTC stack from scratch.** LiveKit OSS + provider adapter
-  (ADR-0005); see [18-webrtc-build-vs-adopt.md](18-webrtc-build-vs-adopt.md).
+- **Building a custom WebRTC stack from scratch.** The [Phase 08c plan](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+  starts with LiveKit Cloud behind the provider adapter and defines
+  when to self-host. See [the media stack comparison](18-webrtc-build-vs-adopt.md).
 - **Implementing every LMS standard on day one.** SCORM, LTI, xAPI come later as
   pluggable adapters when a tenant needs them.
 - **Starting with microservices.** Modular monolith with extract-when-proven seams.

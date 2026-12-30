@@ -74,7 +74,14 @@ export async function readJsonResponse(
   let size = 0;
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    if (exceedsDeclaredLimit(response.headers, limit)) {
+    if (signal?.aborted) {
+      cancel();
+      return { kind: 'cancelled' };
+    }
+    if (
+      !admittedJsonMedia(response.headers, success) ||
+      exceedsDeclaredLimit(response.headers, limit)
+    ) {
       cancel();
       return invalid;
     }
@@ -104,7 +111,6 @@ export async function readJsonResponse(
     try {
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
       const value: unknown = policy.parse ? policy.parse(source, limit) : JSON.parse(source);
-      if (!admittedJsonMedia(response.headers, success)) return invalid;
       return { kind: 'decoded', value };
     } catch {
       return { kind: 'invalid-response', reason: 'malformed-json' };

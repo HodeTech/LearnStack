@@ -71,6 +71,18 @@ public sealed class EducationAggregateTests
     }
 
     [Fact]
+    public void Deleted_course_cannot_gain_a_new_lesson()
+    {
+        var course = NewCourse();
+        course.SoftDelete(Later.UtcNow, Actor);
+        var version = course.Version;
+        var create = () => NewLesson(course);
+        create.Should().Throw<ArgumentException>().WithParameterName("course");
+        course.Version.Should().Be(version);
+        course.IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
     public void Undefined_content_access_cannot_create_a_course()
     {
         var create = () => Course.Create(CourseId, Tenant, null, "course", (CourseContentAccess)99, Clock, Actor);

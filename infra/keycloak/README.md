@@ -242,8 +242,10 @@ against it, including the host's default organization where applicable.
   accounts and passwords are preserved on upgrade.
 - `demo-admin@tenant-b.test`, `demo-learner@tenant-b.test`: the second tenant's
   default organization is included in its identity claims.
-- Fresh tenant personas use `KEYCLOAK_DEMO_PASSWORD` (default `demo-dev-secret`).
-  The operator uses `KEYCLOAK_HUB_DEMO_PASSWORD` (default `hub-demo-dev-secret`).
+- Read the initial tenant and operator passwords from `KEYCLOAK_DEMO_PASSWORD`
+  and `KEYCLOAK_HUB_DEMO_PASSWORD` in the selected private file. First setup
+  generates independent values for both passwords and `KEYCLOAK_API_CLIENT_SECRET`.
+  Both fresh realm imports check rapid retries within one second.
   Existing passwords, provider IDs, MFA, required actions and unrelated
   attributes survive reruns. Keep the previously installed operator password
   on an older volume.
@@ -298,10 +300,13 @@ process settings and, for the default root file, the optional private
 a missing Keycloak secret. A fresh setup checks the generated candidate before
 writing it and checks the actual file again if another process created it first.
 
-Older files can omit the three import-only values for the tenant and operator
-passwords and the legacy API client. Offline validation uses their
-[template](../../.env.example) defaults when checking that the credentials are
-distinct. Seed and demo check the resolved Compose environment before startup.
+Every launch requires the two demo passwords and the legacy API client
+secret in the selected private file. For an existing installation, retain
+the values used at import. Restore any missing values from the original
+private configuration or the matching historical Compose defaults if that
+installation used them. Generating new values does not rotate an existing
+realm. The import values must be distinct from each other and from other
+credentials. Seed and demo check the resolved Compose environment before startup.
 Reconciliation repeats the private-source checks and verifies the bootstrap
 credentials, three import values and three confidential clients against both
 the resolved model and the running Keycloak container before authentication.
@@ -1011,8 +1016,9 @@ rotation and leak response.
 - **Secret.** The export carries only the placeholder
   `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`. Compose requires the variable (`:?`), and the
   selected private environment must declare `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` exactly
-  once. Use at least 16 characters and at most 1,024 UTF-8 bytes. Avoid the
-  provider's mask literal `**********`, the `${` prefix and reuse of web, admin,
+  once. Local preflight requires at least 16 characters and at most 256 UTF-8
+  bytes across seed, reconciliation and managed API launchers. It rejects
+  control characters, the provider's mask literal `**********`, the `${` prefix and reuse of web, admin,
   event-reader or federation admin secrets.
   Reconciliation refuses with `missing_account_removal_secret` when it is absent.
   An existing private `.env` must add it before `make dev` will start: compose's `:?`

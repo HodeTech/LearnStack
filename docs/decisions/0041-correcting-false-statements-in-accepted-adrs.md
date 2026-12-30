@@ -388,8 +388,11 @@ including the ones described in ADR-0050 and ADR-0051 Amendment 2. Keep
 later delivery history in the phase records. A date and title identify a
 legacy unnumbered amendment wherever the erratum format calls for N.
 
-For the historical implementation inventory, count the nine rows of the
-Rewrites table separately from Additions, Reversals and retroactive
+“None yet” above records the state at acceptance. This first amendment
+covers that historical marker and the implementation inventory. The
+inventory's introductory counts combine sentences, files and edits.
+For a reproducible count, distinguish the nine rows of the
+Rewrites table from Additions, Reversals and retroactive
 disclosure. The listed sites include multiple edits within a file. The
 summary's sentence count cannot serve as a file or edit census. The
 Decision and the two evidence gates are unchanged.

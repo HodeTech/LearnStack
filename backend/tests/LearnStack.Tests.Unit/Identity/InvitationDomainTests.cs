@@ -8,7 +8,6 @@ using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Tenancy;
-using LearnStack.SharedKernel.Time;
 using NSubstitute;
 using RoleEntity = LearnStack.Modules.Identity.Domain.Role;
 using Xunit;
@@ -265,6 +264,63 @@ public sealed class InvitationDomainTests
     }
 
     [Fact]
+    public async Task Finalization_and_acceptance_use_the_database_instant_even_when_the_host_clock_differs()
+    {
+        var role = Role();
+        var invitation = Create(role);
+        var store = Substitute.For<IInvitationEmailJobStore>();
+        var tenant = Substitute.For<ITenantContext>();
+        tenant.TenantId.Returns(Tenant);
+        var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
+            Substitute.For<IAuditSubject>());
+        store.RequireCurrentJob().Returns(invitation.CurrentDeliveryJobId);
+        store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
+        var databaseNow = At.AddSeconds(5);
+        store.DatabaseNowAsync(CancellationToken.None).Returns(databaseNow);
+        var parameters = new InvitationEmailParameters(invitation.Id.Value, invitation.GenerationId.Value, Guid.CreateVersion7());
+        var finalization = new BackgroundJobFinalization<InvitationEmailPlan, InvitationEmailOutcome>(
+            new(parameters.InvitationId, parameters.GenerationId, parameters.SpoolId), new(Guid.CreateVersion7()),
+            BackgroundJobFinalizationStatus.Succeeded, BackgroundJobFinalizationReason.None);
+
+        var result = await handler.Handle(new FinalizeTenantInvitationEmailCommand(parameters, finalization), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        invitation.UpdatedAt.Should().Be(databaseNow);
+        invitation.Accept(Member(role), InvitationAcceptanceDisposition.Created, invitation.VerifierDigest!, databaseNow, Invitee)
+            .IsSuccess.Should().BeTrue();
+        invitation.AcceptedAt.Should().Be(databaseNow);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    public void New_mutations_cannot_predate_the_latest_offer_transition(int ticks, bool allowed)
+    {
+        var role = Role();
+        var at = At.AddMinutes(1);
+        var observed = at.AddTicks(ticks);
+        var delivered = Create(role);
+        delivered.RecordSubmission(delivered.GenerationId, delivered.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted,
+            at, Inviter).IsSuccess.Should().BeTrue();
+        delivered.Accept(Member(role), InvitationAcceptanceDisposition.Created, delivered.VerifierDigest!, observed, Invitee)
+            .IsSuccess.Should().Be(allowed);
+
+        var queued = Create(role);
+        queued.Reissue(role, Delivery('b'), at, Inviter).IsSuccess.Should().BeTrue();
+        queued.RecordWorkflowFailure(queued.GenerationId, queued.CurrentDeliveryJobId, observed, Inviter)
+            .IsSuccess.Should().Be(allowed);
+        queued.Reissue(role, Delivery('c'), observed, Inviter).IsSuccess.Should().Be(allowed);
+
+        var accepted = Create(role);
+        accepted.Accept(Member(role), InvitationAcceptanceDisposition.Created, accepted.VerifierDigest!, at, Invitee)
+            .IsSuccess.Should().BeTrue();
+        accepted.RecordSubmission(accepted.GenerationId, accepted.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted, observed, Inviter)
+            .IsSuccess.Should().Be(allowed);
+    }
+
+    [Fact]
     public void Clock_regression_after_submission_cannot_revoke_an_invitation()
     {
         var invitation = Create(Role());
@@ -287,7 +343,8 @@ public sealed class InvitationDomainTests
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, receipt,
             InvitationSubmissionStatus.SubmissionAccepted, At.AddMinutes(1), Inviter).IsSuccess.Should().BeTrue();
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, receipt,
-            InvitationSubmissionStatus.SubmissionAccepted, At.AddMinutes(2), Inviter).IsSuccess.Should().BeTrue();
+            InvitationSubmissionStatus.SubmissionAccepted, At.AddSeconds(1), Inviter).IsSuccess.Should().BeTrue();
+        invitation.UpdatedAt.Should().Be(At.AddMinutes(1));
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, InvitationEmailReceiptId.From(Guid.CreateVersion7()),
             InvitationSubmissionStatus.Failed, At.AddMinutes(2), Inviter).IsFailure.Should().BeTrue();
         invitation.Version.Should().Be(1);
@@ -304,9 +361,8 @@ public sealed class InvitationDomainTests
         var store = Substitute.For<IInvitationEmailJobStore>();
         var tenant = Substitute.For<ITenantContext>();
         tenant.TenantId.Returns(Tenant);
-        var clock = Substitute.For<IClock>();
         var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
-            Substitute.For<IAuditSubject>(), clock);
+            Substitute.For<IAuditSubject>());
         store.RequireCurrentJob().Returns(reason == "stale job" ? BackgroundJobId.From(Guid.CreateVersion7()) : invitation.CurrentDeliveryJobId);
         store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
         store.IsPrepareAllowedAsync(invitation, CancellationToken.None).Returns(reason is not ("inactive" or "expired"));
@@ -317,7 +373,7 @@ public sealed class InvitationDomainTests
 
         result.Error?.Code.Should().Be("business_rule_violation");
         result.Value.Should().BeNull();
-        _ = clock.DidNotReceive().UtcNow;
+        await store.DidNotReceive().DatabaseNowAsync(Arg.Any<CancellationToken>());
         var checks = reason is "inactive" or "expired" ? 1 : 0;
         await store.Received(checks).IsPrepareAllowedAsync(invitation, CancellationToken.None);
     }

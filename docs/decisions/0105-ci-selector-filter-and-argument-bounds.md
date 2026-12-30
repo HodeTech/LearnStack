@@ -103,30 +103,13 @@ execution continues to prove that no argument was truncated or altered.
 
 ### Amendment 1 — Context for the selector limit (2026-12-29)
 
-> **Erratum — 2026-12-29.** The failure below occurred after initial
-> discovery and before filtered rediscovery for the affected assembly.
-> The Decision is unchanged. See the [qualification record](../roadmap/phase-03-delivery-log.md)
-> and Amendment 2.
-
-The deterministic layout B failure occurred before test discovery. Its
-33,367-byte filter exceeded the former per-argument ceiling even though the
-shard population was admitted. The [assignment rules](0063-complete-bounded-ci-test-shards.md)
-require exact case reconciliation in both layouts. This explains the
-separate argument and vector limits. The Decision is unchanged.
-
-### Amendment 2 — Selector failure order (2026-12-29)
-
-Amendment 1 misidentified the stage that failed. At `82d18d8d`,
-`scripts/ci-native-tests.py` calls `discover_selectors` to populate the
-manifest before assignment. It calls `filter_for` before asking for
-`selected_discovery` on each assembly. The erratum above covers the
-opening sentence of Amendment 1. No test ran in the refused shard.
-
-### Amendment 3 — Qualification sequence (2026-12-29)
-
-Amendment 2 corrects the discovery order in Amendment 1. The filter
-calculation at `82d18d8d` used the manifest and ran before selection.
-The Decision is unchanged.
+At `82d18d8d`, `scripts/ci-native-tests.py` calls `discover_selectors`
+before assignment. The deterministic layout B failure occurred during
+`filter_for`, after that discovery and before `selected_discovery` for
+the affected assembly. Its 33,367-byte filter exceeded the former
+per-argument ceiling even though the shard population was admitted.
+No test ran in the refused shard. The [assignment rules](0063-complete-bounded-ci-test-shards.md)
+require exact case reconciliation in both layouts. The Decision is unchanged.
 
 ## References
 

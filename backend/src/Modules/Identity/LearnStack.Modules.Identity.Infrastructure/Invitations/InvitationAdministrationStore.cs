@@ -24,6 +24,11 @@ public sealed class InvitationAdministrationStore(IdentityDbContext db, IUnitOfW
         if (unit.Mode != TransactionMode.ReadWrite || unit is IOperationReadScopeView { IsTenantWideRead: true })
             throw new InfrastructureException("Invitation administration storage unavailable.");
     }
+    public Task<DateTimeOffset> DatabaseNowAsync(CancellationToken cancellationToken)
+    {
+        Admit();
+        return InvitationDatabaseTime.ReadAsync(unit, cancellationToken);
+    }
     public async Task<Invitation?> ReadAsync(InvitationId id, CancellationToken cancellationToken)
     {
         Admit();

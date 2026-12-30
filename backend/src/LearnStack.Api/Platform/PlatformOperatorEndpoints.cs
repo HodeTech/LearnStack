@@ -164,7 +164,7 @@ internal static partial class PlatformOperatorEndpoints
             var result = await toggle.ToggleAsync(admission.Admission!, registryKey, enabled, cancellationToken);
             return result.Outcome == KillswitchToggleOutcome.Applied
                 ? Results.Ok(new KillswitchToggleResponse(
-                    key, result.Before, result.After, admission.Admission!.Operator.CorrelationId ?? http.TraceIdentifier))
+                    key, result.Before, result.After, admission.Admission!.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http)))
                 : Problem(http, StatusCodes.Status404NotFound, "lockey_not_found");
         }
         catch (AuditWriteFailedException failure)

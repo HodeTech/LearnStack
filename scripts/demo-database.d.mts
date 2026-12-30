@@ -1,9 +1,11 @@
+export function requireApiCustody(values: Record<string, string | undefined>): void;
 export function validAuditWitnessKey(value: unknown, exportRing?: string, invitationRing?: string): boolean;
 export function auditWitnessEnvironment(
   source: string,
   values: Record<string, string | undefined>,
   ambient?: Partial<NodeJS.ProcessEnv>,
   webSource?: string,
+  options?: { api?: boolean },
 ): { DataExport__AuditWitnessKey: string };
 export function validateDemoDatabaseConfiguration(values: Record<string, string> | null | undefined): void;
 export function authorizationSourceEnvironment(values: Record<string, string> | null | undefined): Record<string, string>;

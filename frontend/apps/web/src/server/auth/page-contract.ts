@@ -179,7 +179,7 @@ export type PageView =
       customFields?: MembershipCustomFields;
       selectedFieldId?: string | null;
       /**
-       * This member's requests among the newest 100 of the exact current group; present only for a membership
+       * This member's requests among the newest 20 of the exact current group; present only for a membership
        * administrator whose context is the member's group. `items` is null when the list could not be read, and
        * `complete` is false when older requests were not read.
        */

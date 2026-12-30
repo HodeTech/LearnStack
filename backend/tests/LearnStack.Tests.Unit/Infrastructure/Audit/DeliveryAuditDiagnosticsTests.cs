@@ -35,6 +35,24 @@ public sealed class DeliveryAuditDiagnosticsTests
     }
 
     [Fact]
+    public async Task Caller_cancellation_propagates_without_logging_a_dependency_failure()
+    {
+        var tenant = TenantId.From(Guid.CreateVersion7());
+        using var meters = new IsolatedMeterFactory();
+        using var cancellation = new CancellationTokenSource();
+        var logger = new CaptureLogger<AuditConfigService>();
+        var classifier = new AuditConfigService(new InMemoryCacheService(new FixedClock(DateTimeOffset.UnixEpoch), meters),
+            new Lazy<NpgsqlDataSource>(() => throw new OperationCanceledException(cancellation.Token)), logger, Accessor(tenant, false));
+        var entry = new AuditCatalogEntry("tenancy", Operation, OperationType.Create, OperationClass.Should, null);
+        cancellation.Cancel();
+
+        var classify = () => classifier.ClassifyAsync(tenant, entry, cancellation.Token);
+        var failure = await classify.Should().ThrowAsync<OperationCanceledException>();
+        failure.Which.CancellationToken.Should().Be(cancellation.Token);
+        logger.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Store_requires_an_accessor_even_when_no_context_is_currently_resolved()
     {
         using var meters = new IsolatedMeterFactory();

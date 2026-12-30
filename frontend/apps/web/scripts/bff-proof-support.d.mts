@@ -41,6 +41,13 @@ export function createBffCookieScanner(canaries: string[]): {
   readonly leaked: boolean;
   readonly tail: string;
 };
+export function withoutNavigationPrompt<T>(
+  page: {
+    on(event: 'dialog', listener: (dialog: { accept(): Promise<void> }) => void): unknown;
+    off(event: 'dialog', listener: (dialog: { accept(): Promise<void> }) => void): unknown;
+  },
+  action: () => T | Promise<T>,
+): Promise<T>;
 export function withProofWaiters<T extends readonly unknown[]>(
   waiters: { readonly [K in keyof T]: Promise<T[K]> },
   action: () => unknown | Promise<unknown>,

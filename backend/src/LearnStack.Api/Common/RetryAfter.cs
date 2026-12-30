@@ -8,13 +8,8 @@ namespace LearnStack.Api.Common;
 /// </summary>
 /// <remarks>
 /// <para>
-/// API Design § Status Codes requires the header on a 503. Two codes answer 503 today, over
-/// both paths: <c>audit_unavailable</c> and <c>dependency_unavailable</c> as exceptions through
-/// <see cref="LearnStackExceptionHandler"/>, and the idempotency store's capacity refusal —
-/// <c>dependency_unavailable</c> again — as a result through
-/// <see cref="ProblemDetailsActionResult"/>. None carried it, while Error Handling said
-/// Packet 9 had set it (the fifth review of Packet 9). It is set where the status is decided
-/// rather than where each code is minted, so a third 503 code inherits it.
+/// Preserve an operation-specific delay. The Problem Details writers use the same
+/// default when a 503 has no explicit retry guidance.
 /// </para>
 /// <para>
 /// The fallback is thirty seconds: the provider circuit breaker's default break duration

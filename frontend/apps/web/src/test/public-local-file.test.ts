@@ -98,6 +98,21 @@ describe('public-local prepare private file ownership', () => {
     expect(readFileSync(f.path).equals(original)).toBe(true);
   });
 
+  it('refuses mismatched account removal settings before modifying the held file', () => {
+    const f = fixture();
+    const original =
+      'KEYCLOAK_ACCOUNT_REMOVAL_SECRET=' +
+      canary +
+      '\nAccountRemoval__ClientSecret=' +
+      secret +
+      '\n';
+    writeFileSync(f.path, original, { mode: 0o600 });
+    const result = prepare(f.root);
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).not.toContain(canary);
+    expect(readFileSync(f.path, 'utf8')).toBe(original);
+  });
+
   it.each([256, 257])('checks the API account removal limit before writing (%i bytes)', (bytes) => {
     const f = fixture();
     const value = 'é'.repeat(128) + (bytes === 257 ? 'x' : '');

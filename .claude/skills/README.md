@@ -76,7 +76,7 @@ index plus the relevant [Architecture](../../docs/architecture/) doc.
 | [add-background-job](add-background-job/SKILL.md) | Adding module-owned transactional/external jobs, delayed submissions, capacity declarations or durable recurrence through the typed H1 runtime. |
 | [add-ef-migration](add-ef-migration/SKILL.md) | Producing an EF Core migration with RLS-aware patterns and the project naming convention. |
 | [add-permission](add-permission/SKILL.md) | Registering a permission key with the closed action set and scope (Platform / Tenant / Organization). |
-| [add-feature-key](add-feature-key/SKILL.md) | Adding a `FeatureKey` / `LimitKey` to the typed registry and wiring entitlement-projection reads. |
+| [add-feature-key](add-feature-key/SKILL.md) | Extending the backend feature, limit and killswitch registries and reading through `IFeatureFlags`. |
 | [wire-dapr-pubsub](wire-dapr-pubsub/SKILL.md) | Declaring a Dapr pub/sub topic with the `learnstack.{module}.{aggregate}` convention and `InProcessEventBus` dev fallback. |
 | [wire-cross-cutting-foundation](wire-cross-cutting-foundation/SKILL.md) | One-time foundation wiring per backend host — `IExceptionHandler`, 8-step MediatR pipeline, Serilog + OTel, `TenantContextSpanProcessor`, `IErrorTrackingProvider`, `IProviderResilience<TPort>`. Phase 02a deliverable per [ADR-0032](../../docs/decisions/0032-exception-handling-logging-and-observability.md). |
 | [add-provider-adapter](add-provider-adapter/SKILL.md) | Adding an external-integration adapter (LiveKit / Stripe / Iyzico / Meilisearch / SeaweedFS / Keycloak / …) with port interface, SDK-exception → `ProviderException` translation, and Polly v8 `ResiliencePipeline` via `IProviderResilience<TPort>`. |
@@ -103,7 +103,7 @@ index plus the relevant [Architecture](../../docs/architecture/) doc.
 |-------|-------------|
 | [add-tenant-content-type](add-tenant-content-type/SKILL.md) | Authoring a `TenantContentType` JSON Schema (data, not code). |
 | [add-tenant-scoring-rule](add-tenant-scoring-rule/SKILL.md) | Authoring a `TenantScoringRule` DSL expression for assessment scoring. |
-| [add-tenant-completion-rule](add-tenant-completion-rule/SKILL.md) | Authoring a `TenantCompletionRule` boolean expression for lesson / module / course completion. |
+| [add-tenant-completion-rule](add-tenant-completion-rule/SKILL.md) | Planning `TenantCompletionRule` for the Phase 05 evaluator and Phase 07 Enrollment consumer. |
 
 ### Tests
 
@@ -137,9 +137,10 @@ pitfalls**. Keep each skill under ~250 lines; split into reference files in the
 skill's directory when content grows. Prefer linking to the canonical doc (ADR,
 standard, architecture doc) over copying its content.
 
-Check current lengths with `wc -l .claude/skills/*/SKILL.md` from the repository
-root. The guideline applies to new skills and helps identify existing ones that
-would benefit from a separate reference file.
+Several existing skills exceed the target. Check current lengths with
+`wc -l .claude/skills/*/SKILL.md` from the repository root. The guideline
+applies to new skills and helps identify existing ones that would benefit
+from a separate reference file.
 
 ## What skills are not
 
@@ -148,5 +149,4 @@ would benefit from a separate reference file.
   don't restate them.
 - **Not decisions.** Decisions live in [ADRs](../../docs/decisions/). A skill assumes
   the decision is made and walks the agent through executing the resulting work.
-- **Not scratch space.** Exploratory notes belong in `docs/analysis/` (gitignored),
-  not in skills.
+- **Research.** Keep exploratory notes in the private research directory.

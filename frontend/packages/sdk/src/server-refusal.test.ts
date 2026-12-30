@@ -43,6 +43,7 @@ it('does not treat a response-body failure as local operation construction refus
         stream.error(new PublicRequestRefusalError());
       },
     }),
+    { headers: { 'Content-Type': 'application/json' } },
   );
   await expect(createServerSdk(async () => response).getSite()).resolves.toEqual({
     kind: 'transport-error',

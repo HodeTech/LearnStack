@@ -139,7 +139,7 @@ public static class JsonValue
         catch (System.Text.Json.JsonException exception)
         {
             throw new ArgumentException(
-                $"The value is not well-formed JSON within the {MaxDepth}-level jsonb storage limit: {exception.Message}",
+                $"The jsonb value is not well-formed JSON within the {MaxDepth}-level parser limit: {exception.Message}",
                 parameterName,
                 exception);
         }

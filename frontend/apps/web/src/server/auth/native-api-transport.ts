@@ -5,6 +5,7 @@ import {
   DATA_EXPORT_BATCH_RESPONSE_BYTES,
   isTenantId,
   isPlatformId,
+  receiptPageResponseLimit,
 } from '@learnstack/sdk/administration-server';
 import { invitationEntryResponseLimit } from '@learnstack/sdk/invitation-entry-server';
 
@@ -15,7 +16,7 @@ import type { NativeBinding, NativeScope } from './native-contract.js';
 
 export const NATIVE_API_MAX_BYTES = 256 * 1024;
 
-// Only the SDK's two canonical batch paths can exceed 256 KiB. Match the full wire
+// Batches and live receipt lists can exceed 256 KiB. Match the full wire
 // string, including the retained group's exact query. Problems keep the ordinary cap.
 const uuidV7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const liveBatch = new RegExp(
@@ -182,12 +183,16 @@ export function createNativeApiTransport(
         media === null
       )
         throw new NativeApiError('response');
+      const receiptLimit =
+        response.status === 200 && init.method === 'GET' && scope !== null
+          ? receiptPageResponseLimit(path)
+          : undefined;
       const limit =
         response.status === 200 &&
         init.method === 'POST' &&
         (scope === null ? retainedBatch : liveBatch).test(path)
           ? DATA_EXPORT_BATCH_RESPONSE_BYTES
-          : (invitationEntryResponseLimit(path) ?? NATIVE_API_MAX_BYTES);
+          : (receiptLimit ?? invitationEntryResponseLimit(path) ?? NATIVE_API_MAX_BYTES);
       const source = reader;
       body = source
         ? await readBoundedBody(

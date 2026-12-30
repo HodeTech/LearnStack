@@ -1,7 +1,8 @@
 # 07 — Frontend Architecture Standards
 
 **Status:** Active
-**Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
+**Derives from:** [ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md) (live receipt pages),
+[ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
 [ADR-0009 Frontend Single App First](../decisions/0009-frontend-single-app-first.md),
 [ADR-0004 Authentication Strategy](../decisions/0004-authentication-strategy.md)
 (Amendment 1: `learnstack-hub` realm for the separate operator portal),
@@ -358,7 +359,8 @@ Use plain anchors and native forms with fixed same-host 303 destinations and
 pessimistic fresh reads. No protected SPA/TanStack cache, automatic prefetch
 navigation or Server Action is admitted. The response owner holds one credential
 revision and performs only the exact generated operations, with one ten-second refresh/API/body deadline and
-256-KiB decoded response ceiling. RSC `auth()` remains passive and exposes no API
+a default 256 KiB decoded response ceiling. The [data-request limits](#subject-data-requests)
+cover the exact list and export batch exceptions. RSC `auth()` remains passive and exposes no API
 operation closure; response owners perform refresh, idle/epoch/cookie decisions
 and prepare immutable page data before protected output can stream.
 No raw identity, credentials or grant graph enters SessionProjection/client props.
@@ -1306,6 +1308,15 @@ and 7; the administrator surface from ADR-0106 §§ 3, 6 and 13 and the
 [ADR-0079](../decisions/0079-bounded-identity-administration.md) form rules. The
 [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns qualification.
 
+For the two live GET lists in [ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md),
+the SDK and native transport use `receiptPageResponseLimit` on the complete
+canonical path and query for HTTP 200. Enforce the [decoded body limit](04-api-design.md#request-and-response-limits)
+while reading. Keep the ordinary limit on problems, individual receipts
+and retained lists. Studio resolves subjects and filters on the full
+`membershipIds` arrays before snapshot publication. The snapshot retains
+only the first 20 identifiers and the total count per receipt. The 256 KiB
+snapshot and 32 MiB aggregate bounds remain in force.
+
 `GET /account/data` is a fixed native document served before Next, like the consent
 entry, with no public-site bootstrap. Its owner selects its mode and the browser selects
 none: a live `__Host-ls-entry` owner serves the retained own scope of ADR-0106 § 9 (the
@@ -1421,13 +1432,19 @@ the API authorizes every operation. They list the context group's exports and er
 never a closure or a bundle. A receipt names its subject only by Membership, so the list
 reads a member detail exactly as the member page does and keeps only what the member
 list shows (name, status, branch or institution). The audited reads are bounded: at most
-one per distinct first frozen Membership of the page's 20 requests, four at a time, and
+one per distinct first eligible frozen Membership of the page's 20 requests, four at a time, and
 none for a subject known to be Revoked (an administrator's erasure, or an erasure
 awaiting the operator or completed), whose read the API refuses and records as a denial;
 that subject is labelled as revoked, with no link. A Membership another request's read
 already named names its request too. A session failure or cancellation fails the page; a
 `429`, a `5xx` or a transport failure only stops the further reads and leaves the rest
 unnamed, and the member page's own list degrades the same way.
+
+When a Studio member snapshot exceeds the size limit, the owner may
+replace only the optional request listing with its unavailable state.
+Preserve the member form and report the missing list explicitly. Measure
+the replacement again and refuse publication if it still exceeds the
+bound. The separate Studio directory has its own admission check.
 
 The member page adds that member's requests in the exact group and the export filing for
 that Membership. A member page exists only for an Active or Suspended Membership, so a

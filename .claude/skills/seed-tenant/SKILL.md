@@ -85,8 +85,8 @@ This target starts the selected stack and waits for PostgreSQL before migration.
 `scripts/seed.mjs` then checks full Compose health and both realm issuers before
 running the fresh Release Seeder DLL and then the shared development-only realm
 reconciler. Both combined entries reject an incomplete selected private realm
-source before infrastructure work; older files must explicitly add the BFF
-secret key. The [realm guide](../../../infra/keycloak/README.md) owns the exact
+source before infrastructure work. Check existing files for every required
+credential, including both demo passwords and the API client secret. The [realm guide](../../../infra/keycloak/README.md) owns the exact
 contract and delivery status. `scripts/compose.mjs` shares project/files/env
 selection with the demo lifecycle; inherited Compose profiles cannot widen its
 default set.
@@ -252,7 +252,7 @@ capacity or complete the packet; the Phase 03 Status block owns that state.
 
 The existing names remain under `*.learnstack.local`. P02d-5/G32 accepts manual
 hosts aliases and local HTTPS; Step 1 supplies the native launcher and private
-shared-source configuration. Follow [README Quickstart](../../../README.md#3-prepare-local-https-and-start-the-applications)
+shared-source configuration. Follow [local HTTPS setup](../../../README.md#2-set-up-local-https)
 for explicit CA trust/leaf creation and `make public-api` / `make public-web`.
 Repository scripts never edit hosts or system trust. P02d-5 delivers live-host
 bootstrap and locale entry; P02d-6 supplies pages. `make demo` now owns the

@@ -277,6 +277,37 @@ describe('ADR-0110 reserved transport ceiling', () => {
     );
     return request('owned-token', binding, live ? scope : null, path, { method }, signal());
   };
+  it.each(['/api/v1/identity/me/data-requests', '/api/v1/identity/data-requests'])(
+    'reserves 2 MiB only for live GET 200 receipt pages on %s',
+    async (base) => {
+      const large = NATIVE_API_MAX_BYTES + 1;
+      const ceiling = 2 * 1024 * 1024;
+      for (const suffix of ['', '?cursor=c%2B1', '?limit=100', '?cursor=A&limit=20']) {
+        const path = base + suffix;
+        const response = await read(path, true, ceiling, 200, 'GET');
+        expect((await response.arrayBuffer()).byteLength).toBe(ceiling);
+        await expect(read(path, true, ceiling + 1, 200, 'GET')).rejects.toThrow();
+        await expect(read(path, false, large, 200, 'GET')).rejects.toThrow();
+        await expect(read(path, true, large, 200, 'POST')).rejects.toThrow();
+        await expect(read(path, true, large, 202, 'GET')).rejects.toThrow();
+        await expect(read(path, true, large, 503, 'GET')).rejects.toThrow();
+      }
+      for (const suffix of [
+        '/',
+        '/' + id,
+        '?',
+        '?other=A',
+        '?limit=00',
+        '?limit=101',
+        '?limit=1&limit=2',
+        '?limit=20&cursor=A',
+        '?cursor=%20',
+        '?cursor=' + 'A'.repeat(1025),
+      ]) {
+        await expect(read(base + suffix, true, large, 200, 'GET')).rejects.toThrow();
+      }
+    },
+  );
   it('admits exactly the two scoped 200 batch responses through the closed SDK and transport', async () => {
     for (const [path, live] of [
       [own, true],

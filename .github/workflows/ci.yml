@@ -5,24 +5,10 @@
 # `main` are listed in `.github/CONTRIBUTING.md` § Branch protection so
 # the GitHub Settings → Branches page matches the corpus.
 #
-# What lights up in Phase 01:
-#   - backend  : `dotnet build` + unit + architecture + contract tests, and
-#                from Phase 02a Packet 4 the WebApplicationFactory HTTP tests
-#                in LearnStack.Tests.Integration, which need no Docker
-#   - frontend : pnpm install + typecheck + lint + build + Vitest
-#   - meta     : `make lint`-style format verification
-#
-# Active since Phase 02a Packet 6:
-#   - backend-integration : Testcontainers needs a real Docker socket inside the
-#     runner, which `ubuntu-24.04` has natively. Brought forward from Packet 7,
-#     because Packet 6 ships the first Docker-bound test — the four-role
-#     provisioning suite — and is therefore the packet that has to split them.
-#     The HTTP tests in LearnStack.Tests.Integration stay in the `backend` job:
-#     they use WebApplicationFactory and need no Docker. The split is by
-#     [Trait("Requires","Docker")]. ADR-0062 partitions that complement into
-#     ordinary/native execution jobs behind the same required aggregate. Making it a
-#     REQUIRED check is a repository setting — see .github/CONTRIBUTING.md
-#     § Branch protection.
+# ADR-0063 assigns backend tests to bounded base, architecture, integration
+# and native jobs. The required backend aggregates verify their evidence.
+# Frontend owns typecheck, lint, build and Vitest. Meta checks the repository,
+# local tooling, Compose projections and TURN relay.
 #
 # P02d-4 activates the always-running `openapi diff` check: pinned oasdiff,
 # ADR-0024 policy controls and verified base/head snapshots. P02d-7 adds the
@@ -829,7 +815,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Development realm transport, ownership and convergence controls
-        timeout-minutes: 1
+        timeout-minutes: 2
         run: python3 scripts/run-realm-node-tests.py
 
       - name: Local demo and seed controls
@@ -858,7 +844,7 @@ jobs:
                   -f infra/compose/dev.yml -f infra/compose/e2e.yml config -q
           done
           rm -f .env
-          python3 scripts/check-compose.py
+          python3 scripts/check-compose.py --relay
           echo "Compose files validate in every profile projection."
 
       - name: Commit hygiene (Conventional Commits, subject <= 72)

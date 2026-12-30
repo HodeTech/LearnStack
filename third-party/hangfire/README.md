@@ -19,7 +19,7 @@ ships the same LGPL text in both files.
 The dependency notices include the [Npgsql licence](dependency-notices/Npgsql-10.0.0-LICENSE.txt)
 from the package source commit `a18021849f244716d3b68eefd705677f131f9ace`
 and the [Microsoft.Extensions notice](dependency-notices/Microsoft.Extensions-LICENSE.txt)
-with the NuGet copyright and .NET MIT terms. The development experiments
+for the pinned `Microsoft.Extensions.Hosting` 10.0.12 with the NuGet copyright and .NET MIT terms. The development experiments
 under `qualification/` stay in the repository.
 
 The archives are complete

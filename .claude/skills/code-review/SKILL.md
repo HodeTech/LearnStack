@@ -173,7 +173,7 @@ This is the lens that generic reviewers miss. Walk:
   Check private carrier/secret exclusion and the real Client Component import control.
 - For customization changes: data-only, no domain term in core code.
 
-If the change is doc-only, the equivalent checks: no `docs/analysis/` refs,
+If the change is doc-only, the equivalent checks: no references to private research,
 correct cross-links, glossary present for new terms, ADR cited where rules
 change.
 
@@ -311,7 +311,7 @@ Author intent: <one-paragraph restatement>
   `IEntitlementProvider.RefreshAsync`.
 - **Two Keycloak realms** (`learnstack` for tenants, `learnstack-hub` for
   operators) — tokens must not cross.
-- **No `docs/analysis/` paths in committed files.**
+- **No private research paths in committed files.**
 
 ## Output format
 

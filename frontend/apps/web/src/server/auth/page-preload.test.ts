@@ -248,6 +248,24 @@ describe('finite native page preparation reads and safe projections', () => {
       });
     },
   );
+  it('accepts distinct revisions of one concept and refuses mixed keys', async () => {
+    for (const key of ['answer', 'unrelated']) {
+      const test = fixture({
+        getCustomFieldDefinition: success({
+          definitionId: actor,
+          key: 'answer',
+          activeRevision: null,
+        }),
+        listCustomFieldRevisions: success({
+          items: [{ definitionId: memberId, key }],
+          pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+        }),
+      });
+      const result = await test.load('/studio/custom-fields/' + actor);
+      expect(result.outcome.kind).toBe(key === 'answer' ? 'ready' : 'failure');
+    }
+  });
+
   it('keeps custom definition pages at twenty without reducing existing directory pages', () => {
     expect(nativeDocumentPlan('/studio/custom-fields?limit=100', false).limit).toBe(20);
     expect(nativeDocumentPlan('/studio/members?limit=100', false).limit).toBe(100);

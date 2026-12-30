@@ -39,12 +39,15 @@ internal sealed class ProviderResilience<TPort> : IProviderResilience<TPort>
         ArgumentException.ThrowIfNullOrWhiteSpace(portName);
         ArgumentNullException.ThrowIfNull(options);
 
-        if (options.Retry is not { MaxRetryAttempts: >= 0, DelaySeconds: >= 0 and <= double.MaxValue }
-            || options.Timeout is not { TotalSeconds: > 0 and <= double.MaxValue }
+        // Polly 8.5 validates these inclusive ranges after conversion. Reject out-of-range
+        // seconds first so overflow and sub-tick rounding cannot change the failure mode.
+        const double MaximumSeconds = 86_400;
+        if (options.Retry is not { MaxRetryAttempts: >= 0, DelaySeconds: >= 0 and <= MaximumSeconds }
+            || options.Timeout is not { TotalSeconds: >= 0.010 and <= MaximumSeconds }
             || options.CircuitBreaker is not
             {
                 FailureRatio: > 0 and <= 1, MinimumThroughput: >= 2,
-                SamplingDurationSeconds: > 0 and <= double.MaxValue, BreakDurationSeconds: > 0 and <= double.MaxValue
+                SamplingDurationSeconds: >= 0.5 and <= MaximumSeconds, BreakDurationSeconds: >= 0.5 and <= MaximumSeconds
             }
             || options.Bulkhead is { MaxConcurrency: <= 0 } or { QueueLength: < 0 })
             throw new ArgumentException("Provider resilience settings are outside their allowed range.", nameof(options));

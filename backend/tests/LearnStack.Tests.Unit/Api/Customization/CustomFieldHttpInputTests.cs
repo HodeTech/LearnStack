@@ -60,6 +60,26 @@ public sealed class CustomFieldHttpInputTests
         Assert.Contains("E-200", projected.Schema.GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0d, projected.Schema.GetProperty("properties").GetProperty("value").GetProperty("minimum").GetDouble() - 1e-200);
     }
+    [Theory]
+    [InlineData(27, true)]
+    [InlineData(28, true)]
+    [InlineData(29, false)]
+    public void Notice_maps_are_all_or_nothing_at_the_16_KiB_reserve(int longerKeys, bool included)
+    {
+        // Six maps, 227 locale keys, 72 bytes per two-letter key and one more per
+        // three-letter key. 6 * 2 + 227 * 72 + 28 = 16,384 bytes including comma reserves.
+        var revisions = Enumerable.Range(0, 6).Select(index =>
+        {
+            var notices = Enumerable.Range(0, index == 5 ? 27 : 40)
+                .Select(i => $"{(char)('a' + i / 26)}{(char)('a' + i % 26)}" + (index == 0 && i < longerKeys ? "x" : ""))
+                .ToDictionary(key => key, _ => "Notice", StringComparer.Ordinal);
+            return new MembershipCustomFieldDto($"key-{index:D2}", Guid.CreateVersion7(), 1, "Missing", false, null,
+                new(Schema, notices, PersonalDataCategory.Sensitive, 0, "purpose", notices, null, "Active"));
+        }).ToArray();
+        var projection = CustomFieldResponseProjection.Values(new(Guid.CreateVersion7(), 1, revisions));
+        Assert.All(projection.Fields, field => Assert.Equal(included, field.Definition.NoticeHashes is not null));
+    }
+
     [Fact]
     public void Derived_notice_maps_cannot_crowd_out_forty_admitted_revisions_or_change_consent_text()
     {

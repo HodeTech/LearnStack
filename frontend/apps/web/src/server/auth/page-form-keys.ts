@@ -25,10 +25,15 @@ const slots = {
   cancelRequest: 0,
   revokeExport: 1,
   requestErasure: 0,
+} as const;
+const extendedSlots = {
+  ...slots,
   answers: 30,
   nativeAnswers: 31,
   requestExport: 32,
 } as const;
+
+const standaloneCount = Math.max(...Object.values(slots)) + 1;
 
 const rows = {
   membershipRole: [3, ROLE_TEMPLATES.length],
@@ -38,18 +43,18 @@ const rows = {
   withdrawConsent: [120, 40],
   withdrawHistory: [160, 20],
 } as const;
-export type PageForm = keyof typeof slots | readonly [keyof typeof rows, number];
+export type PageForm = keyof typeof extendedSlots | readonly [keyof typeof rows, number];
 
 export function pageFormCount(kind: PageView['kind']) {
   if (kind === 'profile') return rows.withdrawHistory[0] + rows.withdrawHistory[1];
   if (kind === 'member') return rows.removeAnswer[0] + rows.removeAnswer[1];
-  return slots.nativeFieldBuilder + 1;
+  return standaloneCount;
 }
 
 export function pageFormKey(snapshot: NativePageSnapshot, form: PageForm): string {
   let offset: number;
   if (typeof form === 'string') {
-    offset = slots[form];
+    offset = extendedSlots[form];
   } else {
     const [name, row] = form;
     const [start, count] = rows[name];

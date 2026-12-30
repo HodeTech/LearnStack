@@ -80,8 +80,8 @@ public sealed class FederationConnection : AuditableEntity<FederationConnectionI
         string displayName, FederationConfiguration configuration, FederationOperationId operation, DateTimeOffset at, UserId actor)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        if (!ValidId(id) || !StronglyTypedId.IsAssigned(tenant)
-            || tenant == TenantId.PlatformSentinel || !Enum.IsDefined(protocol) || !ValidActor(actor) || !ValidInstant(at)
+        if (!ValidId(id) || !TenantOwnership.IsRealTenant(tenant)
+            || !Enum.IsDefined(protocol) || !ValidActor(actor) || !ValidInstant(at)
             || !FederationDisplayName.TryNormalize(displayName, out var name) || !ValidConfiguration(protocol, configuration)
             || !ValidId(operation))
             return Result<FederationConnection>.Fail(IdentityFailures.Refused());

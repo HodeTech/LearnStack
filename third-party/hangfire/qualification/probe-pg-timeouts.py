@@ -173,7 +173,10 @@ def main():
             try:
                 result = subprocess.run(["docker", "rm", "--force", "--volumes", container_id or name],
                                         capture_output=True, timeout=15, check=False)
-                receipt["owned_container_removed"] = result.returncode == 0
+                # A failed start may leave no container to remove.
+                receipt["owned_container_removed"] = result.returncode == 0 or (
+                    container_id is None and b"No such container:" in result.stderr
+                    and name.encode() in result.stderr)
             except (OSError, subprocess.TimeoutExpired):
                 receipt["owned_container_removed"] = False
             if not receipt["owned_container_removed"]:

@@ -175,6 +175,8 @@ export function bodylessInstallationFailure(error: unknown): string {
       if (
         has(
           [
+            'subject_file',
+            'package_resolution',
             'installed_bytes',
             'patch_identity',
             'generator_identity',

@@ -1,11 +1,6 @@
-# LiveKit OSS — dev config.
-# Per ADR-0005, LiveKit is the preferred SFU; self-hosted OSS is the default
-# supported path. The .NET application talks to LiveKit through the
-# `ILiveClassProvider` abstraction (Phase 08c) — never imports the LiveKit
-# server SDK directly.
-#
-# Dev-only keys + secrets. Production replaces these with values fetched
-# from Vault via ISecretProvider per Standards 12 § Secrets Management.
+# Local LiveKit OSS configuration. Phase 08c starts hosted classrooms on
+# LiveKit Cloud and owns the trigger for self-hosting. Compose injects the
+# development keys through LIVEKIT_KEYS. Keep keys out of this file.
 
 port: 7880
 

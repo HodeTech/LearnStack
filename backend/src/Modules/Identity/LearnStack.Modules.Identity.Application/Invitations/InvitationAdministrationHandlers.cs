@@ -12,7 +12,6 @@ using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Pagination;
 using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
-using LearnStack.SharedKernel.Time;
 using MediatR;
 
 namespace LearnStack.Modules.Identity.Application.Invitations;
@@ -20,7 +19,7 @@ namespace LearnStack.Modules.Identity.Application.Invitations;
 public sealed class InvitationAdministrationHandlers(IInvitationAdministrationStore store, IRoleReadStore roles,
     InvitationAdministrationAuthorization authorization, ITenantContext context, IIdentityMutationLocks locks,
     IIdentityScopeLifecycleReader lifecycle, ITenantSettingsAccessor settings, IInvitationMessageContextReader messageContext, IInvitationEntryOriginPolicy origins,
-    IInvitationEmailStager stager, IInvitationEmailStatusReader status, IAuditSubject subject, IGuidFactory ids, IClock clock, IUnitOfWork unit)
+    IInvitationEmailStager stager, IInvitationEmailStatusReader status, IAuditSubject subject, IGuidFactory ids, IUnitOfWork unit)
     : IRequestHandler<CreateInvitationCommand, Result<InvitationMutationResult>>,
       IRequestHandler<RevokeInvitationCommand, Result<InvitationMutationResult>>,
       IRequestHandler<ReissueInvitationCommand, Result<InvitationMutationResult>>,
@@ -69,7 +68,7 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
             if (request is RevokeInvitationCommand)
             {
                 subject.Designate(target!);
-                var revoked = target!.Revoke(clock.UtcNow, context.UserId!.Value);
+                var revoked = target!.Revoke(await store.DatabaseNowAsync(cancellationToken), context.UserId!.Value);
                 if (revoked.IsFailure) return Result<InvitationMutationResult>.Fail(revoked.Error);
                 await store.UpdateAsync(target, cancellationToken);
             }
@@ -86,7 +85,7 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
                 // Staging qualifies server diagnostic privacy before the first recipient-bearing root INSERT.
                 if (create is not null)
                 {
-                    var created = Invitation.Create(id, context.TenantId, context.OrganizationId, create.Email, role!, delivery, clock.UtcNow, context.UserId!.Value);
+                    var created = Invitation.Create(id, context.TenantId, context.OrganizationId, create.Email, role!, delivery, await store.DatabaseNowAsync(cancellationToken), context.UserId!.Value);
                     if (created.IsFailure) return Result<InvitationMutationResult>.Fail(created.Error);
                     target = created.Value; subject.Designate(target);
                     await store.AddAsync(target, cancellationToken);
@@ -94,7 +93,7 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
                 else
                 {
                     subject.Designate(target!);
-                    var reissued = target!.Reissue(role!, delivery, clock.UtcNow, context.UserId!.Value);
+                    var reissued = target!.Reissue(role!, delivery, await store.DatabaseNowAsync(cancellationToken), context.UserId!.Value);
                     if (reissued.IsFailure) return Result<InvitationMutationResult>.Fail(reissued.Error);
                     await store.UpdateAsync(target, cancellationToken);
                 }
@@ -125,7 +124,8 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         {
             // One statement for the whole page: a statement per row multiplied database latency by the page size.
             var delivery = await status.ReadManyAsync(page.Select(row => row.CurrentDeliveryJobId).ToArray(), pageBudget.Token);
-            foreach (var row in page) items.Add(Project(row, delivery[row.CurrentDeliveryJobId]));
+            var databaseNow = await store.DatabaseNowAsync(pageBudget.Token);
+            foreach (var row in page) items.Add(Project(row, delivery[row.CurrentDeliveryJobId], databaseNow));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && pageBudget.IsCancellationRequested)
         { unit.MarkRollbackOnly(); throw new InfrastructureException("Invitation page delivery status unavailable."); }
@@ -141,7 +141,8 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (!ValidId(request.InvitationId)) return Fail<InvitationDto>("lockey_validation_failed");
         var target = await store.ReadAsync(InvitationId.From(request.InvitationId), cancellationToken);
         if (target is null) return Fail<InvitationDto>("lockey_not_found");
-        var result = Project(target, await status.ReadAsync(target.CurrentDeliveryJobId, cancellationToken));
+        var result = Project(target, await status.ReadAsync(target.CurrentDeliveryJobId, cancellationToken),
+            await store.DatabaseNowAsync(cancellationToken));
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
         if (check.IsFailure) return Result<InvitationDto>.Fail(check.Error);
         subject.Designate(target); return Result.Ok(result);
@@ -173,11 +174,11 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (target is null) return Fail<None>("lockey_not_found");
         subject.Designate(target); return Result.Ok(None.Value);
     }
-    private InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery) => new(target.Id.Value,
+    private static InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery, DateTimeOffset databaseNow) => new(target.Id.Value,
         target.RecipientEmail, target.OrganizationId, target.RoleId.Value, target.PinnedRoleVersion,
         target.Status switch
         {
-            InvitationStatus.Pending when target.IsExpired(clock.UtcNow) => InvitationDisplayStatus.Expired,
+            InvitationStatus.Pending when target.IsExpired(databaseNow) => InvitationDisplayStatus.Expired,
             InvitationStatus.Pending => InvitationDisplayStatus.Pending,
             InvitationStatus.Accepted => InvitationDisplayStatus.Accepted,
             InvitationStatus.Revoked => InvitationDisplayStatus.Revoked,

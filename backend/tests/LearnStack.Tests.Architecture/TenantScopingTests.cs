@@ -7,6 +7,8 @@ using LearnStack.Modules.Customization.Domain;
 using LearnStack.Modules.Customization.Infrastructure.Persistence;
 using LearnStack.Modules.Tenancy.Domain;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
+using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +16,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Xunit;
 
 namespace LearnStack.Tests.Architecture;
@@ -51,6 +55,64 @@ namespace LearnStack.Tests.Architecture;
 /// </remarks>
 public sealed class TenantScopingTests
 {
+    /// <summary>
+    /// ADR-0044 § 1. Every tenant-owned domain factory accepting an explicit TenantId
+    /// must reach the shared guard, including through a base constructor or a local factory.
+    /// This checks call presence, not data flow. The unit tests exercise the refused values.
+    /// </summary>
+    [Fact]
+    public void Tenant_Owned_Factories_Guard_Real_Tenant_Identifiers()
+    {
+        foreach (var (domain, _) in Modules.Scoped)
+        {
+            using var image = AssemblyDefinition.ReadAssembly(domain.Location);
+            var factories = image.MainModule.GetTypes()
+                .Where(type => type.CustomAttributes.Any(marker => marker.AttributeType.FullName == typeof(TenantOwnedAttribute).FullName))
+                .SelectMany(type => type.Methods)
+                .Where(method => method.HasBody && HasTenantInput(method)
+                    && (method.IsConstructor && !method.IsPrivate || method.IsStatic && ReturnsEntity(method)))
+                .ToArray();
+            factories.Should().NotBeEmpty("every current scoped domain has a tenant-taking factory in {0}", domain.GetName().Name);
+            foreach (var factory in factories)
+            {
+                var guard = FindGuard(factory, []);
+                guard.Should().NotBeNull("Fix: {0} must check TenantOwnership before accepting a tenant id", factory.FullName);
+                // Plant a missing guard in the actual compiled graph, including inherited checks.
+                var operand = guard!.Operand;
+                guard.Operand = null;
+                try { FindGuard(factory, []).Should().BeNull("the census must detect a missing check in {0}", factory.FullName); }
+                finally { guard.Operand = operand; }
+            }
+        }
+
+        static bool HasTenantInput(MethodReference method) =>
+            method.Parameters.Any(parameter => parameter.ParameterType.FullName == typeof(TenantId).FullName);
+
+        static bool ReturnsEntity(MethodDefinition method) =>
+            method.ReturnType.FullName == method.DeclaringType.FullName ||
+            method.ReturnType is GenericInstanceType result &&
+            result.GenericArguments.Any(argument => argument.FullName == method.DeclaringType.FullName);
+
+        static Instruction? FindGuard(MethodDefinition method, HashSet<MethodDefinition> visited)
+        {
+            if (!visited.Add(method)) return null;
+            foreach (var site in method.Body.Instructions)
+            {
+                if (site.OpCode.Code is not (Code.Call or Code.Newobj) ||
+                    site.Operand is not MethodReference target || !HasTenantInput(target)) continue;
+                if (target.DeclaringType.Scope.Name == typeof(TenantOwnership).Assembly.GetName().Name &&
+                    target.DeclaringType.FullName == typeof(TenantOwnership).FullName &&
+                    target.Name is nameof(TenantOwnership.EnsureRealTenant) or nameof(TenantOwnership.IsRealTenant)) return site;
+                var owner = target.DeclaringType.GetElementType();
+                var callsBase = method.IsConstructor && target.Name == ".ctor" &&
+                    owner == method.DeclaringType.BaseType?.GetElementType();
+                if (owner.Scope != method.Module || (owner != method.DeclaringType && !callsBase)) continue;
+                if (target.Resolve() is { HasBody: true } local && FindGuard(local, visited) is { } guard) return guard;
+            }
+            return null;
+        }
+    }
+
     [Fact]
     public void Every_TenantOwned_Entity_HasFilterAndRlsPolicy()
     {

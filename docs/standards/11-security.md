@@ -151,6 +151,11 @@ and disables external default fonts. The native invitation, consent and
 data-request pages retain their own CSP. Phase 11 owns nonce coverage
 across the remaining renderer surfaces.
 
+The API emits HSTS when it receives HTTPS in Production. At an edge that
+terminates TLS and forwards HTTP, enforce the same policy on the public
+HTTPS response, including errors. Phase 11 verifies that deployment path.
+The API ignores forwarded scheme headers.
+
 | Header | Value |
 |--------|-------|
 | `Strict-Transport-Security` (production HTTPS only) | `max-age=31536000; includeSubDomains; preload` |

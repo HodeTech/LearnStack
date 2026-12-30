@@ -278,11 +278,13 @@ function context(value: unknown): boolean {
   }
 }
 // Ordered cumulative pairs, with the exact TenantAdmin delta introduced by each release.
-export const REGISTRY_RELEASES = {
-  2: { count: 8, delta: PERMISSION_PAIRS.slice(5, 8) },
-  3: { count: 9, delta: PERMISSION_PAIRS.slice(8, 9) },
-  4: { count: 10, delta: PERMISSION_PAIRS.slice(9, 10) },
-} as const;
+const release = (start: number, count: number) =>
+  Object.freeze({ count, delta: Object.freeze(PERMISSION_PAIRS.slice(start, count)) });
+export const REGISTRY_RELEASES = Object.freeze({
+  2: release(5, 8),
+  3: release(8, 9),
+  4: release(9, 10),
+});
 
 export function isRegistryRelease(value: unknown): value is keyof typeof REGISTRY_RELEASES {
   return typeof value === 'number' && Object.hasOwn(REGISTRY_RELEASES, value);
@@ -317,7 +319,7 @@ function permissions(value: unknown): boolean {
     release.tenantAdminDelta.every((item) => delta.includes(item.scope + ':' + item.key))
   );
 }
-export const CAPABILITY_FLAGS = [
+export const CAPABILITY_FLAGS = Object.freeze([
   'canReadTenantMembers',
   'canReadOrganizationMembers',
   'canWriteMemberProfiles',
@@ -329,7 +331,7 @@ export const CAPABILITY_FLAGS = [
   'canManageOrganizations',
   'canManageCustomFields',
   'canManageFederation',
-] as const;
+] as const);
 
 export function isAdministrationSuccess(shape: AdministrationShape, value: unknown): boolean {
   switch (shape) {

@@ -26,12 +26,4 @@ internal static class ProviderEventReceiptReplayDdl
             END IF;
             INSERT INTO public.identity_provider_event_receipts
         """);
-
-    internal static string ReplaceOnce(this string previous, string expected, string replacement)
-    {
-        var index = previous.IndexOf(expected, StringComparison.Ordinal);
-        if (index < 0 || index != previous.LastIndexOf(expected, StringComparison.Ordinal))
-            throw new InvalidOperationException("Provider event migration requires exactly one predecessor match.");
-        return previous.Replace(expected, replacement, StringComparison.Ordinal);
-    }
 }

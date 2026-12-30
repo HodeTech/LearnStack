@@ -119,25 +119,10 @@ included.
 | 20 | [Infrastructure Stack](20-infrastructure-stack.md) | **Active** | `ISecretProvider` shipped in Packet 3, the foundation ports and their defaults in Packet 5, and the entitlement socket in Packet 9; `DeploymentMode` branching happens once, at the composition root. P02b-2 delivers producer dispatch; P02b-3 Steps 1–5 add durable acceptance, shared inbox and independently scheduled default consumers. P02b-3 is complete and merged through PR #31; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-3-merge-and-closeout-2026-10-15) owns final verification. Packet 10 made the bans this document states mechanical: no module reaches a cache client, a Hub namespace, `audit_log` or `platform_entitlement_cache`, and every entitlement key a call site names is a registry member. The adapters themselves — Dapr, Kafka, Valkey, Vault, APISIX — arrive on [ADR-0035](../decisions/0035-demand-gated-infrastructure.md)'s triggers, which is the model rather than a gap in it. |
 | 21 | [Architecture Tests Catalogue](21-architecture-tests-catalogue.md) | **Active** | The catalogue's own § Implemented today carries the counts, and `The_Catalogue_Counts_Its_Own_Rules` recomputes them, so this row does not keep a third copy. Rules run in the architecture assembly and beside it in the unit, integration and frontend suites — each where it can actually fail, against an applied schema, a real host or a real ESLint configuration. `Every_Implemented_Rule_Names_A_Test_That_Exists` checks exact method names in the compiled architecture assembly. [The source check](../../scripts/catalogue-references.py) also verifies named backend test methods, composite witnesses and cited frontend or script test paths for Implemented and Partial rules. `No_Architecture_Test_Is_Skippable` governs backend suites; P02d-5 delivers G38(d)'s guarded frontend runner and planted skip/todo, empty-report and omitted-workspace controls. |
 
-P02d-4's [accepted decision package](../roadmap/phase-02d-delivery-log.md#p02d-4-accepted-answers)
-adds bootstrap, exact locale/public response, read-only mode, SDK and OpenAPI proof
-obligations to the relevant Active standards.
-[Step 1](../roadmap/phase-02d-delivery-log.md#p02d-4-step-1-authority-and-read-only-foundation)
-delivers host provenance/admission and read-only transaction proofs. Step 2 adds
-site bootstrap, all-status no-store/HEAD behavior and Off/dispatch/controller guards.
-Step 3 adds Education eligibility, scoped seek pages and bounded content/label
-projections with HTTP/database proof. Step 4 adds served/snapshot equality,
-recursive DTO guards, generated SDK/drift and breaking-policy CI controls.
-
-Twenty-two `Active`, zero `Adopted`. Packet 10 moved five: the frontend rules, the one-
-app rule, the locale invariants, the out-of-band setters and the port bans are all
-mechanical now, and a standard whose rules a test enforces is `Active` by this
-document's own definition. P02d-6 promotes Accessibility with blocking lint/semantic
-controls and recorded manual evidence. P02d-7 promotes Performance with the hard checks
-above; this does not make advisory or future production measurements enforced.
-P03-2 implements the finite permission registry and live enforcement under the
-[accepted contract](19-permissions.md#live-permission-enforcement-contract);
-[Phase 03](../roadmap/phase-03-identity-admin.md) owns source-bound qualification.
+Twenty-two `Active`, zero `Adopted`. An active standard can include
+advisory budgets and production requirements that apply on a named
+trigger. For implementation evidence, follow the [phase index](../roadmap/README.md)
+to the relevant Status block and decision register.
 
 ## Relationship to ADRs
 

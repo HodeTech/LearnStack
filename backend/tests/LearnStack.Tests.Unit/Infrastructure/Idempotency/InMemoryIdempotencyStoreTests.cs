@@ -53,6 +53,27 @@ public sealed class InMemoryIdempotencyStoreTests
     }
 
     [Fact]
+    public async Task Invalid_envelopes_cannot_consume_a_live_claim()
+    {
+        var (store, _) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        var valid = Response(200);
+        foreach (var invalid in new[]
+        {
+            valid with { Body = null! },
+            valid with { Headers = null! },
+            valid with { Headers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+                { ["X-Probe"] = ["one"], ["x-probe"] = ["two"] } },
+            valid with { Headers = new Dictionary<string, IReadOnlyList<string>> { ["X-Probe"] = [null!] } },
+        })
+        {
+            var complete = () => store.CompleteAsync(Tenant, Key, claim.Token, invalid, default);
+            await complete.Should().ThrowAsync<ArgumentException>();
+        }
+        (await store.CompleteAsync(Tenant, Key, claim.Token, valid, default)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Completed_lookup_is_detached_and_does_not_extend_retention_or_create_a_claim()
     {
         var (store, clock) = NewStore();

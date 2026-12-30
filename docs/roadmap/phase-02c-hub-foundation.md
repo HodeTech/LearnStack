@@ -1,10 +1,11 @@
 # Phase 02c: Hub Integration — LearnStack side
 
-> **Status (2026-12-29).** LearnStack integration awaits the
+> **Status (2026-12-30).** LearnStack integration awaits the
 > [billing or plan-enforcement trigger](#goal). The
-> [delivery log](phase-02c-delivery-log.md#status-archive) preserves earlier
-> summaries. The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md#packets)
-> owns Hub packet status.
+> [delivery log](phase-02c-delivery-log.md#status-archive) records the transfer
+> of packet ownership. The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md#packets)
+> owns the linked packet plans and their status. This phase has no local
+> packet delivery entries yet.
 >
 > | Packet | Work | LearnStack state |
 > |---|---|---|
@@ -12,7 +13,7 @@
 > | [P02c-1](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-1-hub-domain-core.md) | Domain core | Hub only |
 > | [P02c-2](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-2-internal-api-and-contract.md) | Hub API and client | Hub only |
 > | [P02c-3](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-3-learnstack-integration.md) | Coordinated integration | Awaiting trigger |
-> | [P02c-4](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-4-operator-portal.md) | Operator portal | Awaiting coordinated realm roles, MFA flow and operator read |
+> | [P02c-4](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-4-operator-portal.md) | Operator portal | Development realm roles and MFA flow present. Awaiting the operator read and joint verification |
 > | [P02c-5](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-5-custom-domain-lifecycle.md) | Custom-domain lifecycle | Awaiting coordinated consumer, handler and projection writes |
 > | [P02c-6](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-6-license-key.md) | Licence verification | Awaiting trigger |
 > | [P02c-7](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/p02c-7-exit-gate.md) | Joint exit evidence | Awaiting integration |
@@ -69,7 +70,7 @@ Decisions this phase implements:
   the projection contract and the grace window.
 - [ADR-0045 The Entitlement and Feature-Flag Socket](../decisions/0045-entitlement-and-feature-flag-socket.md)
   — the port this phase implements, declared and defaulted in Packet 9, and the
-  limit-enforcement path this phase owns.
+  [soft-limit reporting](#limit-enforcement) this phase owns.
 - [ADR-0020 Triple Deployment + Hybrid License](../decisions/0020-triple-deployment-hybrid-license.md)
   — the three `IEntitlementProvider` implementations.
 - [ADR-0022 Custom Domain + TLS](../decisions/0022-custom-domain-tls.md), as amended by
@@ -223,7 +224,7 @@ the allowance — and every `LimitKey` declares its `LimitEnforcement` (`Soft` |
 It shipped no gate. The first hard authoring gate is the
 [approved content-type quota](phase-04-cms-media-pages.md#content-type-quota-accounting),
 which uses the existing `403 limit_exceeded` mapping. Soft-limit reporting
-lands here under [ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md).
+lands here under [ADR-0045 Amendment 7](../decisions/0045-entitlement-and-feature-flag-socket.md#amendment-7--enforcement-ownership-2026-12-30).
 
 - **Hard** — when current usage reaches the limit the consumer refuses
   with `403` and Problem Details carrying `code=limit_exceeded`. The shared
@@ -425,9 +426,9 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
 - `HubEntitlementProvider` implementing the ADR-0034 read path, with cold-start fallback
   and per-key-class fail-open / fail-closed policy resolved from the key registry.
 - `IUsageReporter` adapter dispatching through the outbox.
-- The limit-enforcement path: the `403 limit_exceeded` refusal for a `Hard` limit key
-  and the `usage.alert.soft_limit_reached` signal through `IUsageReporter` for a `Soft`
-  one, each gate shipping with the feature it gates.
+- `usage.alert.soft_limit_reached` through `IUsageReporter` and
+  `POST /api/v1/usage/report`. Consumers own their hard gates and tests
+  against the existing `403 limit_exceeded` mapping.
 - `IEntitlementAdminQuery`, the cross-tenant operator read, landing with the operator
   surface that needs it — the operator portal, tracked as the Hub repository's `P02c-4`,
   so it arrives with that packet and not before
@@ -471,8 +472,7 @@ repository, against the Hub schema. Its LearnStack-side counterpart is this list
   read-only — every feature `false`, every limit `0`, writes refused with
   `license.expired_read_only` and reads served — as
   [ADR-0021](../decisions/0021-feature-based-entitlement.md) decides, whatever a key's class.
-- An operation gated by a `Hard` limit key is refused with `403 limit_exceeded` once
-  usage reaches the limit; an operation gated by a `Soft` one succeeds and produces a
+- A consumer's soft-limit signal reaches the Hub as a
   `usage.alert.soft_limit_reached` report.
 - A projection push carrying a `generation` **older** than the stored one leaves every
   column unchanged and reports `IgnoredAsStale`; one carrying the stored generation

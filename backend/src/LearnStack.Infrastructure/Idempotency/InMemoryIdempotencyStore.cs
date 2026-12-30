@@ -186,6 +186,9 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     {
         Guard(tenantId, key);
 
+        // Component hosts must reject the same unrepresentable envelopes as the durable store.
+        if (response is not null) PostgresIdempotencyResponse.Validate(response);
+
         // Fenced. An attempt that overran the claim timeout no longer owns the
         // key, and writing its response here would overwrite the record of the
         // attempt that replaced it — the newer answer replaced by the older one,

@@ -189,15 +189,18 @@ public sealed class AuditExecutionCoordinator(
             // Only the outermost frame used to keep an outcome at all, in a local, so an
             // inner refusal an outer handler absorbed was written by the owner as success
             // (ADR-0044 Amendment 6 § 3).
-            capture.CloseFrame(result);
-
             // Only the OUTERMOST frame reconciles and clears. A joiner that cleared would
             // erase the outer request's intents and every snapshot before the owner had
             // committed (ADR-0033 Amendment 2 § 2).
-            if (outermost)
+            if (!outermost)
+            {
+                capture.CloseFrame(result);
+            }
+            else
             {
                 try
                 {
+                    capture.CloseFrame(result);
                     await ReconcileAsync().ConfigureAwait(false);
                 }
                 finally

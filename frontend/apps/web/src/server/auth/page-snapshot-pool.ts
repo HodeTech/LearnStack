@@ -257,6 +257,19 @@ export function createPageSnapshotPool() {
             // required fields, consent evidence or individual history items.
             if (full.outcome.kind !== 'ready') return;
             const view = full.outcome.view;
+            // The member's requests are optional and have their own Studio
+            // directory. Preserve the member's form and report the list as unavailable.
+            if (view.kind === 'member' && view.dataRequests?.items)
+              return {
+                ...full,
+                outcome: {
+                  kind: 'ready',
+                  view: {
+                    ...view,
+                    dataRequests: { ...view.dataRequests, items: null, complete: false },
+                  },
+                },
+              };
             if (view.kind !== 'profile' || !view.customFields || !view.consents) return;
             return {
               ...full,

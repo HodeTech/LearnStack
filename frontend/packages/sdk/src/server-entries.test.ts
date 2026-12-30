@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { build } from 'vite';
 import { expect, it } from 'vitest';
 
@@ -11,6 +13,7 @@ it.each(Object.entries(manifest.exports))(
     // Resolve the real browser condition outside Vitest's native marker alias.
     // A cold SDK test has no managed dist, so compile each matching source in memory.
     const result = await build({
+      root: fileURLToPath(new URL('../', import.meta.url)),
       configFile: false,
       logLevel: 'error',
       build: {

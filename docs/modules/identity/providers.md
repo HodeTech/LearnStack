@@ -225,7 +225,8 @@ only deployment egress policy bounds them (Phase 11).
 [ADR-0107 § 7](../../decisions/0107-data-request-fulfillment-and-account-closure.md)
 decides this boundary: the last effect of a global account closure deletes the person's
 identity-provider account. The [runbook](../../runbooks/account-removal-client.md) owns
-provisioning, rotation and leak response.
+provisioning, rotation and leak response. The [development preflight](../../runbooks/account-removal-client.md#provision-it)
+enforces a tighter secret length than the adapter.
 
 | Boundary | Contract |
 |---|---|

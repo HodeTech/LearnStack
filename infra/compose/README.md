@@ -12,11 +12,13 @@ Use Docker Compose 2.24.4 or newer for inline service configurations and the
 e2e volume overrides. Run `make dev` from the repository root. On first run it
 creates a private `.env` from [the template](../../.env.example), including
 [local API keys and invitation settings](../../docs/modules/identity/providers.md#configuration-surface-and-source-bindings).
-Before starting Keycloak with an existing file,
-prepare `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
+Every Compose invocation requires `KEYCLOAK_DEMO_PASSWORD`,
+`KEYCLOAK_HUB_DEMO_PASSWORD`, `KEYCLOAK_API_CLIENT_SECRET` and the three
+reconciled client secrets `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
 `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` in that
-selected private source; Compose refuses a missing value instead of importing a
-published fallback. The federation secret is the
+selected private source. First setup fills the blank credential fields.
+Retain the values used at import on older installations. Compose refuses
+missing values. The federation secret is the
 [confined federation admin client](../keycloak/README.md#federation-administration-client)'s
 (ADR-0099); the API reads the same value as `Federation__ClientSecret`. The account
 removal secret is the
@@ -162,7 +164,11 @@ refusals and current qualification status; a database wipe is not an upgrade.
 
 Compose supplies LiveKit's key map and mounts the `coturn-local` configuration
 at `/etc/turnserver.conf`. [Media setup](../livekit/README.md) covers credentials,
-peer restrictions and Phase 08c integration.
+peer restrictions and Phase 08c integration. Run
+`python3 scripts/check-compose.py --relay` to verify the published ports and
+an actual IPv4 transfer using two TURN allocations. The test uses a disposable
+internal Docker network on `192.0.2.0/28` with synthetic credentials.
+The service health check verifies STUN readiness only.
 
 ### Eventing + secrets + Dapr sidecar + gateway (Phase 01 packet 6) — profile `gated`
 

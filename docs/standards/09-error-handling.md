@@ -169,9 +169,8 @@ that map exists to prevent.
   `AuditWriteFailedException : InfrastructureException` carrying the `Error`, and
   `HttpStatusMap.For(Exception)`'s existing `LearnStackException known =>
   For(known.Error)` branch maps it — `AuditLogBehavior`'s catch-and-rethrow contract
-  is untouched. [Status Codes](04-api-design.md#status-codes) requires a bounded
-  `Retry-After` where the surface has a truthful hint. On the two API paths
-  below an explicit delta/date value is preserved. Missing or empty values
+  is untouched. For the [503 hint](04-api-design.md#status-codes) on both
+  API paths below, preserve an explicit delta/date value. Missing or empty values
   default to `Retry-After: 30`, the provider circuit breaker's default
   break duration. `RetryAfter.Apply` supplies that default where
   the **status** is decided, on both Problem Details paths — `LearnStackExceptionHandler`
@@ -262,8 +261,9 @@ Responsibilities of the handler:
   full W3C traceparent (`Activity.Current.Id`, the
   `00-<trace>-<span>-<flags>` string) — not the bare 32-hex trace id — so the
   Problem Details body, the captured Sentry/LocalFile context, and
-  `ITenantContext.CorrelationId` all carry the same handle. Falls back to
-  `HttpContext.TraceIdentifier` when no `Activity` is current.
+  `ITenantContext.CorrelationId` all carry the same handle.
+  `CorrelationHeaderMiddleware.Resolve` captures the request handle once
+  and generates a W3C traceparent if the active ID is missing or invalid.
 - Call `Activity.Current.RecordException(ex) + SetStatus(Error, ...)` so
   Tempo sees the failure.
 - Dispatch to `IErrorTrackingProvider.CaptureAsync` **only when**
@@ -343,16 +343,17 @@ Rules:
   it is not an arbitrary UI lookup instruction. The legacy
   `detail` field is omitted — backend never returns raw English.
 - `instance` is the request path.
-- `correlationId` is the full W3C traceparent (`Activity.Current.Id`),
-  which embeds the trace id; falls back to the request id when no trace is
-  active.
+- `correlationId` is the request's full W3C traceparent, matching
+  `X-Correlation-Id` even when the middleware generated the handle.
 - `errors` is field-level detail, each entry a `LocalizedMessage` payload
   (`key` + optional `params`), using the same backend-message contract as the
   top-level one. The frontend feature owns any supported field-message resources.
 
 ## Validation Errors
 
-- FluentValidation produces field-level errors.
+- For each FluentValidation field failure, `ValidationBehavior` selects a
+  valid localization key from `ErrorCode`, then `ErrorMessage`, falling
+  back to `lockey_validation_failed`. Raw rule names and prose stay private.
 - Always include all failures, not just the first one.
 - Field names match the request shape (`camelCase`).
 - Messages are localizable because they travel as keys: `messageKey` and each `errors`
@@ -536,7 +537,8 @@ rounds and focused fix verification.
   4xx, `false` for 5xx). The L1 handler uses this flag to decide whether to
   Sentry-capture (5xx) or not (4xx).
 - Don't leak provider names to end users (`detail: "Recording could not be started. Please try again."` not `"LiveKit returned 503"`).
-- Capture provider raw response to logs (with redaction) for debugging.
+- Use the adapter's permitted diagnostic fields. Keep raw provider response
+  bodies and credentials out of logs.
 
 ### Provider Resilience — Polly v8 ResiliencePipeline
 
@@ -653,6 +655,10 @@ subscriptions and implements the shared initializer/Seeder handoff.
   broadcast; operator recovery routes and producer reset/fencing are Phase 03.
 
 ## Webhooks
+
+Apply these requirements when adding an inbound handler. The current
+API exposes no inbound webhook. Phase 11 verifies idempotent handling
+under the [resilience plan](../roadmap/phase-11-production-hardening.md).
 
 - Inbound webhook handlers return **200** on duplicate (idempotent).
 - Signature verification failure → **401** `unauthorized`.

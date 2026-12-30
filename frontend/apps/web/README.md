@@ -231,8 +231,9 @@ invitation sender does not qualify a real new-user verification journey.
 [`src/lib/customization/`](src/lib/customization/) resolves a built-in descriptor
 with `resolveRendererKey({ key, schemaVersion })`. All current primitive and
 composite keys support version 1. The result identifies the key and version or
-reports `unknown-key` or `unknown-version`. These outcomes select
-`UnknownBlock` and `UnknownVersionBlock` respectively under
+reports `unknown-key` or `unknown-version`. The
+[Phase 04 CMS](../../../docs/roadmap/phase-04-cms-media-pages.md) renderer
+owns the two fallback components specified in
 [ADR-0013](../../../docs/decisions/0013-page-block-schema-versioning.md).
 A tenant's own block key and version must be resolved separately before
 choosing the built-in descriptor. Tenant-specific names such as

@@ -35,16 +35,19 @@ internal static class CustomFieldResponseProjection
     // ADR-0095 permits 40 disclosed revisions and 50 locales each. Authoring already
     // bounds the notices, but their optional derived maps can add another 2,000 hashes.
     // Reserve 16 KiB of the response for those maps and never send a partial map.
+    private const int NoticeMapBudgetBytes = 16 * 1024;
+    private const int DigestHexLength = System.Security.Cryptography.SHA256.HashSizeInBytes * 2;
+
     private static bool IncludeNoticeHashes(MembershipCustomFieldsDto data)
     {
-        var remaining = 16 * 1024;
+        var remaining = NoticeMapBudgetBytes;
         foreach (var field in data.Fields)
         {
             if (field.Definition.Notices is not { } notices) continue;
-            remaining -= 2; // Object delimiters. Locale keys are admitted ASCII tags.
+            if ((remaining -= 2) < 0) return false; // Object delimiters. Locale keys are admitted ASCII tags.
             foreach (var key in notices.Keys)
             {
-                remaining -= key.Length + 64 + 6; // Four quotes, colon and possible comma.
+                remaining -= key.Length + DigestHexLength + 6; // Four quotes, colon and possible comma.
                 if (remaining < 0) return false;
             }
         }

@@ -83,13 +83,13 @@ cd learnstack
 make install              # creates a missing .env, enables hooks and restores tools and packages
 ```
 
-The private file starts with the Development client defaults and loopback
-Mailpit. On creation the generator supplies a paired account removal
-credential, a separate audit witness key and independent export and invitation
-encryption rings. Retain each key for the lifetime of its data. For existing
-files, compare the template names and follow the [provider setup](../../../docs/modules/identity/providers.md)
-to add any missing rings. Check existing web and federation client credentials
-against the realm before startup. Both federation secret names must agree.
+The private file configures loopback Mailpit. On creation the generator
+supplies separate demo passwords, the API client secret, a paired account
+removal credential, a separate audit witness key and independent export and
+invitation encryption rings. Retain each key for the lifetime of its data.
+For existing files, compare the template names and follow the [provider setup](../../../docs/modules/identity/providers.md)
+to add any missing rings. Match the private demo and client credentials
+to the existing realm before startup. Both federation secret names must agree.
 
 Use the guarded installer for frontend restoration; raw `pnpm install` refuses
 before dependency mutation. Follow the [framework maintenance guide](../../../frontend/framework/next-response-cleanup/README.md)
@@ -129,15 +129,16 @@ make seed
 ```
 
 P02d-5 Step 1 supplies the paired loopback launcher. Follow
-[README Quickstart](../../../README.md#3-prepare-local-https-and-start-the-applications)
-for `make public-env`, explicit mkcert trust/leaf creation and manual hosts aliases.
+[local HTTPS setup](../../../README.md#2-set-up-local-https)
+for explicit mkcert trust/leaf creation and manual hosts aliases. Use
+`make public-env` to prepare the shared hop secret.
 Then run `make public-api` and `make public-web` in separate terminals. The API
 helper loads application/dispatcher database credentials and the paired hop
 network/secret;
 the web launcher captures native socket provenance before Next. Neither script
 shell-evaluates `.env`, edits hosts or installs trust. The optional web projection
 must match the root private source. README Quickstart owns the
-[closed local demo database grammar](../../../README.md#3-prepare-local-https-and-start-the-applications)
+[closed local demo database grammar](../../../README.md#3-start-and-explore-the-demo)
 and its supported field aliases; it does not promise general Npgsql parsing.
 
 **Native entry configuration.**

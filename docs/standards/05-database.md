@@ -643,7 +643,9 @@ Host resolution precedes tenant selection. Killswitches have no tenant owner
 The Identity platform group in
 [`SchemaTableClasses`](../../backend/tests/LearnStack.Tests.Integration/Database/SchemaTableClasses.cs)
 covers the singleton deployment authority, its owner-only creation capacity
-and closure finalization receipts. The last have no app grant or RLS policy.
+and closure finalization receipts. `identity_creation_capacity` forces RLS
+with `identity_creation_capacity_owner` restricted to `learnstack_migration`
+and no runtime grants. Closure finalization receipts have no app grant or RLS policy.
 Only the platform role receives runtime SELECT and INSERT for Finalize
 ([account closure](#account-closure-storage)). The
 [provider ingress relations](#identity-owned-relation-and-grant-classes)
@@ -1225,12 +1227,11 @@ Five things the matrix cannot express, and one it must not be asked to:
   omission. Packet 9 creates the table and both runtime roles hold `SELECT`, so the only
   role that can insert a row is the owner and the table is empty until a tenant authors
   one. The editor that authors it lands with the Studio tenant-settings screens in
-  [Phase 06](../roadmap/phase-06-renderer-admin-studio.md), gated by an audit permission
-  from the registry [ADR-0044](../decisions/0044-audit-write-path.md) places in
-  [Phase 03](../roadmap/phase-03-identity-admin.md). `INSERT, UPDATE, DELETE` for
-  `learnstack_app` lands in that phase's migration, beside the command that needs it —
-  not ahead of it. Packet 9's own test for the override branch seeds the row as the
-  migration role.
+  [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) with the
+  [audit permissions](../modules/audit/permissions.md) registered on the shared
+  Phase 03 registry. The Phase 06 migration grants `INSERT, UPDATE, DELETE`
+  to `learnstack_app` alongside the corresponding commands. Packet 9's
+  override test seeds the row as the migration role.
 
 #### How `EnterPlatformAdminScope(reason)` reaches `learnstack_platform`
 

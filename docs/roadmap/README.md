@@ -159,6 +159,9 @@ the Hub repository for the rest:
 
 ## Phase Dependency Map
 
+The [execution order](#execution-order-after-phase-03) and
+[continuing tracks](#continuing-tracks) describe the two diagrams in text.
+
 ### Marketplace pilot
 
 The delivered foundation runs **00 → 01 → 02a → 02d → 02b → 03**.

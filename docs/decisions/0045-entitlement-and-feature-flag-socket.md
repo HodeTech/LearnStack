@@ -646,6 +646,17 @@ application role reads this table, and a ticket never appears in a row a tenant'
 connection can reach. The writer leaves `reason` NULL and the ticket is on the sentinel
 audit rows. Section 5's table definition is unchanged.
 
+## Amendment 7 — Enforcement ownership (2026-12-30)
+
+Read § 6's schedule with Amendment 2. Every consumer owns its hard gate
+and tests when it first uses a limit. The shared [HTTP status map](../../backend/src/LearnStack.Api/Common/HttpStatusMap.cs)
+already maps `limit_exceeded` to 403. A gate such as the
+[Phase 04 content-type quota](../roadmap/phase-04-cms-media-pages.md#content-type-quota-accounting)
+can therefore ship independently of the Hub adapter.
+[Phase 02c](../roadmap/phase-02c-hub-foundation.md#limit-enforcement) owns
+`IUsageReporter` and `usage.alert.soft_limit_reached` delivery through
+`POST /api/v1/usage/report`. The Decision is unchanged.
+
 ## References
 
 - [ADR-0021 Feature-Based Entitlement Model](0021-feature-based-entitlement.md)

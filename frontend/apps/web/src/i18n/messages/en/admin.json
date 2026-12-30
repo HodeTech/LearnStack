@@ -381,7 +381,7 @@
     "advanced": "Advanced finite schema editor",
     "advanced_hint": "Only the supported finite profile is accepted. Labels are literal text, never HTML.",
     "errors": "Check the field key, explicit category, labels, bounds and byte limits. No change has been submitted.",
-    "no_js_answers": "Answer groups and lists without JavaScript",
+    "no_js_answers": "Answer groups and lists",
     "no_js_answers_hint": "Choose how many list items to include, then complete only the first that many items. For an optional answer, choose Yes to include it or No to leave it out. Other list items and excluded optional answers are ignored. Nothing is saved until you submit.",
     "disabled_translations_hint": "This save includes only enabled institution languages. Disabled translations are not carried into the draft; published revisions keep their original translations. Enter the label and any sensitive-data notice in the current default language.",
     "default_locale": "Current default language",

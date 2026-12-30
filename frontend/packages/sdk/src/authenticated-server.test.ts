@@ -137,7 +137,9 @@ describe('exact authenticated AccountSite SDK', () => {
       },
       { highWaterMark: 0 },
     );
-    const pending = createAuthenticatedServerSdk(async () => new Response(stream)).getAccountSite({
+    const pending = createAuthenticatedServerSdk(
+      async () => new Response(stream, { headers: { 'Content-Type': 'application/json' } }),
+    ).getAccountSite({
       signal: controller.signal,
     });
     await reached.promise;
@@ -151,13 +153,14 @@ describe('exact authenticated AccountSite SDK', () => {
     async (outcome) => {
       const received =
         outcome === 'malformed JSON'
-          ? new Response('{')
+          ? new Response('{', { headers: { 'Content-Type': 'application/json' } })
           : new Response(
               new ReadableStream({
                 start(controller) {
                   controller.error(new Error('private-body-canary'));
                 },
               }),
+              { headers: { 'Content-Type': 'application/json' } },
             );
       expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual(
         outcome === 'malformed JSON'

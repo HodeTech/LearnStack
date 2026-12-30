@@ -43,7 +43,7 @@ this skill already runs — don't load it separately.
 - A `code-review` / `standards-check` is being requested. Different skills.
 - One-line typo fixes or comment edits.
 - Follow-up turns in a task you already scoped.
-- Operations against `docs/analysis/` (gitignored scratchpad — different rules).
+- Operations against the private research directory (gitignored scratchpad — different rules).
 
 ## Inputs
 
@@ -180,7 +180,7 @@ Ask for confirmation when the plan touches:
 
 - **Skipping the roadmap check.** Phase 06 work in a Phase 04 branch creates
   cascading conflicts.
-- **Treating `docs/analysis/` as authoritative.** It is gitignored research; never
+- **Treating the private research directory as authoritative.** It is gitignored research; never
   reference its paths from committed files.
 - **Picking a skill on the description alone.** Read the SKILL.md's
   "When not to use" section too — many tasks look similar.

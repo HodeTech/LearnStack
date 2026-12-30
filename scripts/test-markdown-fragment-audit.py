@@ -41,6 +41,11 @@ class SlugTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(expected, audit.slug(text))
 
+    def test_multiline_setext_titles_use_the_entire_paragraph(self):
+        self.assertEqual({'first-second', 'first-second-1'}, audit.anchors(
+            'Unrelated prose\n\nFirst\nsecond\n====\n\nFirst second\n---\n'))
+        self.assertEqual(set(), audit.anchors('> quoted\n---\n\n* list\n===\n'))
+
     def test_duplicates_are_numbered_in_order_and_fences_are_not_headings(self):
         found = audit.anchors('# A\n## Step 1 review round 1\n```\n## Step 1 review round 1\n```\n'
                               '### Step 1 review round 1\n<a id="kept"></a>\n')

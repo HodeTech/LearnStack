@@ -48,6 +48,46 @@ const administered = '/api/v1/identity/data-requests';
 // 256 UUIDs, 32 artifact truncations and the full retained-count vocabulary.
 const maximumReceiptPageBody = 2 * 1024 * 1024;
 
+const page = (
+  path: string,
+  options: AdministrationPageOptions | undefined,
+  limit: number,
+  cursor: number,
+  group?: string,
+) => {
+  if (
+    (group !== undefined && !dataRequestGroup(group)) ||
+    (options?.cursor !== undefined &&
+      (!text(options.cursor, cursor) || !/^[\x21-\x7e]+$/.test(options.cursor))) ||
+    (options?.limit !== undefined &&
+      (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > limit))
+  )
+    return undefined;
+  const query = new URLSearchParams();
+  if (group !== undefined) query.set('group', group);
+  if (options?.cursor !== undefined) query.set('cursor', options.cursor);
+  if (options?.limit !== undefined) query.set('limit', String(options.limit));
+  return path + (query.size ? '?' + query.toString() : '');
+};
+
+/** Match exactly the two live list URLs produced by page(), including query order and escaping. */
+export function receiptPageResponseLimit(path: string): number | undefined {
+  const queryAt = path.indexOf('?');
+  const resource = queryAt < 0 ? path : path.slice(0, queryAt);
+  if (resource !== own && resource !== administered) return;
+  const query = new URLSearchParams(queryAt < 0 ? '' : path.slice(queryAt + 1));
+  const canonical = page(
+    resource,
+    {
+      cursor: query.get('cursor') ?? undefined,
+      limit: query.has('limit') ? Number(query.get('limit')) : undefined,
+    },
+    100,
+    1024,
+  );
+  return canonical === path ? maximumReceiptPageBody : undefined;
+}
+
 type Plan = Readonly<{
   path: string | undefined;
   method: 'GET' | 'POST';
@@ -110,7 +150,7 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
     const result = await readJsonResponse(response, expected, signal, {
-      successBytes: plan.bodyLimit,
+      successBytes: plan.method === 'GET' ? receiptPageResponseLimit(plan.path) : plan.bodyLimit,
       clearChunks: true,
     });
     if (signal?.aborted) return { kind: 'cancelled' };
@@ -148,27 +188,6 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       replayed: replayed === 'true',
     };
   }
-  const page = (
-    path: string,
-    options: AdministrationPageOptions | undefined,
-    limit: number,
-    cursor: number,
-    group?: string,
-  ) => {
-    if (
-      (group !== undefined && !dataRequestGroup(group)) ||
-      (options?.cursor !== undefined &&
-        (!text(options.cursor, cursor) || !/^[\x21-\x7e]+$/.test(options.cursor))) ||
-      (options?.limit !== undefined &&
-        (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > limit))
-    )
-      return undefined;
-    const query = new URLSearchParams();
-    if (group !== undefined) query.set('group', group);
-    if (options?.cursor !== undefined) query.set('cursor', options.cursor);
-    if (options?.limit !== undefined) query.set('limit', String(options.limit));
-    return path + (query.size ? '?' + query.toString() : '');
-  };
   const resource = (id: string, suffix = '', base = own) =>
     identifier(id) ? base + '/' + id + suffix : undefined;
   const grouped = (group: DataRequestGroup, action: string) =>
@@ -269,9 +288,8 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
           path: page(own, options, 100, 1024),
           method: 'GET',
           etag: 'none',
-          bodyLimit: maximumReceiptPageBody,
         },
-        (value) => ownDataRequestPage(value, 100),
+        (value) => ownDataRequestPage(value, options?.limit ?? 100),
         200,
         options,
       ),
@@ -409,9 +427,8 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
           path: page(administered, options, 100, 1024),
           method: 'GET',
           etag: 'none',
-          bodyLimit: maximumReceiptPageBody,
         },
-        (value) => subjectDataRequestPage(value, 100),
+        (value) => subjectDataRequestPage(value, options?.limit ?? 100),
         200,
         options,
       ),

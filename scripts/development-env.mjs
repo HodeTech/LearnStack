@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 function encryptionRing() {
@@ -12,6 +12,9 @@ export function developmentEnvironment(template) {
   const removal = randomBytes(32).toString('base64url');
   let source = template;
   for (const [key, secret] of [
+    ['KEYCLOAK_DEMO_PASSWORD', randomBytes(32).toString('base64url')],
+    ['KEYCLOAK_HUB_DEMO_PASSWORD', randomBytes(32).toString('base64url')],
+    ['KEYCLOAK_API_CLIENT_SECRET', randomBytes(32).toString('base64url')],
     ['KEYCLOAK_ACCOUNT_REMOVAL_SECRET', removal],
     ['AccountRemoval__ClientSecret', removal],
     ['DataExport__AuditWitnessKey', randomBytes(32).toString('base64')],
@@ -31,10 +34,23 @@ export function createDevelopmentEnvironment(file, template, preflight) {
   if (existsSync(file)) return;
   const source = developmentEnvironment(readFileSync(template, 'utf8'));
   preflight?.(source);
+  publishDevelopmentEnvironment(file, source);
+}
+
+// Stage on the same filesystem. The destination appears complete in one
+// no-clobber operation, even if another launcher finishes setup first.
+export function publishDevelopmentEnvironment(file, source) {
+  const directory = mkdtempSync(join(dirname(file), '.env.setup-'));
+  const candidate = join(directory, 'candidate');
   try {
-    writeFileSync(file, source, { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
+    writeFileSync(candidate, source, { flag: 'wx', mode: 0o600 });
+    try {
+      linkSync(candidate, file);
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 

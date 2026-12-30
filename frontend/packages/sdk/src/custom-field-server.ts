@@ -313,7 +313,14 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
                 definitionVersion: String(definitionVersion),
               })
           : undefined,
-        (value) => fields(value, ['consent']) && (value.consent === null || consent(value.consent)),
+        (value) =>
+          fields(value, ['consent']) &&
+          (value.consent === null ||
+            (consent(value.consent) &&
+              object(value.consent) &&
+              value.consent.membershipId === membershipId &&
+              value.consent.definitionId === definitionId &&
+              value.consent.definitionVersion === definitionVersion)),
         options,
       ),
     listOwnConsentScopes: (options?: AdministrationPageOptions) =>
@@ -327,7 +334,11 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
         identifier(membershipId)
           ? page(consents + '/own/history', options, { membershipId })
           : undefined,
-        (value) => customPage(value, consent),
+        (value) =>
+          customPage(
+            value,
+            (item) => consent(item) && object(item) && item.membershipId === membershipId,
+          ),
         options,
       ),
     grantOwnFieldConsent: (body: ConsentGrant, write: AdministrationCreateOptions) =>

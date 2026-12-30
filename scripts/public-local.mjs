@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireApiCustody } from './demo-database.mjs';
 import { publicApiEnvironment, validAccountRemovalSecret } from './public-runtime.mjs';
 
 import {
@@ -53,7 +54,10 @@ try {
       if (Buffer.byteLength(source) > maximumBytes) throw new Error();
       const values = parseLocalEnvironment(source);
       const accountRemoval = values.AccountRemoval__ClientSecret;
-      if (accountRemoval !== undefined && accountRemoval !== '' && !validAccountRemovalSecret(accountRemoval))
+      if (accountRemoval !== undefined && accountRemoval !== '' &&
+          (!validAccountRemovalSecret(accountRemoval) ||
+            (values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET !== undefined &&
+              accountRemoval !== values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)))
         throw new Error();
       const defaults = {
         LEARNSTACK_PUBLIC_API_ORIGIN: 'http://127.0.0.1:5080',
@@ -90,6 +94,7 @@ try {
     console.warn('Private renderer configuration prepared; TLS and hosts remain manual.');
   } else if (operation === 'api') {
     const values = loadLocalEnvironment(root, process.env, { apiAuthentication: true });
+    requireApiCustody(values);
     const configuration = publicServerConfiguration(values, root);
     if (!values.ConnectionStrings__Default) throw new Error();
     const environment = publicApiEnvironment(values, configuration);

@@ -1,14 +1,10 @@
 ---
 name: add-feature-key
 description: >
-  Add a typed `FeatureKey` or `LimitKey` to the LearnStack registry and wire reads
-  through `IFeatureFlags` / `useFeatureFlag` (FE). USE FOR: introducing a new
-  plan-projected feature (`FeatureKeys.NewCapability`), a new numeric limit
-  (`LimitKeys.MaxX`), a new killswitch (`KillswitchKeys.X`), or a tenant-flag-level
-  rollout / opt-in. Includes the Hub plan-editor update and the entitlement
-  invalidation event. DO NOT USE FOR: per-request toggling (forbidden), branching
-  on unrelated flags inside one function (refactor instead), or domain-flavoured
-  keys (forbidden).
+  Extend the typed backend feature, limit or killswitch registry and read
+  through IFeatureFlags. Use for feature availability, allowances and rollout
+  controls. Plan any Phase 06 UI separately. Avoid tenant-specific keys and
+  per-request toggling.
 ---
 
 # Adding a feature key / limit key
@@ -73,14 +69,14 @@ from the string
 | Default | Yes | The catalogue default when the key is absent from the projection. For a `LimitKey`: `-1` unlimited, `0` denied, `> 0` the allowance. Killswitch default is `true`. |
 | Failure posture | Feature only | `DegradedPosture.FailClosed` or `DegradedPosture.FailOpenToLastKnown`, per [26-hybrid-license-model.md § Failure policy by key class](../../../docs/architecture/26-hybrid-license-model.md#failure-policy-by-key-class). Lives in the registry, never at the call site ([ADR-0034](../../../docs/decisions/0034-hub-contract-surface-invariant.md)). A killswitch declares none — a failed read already resolves to its default, `true`. |
 | Killswitch | Feature only | The `KillswitchKeys` entry that can override this key, or none. Declared on the descriptor, never derived from the key string. |
-| Limit enforcement | Limit only | `Soft` (banner + `usage.alert.soft_limit_reached`) or `Hard` (403 ProblemDetails). Declared here in Packet 9; **enforced** from Phase 02c. |
+| Limit enforcement | Limit only | `Soft` (banner + `usage.alert.soft_limit_reached`) or `Hard` (403 ProblemDetails). Each consumer owns its hard gate and tests. Phase 02c owns soft-limit reporting. |
 | Affected modules | Yes | Where the key is read. |
 
 ## Workflow
 
 ### Step 1: Pick the key
 
-A `FeatureKey` is `{scope}.{feature}.{name}`, with no `.enabled` suffix (every
+A `FeatureKey` uses the agreed dotted name with no `.enabled` suffix (every
 `FeatureKey` is implicitly boolean). **A `LimitKey` is not free-form: its vocabulary
 belongs to the Hub**, under a `limits.` prefix
 ([ADR-0045 Amendment 1 § 1](../../../docs/decisions/0045-entitlement-and-feature-flag-socket.md#amendment-1--what-the-other-repository-already-shipped-2026-09-08),
@@ -261,15 +257,9 @@ limit allows the operation. [Phase 02c](../../../docs/roadmap/phase-02c-hub-foun
 owns the `usage.alert.soft_limit_reached` signal through `IUsageReporter`
 and `POST /api/v1/usage/report`.
 
-The Phase 06 UI could consume these keys as follows. The current
-[SDK](../../../frontend/packages/sdk/package.json) exports neither hook.
-
-```tsx
-const recordingEnabled = useFeatureFlag(FeatureKeys.ClassroomRecording);
-const { current, limit, soft } = useLimit(LimitKeys.ClassroomMinutesPerMonth);
-```
-
-See [add-feature-gated-ui](../add-feature-gated-ui/SKILL.md) for hook usage.
+See [add-feature-gated-ui](../add-feature-gated-ui/SKILL.md) for Phase 06
+planning. The current [SDK](../../../frontend/packages/sdk/package.json)
+exports no entitlement hooks.
 
 ### Step 4: Hub-side plan editor (if PlanProjected)
 
@@ -293,7 +283,7 @@ first, then mirror the string verbatim.
 
 ### Step 5: Refresh and eager invalidation
 
-A push arrives on `PUT /api/internal/tenants/{id}/entitlements` and reaches
+The Phase 02c contract routes `PUT /api/internal/tenants/{id}/entitlements` to
 `IEntitlementProvider.RefreshAsync(EntitlementProjection)`, which is
 **generation-guarded inside the write statement** (`… WHERE
 platform_entitlement_cache.generation <= @generation`, never a read-then-write) and
@@ -310,8 +300,9 @@ and leave a paid tenant reading as unentitled — reported as success. Replay at
 generation rewrites the same bytes, because the Hub is the single writer and increments
 once per recompute.
 
-Invalidation rides `IEventBus` — `InProcessEventBus` today, the Dapr/Kafka adapter on its
-[ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md) trigger. The
+Phase 11 adds Dapr/Kafka eager invalidation on its
+[ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md) trigger.
+See the [cache policy](../../../docs/architecture/24-learnstack-hub.md#cache-ttl). The
 provider that owns the projection is the only component that reads or writes
 `platform_entitlement_cache`; `HubEntitlementProvider` itself lands in
 [Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md), and until then
@@ -358,7 +349,7 @@ new command: declaring it in `KillswitchKeys.All` makes it flippable through the
 route. `tenancy.killswitch.toggle` keeps `(off-path)` in the Tenancy matrix permanently
 ([Audit Coverage § The join](../../../docs/standards/18-audit-coverage.md),
 [ADR-0044 Amendment 3](../../../docs/decisions/0044-audit-write-path.md#amendment-3--what-the-join-binds-to-and-the-types-the-ports-carry-2026-09-08)).
-Every gated read honours a flipped switch.
+The overlay applies a flipped switch only to features whose descriptors name it.
 
 So a killswitch key added from now on is flippable the day it is declared, and its entry
 in `docs/runbooks/killswitch.md` lands in the same change. The entry describes:

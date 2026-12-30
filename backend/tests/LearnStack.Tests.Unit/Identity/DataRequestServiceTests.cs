@@ -575,6 +575,54 @@ public sealed class DataRequestServiceTests
             "1:operation=mint,outcome=custody_failed");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task A_nonpositive_page_limit_is_refused_before_reading(int limit)
+    {
+        var harness = new Harness();
+        var caller = harness.Caller(Subject, DataRequestRole.Subject);
+        var result = await harness.Service.ListAsync(caller, "identity.data_request.list_own", null, limit, CancellationToken.None);
+        Code(result).Should().Be("validation_failed");
+        harness.Store.LastTake.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(101)]
+    [InlineData(int.MaxValue)]
+    public async Task An_oversized_page_clamps_before_the_extra_row_and_continues_after_the_last_visible_request(int limit)
+    {
+        var harness = new Harness();
+        for (var index = 0; index < 101; index++) harness.Completed();
+        var caller = harness.Caller(Subject, DataRequestRole.Subject);
+        var page = (await harness.Service.ListAsync(caller, "identity.data_request.list_own", null, limit, CancellationToken.None)).Value!;
+        harness.Store.LastTake.Should().Be(101);
+        page.Items.Should().HaveCount(100);
+        page.PageInfo.HasNext.Should().BeTrue();
+        page.PageInfo.NextCursor.Should().NotBeNullOrEmpty();
+        var tail = (await harness.Service.ListAsync(caller, "identity.data_request.list_own", page.PageInfo.NextCursor, limit, CancellationToken.None)).Value!;
+        tail.Items.Should().ContainSingle();
+        tail.PageInfo.HasNext.Should().BeFalse();
+        tail.PageInfo.NextCursor.Should().BeNull();
+        page.Items.Concat(tail.Items).Select(item => item.RequestId).Should().OnlyHaveUniqueItems().And.BeInDescendingOrder();
+    }
+
+    [Fact]
+    public async Task A_missing_membership_snapshot_refuses_the_administrator_but_is_expected_for_the_subject()
+    {
+        var harness = new Harness();
+        harness.Completed();
+        harness.Store.OmitSnapshot = true;
+        var admin = harness.Caller(Administrator, DataRequestRole.Administrator);
+        var refused = await harness.Service.ListAsync(admin, "identity.data_request.list", null, 1, CancellationToken.None);
+        Code(refused).Should().Be("dependency_unavailable");
+
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var personal = await harness.Service.ListAsync(subject, "identity.data_request.list_own", null, 1, CancellationToken.None);
+        personal.IsSuccess.Should().BeTrue();
+        personal.Value!.Items.Should().ContainSingle().Which.MembershipIds.Should().BeNull();
+    }
+
     [Fact]
     public async Task A_page_cursor_is_bound_to_its_operation_actor_and_group()
     {
@@ -1109,13 +1157,20 @@ public sealed class DataRequestServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<DataRequestReceiptRow>> ListAsync(UserId? subject, Guid? before, int take, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<DataRequestReceiptRow>>(Requests
+        public int? LastTake { get; private set; }
+        public bool OmitSnapshot { get; set; }
+
+        public Task<IReadOnlyList<DataRequestReceiptRow>> ListAsync(UserId? subject, Guid? before, int take, CancellationToken cancellationToken)
+        {
+            LastTake = take;
+            return Task.FromResult<IReadOnlyList<DataRequestReceiptRow>>(Requests
                 .Where(request => (subject is null ? request.Kind != DataRequestKind.Closure : request.SubjectUserId == subject)
                     && (before is null || request.Id.Value.CompareTo(before.Value) < 0))
                 .OrderByDescending(request => request.Id.Value).Take(take)
-                .Select(request => DataRequestReceiptRow.From(request) is var row && subject is null ? row : row with { MembershipSnapshotJson = null })
+                .Select(DataRequestReceiptRow.From)
+                .Select(row => subject is null && !OmitSnapshot ? row : row with { MembershipSnapshotJson = null })
                 .ToList());
+        }
 
         public Task<DataExportTicketCounts> CountAsync(DataExportArtifactId artifactId, string sessionBindingDigest,
             CancellationToken cancellationToken) =>

@@ -25,8 +25,9 @@ public sealed class GetPublicCoursesQueryHandler(
         if (request.Input.Cursor is { } raw && !PublicCursorCodec.TryCatalog(raw, scope, out after))
             return PublicEducationFailures.Invalid<PublicCourseCatalog>("cursor");
         PublicReadValidation.TryLimit(request.Input.Limit, out var limit);
-        var fetched = await store.ReadCatalogAsync(locale.Locale, after, request.Input.HeadOnly ? 1 : limit + 1, cancellationToken);
+        // The locale and cursor decide catalog eligibility. An empty catalog is still a successful response.
         if (request.Input.HeadOnly) return Result.Ok(new PublicCourseCatalog(locale.Locale, [], PageInfo.Forward(null)));
+        var fetched = await store.ReadCatalogAsync(locale.Locale, after, limit + 1, cancellationToken);
         var rows = fetched.Take(limit).ToArray();
         var items = await display.SummariesAsync(rows, locale, cancellationToken);
         var next = fetched.Count > limit && rows.Length != 0
@@ -50,7 +51,7 @@ public sealed class GetPublicCourseQueryHandler(
             ?? throw new TenantContextMissingException("Public Education reads require host provenance.");
         OutlineContinuation? after = null;
         if (request.Input.Cursor is { } raw
-            && (!PublicCursorCodec.TryOutline(raw, scope, row.Id, out after) || after!.Parent != row.Id))
+            && !PublicCursorCodec.TryOutline(raw, scope, row.Id, out after))
             return PublicEducationFailures.Invalid<PublicCourseDetail>("lessonCursor");
         if (request.Input.HeadOnly)
             return Result.Ok(new PublicCourseDetail(locale.Locale, PublicEducationDisplay.Summary(row), [], null));

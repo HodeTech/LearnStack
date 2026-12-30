@@ -178,7 +178,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**430 test methods run in
+**431 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -218,7 +218,7 @@ two fifths of its subject is the defect this section is about. It also refuses a
 test class that exists nowhere, because otherwise a renamed or deleted file drops its entries
 out of the subject instead of failing.
 
-**313 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
+**314 rules in this catalogue are Implemented, and 193 of them are in that assembly.**
 The other 121 are no less binding, and most could not live there. The table says where
 and why, and deliberately carries no per-row count: those are the numbers nothing
 recomputes, and the first version of this table claimed "three rules" for a suite
@@ -1770,7 +1770,7 @@ catalogue as the carrier of their status — so all three are Packet 10's.
   held by nothing but two comments drifts, and it drifts silently in both directions: a
   converter that stopped lowercasing writes rows every `INSERT` rejects with `23514`, on
   the write path whose whole job is that the record survives; a parse that stopped being
-  case-insensitive throws on **every** row the Phase 03 read API materialises; and an enum
+  case-insensitive throws on **every** row the planned Phase 06 read API materialises; and an enum
   member added without its `CHECK` is a value the code can produce and the column cannot
   hold.
 - **Source:** [ADR-0033 § 3](../decisions/0033-audit-durability-model.md);
@@ -2194,6 +2194,20 @@ diagnostic above row security, not the boundary, as its own note says.
   [Database Standards § Table classes](05-database.md);
   [Architecture Standards § Tenant-Scoped Code](01-architecture-standards.md) was
   corrected to match in the same pass.
+
+#### `Tenant_Owned_Factories_Guard_Real_Tenant_Identifiers`
+
+- **Asserts:** tenant-owned domain factories accepting `TenantId`, including
+  those returning a result, and exposed constructors reach
+  `TenantOwnership.EnsureRealTenant` or `IsRealTenant`. A local factory or
+  base constructor may supply the guard. The negative control removes
+  guard coverage on each discovered path. This checks presence. Domain
+  tests exercise nil and reserved identifiers.
+- **Source:** [ADR-0003](../decisions/0003-tenant-isolation-defense-in-depth.md)
+  and [ADR-0044 § 1](../decisions/0044-audit-write-path.md).
+- **Type:** xUnit + compiled IL. **Kind:** structural.
+- **Status:** **Implemented** — `TenantScopingTests.cs`.
+- **Phase:** 02a (tenant isolation).
 
 #### `Every_Module_With_A_Schema_Is_Swept`
 
@@ -3904,7 +3918,7 @@ which decides identity, multiplicity, capture and classification;
 - **Status:** **Implemented** — `AuditConventionTests.cs`, Packet 10, in three legs. The
   entity: across every production assembly, the types that name `AuditEntry` are a closed
   list — the entity, its EF configuration and `AuditDbContext` — so a change-tracker write
-  or delete outside it fails, and the Phase 03 read API joins the list by an edit. The
+  or delete outside it fails, and the planned Phase 06 read API joins the list by an edit. The
   context's exemption is for the **mapping**: the only member of it that may name the entity is
   its `DbSet`'s getter, or a write placed inside the context would be invisible to a leg whose
   callers name only the context; the member scan reads an `async` member's state machine as part

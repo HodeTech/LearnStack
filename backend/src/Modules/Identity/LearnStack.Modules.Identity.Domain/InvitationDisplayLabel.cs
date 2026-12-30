@@ -10,6 +10,7 @@ namespace LearnStack.Modules.Identity.Domain;
 /// </summary>
 public static class InvitationDisplayLabel
 {
+    // Match Tenancy’s UTF-16 input budget. Iterate runes below so supplementary characters stay intact.
     public const int MaximumLength = 200;
 
     public static bool TryNormalize(string? value, out string normalized)

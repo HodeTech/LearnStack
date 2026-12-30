@@ -139,6 +139,27 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
         (await fixture.RowAsync(fact)).Error.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_late_fatal_handler_fault_stops_the_loop_after_the_execution_wait_has_expired()
+    {
+        await using var fixture = await Fixture.CreateAsync(schema);
+        var fact = Fact();
+        var plan = fixture.Controls.For(fact);
+        plan.HoldHandler = true;
+        plan.Fault = "late-fatal";
+        fixture.Start(observeTerminalFault: true);
+        var execution = fixture.Worker.ExecuteTask!;
+        await fixture.InsertAsync(fact);
+        await plan.Entered.Task.WaitAsync(Deadline);
+        await UntilAsync(async () => (await fixture.RowAsync(fact)).Error is not null);
+        execution.IsCompleted.Should().BeFalse();
+        plan.ReleaseHandler.TrySetResult();
+        Func<Task> loop = () => execution.WaitAsync(Deadline);
+        await loop.Should().ThrowAsync<OutOfMemoryException>();
+        plan.Executions.Should().Be(1);
+        (await fixture.BusinessAsync(plan.EffectId)).Should().Be(0);
+    }
+
     [Theory]
     [InlineData("handler")]
     [InlineData("foreign-cancel")]
@@ -687,6 +708,7 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
                 });
             plan.Entered.TrySetResult();
             if (plan.HoldHandler) await plan.ReleaseHandler.Task;
+            if (plan.Fault == "late-fatal") ThrowSyntheticMemoryFailure();
             if (plan.Fault == "owned-cancel") await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             if (plan.Fault == "handler") throw new InvalidOperationException(Canary);
             if (plan.Fault == "foreign-cancel") throw new OperationCanceledException(Canary, new CancellationToken(true));

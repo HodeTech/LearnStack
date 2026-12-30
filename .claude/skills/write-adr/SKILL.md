@@ -11,7 +11,7 @@ description: >
   [ADR-0041](../../../docs/decisions/0041-correcting-false-statements-in-accepted-adrs.md),
   not a new ADR), recording day-to-day implementation choices
   (those go in code review / commit messages), or research notes (use
-  `docs/analysis/`, which is gitignored).
+  the private research directory).
 ---
 
 # Writing a LearnStack ADR

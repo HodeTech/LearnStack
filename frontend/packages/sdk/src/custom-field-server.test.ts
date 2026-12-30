@@ -194,6 +194,20 @@ describe('authored label and consent text', () => {
       );
       expect(await sdk.getOwnCustomFields()).toMatchObject({ kind: 'success', data: profile });
       expect(await sdk.listOwnConsentHistory(id)).toMatchObject({ kind: 'success', data: history });
+      transport.mockResolvedValueOnce(response(history));
+      expect(await sdk.listOwnConsentHistory(other)).toEqual({
+        kind: 'invalid-response',
+        reason: 'invalid-success',
+      });
+      for (const [member, definition, version, expected] of [
+        [id, other, 1, 'success'],
+        [other, other, 1, 'invalid-response'],
+        [id, id, 1, 'invalid-response'],
+        [id, other, 2, 'invalid-response'],
+      ] as const) {
+        transport.mockResolvedValueOnce(response({ consent: history.items[0] }));
+        expect((await sdk.getOwnFieldConsent(member, definition, version)).kind).toBe(expected);
+      }
     },
   );
 

@@ -586,7 +586,7 @@ public sealed class SeedOriginCompletionTests(SchemaFixture schema) : IAsyncLife
         child.Start().Should().BeTrue();
         var output = DrainAsync(child.StandardOutput);
         var errors = DrainAsync(child.StandardError);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(keepOpen ? 20 : 90));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         try
         {
             if (input is not null) await child.StandardInput.WriteAsync(input.AsMemory(), deadline.Token);

@@ -1103,13 +1103,45 @@ function resourceLease(root, record, shared) {
     // permits stealing a gate, including one interrupted before this write.
     const owner = join(gate, 'owner.json');
     const evidence = Buffer.from(canonical({ ...record, pid: process.pid }) + '\n');
-    writeFileSync(owner, evidence, { mode: 0o600, flag: 'wx' });
+    // A write rejected before creating owner.json must not strand an
+    // empty gate. Never remove a partial or replaced owner's evidence.
+    try {
+      writeFileSync(owner, evidence, { mode: 0o600, flag: 'wx' });
+    } catch {
+      try {
+        rmdirSync(gate); // Only succeeds for the empty gate we acquired.
+      } catch {
+        refuse('owner_changed');
+      }
+      refuse('runtime_owner');
+    }
+    const verifyOwner = () => {
+      try {
+        if (ownerBytes(owner).equals(evidence)) return;
+      } catch {
+        // Missing, inaccessible and malformed ownership are equally fatal.
+      }
+      refuse('owner_changed');
+    };
+    verifyOwner();
+    let failure;
     try {
       return action();
+    } catch (error) {
+      failure =
+        error instanceof FrameworkAdmissionError
+          ? error
+          : new FrameworkAdmissionError('runtime_owner');
+      throw failure;
     } finally {
-      if (!ownerBytes(owner).equals(evidence)) refuse('owner_changed');
-      unlinkSync(owner);
-      rmdirSync(gate);
+      try {
+        verifyOwner();
+        unlinkSync(owner);
+        rmdirSync(gate);
+      } catch {
+        // Preserve a primary refusal and retain any foreign owner evidence.
+        if (!failure) refuse('owner_changed');
+      }
     }
   }
   const path = shared ? join(state, 'readers', record.nonce) : join(state, 'writer.json');
@@ -1399,6 +1431,7 @@ function initializeFrameworkDevelopment(identity, manager) {
       ]),
     ),
     inputs: frameworkInputGraph(identity, { development: true }),
+    restart: frameworkDevelopmentRestartGraph(identity),
   };
   writeFileSync(join(identity.appRoot, DEVELOPMENT), `${JSON.stringify(manifest, null, 2)}\n`, {
     mode: 0o600,
@@ -1434,6 +1467,7 @@ export function verifyFrameworkDevelopment(options = {}) {
   )
     refuse('development_resolution');
   sameGraph(frameworkInputGraph(identity, { development: true }), manifest.inputs);
+  sameGraph(frameworkDevelopmentRestartGraph(identity), manifest.restart);
   return identity;
 }
 
@@ -1478,14 +1512,24 @@ export function createFrameworkRestartGuard(identity) {
   const baseline = new Map();
   let remaining = 16 * 1024 * 1024;
   let largest = 0;
-  visitRestartInputs(identity, (path) => {
+  const current = [];
+  visitRestartInputs(identity, (path, name) => {
     const bytes = regularBytes(path);
+    const digest = sha256(bytes);
+    current.push({ path: name, bytes: bytes.length, sha256: digest });
     if (bytes.length <= remaining) {
       baseline.set(path, bytes);
       remaining -= bytes.length;
-    } else baseline.set(path, sha256(bytes));
+    } else baseline.set(path, digest);
     largest = Math.max(largest, bytes.length);
   });
+  // A source edit between child admission and runtime startup cannot
+  // become the new trusted baseline for the lifetime of this process.
+  const manifest = jsonFile(join(identity.appRoot, DEVELOPMENT), 16 * 1024 * 1024);
+  sameGraph(
+    current.sort((a, b) => a.path.localeCompare(b.path, 'en')),
+    manifest.restart,
+  );
   const scratch = Buffer.allocUnsafe(Math.min(largest, 1024 * 1024));
   return () => {
     let count = 0;

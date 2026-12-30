@@ -2,28 +2,12 @@
 
 LearnStack starts as a modular monolith. Modules must be independently understandable, depend only on explicit contracts, and be extractable into separate services later without rewiring callers.
 
-> **2026-05-18 updates.** Three changes consolidated below:
->
-> 1. **`LearnStack.Modules.Audit`** added as a first-class platform module per
->    [ADR-0016](../decisions/0016-audit-log-subsystem.md). It owns the `AuditEntry`
->    aggregate, repository, retention job, admin API. The audit infrastructure
->    (interceptor + state capture + MediatR behavior + `audit_log` table) lives in
->    `LearnStack.Infrastructure.Audit` and is shared across modules. See
->    [31-audit-subsystem.md](31-audit-subsystem.md).
-> 2. **`Organization` aggregate** lives inside the **Tenancy** module per
->    [ADR-0017 Amendment 2 (2026-08-10)](../decisions/0017-tenant-organization-hierarchy.md).
->    Tenant-owned entities
->    that are org-scoped carry `OrganizationId`; the column is nullable
->    (tenant-wide rows leave it null).
-> 3. **LearnStack Hub** ([ADR-0019](../decisions/0019-learnstack-hub.md)) is **NOT a
->    LearnStack module** — it lives in the separate `learnstack-hub` repository.
->    Communication is HTTPS-only via mTLS-protected internal API. Hub is shown in
->    architecture diagrams as **external system**, not a module. Architecture test
->    `LearnStack_Modules_DoNotReference_Hub` enforces this.
->
-> The pre-2026-05-18 module map below adds two boxes: `Audit` under platform-kernel
-> tier, and an external "LearnStack Hub" cluster sitting outside the platform kernel
-> communicating to it via `/api/internal/*`.
+The [Audit module](../modules/audit/README.md) owns the central audit
+trail. [Audit subsystem](31-audit-subsystem.md) describes the current write
+path and the planned surfaces. Tenancy owns `Organization` under
+[ADR-0017](../decisions/0017-tenant-organization-hierarchy.md). The
+[LearnStack Hub](24-learnstack-hub.md) is a separate system reached
+through named adapters.
 
 ## Module Map
 
@@ -117,8 +101,8 @@ flowchart TB
   classroom -. integration event .-> analytics
   scheduling -. integration event .-> notifications
   cms -. read model .-> catalog
-  identity -. provider observation .-> audit
-  tenancy -. tenant created .-> customization
+  identity -. provider observation integration event .-> audit
+  tenancy -. tenant created integration event .-> customization
 
   hubapi -. internal HTTPS .-> adapters
   adapters --> tenancy
@@ -262,7 +246,7 @@ Owns external provider credentials, webhooks, API keys, LTI/xAPI readiness, inte
 | Publish an integration event by enqueueing it in the **outbox** through `IOutbox`, implemented by [P02b-1](../roadmap/phase-02b-delivery-log.md#p02b-1-step-2--immediate-outbox-production-2026-10-12). | Holding `IEventBus`: direct publication bypasses the transactional producer outbox (`Modules_Do_Not_Inject_IEventBus_Directly`). |
 | Provide an **adapter implementation** at the composition root. | Domain-specific names (`CEFR`, `Asana`, `Kyu`, …) anywhere in a core module — those belong to tenant customization data, not code. |
 | Ask **`IFeatureFlags`** for an entitlement and **`IHostToTenantResolver`** for a host — the two ports over the Hub-mirrored projections. | Reading `platform_entitlement_cache` or `platform_host_to_tenant` directly: the entitlement provider and the host resolver are their only readers — not `IFeatureFlags`, and not the Tenancy module that maps both tables (`Modules_Do_Not_Read_Entitlement_Cache_Directly`). Direct HTTPS calls to Hub from anywhere except the `IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync` adapter implementations; resolving a host by calling the Hub at all — `IHostToTenantResolver` reads `platform_host_to_tenant` and nothing else ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)). |
-| Reference the `LearnStack.Modules.Audit` module via integration events (Audit subscribes to events from other modules). | Writing to `audit_log` directly from outside the Audit infrastructure pipeline. |
+| Use the shared pipeline for MUST mutation rows in the business transaction. Audit separately consumes [Identity provider observations](../modules/audit/README.md) through the outbox. | Writing to `audit_log` directly from outside the Audit infrastructure pipeline. |
 
 Architecture tests enforce these rules — each is a named rule in
 [the architecture-test catalogue](../standards/21-architecture-tests-catalogue.md), which
@@ -281,14 +265,17 @@ See [Cross-Module Contracts](10-cross-module-contracts.md) for concrete examples
 
 ## Suggested Backend Project Layout
 
+This layout includes planned modules. Check the [module specifications](../modules/)
+for current ownership and delivery.
+
 ```
 backend/
   src/
-    LearnStack.Api/                       # ASP.NET host (single deployment unit)
-    LearnStack.Application/               # composition root, MediatR pipeline
-    LearnStack.Domain/                    # shared kernel domain pieces
-    LearnStack.Infrastructure/            # EF, Valkey, SeaweedFS, OpenTelemetry, Dapr wiring
-    LearnStack.Infrastructure.Audit/      # audit interceptor + state capture + MediatR behavior
+    LearnStack.Api/                       # ASP.NET host and composition root
+    LearnStack.Application/               # MediatR pipeline including AuditLogBehavior
+    LearnStack.Domain/                    # assembly marker
+    LearnStack.Infrastructure/            # persistence and adapter implementations
+    LearnStack.Infrastructure.Audit/      # audit capture, classification and store
     LearnStack.SharedKernel/              # ids, audit fields, errors, paging, IEventBus,
                                           # ICacheService, ISecretProvider, IEntitlementProvider
 
@@ -315,7 +302,7 @@ backend/
         LearnStack.Modules.Audit.Application/
         LearnStack.Modules.Audit.Application.Contracts/
         LearnStack.Modules.Audit.Domain/                     # AuditEntry, AuditConfig
-        LearnStack.Modules.Audit.Infrastructure/             # IAuditStore, retention job
+        LearnStack.Modules.Audit.Infrastructure/             # AuditDbContext, migrations, data requests
       Content/
       Media/
       Education/        # catalog + learning content

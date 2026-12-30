@@ -368,7 +368,9 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
 - Qualify the operator API boundary under
   [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) and prove
   the unmapped Hangfire dashboard stays unavailable at the gateway and backend.
-- Secure headers (HSTS, CSP with nonces, COOP/CORP, Permissions-Policy).
+- Verify the [secure headers](../standards/11-security.md#http-headers) on
+  success and failure, including HSTS on the public HTTPS response when
+  the gateway terminates TLS.
 - CORS policy enforced at APISIX (`cors` plugin) + per-handler ASP.NET layer.
 - CSRF strategy for non-Action mutating routes.
 - Rate limiting at APISIX (`limit-req` / `limit-count`) + per-handler ASP.NET layer
@@ -710,10 +712,12 @@ counters continue during suppression; their volume and retention need sizing too
   backend the Hub exports to.
 - **Outbox lag** (`learnstack_outbox_pending_count`) alerts above threshold per
   module.
-- **Per-tenant resource metrics** — statement duration percentiles, connection-pool
-  occupancy, job queue depth and `data_source` render cost, all keyed by tenant. Without
-  these, the fairness controls above are untunable: an operator cannot set a ceiling
-  they cannot observe being approached.
+- **Resource fairness.** Track statement duration percentiles,
+  connection-pool occupancy, job queue depth and `data_source` render
+  cost with the [permitted metric labels](../standards/10-observability.md#required-metrics).
+  Diagnose a tenant approaching a ceiling through access-controlled
+  traces and structured logs with centrally supplied context. Keep tenant
+  and organization identifiers off metrics.
 - **Air-gapped OTLP file target** — wire the `SelfHostedAirGapped` telemetry
   path ([Phase 02a Packet 3](phase-02a-kernel-tenancy.md) left it as a documented seam)
   to a local file exporter under `/var/learnstack/otel/`, the contract target in
@@ -937,7 +941,8 @@ new erasure permission.
   policies, with crash-loop alerting and a recovery runbook. Record the worker-process
   topology decision against measured shared-failure/scaling triggers.
 - Security baseline and the expanded tenant + organization isolation regression suite.
-- Observability baseline: dashboards, alerts, and per-tenant resource metrics.
+- Observability baseline: aggregate dashboards, alerts and tenant-scoped
+  diagnosis through traces and logs.
 - [Tenant authentication activation](#tenant-authentication-production-activation)
   evidence, explicit diagnostic/readiness decisions, and exercised IdP, key,
   subject-capacity and assertion-suppression runbooks.
@@ -1082,14 +1087,13 @@ new erasure permission.
   [ADR-0035](../decisions/0035-demand-gated-infrastructure.md), so that the person
   scaling the deployment is the person who reads them.
 - **Fairness controls are set once and never tuned.** A `statement_timeout` chosen
-  without production percentile data is either useless or an outage. The per-tenant
-  metrics are a prerequisite for the ceilings, not a companion to them.
+  without production percentile data is either useless or an outage. Tune ceilings with aggregate
+  metrics and tenant-scoped trace and log evidence.
 - **Tenant isolation tested only manually,** or tested as the owning role where every
   policy is inert.
 - **Backups taken without testing restore.**
-- **Production launched without observability**, or with dashboards that show platform
-  aggregates and no per-tenant breakdown — the shape that hides exactly the problem this
-  phase exists to prevent.
+- **Production launched without observability**, or without a way to diagnose
+  a tenant’s resource use from protected logs and traces.
 - **Missing idempotency in payment or webhook flows.**
 - **In-app classes launched without bandwidth, region, TURN, recording and cost
   controls.**

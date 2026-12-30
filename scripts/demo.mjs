@@ -15,7 +15,7 @@ import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
-import { developmentEnvironment } from './development-env.mjs';
+import { developmentEnvironment, publishDevelopmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -54,7 +54,7 @@ function preflightLocalCredentials(source) {
   const accountRemoval = values[key] ?? parseEnv(webSource)[key] ?? process.env[key];
   if (accountRemoval !== undefined && !validAccountRemovalSecret(accountRemoval))
     throw new RealmError('preflight', 'configuration');
-  auditWitnessEnvironment(source, values, process.env, webSource);
+  auditWitnessEnvironment(source, values, process.env, webSource, { api: true });
 }
 
 class DemoSetupCancellation extends Error {
@@ -133,13 +133,7 @@ export function demoFailureMessage(error) {
 }
 
 /** The winner of a concurrent local setup owns the file. Always re-read and validate it afterwards. */
-export function createLocalDemoEnvironment(path, source) {
-  try {
-    writeFileSync(path, source, { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
-  }
-}
+export { publishDevelopmentEnvironment as createLocalDemoEnvironment };
 
 /** Start the same seeded, production-built topology for foreground use and CI proof. */
 export async function startDemo(mode) {
@@ -463,7 +457,7 @@ export async function startDemo(mode) {
       );
     } else {
       if (pendingLocalEnvironment !== undefined)
-        createLocalDemoEnvironment(rootEnv, pendingLocalEnvironment);
+        publishDevelopmentEnvironment(rootEnv, pendingLocalEnvironment);
       const source = await readRealmEnvironmentFile(rootEnv);
       preflightLocalCredentials(source);
       await developmentBackchannelConfiguration({ source });
@@ -478,7 +472,7 @@ export async function startDemo(mode) {
       if (process.env[key] !== undefined && process.env[key] !== value)
         throw new Error('Environment disagrees with private root configuration');
     const values = loadLocalEnvironment(repositoryRoot, process.env, { apiAuthentication: true });
-    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues, values);
+    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues, values, '', { api: true });
     const configuration = publicServerConfiguration(values, repositoryRoot);
     await vacant(Number(new URL(configuration.apiOrigin).port || '80'));
     validateDemoDatabaseConfiguration(rawValues);

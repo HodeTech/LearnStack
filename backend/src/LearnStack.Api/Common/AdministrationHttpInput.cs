@@ -25,7 +25,7 @@ internal static class AdministrationHttpInput
             { [field] = [LocalizedMessage.Of(ModelBindingProblemDetails.FieldMessageKey)] }));
 
     internal static bool TryId(string? text, out Guid id) => Guid.TryParseExact(text, "D", out id)
-        && UuidV7.IsValid(id) && id != UserId.SystemActor.Value && id != TenantId.PlatformSentinel.Value
+        && UuidV7.IsResourceId(id)
         && string.Equals(text, id.ToString("D"), StringComparison.Ordinal);
 
     internal static async Task<byte[]> ReadBodyBytesAsync(HttpContext http)

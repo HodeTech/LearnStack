@@ -113,35 +113,12 @@ Walk every item in [CLAUDE.md § Hard rules](../../../CLAUDE.md) and
 - [ ] **One binary.** Only the composition root selects implementations by
   `DeploymentMode`. Modules never branch on it.
 
-Things to never do (forbidden — block the change if any tripped):
-
-- [ ] Edit an Accepted ADR's body outside
-  [13-documentation.md § Correcting and Amending ADRs](../../../docs/standards/13-documentation.md):
-  an inline erratum by default, in-place replacement only for a canonical artifact
-  for reuse, both only for a statement false when it entered the record, and both
-  owing a dated Amendment **in every Accepted ADR the diff changes**. A changed
-  decision is a superseding ADR.
-- [ ] Introduce a 5th cross-module communication mechanism.
-- [ ] Add domain-specific code (CEFR, exam, English placement, kyu/dan,
-  asana, code-challenge, …) to any module.
-- [ ] Add any Hub HTTPS endpoint without an ADR.
-- [ ] Call Hub endpoints outside the dedicated adapters
-  (`IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync`).
-- [ ] Inject `IConnectionMultiplexer` / `IDistributedCache` /
-  `KafkaProducer` / `VaultClient` directly.
-- [ ] Read `DeploymentMode` from inside a module.
-- [ ] Write `audit_log` / `platform_entitlement_cache` / `outbox_messages`
-  directly.
-- [ ] Accept `learnstack-hub` realm tokens on tenant-facing endpoints; accept
-  `learnstack` realm tokens on `/api/internal/*`.
-- [ ] Reuse an ADR number.
-- [ ] Add an architecture / standard doc that duplicates ownership.
-- [ ] Mention a feature as "deferred to a later phase" without naming the
-  owning phase.
-- [ ] Reference `docs/analysis/` from a committed file.
-
-A single ❌ on the forbidden list is a Blocker — stop and surface to the user
-before continuing the rest of the walk.
+Use [the complete prohibitions](../../../CLAUDE.md#things-to-never-do)
+as the checklist. Include every applicable item, especially transaction and
+audit ownership, the reserved tenant, cross-module writes and diagnostic
+privacy. For ADR corrections, check the evidence, unchanged decision and
+every affected carrier under [Standard 13](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
+Any violation is a Blocker.
 
 ### Step 3 — Standards corpus walk
 
@@ -307,7 +284,7 @@ domain the diff doesn't touch.
 - [ ] Standards 01–21 have a `Derives from:` header. Principles (00) is exempt.
 - [ ] Diagrams in Mermaid with text fallback.
 - [ ] Glossary updated for new project-specific terms.
-- [ ] **No `docs/analysis/` references in committed files.**
+- [ ] **No references to private research in committed files.**
 
 #### `14-git-workflow.md`
 - [ ] `type(scope): subject` commit format; subject imperative ≤ 72 chars.
@@ -472,5 +449,5 @@ For `pass` mode, return a one-line verdict and the gap count by severity.
 - **Domain-flavoured names slipping through.** Easy to miss; grep the diff
   for `english`, `cefr`, `yoga`, `asana`, `kyu`, `dan`, `code_challenge`
   if you have any doubt.
-- **`docs/analysis/` residual references.** Common slip in copy-paste from
+- **Private research references.** Common slip in copy-paste from
   research notes. Re-scan before declaring pass.

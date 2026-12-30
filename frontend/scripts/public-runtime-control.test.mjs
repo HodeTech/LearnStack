@@ -71,7 +71,7 @@ async function unusedPort() {
   return port;
 }
 
-async function callbackRequest(port, method) {
+async function callbackRequest(port, method, headerCount) {
   return new Promise((resolve, reject) => {
     const outgoing = request(
       {
@@ -79,6 +79,18 @@ async function callbackRequest(port, method) {
         port,
         method,
         path: '/api/auth/backchannel/keycloak',
+        // GET sends no body. Explicit Host and Connection avoid implicit fields.
+        ...(headerCount === undefined
+          ? {}
+          : {
+              headers: {
+                Host: 'localhost',
+                Connection: 'close',
+                ...Object.fromEntries(
+                  Array.from({ length: headerCount - 2 }, (_, i) => ['x-' + i, '1']),
+                ),
+              },
+            }),
         rejectUnauthorized: false,
         agent: false,
       },
@@ -202,6 +214,7 @@ async function fixture(options = {}) {
       export const PUBLIC_ENV_KEYS = [];
       export const PUBLIC_HTTPS_PORT = ${port};
       export const INGRESS_HEADER = 'fixture';
+      export const MAX_REQUEST_HEADERS = 128;
       export const loadLocalEnvironment = () => ({});
       export const publicServerConfiguration = () => ({certificate: ${JSON.stringify(join(credentials, 'certificate.pem'))}, privateKey: ${JSON.stringify(join(credentials, 'key.pem'))}});
       export const admitIncomingRequest = () => { state.event('incoming-admission'); return true; };
@@ -601,6 +614,15 @@ try {
       ['incoming-admission', 'provenance', 'next-request'].includes(event),
     ),
     false,
+  );
+  // Exercise the real TLS parser, including more headers than Node retains.
+  assert.equal(bridgeHealthy.state.server.maxHeadersCount, 129);
+  assert.equal((await callbackRequest(bridgeHealthy.port, 'GET', 128)).status, 400);
+  for (const count of [129, 160])
+    assert.equal((await callbackRequest(bridgeHealthy.port, 'GET', count)).status, 503);
+  assert.equal(
+    bridgeHealthy.state.events.filter((event) => event === 'backchannel-request').length,
+    3,
   );
   await bridgeHealthy.stop();
   assert.equal(bridgeHealthy.state.bridgeServer.listening, false);

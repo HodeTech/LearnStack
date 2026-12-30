@@ -88,7 +88,22 @@ public sealed class AdministrationHttpInputTests
         var request = new DefaultHttpContext().Request;
         request.QueryString = new QueryString(query);
         Assert.Equal(valid, AdministrationHttpInput.TryPage(request, out _, out var limit, out var invalidField));
-        if (!valid && query.StartsWith("?limit=", StringComparison.Ordinal)) Assert.Equal("limit", invalidField);
+        if (!valid)
+        {
+            var expectedField = query.StartsWith("?limit=", StringComparison.Ordinal) ? "limit"
+                : query.StartsWith("?cursor=", StringComparison.Ordinal) ? "cursor" : null;
+            Assert.Equal(expectedField, invalidField);
+            var refusal = AdministrationHttpInput.Invalid(invalidField);
+            Assert.Equal(400, refusal.StatusCode);
+            Assert.Equal("validation_failed", refusal.Error.Code);
+            if (expectedField is null) Assert.Null(refusal.Error.Details);
+            else
+            {
+                var detail = Assert.Single(refusal.Error.Details!);
+                Assert.Equal(expectedField, detail.Key);
+                Assert.Equal(ModelBindingProblemDetails.FieldMessageKey, Assert.Single(detail.Value).Key);
+            }
+        }
         if (valid) Assert.Null(invalidField);
         if (valid) Assert.Equal(expected, limit);
     }

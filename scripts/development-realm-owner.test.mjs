@@ -206,12 +206,12 @@ test('an empty, short, masked, vault-reference or control-character account remo
   assert.equal(accountRemovalEnvironment(withRemoval('prefix-**********-suffix'), {}), 'prefix-**********-suffix');
 });
 
-test('the account removal secret is bounded at 1,024 UTF-8 bytes, not characters', () => {
-  assert.equal(accountRemovalEnvironment(withRemoval('r'.repeat(1024)), {}), 'r'.repeat(1024));
-  assert.throws(() => accountRemovalEnvironment(withRemoval('r'.repeat(1025)), {}), removalRefusal());
-  const edge = '\u00e9'.repeat(512);
+test('the account removal secret is bounded at 256 UTF-8 bytes, not characters', () => {
+  assert.equal(accountRemovalEnvironment(withRemoval('r'.repeat(256)), {}), 'r'.repeat(256));
+  assert.throws(() => accountRemovalEnvironment(withRemoval('r'.repeat(257)), {}), removalRefusal());
+  const edge = '\u00e9'.repeat(128);
   assert.equal(accountRemovalEnvironment(withRemoval(edge), {}), edge);
-  assert.throws(() => accountRemovalEnvironment(withRemoval('\u00e9'.repeat(513)), {}), removalRefusal());
+  assert.throws(() => accountRemovalEnvironment(withRemoval('\u00e9'.repeat(129)), {}), removalRefusal());
 });
 
 test('the account removal secret is distinct from every other private credential, the federation admin secret included', () => {
@@ -271,27 +271,15 @@ for (const [name, value] of [['Federation__ClientSecret', federationValue], ['Ac
   });
 }
 
-test('omitted import credentials use the public Compose defaults and must remain independent', async () => {
-  const template = parseEnv(await readFile(new URL('../.env.example', import.meta.url), 'utf8'));
-  const compose = await readFile(new URL('../infra/compose/dev.yml', import.meta.url), 'utf8');
-  const legacy = { ...fullFile };
-  const imports = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET'];
-  for (const key of imports) delete legacy[key];
-  const selected = realmCredentials(selectedFile(legacy), {});
-  const f = target();
-  for (const key of imports) {
-    assert.ok(selected.values[key] === template[key]);
-    assert.ok(compose.includes(key + ': ${' + key + ':-' + template[key] + '}'));
-    f.model.services.keycloak.environment[key] = template[key];
-    for (const name of Object.keys(legacy).filter(key => key !== 'KEYCLOAK_ADMIN')) {
-      const file = selectedFile({ ...legacy, [name]: template[key] });
-      assert.throws(() => realmCredentials(file, {}), refusal());
-    }
-    assert.throws(() => realmCredentials(selectedFile(legacy), { [key]: 'synthetic-other-import' }), refusal());
+test('each private import credential is required even if a process override exists', () => {
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    const legacy = { ...fullFile };
+    delete legacy[key];
+    assert.throws(() => realmCredentials(selectedFile(legacy), {}), refusal());
+    assert.throws(() => realmCredentials(selectedFile(legacy), { [key]: fullFile[key] }), refusal());
+    for (const name of Object.keys(legacy).filter(name => name !== 'KEYCLOAK_ADMIN'))
+      assert.throws(() => realmCredentials(selectedFile({ ...fullFile, [name]: fullFile[key] }), {}), refusal());
   }
-  validateRealmModel(f.model, selected.values);
-  f.model.services.keycloak.environment.KEYCLOAK_DEMO_PASSWORD = 'synthetic-effective-drift';
-  assert.throws(() => validateRealmModel(f.model, selected.values), refusal());
 });
 
 function target() {

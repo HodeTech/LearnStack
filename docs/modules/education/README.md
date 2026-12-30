@@ -354,7 +354,10 @@ fix the allowlist and protocol before v1 freezes; no internal/seed DTO is export
   non-object/non-string bodies or missing required fields produce whole bounded
   unavailable content. Ordered string fields alone enter the ready allowlist;
   unknown properties are omitted. No read-time JSON Schema evaluation.
-- Unavailable levels produce one count-only Warning per summary batch, including
+- A failed definition projection read logs Warning event 3
+  (`DefinitionReadFailed`) with only the error code. Pinned levels or
+  lesson content become unavailable for that read.
+- After a successful read, unavailable levels produce one count-only Warning per summary batch, including
   a full catalog page. Unpinned levels produce no warning; private keys, labels
   and payload values are not logged.
 - All public-prefix successes/errors are no-store, without response validators or

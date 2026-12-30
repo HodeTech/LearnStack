@@ -59,7 +59,7 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
     {
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(delivery);
-        if (!ValidId(id) || !StronglyTypedId.IsAssigned(tenant) || tenant == TenantId.PlatformSentinel
+        if (!ValidId(id) || !TenantOwnership.IsRealTenant(tenant)
             || organization is { } org && !StronglyTypedId.IsAssigned(org)
             || !ValidActor(inviter) || !InvitationMailbox.TryNormalize(email, out var normalized)
             || !ValidDelivery(delivery) || !CompatibleRole(role, tenant, organization) || !ValidInstant(at, delivery.LifetimeDays))
@@ -154,10 +154,11 @@ public sealed class Invitation : AuditableEntity<InvitationId>, IAggregateRoot<I
         if (generation != GenerationId || job != CurrentDeliveryJobId) return Result<None>.Ok(None.Value);
         if (!StronglyTypedId.IsAssigned(receipt) || receipt.Value.Version != 7
             || status is not (InvitationSubmissionStatus.SubmissionAccepted or InvitationSubmissionStatus.Failed)
-            || !StronglyTypedId.IsAssigned(actor) || !IsMonotonic(at) || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
+            || !StronglyTypedId.IsAssigned(actor) || at.Offset != TimeSpan.Zero) return IdentityFailures.BusinessRule();
+        // An identical receipt is a read-only replay, even after a later transition.
         if (SubmissionReceiptId is { } selected)
             return selected == receipt && SubmissionStatus == status ? Result<None>.Ok(None.Value) : IdentityFailures.BusinessRule();
-        if (Version == long.MaxValue || SubmissionStatus != InvitationSubmissionStatus.Queued) return IdentityFailures.BusinessRule();
+        if (!IsMonotonic(at) || Version == long.MaxValue || SubmissionStatus != InvitationSubmissionStatus.Queued) return IdentityFailures.BusinessRule();
         MarkUpdated(at, actor);
         SubmissionReceiptId = receipt;
         SubmissionStatus = status;

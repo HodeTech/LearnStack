@@ -1,7 +1,8 @@
 # 04 — API Design Standards
 
 **Status:** Active
-**Derives from:** [ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR-0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0024 — API Versioning Policy](../decisions/0024-api-versioning-policy.md), [ADR-0036 — Trusted Inputs for Tenant and Organization Resolution](../decisions/0036-tenant-resolution-trusted-inputs.md), [ADR-0037 — What an Idempotency Key Identifies, Owns, and Replays](../decisions/0037-idempotency-key-contract.md),
+**Derives from:** [ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md) (live receipt pages),
+[ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR-0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0024 — API Versioning Policy](../decisions/0024-api-versioning-policy.md), [ADR-0036 — Trusted Inputs for Tenant and Organization Resolution](../decisions/0036-tenant-resolution-trusted-inputs.md), [ADR-0037 — What an Idempotency Key Identifies, Owns, and Replays](../decisions/0037-idempotency-key-contract.md),
 [ADR-0039 — The Optimistic Concurrency Token](../decisions/0039-optimistic-concurrency-token.md).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md); anonymous accounting derives from
@@ -121,7 +122,7 @@ shape, and per-deployment-mode behaviour — see ADR-0024 directly.
 | 422 | Semantic validation failure (rarely needed; prefer 400) |
 | 429 | Rate limited; `Retry-After` set |
 | 500 | Server bug; correlation id in body |
-| 503 | Dependency unavailable; bounded `Retry-After` where the surface defines a truthful hint |
+| 503 | Dependency unavailable. The shared [Problem Details writers](09-error-handling.md#result-type) supply a bounded `Retry-After` hint. Clients must handle its absence on surfaces where it is optional. |
 
 ## Error Responses
 
@@ -783,6 +784,7 @@ a limit, and the first version of this table was four of those.
 | Limit | Value | Enforced by |
 |-------|-------|-------------|
 | Request body (JSON) | **1 MiB** | `RequestBodyLimit` middleware, and `KestrelServerLimits.MaxRequestBodySize` behind it |
+| Decoded live data-request list success body | **2 MiB** | SDK and native transport on the [two ADR-0113 GET operations](../decisions/0113-data-request-receipt-page-bounds.md#decision) for HTTP 200 only |
 | Encoded export batch success body | **1.5 MiB** | `DataExportChunkBatchResult`, the SDK parser and the [native relay](07-frontend-architecture.md#subject-data-requests) on the two ADR-0110 POST operations only |
 | Request headers, total | 32 KiB | Kestrel (`MaxRequestHeadersTotalSize`), server default |
 | Request header count | 100 | Kestrel (`MaxRequestHeaderCount`), server default |

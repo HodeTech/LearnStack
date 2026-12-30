@@ -13,29 +13,16 @@ to see how your change fits. The [working agreement](../CLAUDE.md) and
 Configure these in **GitHub → Settings → Branches → Branch protection rules
 → Branch name pattern: `main`** so the corpus matches what GitHub enforces:
 
-> **Two settings are deferred — maintainer decision, 2026-08-10.** While
-> LearnStack has one active contributor, the live `main` rule sets
-> **Require approvals: 0** and leaves **Do not allow bypassing** *off*. A second
-> approver on a single-contributor repository blocks every merge, and admin
-> enforcement with no second admin blocks the only person who could unblock it.
-> The settings below are the **target state**, not the current one.
+> **Target settings.** Verify the branch and applicable rulesets in GitHub before
+> relying on enforcement. On 2026-12-30 the GitHub API returned an unprotected
+> main branch and no applicable rules. The
+> [P02d-1 delivery record](../docs/roadmap/phase-02d-delivery-log.md#step-3--packet-completion-2026-09-14)
+> documents the configuration verified at that time.
 >
-> **Trigger:** a second active contributor gains write access. That is the
-> condition that makes the rule mean something, and it is self-evidencing —
-> nobody has to remember to check a date. Activating it is the same discipline
-> as the deferred status checks below: set both settings, and drop this note in
-> the same pull request.
->
-> Everything else in this section — required status checks, linear history, no
-> force pushes, no direct pushes — is live today. Only the two named settings
-> are deferred.
->
-> **Required checks repaired — 2026-09-14 (P02d-1).** The live rule now requires
-> the current `meta` name and `backend integration (Testcontainers)`. A fresh API
-> read verified all five check names and their GitHub Actions attribution, with
-> strict up-to-date checking and every other protection setting preserved.
-> [P02d-1's delivery record](../docs/roadmap/phase-02d-delivery-log.md#step-3--packet-completion-2026-09-14)
-> carries the dated verification.
+> Under the 2026-08-10 maintainer decision, keep the approval count at zero
+> and administrator bypass available while only one contributor has write
+> access. Activate the two target settings below when a second contributor
+> gains write access.
 
 - **Require a pull request before merging**
   - Require approvals: **1** (raise to 2 once the team grows past two
@@ -165,13 +152,25 @@ Per CLAUDE.md § Commit conventions:
   for the canonical structure, including migration/rollback details for schema or
   configuration changes and links to the related ADR / phase documents.
 
+## SonarQube Cloud
+
+The [LearnStack project](https://sonarcloud.io/project/overview?id=HodeTech_LearnStack)
+uses automatic analysis through the HodeTech GitHub App. Review the default
+branch and the pull request analysis separately. Sonar runs independently
+of the required Actions checks. Keep only one analysis method active and
+do not add a scanner token for automatic analysis.
+
 ## Local checks before pushing
 
 ```bash
 make install        # one-time per clone: deps + git hooks
 make lint           # dotnet format --verify + ESLint
 make typecheck      # tsc --noEmit
-make test           # unit + arch + contract + integration + vitest
+make test           # backend, frontend and local scripts
+make lint-docs      # links, roadmap, ADR and test catalogue references
+python3 scripts/test-ci-supply-chain.py
+python3 scripts/run-realm-node-tests.py
+python3 scripts/check-compose.py --relay  # isolated Docker TURN transfer
 ```
 
 `make test` depends on `install` since Phase 02a Packet 10, so it restores what it is
@@ -193,7 +192,10 @@ The pre-commit hook (activated by `make install`) runs, on staged files only:
 `dotnet format` on `*.cs`; prettier on JS / TS / JSON / Markdown **under
 `frontend/`**; shared-subject `next lint --fix` on web JS/TS (including `.mts` and
 `.cts`); SDK/UI workspace lint when their JS/TS changes; and, when the binary is
-on PATH, `leakwatch scan fs <staged-file>`. Web source, scripts and root configs
+on PATH, Leakwatch. The hook projects the two files with approved examples
+through [scan-examples.py](../scripts/scan-examples.py). CI projects the
+complete index, rejects symlinks and keeps the rest of each file in scope.
+Web source, scripts and root configs
 share one subject census with CI; generated `next-env.d.ts`, `.next` and `.server`
 are excluded deliberately. CI verifies backend formatting, frontend lint,
 Compose configuration and the repository secret scan. The staged Prettier

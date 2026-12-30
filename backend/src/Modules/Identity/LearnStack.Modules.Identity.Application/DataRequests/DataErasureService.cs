@@ -168,7 +168,7 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
                 return;
             }
 
-            var at = clock.UtcNow;
+            var at = await invitations.DatabaseNowAsync(cancellationToken).ConfigureAwait(false);
             foreach (var invitation in page)
             {
                 Require(invitation.RevokeForErasure(witness, at));

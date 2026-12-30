@@ -467,6 +467,7 @@ function buildControlDevelopmentManifest() {
       '@learnstack/config': realpathSync(join(frontendRoot, 'packages/config')),
     },
     inputs: frameworkInputGraph(current, { development: true }),
+    restart: frameworkDevelopmentRestartGraph(current),
   };
   put(join(appRoot, '.framework-state/development.json'), manifest);
   return manifest;
@@ -1094,6 +1095,7 @@ try {
       } finally {
         unlinkSync(alias);
       }
+      buildControlDevelopmentManifest();
       // A restart baseline can retain raw source bytes. Reject a reserved
       // package entry before opening it, both at startup and between writes.
       const admission = createFrameworkDevelopmentAdmission({ identity: bound });
@@ -2231,6 +2233,7 @@ try {
     try {
       verifyFrameworkBuild({ appRoot, frontendRoot });
       const before = frameworkDevelopmentRestartGraph(controlIdentity);
+      buildControlDevelopmentManifest();
       const admission = createFrameworkDevelopmentAdmission({ identity: controlIdentity });
       admission.assert();
       const writes = [];
@@ -2255,6 +2258,10 @@ try {
           return bytes;
         },
         () => {
+          denied(
+            () => createFrameworkDevelopmentAdmission({ identity: controlIdentity }),
+            'graph_identity',
+          );
           assert.equal(response.write('second'), false);
           assert.deepEqual(writes, ['first', 'destroy']);
         },
@@ -2284,6 +2291,20 @@ try {
         } finally {
           writeFileSync(path, original);
         }
+      }
+      const overflow = join(appRoot, 'src/server/overflow.ts');
+      try {
+        put(overflow, Buffer.alloc(16 * 1024 * 1024 + 1));
+        buildControlDevelopmentManifest();
+        const large = createFrameworkDevelopmentAdmission({ identity: controlIdentity });
+        large.assert();
+        const changed = Buffer.alloc(16 * 1024 * 1024 + 1);
+        changed[changed.length - 1] = 1;
+        put(overflow, changed);
+        denied(() => large.assert(), 'development_compiler');
+      } finally {
+        unlinkSync(overflow);
+        buildControlDevelopmentManifest();
       }
       const page = join(appRoot, 'src/app/page.tsx');
       altered(

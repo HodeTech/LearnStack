@@ -234,6 +234,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
     expect(leaving()).toBe(false);
+    expect(screen.queryByText(en.session.unsaved)).toBeNull();
   });
   it('drops a pending exemption on another action or when no navigation starts', () => {
     vi.useFakeTimers();

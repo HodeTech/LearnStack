@@ -65,12 +65,31 @@ class LifecycleTests(unittest.TestCase):
     def test_new_entry_requires_new_number_and_body_and_preserves_retired_records(self):
         base = next((ROOT / 'docs/decisions').glob('0048-*.md')).read_text()
         note = '\n### Amendment 3 — Disclosure (2026-12-29)\nExplanation.\n'
-        status.check_record(base, base + note)
+        status.check_record(base, base.replace('## References', note + '## References'))
+        with self.assertRaisesRegex(ValueError, 'before References'):
+            status.check_record(base, base + note)
         for text in ('## Status\nSuperseded\n', base.replace('Amendment 1 —', 'Amendment 1 — Edited'),
                      base + note.replace('Explanation.', '<!-- TBD -->'),
                      base + note.replace('Explanation.', ''), base + note.replace('3 —', '1 —')):
             with self.assertRaises(ValueError):
                 status.check_record(base, text)
+
+    def test_existing_bodies_require_explicit_correction_and_legacy_position_is_retained(self):
+        first = '### Amendment 1 — Original (2026-10-01)\nOld [text](a.md).\n'
+        note = '### Amendment 2 — Disclosure (2026-12-29)\nExplanation.\n'
+        base = '## Status\nAccepted\n## Decision\nPolicy.\n## References\n' + first
+        status.check_record(base, base + note)
+        status.check_record(base, base.replace('a.md', 'new.md') + note)
+        for change in ('', 'Unrelated.\n'):
+            with self.assertRaisesRegex(ValueError, 'previous amendment'):
+                status.check_record(base, base.replace('Old [text](a.md).\n', change) + note)
+        status.check_record(base, base.replace('Old', 'Updated') + note + 'Corrects Amendment 1.\n')
+        with self.assertRaisesRegex(ValueError, 'previous amendment'):
+            status.check_record(base, base.replace('Old', 'Updated') + note + 'Corrects Amendment 10.\n')
+
+    def test_multiline_comments_cannot_join_heading_fragments(self):
+        self.assertEqual([], status.amendment_entries(
+            '### Amend<!-- hidden\nsecond -->ment 1 — Fabricated (2026-12-30)\nNothing.\n'))
 
     def test_legacy_date_heading_cannot_be_reused_as_disclosure(self):
         base = next((ROOT / 'docs/decisions').glob('0013-*.md')).read_text()

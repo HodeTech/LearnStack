@@ -1,3 +1,4 @@
+using LearnStack.Api.Common;
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using LearnStack.Infrastructure.PlatformOperator;
@@ -195,7 +196,7 @@ internal static partial class PlatformOperatorEndpoints
     private static FederationActResponse FederationResponse(
         string outcome, string alias, FederationActResult result, PlatformAdmission admission, HttpContext http, bool accountReviewOwed) =>
         new(outcome, alias, result.TenantId, result.ConnectionId, accountReviewOwed,
-            admission.Operator.CorrelationId ?? http.TraceIdentifier);
+            admission.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http));
 
     private static string FederationOutcomeToken(FederationActOutcome outcome) => outcome switch
     {

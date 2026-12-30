@@ -254,6 +254,7 @@ export function SessionControls({
       navigation?.removeEventListener('navigate', navigate);
       window.removeEventListener('beforeunload', beforeUnload);
       forms.clear();
+      setDirty(false);
     };
     window.addEventListener('pagehide', retire);
     return retire;

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ import {
   createBffCookieScanner,
   rememberBffCookies,
   observeBffProofShutdown,
+  withoutNavigationPrompt,
   withProofWaiters,
   waitForBffProofListener,
 } from '../../scripts/bff-proof-support.mjs';
@@ -24,6 +26,20 @@ import en from '../i18n/messages/en/auth.json';
 import tr from '../i18n/messages/tr/auth.json';
 
 describe('BFF proof observation ownership', () => {
+  it('reports unexpected prompts and always removes its dialog observer', async () => {
+    const page = new EventEmitter();
+    const accept = vi.fn(async () => {});
+    await expect(
+      withoutNavigationPrompt(page, () => page.emit('dialog', { accept })),
+    ).rejects.toThrow('No other draft needs a warning');
+    expect(accept).toHaveBeenCalledOnce();
+    expect(page.listenerCount('dialog')).toBe(0);
+    const error = new Error('Action failed');
+    await expect(withoutNavigationPrompt(page, () => Promise.reject(error))).rejects.toBe(error);
+    expect(page.listenerCount('dialog')).toBe(0);
+    expect(await withoutNavigationPrompt(page, () => true)).toBe(true);
+    expect(page.listenerCount('dialog')).toBe(0);
+  });
   it('distinguishes an actual zero-exit leader from inherited stdout/stderr still held by its descendant', async () => {
     expect(process.platform).not.toBe('win32');
     const control = await createHeldChildControl();

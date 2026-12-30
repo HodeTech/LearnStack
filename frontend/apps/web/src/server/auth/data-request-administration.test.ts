@@ -17,6 +17,7 @@ import {
 } from './http-forms';
 import { BFF_POST_PATHS, DATA_REQUEST_DOCUMENT_PATHS, bffActionDocumentTarget } from './http-paths';
 import type { BffPage } from './http-protocol';
+import { createNativeAdministrationCaller } from './native-administration-client';
 import { NativeApiError } from './native-contract';
 import { DATA_REQUEST_REFUSALS } from './native-data-request-http';
 import type { NativeOperation, NativeOperationResult } from './native-operation-contract';
@@ -27,6 +28,7 @@ import type {
   PageDataRequest,
 } from './page-contract';
 import { nativeDocumentPlan, preloadPage } from './page-preload';
+import { createPageSnapshotPool } from './page-snapshot-pool';
 import { BffSessionError } from './session-contract';
 import {
   dataRequestErasureTarget,
@@ -185,6 +187,92 @@ const ready = <K extends string>(value: NativePageSnapshot, kind: K) => {
 };
 
 describe('administrator data-request pages: native preparation (ADR-0106 §§ 3, 6, 13)', () => {
+  it('admits a large wire page and publishes every receipt under the original snapshot bound', async () => {
+    const uuid = (value: number) =>
+      '019a154b-0000-7000-8000-' + value.toString(16).padStart(12, '0');
+    const membershipIds = Array.from({ length: 256 }, (_, index) => uuid(index + 1));
+    const truncations = Array.from({ length: 32 }, (_, index) => ({
+      collection: 'a'.repeat(32) + '.' + 'b'.repeat(30) + index.toString().padStart(2, '0'),
+      included: Number.MAX_SAFE_INTEGER - 1,
+      total: Number.MAX_SAFE_INTEGER,
+    }));
+    const items = Array.from({ length: 20 }, (_, index) =>
+      receipt({
+        id: uuid(index + 500),
+        membershipIds,
+        kind: 'export',
+        status: 'completed',
+        executeAt: null,
+        completedAt: '2026-11-23T10:01:00.0000000+00:00',
+        updatedAt: '2026-11-23T10:01:00.0000000+00:00',
+        artifact: {
+          id: uuid(index + 1000),
+          status: 'available',
+          expiresAt: '2026-11-30T10:00:00.0000000+00:00',
+          purgedAt: null,
+          byteCount: 131073,
+          chunkCount: 2,
+          truncations,
+          version: '1',
+          readable: true,
+        },
+      }),
+    );
+    const payload = JSON.stringify({ items, pageInfo });
+    expect(new TextEncoder().encode(payload).length).toBeGreaterThan(256 * 1024);
+    const caller = createNativeAdministrationCaller(
+      {
+        apiOrigin: 'https://api.example.test',
+        secret: 'private-hop-'.padEnd(48, 'x'),
+        nativeSourceSecret: Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString(
+          'base64url',
+        ),
+      },
+      async () =>
+        new Response(payload, {
+          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+        }),
+    );
+    const listed = await caller(
+      'owned-token',
+      {
+        host: 'institution.example.test:3000',
+        source: '203.0.113.19',
+        tenantId: organizationId,
+        organizationId: null,
+      },
+      { kind: 'listDataRequests', limit: 20 },
+      new AbortController().signal,
+    );
+    expect(listed.kind).toBe('success');
+    const test = fixture({ listDataRequests: listed });
+    const snapshot = await test.load('/studio/data-requests');
+    const pool = createPageSnapshotPool();
+    let finish!: () => void;
+    const { lease } = pool.reserve(
+      {},
+      {
+        signal: new AbortController().signal,
+        cleaned: new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+        assertCurrent: vi.fn(),
+        invalidate: vi.fn(),
+        publishPage: vi.fn(),
+      },
+    );
+    try {
+      lease.pin(() => true, 30000);
+      const view = ready(lease.publish(snapshot), 'data_requests');
+      expect(view.items).toHaveLength(20);
+      expect(view.items[0]?.membershipCount).toBe(256);
+      expect(view.items[0]?.membershipIds).toHaveLength(20);
+      expect(pool.counts().bytes).toBeLessThanOrEqual(256 * 1024);
+    } finally {
+      finish();
+      await pool.stop();
+    }
+  });
   it('lists twenty requests, names each subject as the member list does and seals the cursor', async () => {
     const exportId = '019a154b-0000-7000-8000-000000000042';
     const readmitted = receipt({

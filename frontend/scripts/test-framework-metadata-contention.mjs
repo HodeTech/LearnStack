@@ -92,7 +92,8 @@ async function reader(frontendRoot, appRoot, kind) {
   const write = fs.writeFileSync;
   fs.writeFileSync = (path, data, options) => {
     write(path, data, options);
-    if (path.endsWith('/gate/owner.json')) records.push(JSON.parse(readFileSync(path)));
+    if (typeof path === 'string' && path.endsWith('/gate/owner.json'))
+      records.push(JSON.parse(readFileSync(path)));
   };
   syncBuiltinESMExports();
   let lease;
@@ -179,6 +180,38 @@ export async function runFrameworkMetadataControl(mode) {
   const sdkReaderCount = () => readdirSync(join(sdk, '.framework-state/readers')).length;
   let held;
   try {
+    if (mode === 'compatible') {
+      const gate = join(fs.realpathSync(frontendRoot), '.framework-state/gate');
+      const owner = join(gate, 'owner.json');
+      const write = fs.writeFileSync;
+      const acquire = () =>
+        acquireFrameworkLease({
+          frontendRoot,
+          appRoot: join(frontendRoot, 'one'),
+          kind: 'install',
+        });
+      try {
+        fs.writeFileSync = (path, ...args) => {
+          if (path === owner) throw new Error('owner creation refused');
+          return write(path, ...args);
+        };
+        syncBuiltinESMExports();
+        assert.throws(acquire, { reason: 'runtime_owner' });
+        assert.equal(existsSync(gate), false);
+        fs.writeFileSync = (path, ...args) => {
+          write(path, ...args);
+          if (path === owner) write(path, 'foreign');
+        };
+        syncBuiltinESMExports();
+        assert.throws(acquire, { reason: 'owner_changed' });
+        assert.equal(readFileSync(owner, 'utf8'), 'foreign');
+        assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
+      } finally {
+        fs.writeFileSync = write;
+        syncBuiltinESMExports();
+        rmSync(gate, { recursive: true, force: true });
+      }
+    }
     const first = await spawnReader('one');
     first.send('go');
     assert.equal((await first.next('attempt')).acquired, true);

@@ -363,8 +363,10 @@ dispatch. Each [`TenantTemplateLibrary`](32-tenant-customization-model.md#1-cust
 entry supplies a localized body and, where applicable, a subject for a template
 key and channel. A matching organization override takes precedence over the
 tenant's template. Resolve the recipient's locale, then the tenant default, then
-the platform fallback. [Database Standards](../standards/05-database.md)
-governs organization scope and uniqueness.
+the platform fallback. Use the [authored precedence rule](../standards/05-database.md#constraints)
+when designing the Phase 08a key. Its nullable organization belongs in
+the unique key alongside tenant, template key, channel and locale. Treat
+two absent organizations as equal.
 
 ## SEO Considerations
 

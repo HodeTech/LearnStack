@@ -5,7 +5,7 @@ description: >
   USE FOR: introducing a project-specific term (`TenantPageBlock`, `IModule`,
   `Cohort`, `Hub Operator`, etc.) that other docs cite, fixing a stale glossary
   entry, removing a deprecated term. DO NOT USE FOR: general programming terms
-  (link to their canonical source), terms only used in `docs/analysis/`, or
+  (link to their canonical source), terms only used in the private research directory, or
   duplicating a definition that already exists.
 ---
 
@@ -28,7 +28,7 @@ new term lands there first; every other doc links to it instead of redefining it
 
 - General-purpose programming terms (CRUD, JWT, RLS). Link to a canonical external
   source if needed.
-- Terms used only in `docs/analysis/` (gitignored). Glossary is for the committed
+- Terms used only in the private research directory (gitignored). Glossary is for the committed
   corpus.
 - Aliases / synonyms that don't carry distinct meaning. Use the term's primary
   entry's "Synonym" line instead.

@@ -381,7 +381,7 @@
     "advanced": "Gelişmiş sonlu şema düzenleyicisi",
     "advanced_hint": "Yalnızca desteklenen sonlu profil kabul edilir. Etiketler düz metindir, HTML değildir.",
     "errors": "Alan anahtarını, açık kategori seçimini, etiketleri, sınırları ve bayt sınırlarını kontrol edin. Değişiklik gönderilmedi.",
-    "no_js_answers": "JavaScript olmadan grup ve liste yanıtları",
+    "no_js_answers": "Grup ve liste yanıtları",
     "no_js_answers_hint": "Listeye kaç öğe ekleyeceğinizi seçin ve yalnızca ilk seçtiğiniz sayıdaki öğeleri doldurun. İsteğe bağlı bir yanıtı eklemek için Evet, dışarıda bırakmak için Hayır seçin. Diğer liste öğeleri ve dışarıda bırakılan isteğe bağlı yanıtlar dikkate alınmaz. Gönderene kadar hiçbir yanıt kaydedilmez.",
     "disabled_translations_hint": "Bu kayıt yalnızca kurumun etkin dillerini içerir. Devre dışı dillerdeki çeviriler taslağa taşınmaz; yayımlanmış sürümler özgün çevirilerini korur. Etiketi ve özel nitelikli veriler için bildirimi güncel varsayılan dilde girin.",
     "default_locale": "Güncel varsayılan dil",

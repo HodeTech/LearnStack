@@ -80,6 +80,34 @@ afterEach(async () => {
 });
 
 describe('native complete snapshot capacity and actual cleanup', () => {
+  it('drops only optional member request listings on overflow', () => {
+    const native = response();
+    const { lease } = pool().reserve({}, native.lifetime);
+    lease.pin(() => true, 30_000);
+    const full = {
+      ...snapshot(),
+      outcome: {
+        kind: 'ready',
+        view: {
+          kind: 'member',
+          member: { displayName: 'Keep' },
+          roles: null,
+          dataRequests: {
+            items: [{ id: 'x'.repeat(256 * 1024) }],
+            complete: true,
+            preparedAt: 'today',
+          },
+        },
+      },
+    } as unknown as NativePageSnapshot;
+    expect(lease.publish(full).outcome).toMatchObject({
+      kind: 'ready',
+      view: {
+        member: { displayName: 'Keep' },
+        dataRequests: { items: null, complete: false, preparedAt: 'today' },
+      },
+    });
+  });
   it('reserves eight slots for the actual owner before work; abort cannot make a ninth slot', async () => {
     const value = pool();
     const owner = {};

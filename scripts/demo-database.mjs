@@ -53,8 +53,15 @@ function exactCustodySettings(source, values) {
   return true;
 }
 
+// Seed only needs the witness. Both managed API launchers also need the full rings.
+export function requireApiCustody(values) {
+  if (rings.some(key => !values[key]) || !validAuditWitnessKey(values.DataExport__AuditWitnessKey,
+      values.DataExport__KeyRing, values.InvitationEmail__KeyRing))
+    throw invalidConfiguration();
+}
+
 /** Seed and demo share one explicit private-file setting with the deployment child. */
-export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '') {
+export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '', { api = false } = {}) {
   const key = 'DataExport__AuditWitnessKey';
   if (source.includes('\0') || webSource.includes('\0')) throw invalidConfiguration();
   const projection = parseEnv(webSource);
@@ -63,7 +70,7 @@ export function auditWitnessEnvironment(source, values, ambient = process.env, w
     if (new Set(present).size > 1) throw invalidConfiguration();
     return present[0];
   });
-  if (!exactCustodySettings(source, values) || !exactCustodySettings(webSource, projection)
+  if ((api && selected.some(value => !value)) || !exactCustodySettings(source, values) || !exactCustodySettings(webSource, projection)
       || [ambient, projection].some(input => input[key] !== undefined && input[key] !== values[key])
       || !validAuditWitnessKey(values[key], ...selected)) throw invalidConfiguration();
   return { [key]: values[key] };

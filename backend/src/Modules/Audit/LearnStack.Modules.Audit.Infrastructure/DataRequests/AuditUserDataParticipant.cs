@@ -294,8 +294,8 @@ public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantCo
         ];
     }
 
-    /// <summary>Completeness is relative to this declared reach (ADR-0109).</summary>
-    /// <summary>Reach reported by the export section. Retained counts use the ordinary group connection.</summary>
+    /// <summary>Export completeness is relative to this declared reach (ADR-0109).
+    /// Retained counts use the ordinary group connection.</summary>
     public static string ReachOf(UserDataSubject subject)
     {
         ArgumentNullException.ThrowIfNull(subject);

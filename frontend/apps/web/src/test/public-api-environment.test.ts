@@ -401,6 +401,12 @@ function launcher() {
   const values = {
     ...selected(),
     ...pair(),
+    DataExport__AuditWitnessKey: randomBytes(32).toString('base64'),
+    DataExport__KeyRing: JSON.stringify({
+      active: 'local',
+      keys: { local: randomBytes(32).toString('base64') },
+    }),
+    InvitationEmail__KeyRing: invitationSettings().InvitationEmail__KeyRing,
     LEARNSTACK_PUBLIC_API_ORIGIN: configuration.apiOrigin,
     LEARNSTACK_PUBLIC_HOP_SECRET: configuration.secret,
     LEARNSTACK_PUBLIC_TLS_CERT: '/owned/cert',
@@ -430,6 +436,17 @@ function launch(
 }
 
 describe('actual public-api child admission', () => {
+  it.each(['DataExport__KeyRing', 'InvitationEmail__KeyRing'])(
+    'rejects absent %s before starting the API child',
+    (name) => {
+      const f = launcher();
+      const values: Record<string, string> = { ...f.values };
+      delete values[name];
+      expect(launch(f, values).status).toBe(1);
+      expect(existsSync(f.marker)).toBe(false);
+    },
+  );
+
   it.each(['file', 'projection', 'process'] as const)(
     'passes selected native settings from %s to the actual API child',
     (source) => {
@@ -552,8 +569,10 @@ describe('selected invitation email API environment', () => {
     (source) => {
       const fixture = launcher();
       const invitation = invitationSettings();
+      const rootSettings: Record<string, string> = { ...fixture.values };
+      delete rootSettings.InvitationEmail__KeyRing;
       const values = {
-        ...fixture.values,
+        ...rootSettings,
         ...apiIdentity,
         ...(source === 'file' ? invitation : {}),
       };

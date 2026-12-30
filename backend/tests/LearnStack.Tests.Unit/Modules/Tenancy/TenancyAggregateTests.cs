@@ -496,6 +496,10 @@ public sealed class TenancyAggregateTests
         // so removing the arm there is already caught one layer down — but what is not
         // caught is this factory being re-inlined with the two older arms and not the
         // third, which is exactly how the nil-uuid case above came to exist.
+        var setting = () => TenantSetting.Create(TenantSettingId.From(Guid.CreateVersion7()),
+            TenantId.PlatformSentinel, null, "k", "true", Clock, Actor);
+        setting.Should().Throw<ArgumentException>().WithParameterName("tenantId");
+
         var create = () => TenancyDomain.Tenant.Create(
             TenantId.PlatformSentinel, "platform", "Platform", Clock, Actor);
 

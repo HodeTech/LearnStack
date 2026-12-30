@@ -39,22 +39,25 @@ def slug(text):
 def anchors(text):
     """Every fragment a GitHub rendering of this Markdown answers, duplicates numbered."""
     seen, found, fence = {}, set(), False
-    previous = ''
+    paragraph = []
     for line in text.splitlines():
         if FENCE.match(line):
             fence = not fence
-            previous = ''
+            paragraph.clear()
             continue
         if fence:
             continue
         heading = HEADING.match(line)
         underline = SETEXT.fullmatch(line)
-        if heading or (underline and previous):
-            base = slug(heading.group(2) if heading else previous)
+        if heading or (underline and paragraph):
+            base = slug(heading.group(2) if heading else ' '.join(paragraph))
             count = seen.get(base, 0)
             found.add(base if count == 0 else f'{base}-{count}')
             seen[base] = count + 1
-        previous = '' if heading or underline or line.startswith(('    ', '>', '|', '- ')) else line.strip()
+        if heading or underline or not line.strip() or re.match(r'^(?:    |\t| {0,3}(?:[>|]|(?:[-*+]|\d+[.)])\s))', line):
+            paragraph.clear()
+        else:
+            paragraph.append(line.strip())
         found.update(EXPLICIT.findall(line))
     return found
 

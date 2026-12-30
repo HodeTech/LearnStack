@@ -54,6 +54,9 @@ public sealed class CrossCuttingFoundationHttpTests(CrossCuttingHttpFixture fixt
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         response.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
+        response.Headers.GetValues("X-Frame-Options").Should().Equal("DENY");
+        response.Headers.GetValues("Content-Security-Policy").Single().Should().Contain("frame-ancestors 'none'");
+        response.Headers.GetValues("Referrer-Policy").Should().Equal("strict-origin-when-cross-origin");
         response.Content.Headers.ContentType?.MediaType
             .Should().Be("application/problem+json");
 

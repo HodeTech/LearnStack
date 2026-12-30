@@ -112,6 +112,11 @@ test('a symlinked environment CLI creates private local API settings once and le
     assert.equal(witness[key], undefined);
   }
   assert.equal(distinct.size, 3);
+  for (const name of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    assert.ok(values[name] && values[name] !== next[name]);
+    distinct.add(values[name]);
+  }
+  assert.equal(distinct.size, 6);
   assert.equal(api.InvitationEmail__Smtp__Host, '127.0.0.1');
   assert.equal(api.InvitationEmail__Smtp__Port, '1025');
   assert.equal(api.InvitationEmail__Smtp__Tls, 'DevelopmentPlaintext');

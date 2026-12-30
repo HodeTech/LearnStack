@@ -3,6 +3,8 @@ using LearnStack.Api.Composition;
 using LearnStack.Api.Identity;
 using LearnStack.Infrastructure.Identity.ProviderEvents;
 using LearnStack.SharedKernel.Identity;
+using LearnStack.SharedKernel.Resilience;
+using LearnStack.SharedKernel.Time;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -43,10 +45,7 @@ public sealed class ProviderEventCompositionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        var connection = new NpgsqlConnectionStringBuilder
-        { Host = "192.0.2.1", Database = "owned_not_opened", Username = "learnstack_identity_ingress", Password = Guid.NewGuid().ToString("N") };
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        { ["ConnectionStrings:IdentityIngress"] = connection.ConnectionString }).Build();
+        var configuration = MirrorConfiguration();
         services.AddLearnStackProviderEventMirror(configuration);
         services.AddLearnStackProviderEventMirror(configuration);
         services.Single(descriptor => descriptor.ServiceType == typeof(ProviderEventIntakeSource)).Lifetime.Should().Be(ServiceLifetime.Singleton);
@@ -62,6 +61,49 @@ public sealed class ProviderEventCompositionTests
             .Where(registration => registration.Name == ProviderEventMirrorHealth.Name).Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task Stopping_the_mirror_cancels_and_drains_the_in_flight_policy_read()
+    {
+        var source = new BlockingPolicy();
+        var services = new ServiceCollection();
+        services.AddLogging().AddMetrics();
+        services.AddSingleton<IClock>(new FixedClock(DateTimeOffset.UnixEpoch));
+        services.AddSingleton<IIdentityEventProvider>(source);
+        services.AddLearnStackProviderEventMirror(MirrorConfiguration());
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        var mirror = provider.GetServices<IHostedService>().OfType<ProviderEventMirrorService>().Single();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await mirror.StartAsync(deadline.Token);
+        await source.Entered.Task.WaitAsync(deadline.Token);
+        await mirror.StopAsync(deadline.Token);
+        deadline.IsCancellationRequested.Should().BeFalse();
+        source.Drained.Should().BeTrue();
+        mirror.ExecuteTask!.IsCompletedSuccessfully.Should().BeTrue();
+    }
+
+    private sealed class BlockingPolicy : IIdentityEventProvider
+    {
+        internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool Drained { get; private set; }
+        public async Task<IdentityEventSourcePolicy> ReadPolicyAsync(CancellationToken cancellationToken = default)
+        {
+            Entered.SetResult();
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+            finally { Drained = cancellationToken.IsCancellationRequested; }
+            throw new InvalidOperationException();
+        }
+        public Task<IdentityEventPage> ReadAsync(IdentityEventRead request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException();
+    }
+
+    private static IConfiguration MirrorConfiguration()
+    {
+        var connection = new NpgsqlConnectionStringBuilder
+        { Host = "192.0.2.1", Database = "owned_not_opened", Username = "learnstack_identity_ingress", Password = Guid.NewGuid().ToString("N") };
+        return new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        { ["ConnectionStrings:IdentityIngress"] = connection.ConnectionString }).Build();
+    }
+
     [Theory]
     [InlineData("Retry:Enabled", "true")]
     [InlineData("Retry:MaxRetryAttempts", "1")]
@@ -69,6 +111,9 @@ public sealed class ProviderEventCompositionTests
     [InlineData("Timeout:TotalSeconds", "5.1")]
     [InlineData("CircuitBreaker:Enabled", "false")]
     [InlineData("CircuitBreaker:MinimumThroughput", "101")]
+    [InlineData("CircuitBreaker:BreakDurationSeconds", "301")]
+    [InlineData("CircuitBreaker:SamplingDurationSeconds", "0.999")]
+    [InlineData("CircuitBreaker:FailureRatio", "NaN")]
     [InlineData("Bulkhead:MaxConcurrency", "2")]
     [InlineData("Bulkhead:QueueLength", "1")]
     public void Unsafe_mirror_overrides_are_refused_at_startup(string option, string value)
@@ -79,6 +124,11 @@ public sealed class ProviderEventCompositionTests
 
     [Theory]
     [InlineData("Timeout:TotalSeconds", "2.5")]
+    [InlineData("Timeout:TotalSeconds", "0.01")]
+    [InlineData("Timeout:TotalSeconds", "5")]
+    [InlineData("CircuitBreaker:MinimumThroughput", "100")]
+    [InlineData("CircuitBreaker:BreakDurationSeconds", "300")]
+    [InlineData("CircuitBreaker:SamplingDurationSeconds", "1")]
     [InlineData("CircuitBreaker:MinimumThroughput", "5")]
     public void Bounded_mirror_overrides_compose(string option, string value) => Register(option, value);
 
@@ -109,6 +159,9 @@ public sealed class ProviderEventCompositionTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { [$"Resilience:identityEvents:{option}"] = value }).Build();
-        new ServiceCollection().AddLearnStackProviderEventMirror(configuration);
+        using var provider = new ServiceCollection().AddLearnStackProviderEventMirror(configuration).BuildServiceProvider();
+        var policy = provider.GetRequiredService<IProviderResilience<IIdentityEventProvider>>();
+        policy.PortName.Should().Be("identityEvents");
+        policy.Pipeline.Should().NotBeNull();
     }
 }

@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Protected forms use newly admitted document navigation. */
+import 'server-only';
+
 import { createHash } from 'node:crypto';
 
 import type { ConsentHistory, MembershipCustomFields } from '@learnstack/sdk/administration-server';

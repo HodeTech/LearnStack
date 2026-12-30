@@ -27,6 +27,11 @@ public sealed class InvitationEmailJobStore(IdentityDbContext db, IUnitOfWork un
         producer.RequireJobOrigin(origin, unit);
         return job;
     }
+    public Task<DateTimeOffset> DatabaseNowAsync(CancellationToken cancellationToken)
+    {
+        _ = RequireCurrentJob();
+        return InvitationDatabaseTime.ReadAsync(unit, cancellationToken);
+    }
     public async Task<Invitation?> FindLockedAsync(InvitationId invitationId, CancellationToken cancellationToken)
     {
         _ = RequireCurrentJob();

@@ -69,7 +69,7 @@ services:
       - log_parameter_max_length_on_error=0
     environment:
       # Defaults match `.env.example`. Compose's `${VAR:-default}` form keeps
-      # `dev.yml` self-bootstrapping even when no `.env` file is present.
+      # `dev.yml` backward compatible for these PostgreSQL settings only.
       POSTGRES_USER: ${POSTGRES_USER:-learnstack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learnstack}
       POSTGRES_DB: ${POSTGRES_DB:-learnstack}
@@ -240,9 +240,9 @@ services:
       # via ISecretProvider — `.env.example` is the local-dev parity only.
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev-secret}
-      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD:-demo-dev-secret}
-      KEYCLOAK_HUB_DEMO_PASSWORD: ${KEYCLOAK_HUB_DEMO_PASSWORD:-hub-demo-dev-secret}
-      KEYCLOAK_API_CLIENT_SECRET: ${KEYCLOAK_API_CLIENT_SECRET:-learnstack-api-dev-secret}
+      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD:?Set KEYCLOAK_DEMO_PASSWORD in the selected private environment}
+      KEYCLOAK_HUB_DEMO_PASSWORD: ${KEYCLOAK_HUB_DEMO_PASSWORD:?Set KEYCLOAK_HUB_DEMO_PASSWORD in the selected private environment}
+      KEYCLOAK_API_CLIENT_SECRET: ${KEYCLOAK_API_CLIENT_SECRET:?Set KEYCLOAK_API_CLIENT_SECRET in the selected private environment}
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?Add the retained confidential web client secret to the selected private environment}
       # ADR-0099: the confined federation admin client (manage-identity-providers only). Retained like the web secret.
       KEYCLOAK_FEDERATION_ADMIN_SECRET: ${KEYCLOAK_FEDERATION_ADMIN_SECRET:?Add the retained federation admin client secret to the selected private environment}
@@ -302,6 +302,10 @@ services:
   # `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
   livekit:
     image: livekit/livekit-server:v1.12.0
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
     restart: unless-stopped
     # `--node-ip 127.0.0.1` and `rtc.use_external_ip: false` in
     # livekit.yaml are two ways of telling LiveKit not to auto-discover the
@@ -334,6 +338,12 @@ services:
 
   coturn:
     image: coturn/coturn:4.11.0
+    # The image runs as nobody:nogroup. Only the PID and temporary state are writable.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    # The tagged binary has this file capability. Without it exec returns EPERM.
+    cap_add: [NET_BIND_SERVICE]
     restart: unless-stopped
     command: ["-c", "/etc/turnserver.conf"]
     configs:
@@ -611,7 +621,7 @@ configs:
       denied-peer-ip=169.254.0.0-169.254.255.255
       denied-peer-ip=172.16.0.0-172.31.255.255
       denied-peer-ip=192.168.0.0-192.168.255.255
-      denied-peer-ip=::-::1
+      denied-peer-ip=::1
       denied-peer-ip=::ffff:0:0-::ffff:ffff:ffff
       denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
       denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff

@@ -1370,27 +1370,18 @@ Accepted [ADR-0106](0106-subject-data-requests-authority-and-status.md), [ADR-01
 
 ## Amendment 20 — Onboarding audit composition (2026-12-29)
 
-> **Erratum — 2026-12-29.** The attribution rule below belongs to
-> [ADR-0033 Amendment 13](0033-audit-durability-model.md#amendment-13--operator-evidence-in-authorization-audit-composition-2026-11-19).
-> Amendment 14 concerns refusals. The Decision is unchanged.
-> Recorded in Amendment 21.
+The operator onboarding branch in [ADR-0102](0102-production-tenant-onboarding.md)
+uses [ADR-0033 Amendment 13](0033-audit-durability-model.md#amendment-13--operator-evidence-in-authorization-audit-composition-2026-11-19)
+for attribution in the tenant transaction. It records the null actor,
+closed reason and `metadata.operator`. Amendment 14 of ADR-0033 concerns
+authorization refusals. The platform-scope result method in Amendment 17
+here does not replace the tenant transaction. The Decision is unchanged.
 
-For the operator onboarding branch named in
-[ADR-0102](0102-production-tenant-onboarding.md) § Carriers, see
-[ADR-0033 Amendment 14](0033-audit-durability-model.md). Apply its actor
-attribution to the tenant transaction. The platform-scope result method
-in Amendment 17 does not replace that path. The Decision is unchanged.
+## Amendment 21 — Audit read API ownership (2026-12-30)
 
-## Amendment 21 — Operator attribution reference (2026-12-29)
-
-Amendment 20 cited the refusal rule for an admitted operation.
-ADR-0033 Amendment 13 specifies the null actor, closed reason,
-`metadata.operator` and target tenant transaction. Amendment 14
-excludes a durable row on authorization refusal. The erratum in
-Amendment 20 corrects that reference alone.
-
-## Amendment 22 — Onboarding evidence (2026-12-29)
-
-Amendment 21 corrects the attribution reference in Amendment 20.
-ADR-0033 Amendments 13 and 14 distinguish admitted writes from refusals.
+The schedule under “What we explicitly punted on” predates the
+[Phase 03](../roadmap/phase-03-identity-admin.md) closeout. Phase 03
+delivered the permission registry. [Phase 06](../roadmap/phase-06-renderer-admin-studio.md)
+owns the protected Studio read API and its [scoped permissions](../modules/audit/permissions.md).
+The proposed export and Platform reads require separate operation decisions.
 The Decision is unchanged.

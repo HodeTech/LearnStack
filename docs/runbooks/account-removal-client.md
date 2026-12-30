@@ -73,12 +73,11 @@ preserved. Rotate the client in any existing realm provisioned with the former
 template value, then update both assignments through [Rotate it](#rotate-it).
 
 1. Set `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` to a distinct random value of at least
-   16 characters. The provider accepts up to 1,024 UTF-8 bytes. With
-   [the managed API launcher](../../infra/keycloak/README.md#account-removal-client)
-   (`make demo` or `make public-api`), use at most **256 UTF-8 bytes** and put the
-   same value in `AccountRemoval__ClientSecret`. Avoid control characters,
-   `**********`, the `${` prefix and reuse of web, admin, event-reader or
-   federation admin secrets.
+   16 characters. The [development realm preflight](../../infra/keycloak/README.md#account-removal-client)
+   and managed API launchers (`make demo` and `make public-api`) enforce
+   **256 UTF-8 bytes** at most. Set `AccountRemoval__ClientSecret` to the
+   same value. Preflight refuses control characters, `**********`, the
+   `${` prefix and reuse of another development realm credential.
 2. Start the provider. Compose refuses to start without the variable; the import
    carries only the placeholder `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`.
 3. Run the reconciler. It refuses an existing client that differs (`secret_conflict`,
@@ -96,6 +95,7 @@ with exactly these properties, and nothing broader:
   and no realm role, group or other client role, and that role as the client's only
   scope allowance.
 
+Outside the managed development path the API adapter allows up to 1,024 UTF-8 bytes.
 Store the secret in the deployment's secret provider under `AccountRemoval:ClientSecret`
 and set `Authentication:Tenant:Issuer` to the realm's issuer; the adapter reads both and
 selects no other target. A configured secret with an issuer the adapter refuses (not
@@ -171,11 +171,17 @@ Rotate on schedule, on any suspicion, and whenever someone who held the value le
 2. Set it at the provider: regenerate or replace the client secret in the realm console.
 3. Set the same value in the private realm source (`KEYCLOAK_ACCOUNT_REMOVAL_SECRET`),
    the secret store and the API's `AccountRemoval__ClientSecret`, then restart the API.
-4. Run the reconciler: it verifies the provider's secret equals the private source and
-   refuses with `secret_conflict` if they differ. It never rotates.
+4. Run the realm reconciler (`make seed` in development). It compares the
+   provider secret with the private source and refuses with `secret_conflict`
+   if they differ. It never rotates the secret.
 
 Between steps 2 and 3 the provider refuses the old secret and every closure stops with
 a refused answer. Nothing is lost: a closure's last step is repeated after rotation.
+
+If a scheduled rotation stops after the provider changes, keep closure
+processing paused and finish updating all consumers to the new value.
+Recheck reconciliation before resuming. If exposure is possible, follow
+the leak response below and never reactivate the suspect value.
 
 ## Leak response
 

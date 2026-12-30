@@ -59,6 +59,16 @@ All four superseded decisions still have their original paths.
   the evidence for a correction, the scope of a replacement and the meaning
   of the change.
 
+## Amendments
+
+### Amendment 1 — Decision authority (2026-12-30)
+
+The maintainer (@cemil) delegated decisions for the work in
+[PR #50](https://github.com/HodeTech/LearnStack/pull/50) to Codex.
+That delegation covers the lifecycle record introduced in `cd9ca68c`
+on 2026-12-29 and the review corrections for this change. The Deciders
+field records who exercised that authority. The Decision is unchanged.
+
 ## References
 
 - [Documentation conventions](0007-documentation-language-and-conventions.md)

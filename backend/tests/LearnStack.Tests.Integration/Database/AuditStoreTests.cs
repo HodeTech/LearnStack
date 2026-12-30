@@ -449,6 +449,11 @@ public sealed class AuditStoreTests
 
         var write = () => store.WritePlatformScopeAsync(draft, platform, transaction);
         await write.Should().ThrowAsync<ArgumentException>().WithParameterName("entry");
+        // Read through the writer's own transaction so rollback cannot hide a late refusal.
+        await using var count = new NpgsqlCommand("SELECT count(*) FROM audit_log WHERE id = @id",
+            (NpgsqlConnection)platform, (NpgsqlTransaction)transaction);
+        count.Parameters.AddWithValue("id", draft.Id.Value);
+        (await count.ExecuteScalarAsync()).Should().Be(0L);
     }
 
     [Fact]

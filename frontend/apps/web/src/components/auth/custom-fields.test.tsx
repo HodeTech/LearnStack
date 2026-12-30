@@ -1205,6 +1205,25 @@ describe('finite custom-field UI', () => {
     expect(container.querySelector('#custom-field-native-fallback-title')).toBeNull();
   });
 
+  it('lets a person enter a missing optional scalar in the server HTML without scripts', () => {
+    const html = renderToStaticMarkup(
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={fields([field({ state: 'Missing', envelope: null, isRequired: false })])}
+        canWrite
+        own
+        selectedFieldId={definitionId}
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />,
+    );
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const control = document.querySelector<HTMLTextAreaElement>('[name="answer_0_root"]')!;
+    expect(control.closest('[hidden], [disabled]')).toBeNull();
+    control.value = 'First answer';
+    expect(new FormData(control.form!).get('answer_0_root')).toBe('First answer');
+  });
+
   it('collects missing required answers before offering a separate optional edit', () => {
     const optional = field();
     const required = field({

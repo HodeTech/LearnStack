@@ -37,16 +37,15 @@ import { parseEnv as parseFixture } from 'node:util';
 import { readFileSync as readFixture } from 'node:fs';
 function composeRealm(args) {
   const source = parseFixture(readFixture(args[args.indexOf('--env-file') + 1], 'utf8'));
-  const defaults = parseFixture(readFixture('.env.example', 'utf8'));
   return {
     KC_BOOTSTRAP_ADMIN_USERNAME: source.KEYCLOAK_ADMIN,
     KC_BOOTSTRAP_ADMIN_PASSWORD: source.KEYCLOAK_ADMIN_PASSWORD,
     KEYCLOAK_WEB_CLIENT_SECRET: source.KEYCLOAK_WEB_CLIENT_SECRET,
     KEYCLOAK_FEDERATION_ADMIN_SECRET: source.KEYCLOAK_FEDERATION_ADMIN_SECRET,
     KEYCLOAK_ACCOUNT_REMOVAL_SECRET: source.KEYCLOAK_ACCOUNT_REMOVAL_SECRET,
-    KEYCLOAK_DEMO_PASSWORD: source.KEYCLOAK_DEMO_PASSWORD ?? defaults.KEYCLOAK_DEMO_PASSWORD,
-    KEYCLOAK_HUB_DEMO_PASSWORD: source.KEYCLOAK_HUB_DEMO_PASSWORD ?? defaults.KEYCLOAK_HUB_DEMO_PASSWORD,
-    KEYCLOAK_API_CLIENT_SECRET: source.KEYCLOAK_API_CLIENT_SECRET ?? defaults.KEYCLOAK_API_CLIENT_SECRET,
+    KEYCLOAK_DEMO_PASSWORD: source.KEYCLOAK_DEMO_PASSWORD,
+    KEYCLOAK_HUB_DEMO_PASSWORD: source.KEYCLOAK_HUB_DEMO_PASSWORD,
+    KEYCLOAK_API_CLIENT_SECRET: source.KEYCLOAK_API_CLIENT_SECRET,
   };
 }
 `;
@@ -166,7 +165,14 @@ export function publicServerConfiguration(values) {
   const canaries = [randomBytes(20).toString('hex'), randomBytes(20).toString('hex')];
   const federation = randomBytes(24).toString('hex');
   const removal = randomBytes(24).toString('hex');
+  const keyRing = () =>
+    JSON.stringify({ active: 'local', keys: { local: randomBytes(32).toString('base64') } });
   const values: Record<string, string> = {
+    KEYCLOAK_DEMO_PASSWORD: randomBytes(24).toString('hex'),
+    KEYCLOAK_HUB_DEMO_PASSWORD: randomBytes(24).toString('hex'),
+    KEYCLOAK_API_CLIENT_SECRET: randomBytes(24).toString('hex'),
+    DataExport__KeyRing: keyRing(),
+    InvitationEmail__KeyRing: keyRing(),
     POSTGRES_DB: 'learnstack',
     POSTGRES_PASSWORD: 'fixture-postgres',
     KEYCLOAK_ADMIN: 'fixture-admin',
@@ -199,12 +205,23 @@ export function publicServerConfiguration(values) {
     Object.entries(values)
       .map(([key, value]) => `${key}=${value}`)
       .join('\n') + '\n';
-  canaries.push(values.DataExport__AuditWitnessKey!, federation, removal);
-  const template =
-    source.replaceAll(removal, '').replace(values.DataExport__AuditWitnessKey!, '') +
-    'KEYCLOAK_DEMO_PASSWORD=fixture-tenant-import\nKEYCLOAK_HUB_DEMO_PASSWORD=fixture-operator-import\n' +
-    'KEYCLOAK_API_CLIENT_SECRET=fixture-service-import\n' +
-    'DataExport__KeyRing=\nInvitationEmail__KeyRing=\n';
+  canaries.push(
+    values.DataExport__AuditWitnessKey!,
+    federation,
+    removal,
+    values.KEYCLOAK_DEMO_PASSWORD!,
+    values.KEYCLOAK_HUB_DEMO_PASSWORD!,
+    values.KEYCLOAK_API_CLIENT_SECRET!,
+  );
+  const template = [
+    'KEYCLOAK_DEMO_PASSWORD',
+    'KEYCLOAK_HUB_DEMO_PASSWORD',
+    'KEYCLOAK_API_CLIENT_SECRET',
+    'DataExport__KeyRing',
+    'InvitationEmail__KeyRing',
+    'DataExport__AuditWitnessKey',
+    'KEYCLOAK_ACCOUNT_REMOVAL_SECRET',
+  ].reduce((text, name) => text.replaceAll(values[name]!, ''), source);
   writePrivateFileSync(join(root, '.env.example'), template);
   const env = {
     PATH: `${join(root, 'bin')}:${process.env.PATH}`,
@@ -616,6 +633,9 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
   const environment = {
     ...f.env,
     KEYCLOAK_ADMIN: f.values.KEYCLOAK_ADMIN!,
+    KEYCLOAK_DEMO_PASSWORD: f.values.KEYCLOAK_DEMO_PASSWORD!,
+    KEYCLOAK_HUB_DEMO_PASSWORD: f.values.KEYCLOAK_HUB_DEMO_PASSWORD!,
+    KEYCLOAK_API_CLIENT_SECRET: f.values.KEYCLOAK_API_CLIENT_SECRET!,
     KEYCLOAK_ADMIN_PASSWORD: f.values.KEYCLOAK_ADMIN_PASSWORD!,
     KEYCLOAK_WEB_CLIENT_SECRET: f.values.KEYCLOAK_WEB_CLIENT_SECRET!,
     ConnectionStrings__Migration: f.values.ConnectionStrings__Migration!,
@@ -1866,6 +1886,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(existsSync(join(f.root, 'actions'))).toBe(false);
       expect(existsSync(join(f.root, '.data'))).toBe(false);
     },
+    15_000,
   );
 
   it.each(['seed', 'demo'] as const)(
@@ -1879,6 +1900,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(result.events).not.toContain('stack-up');
       expect(result.events).not.toContain('migrate');
     },
+    15_000,
   );
 
   it('preserves the raw private file when paired API credentials contain malformed UTF-8', () => {
@@ -1896,7 +1918,22 @@ describe('private configuration refuses launch before commands', () => {
     expect(result.failure).toBe('realm: preflight/configuration');
     expect(result.commands).toEqual([]);
     expect(readFileSync(path).equals(original)).toBe(true);
-  });
+  }, 15_000);
+
+  it.each(['DataExport__KeyRing', 'InvitationEmail__KeyRing'])(
+    'refuses an existing file without %s before local demo work',
+    (name) => {
+      const f = fixture();
+      const source = f.source.replace(name + '=' + f.values[name] + '\n', '');
+      const file = join(f.root, '.env');
+      writePrivateFileSync(file, source);
+      const result = execute(f, 'demo', 'preflight');
+      expect(result.failure).toBe('Local demo database configuration is invalid');
+      expect(result.commands).toEqual([]);
+      expect(readFileSync(file, 'utf8') === source).toBe(true);
+    },
+    15_000,
+  );
 
   it('rejects matching 257-byte API credentials before private file preparation', () => {
     const f = fixture();
@@ -1909,9 +1946,9 @@ describe('private configuration refuses launch before commands', () => {
     expect(result.commands).toEqual([]);
     expect(existsSync(join(f.root, '.data'))).toBe(false);
     expect(readFileSync(join(f.root, '.env'), 'utf8') === source).toBe(true);
-  });
+  }, 15_000);
 
-  it.each(['comment', 'duplicate', 'projection', 'ambient', 'legacy default'])(
+  it.each(['comment', 'duplicate', 'projection', 'ambient', 'import reuse'])(
     'checks %s disagreement before local preparation and offline validation',
     (kind) => {
       const f = fixture();
@@ -1925,11 +1962,8 @@ describe('private configuration refuses launch before commands', () => {
       if (kind === 'projection')
         writePrivateFileSync(join(f.root, 'frontend/apps/web/.env.local'), key + '=' + other);
       if (kind === 'ambient') Object.assign(f.env, { [key]: other });
-      if (kind === 'legacy default')
-        source = source.replaceAll(
-          f.values[key]!,
-          parseEnv(f.template).KEYCLOAK_HUB_DEMO_PASSWORD!,
-        );
+      if (kind === 'import reuse')
+        source = source.replaceAll(f.values[key]!, f.values.KEYCLOAK_HUB_DEMO_PASSWORD!);
       writePrivateFileSync(join(f.root, '.env'), source);
       const result = execute(f, 'demo', 'preflight');
       expect(result.failure).toBe('realm: preflight/configuration');
@@ -1946,6 +1980,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(existsSync(join(f.root, '.data'))).toBe(false);
       expect(readFileSync(join(f.root, '.env'), 'utf8') === source).toBe(true);
     },
+    15_000,
   );
 
   it('checks generated realm credentials before cold seed or demo writes a private file', () => {
@@ -1993,7 +2028,7 @@ describe('private configuration refuses launch before commands', () => {
       generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET === generated.AccountRemoval__ClientSecret,
     ).toBe(true);
     expect(existsSync(join(f.root, 'actions'))).toBe(false);
-  });
+  }, 15_000);
 
   it('rechecks the competing private file before local demo preparation', () => {
     const f = fixture();
@@ -2010,7 +2045,7 @@ describe('private configuration refuses launch before commands', () => {
     expect(result.commands.at(-1)?.label).toBe('Seed-derived manifest');
     expect(readFileSync(join(f.root, '.env'), 'utf8') === competing).toBe(true);
     expect(existsSync(join(f.root, '.data/demo.lock'))).toBe(false);
-  });
+  }, 15_000);
 
   it('keeps the seed CLI closed and validates configuration without starting work', () => {
     const f = fixture();

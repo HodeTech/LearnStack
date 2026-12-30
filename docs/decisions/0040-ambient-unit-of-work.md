@@ -1052,8 +1052,9 @@ that anything they decide is implemented.
 
 ### Amendment 26 — Operator admission and target authority (2026-12-29)
 
-The announcement in [ADR-0101](0101-platform-operator-authority.md)
-§ Carriers is the [onboarding](0102-production-tenant-onboarding.md)
-target covered by Amendment 25. Admission supplies operator authority.
+[ADR-0101](0101-platform-operator-authority.md) refers to an
+“announcement setter” in its Carriers list. Read that reference in
+light of [ADR-0102 § 1](0102-production-tenant-onboarding.md) and the
+implementation evidence in Amendment 25. Admission supplies operator authority.
 The executor installs context and the ordinary transaction announces it.
 No setter is added. The Decision is unchanged.

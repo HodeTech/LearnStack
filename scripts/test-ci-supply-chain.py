@@ -16,7 +16,7 @@ SPEC.loader.exec_module(INSTALLER)
 
 
 def unpinned_actions(source):
-    return [value for value in re.findall(r'^\s+uses:\s+(\S+)', source, re.MULTILINE)
+    return [value for value in re.findall(r'^[ \t]*(?:-[ \t]+)?uses:[ \t]+(\S+)', source, re.MULTILINE)
             if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}', value)]
 
 
@@ -33,6 +33,17 @@ class SupplyChainControls(unittest.TestCase):
             '        uses: actions/checkout@v4\n'))
         self.assertEqual(['actions/checkout@abc123'], unpinned_actions(
             '        uses: actions/checkout@abc123\n'))
+
+        self.assertEqual(['actions/checkout@v4'], unpinned_actions('  - uses: actions/checkout@v4\n'))
+        self.assertEqual([], unpinned_actions('  - uses: actions/checkout@' + 'a' * 40 + '\n'))
+
+    def test_index_projection_rejects_staged_symlinks_before_checkout(self):
+        check = runpy.run_path(str(ROOT / 'scripts/scan-examples.py'))['reject_index_links']
+        with patch.object(subprocess, 'check_output', return_value=b'100644 hash 0\tfile\0'):
+            check()
+        with patch.object(subprocess, 'check_output', return_value=b'100644 hash 0\tfile\0' +
+                          b'120000 hash 0\tlink\0'), self.assertRaisesRegex(ValueError, 'regular files'):
+            check()
 
     def test_valid_module_installs_only_after_both_sums_and_identity_are_verified(self):
         result = subprocess.CompletedProcess([], 0, json.dumps(self.metadata()))

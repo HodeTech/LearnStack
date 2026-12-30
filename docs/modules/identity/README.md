@@ -191,7 +191,7 @@ owns the decision. The following defines the P03-4 boundary. The
 |---|---|
 | Invitation root | Tenant-owned, org-scoped typed `InvitationId`; immutable normalized recipient email, inviter `UserId`, nullable OrganizationId, one compatible RoleId and offered Role version; no invitee UserId selector |
 | Pending uniqueness | One Pending offer per tenant/org/normalized email, null-safe, including an expired Pending offer awaiting explicit reissue |
-| Lifecycle | Pending → Accepted or Revoked; Prepare and acceptance evaluate expiry from database UTC after waits; Accepted/Revoked are terminal |
+| Lifecycle | Pending → Accepted or Revoked. Creation, reissue, revocation (including erasure), email finalization, expiry display and acceptance use PostgreSQL `clock_timestamp()`. Prepare and acceptance recheck expiry after waits. Accepted/Revoked are terminal. |
 | Accepted disposition | Immutable accepted actor, original MembershipId and `created`/`already_member`; retained consumed verifier permits only own-result recovery |
 | Generation | Create stages generation 1; explicit reissue advances generation, token and job, using the current TTL; old codes are invalid immediately |
 | Email and verifier | Email is personal data; current/consumed domain-separated SHA-256 token verifiers are sensitive credential material; all raw values are excluded from audit/diagnostic sinks |
