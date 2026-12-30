@@ -1443,9 +1443,17 @@ describe('finite custom-field UI', () => {
     expect(fireEvent.submit(form)).toBe(false);
     expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_missing);
     expect(screen.getByRole('alert')).not.toHaveTextContent(copy.answer_size);
+    const summary = screen.getByRole('alert').querySelector('p');
+    expect(summary).toHaveFocus();
     expect(input).toHaveAccessibleDescription(expect.stringContaining(copy.answer_missing));
-    fireEvent.change(input, { target: { value: 'Derya' } });
+    input.focus();
     expect(fireEvent.submit(form)).toBe(false);
+    expect(summary).toHaveFocus();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Derya' } });
+    expect(input).toHaveFocus();
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(screen.getByRole('alert').querySelector('p')).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_size);
     expect(screen.getByRole('alert')).not.toHaveTextContent(copy.answer_missing);
     expect(input).not.toHaveAttribute('aria-invalid');

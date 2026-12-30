@@ -434,6 +434,8 @@ it('validates and compacts a large native editor retained by focus alone before 
     expect(fireEvent.submit(form)).toBe(false);
     const alert = host.querySelector('[role="alert"]');
     expect(alert).toBeVisible();
+    expect(alert!.querySelector('p')).toHaveFocus();
+    expect(alert!.querySelector('p')).toHaveAttribute('tabindex', '-1');
     expect(alert).toHaveTextContent(enAdmin.custom_fields.answer_missing);
     expect(alert).not.toHaveTextContent(enAdmin.custom_fields.value_budget);
     expect(alert).not.toHaveTextContent(enAdmin.custom_fields.errors);

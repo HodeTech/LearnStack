@@ -127,6 +127,12 @@ export function CustomFieldNativeForm({
   const [editor, setEditor] = useState<'native' | 'retained' | 'enhanced'>('native');
   const enhanced = editor === 'enhanced';
   const [issue, setIssue] = useState<(AnswerIssue & { location: string }) | null>(null);
+  const summary = useRef<HTMLParagraphElement>(null);
+  // A newly inserted live region can go unheard. Only a rejected submission
+  // creates a new issue, including a retry of the same invalid answer.
+  useLayoutEffect(() => {
+    if (issue) summary.current?.focus();
+  }, [issue]);
   function goToAnswer(control: string) {
     const form = native.current?.querySelector('form') ?? formRef.current;
     if (form) focusAnswer(form, control);
@@ -235,7 +241,9 @@ export function CustomFieldNativeForm({
       </form>
       {issue && (
         <div role="alert" aria-live="polite">
-          <p>{copy[issue.code]}</p>
+          <p ref={summary} tabIndex={-1}>
+            {copy[issue.code]}
+          </p>
           {issue.location && (
             <button type="button" onClick={() => goToAnswer(issue.control)}>
               {copy.go_to_answer} <bdi>{issue.location}</bdi>
