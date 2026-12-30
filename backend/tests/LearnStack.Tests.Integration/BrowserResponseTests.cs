@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using LearnStack.Api.Common;
@@ -112,18 +113,43 @@ public sealed class BrowserResponseTests(ProductionHostFixture fixture) : IClass
     [Fact]
     public async Task Data_Request_Routes_Include_Bodyless_Head_And_No_Store_On_Refusal()
     {
-        using var client = fixture.CreateClient();
+        const string entry = "/api/v1/identity/data-request-entry/";
+        const string own = "/api/v1/identity/me/data-requests";
+        // Retained entry constructs the request scope even for an early refusal.
+        // No connection should open. A missing setting would turn the refusal into a 500.
+        await using var host = fixture.WithWebHostBuilder(builder => builder.UseSetting(
+            "ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=unopened;Username=learnstack_app;Timeout=1"));
+        using var client = host.CreateClient();
         using var schema = JsonDocument.Parse(await client.GetStringAsync(new Uri("/openapi/v1.json", UriKind.Relative)));
         var paths = schema.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name)
-            .Where(p => p.StartsWith("/api/v1/identity/data-request-entry/", StringComparison.Ordinal)
-                || p.StartsWith("/api/v1/identity/me/data-requests/", StringComparison.Ordinal)).ToArray();
-        paths.Should().Contain(p => p.EndsWith("/scope-label", StringComparison.Ordinal));
+            .Where(p => p.StartsWith(entry, StringComparison.Ordinal) || p == own
+                || p.StartsWith(own + "/", StringComparison.Ordinal)).ToArray();
+        paths.Should().Contain([own, own + "/{id}", entry + "scope-label"]);
         paths.Count(p => p.EndsWith("/chunk-batches", StringComparison.Ordinal)).Should().Be(2);
-        foreach (var path in paths)
+        foreach (var template in paths)
         {
+            var path = template.Replace("{id}", Guid.CreateVersion7().ToString("D"), StringComparison.Ordinal);
             AdministrationHttpSurface.IsPath(path).Should().BeTrue(path);
             using var request = new HttpRequestMessage(HttpMethod.Head, new Uri(path, UriKind.Relative));
             using var response = await client.SendAsync(request);
+            if (template.StartsWith(entry, StringComparison.Ordinal))
+            {
+                // Retained entry conceals the operation before method disclosure.
+                response.StatusCode.Should().Be(HttpStatusCode.NotFound, path);
+                response.Content.Headers.Allow.Should().BeEmpty(path);
+            }
+            else
+            {
+                response.StatusCode.Should().Be(HttpStatusCode.MethodNotAllowed, path);
+                // The three literal creation paths also match the GET /{id} template.
+                string[] allowed = template switch
+                {
+                    own or own + "/{id}" => ["GET"],
+                    own + "/exports" or own + "/erasures" or own + "/closures" => ["GET", "POST"],
+                    _ => ["POST"],
+                };
+                response.Content.Headers.Allow.Should().BeEquivalentTo(allowed, path);
+            }
             (response.Headers.CacheControl?.NoStore).Should().BeTrue(path);
             (await response.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
         }
