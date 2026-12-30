@@ -169,8 +169,14 @@ at `/etc/turnserver.conf`. [Media setup](../livekit/README.md) covers credential
 peer restrictions and Phase 08c integration. Run
 `python3 scripts/check-compose.py --relay` to verify the published ports and
 an actual IPv4 transfer using two TURN allocations. The test uses a disposable
-internal Docker network on `192.0.2.0/28` with synthetic credentials.
+internal Docker network on `192.0.2.0/28` with synthetic credentials. It starts
+the Compose service with its inline configuration and publishes no host ports.
 The service health check verifies STUN readiness only.
+
+LiveKit uses a read-only root. Coturn runs as the image's non-root user with
+only `NET_BIND_SERVICE` and a temporary PID directory. Its root must allow
+Compose to create the inline configuration before startup. A read-only root
+would require a separate configuration file containing the local credentials.
 
 ### Eventing + secrets + Dapr sidecar + gateway (Phase 01 packet 6) — profile `gated`
 

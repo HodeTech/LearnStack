@@ -5,11 +5,15 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'infra' / 'compose'
+RELAY_PASSWORD = secrets.token_hex(16)
+STORAGE_SECRET = secrets.token_hex(16)
+MEDIA_SECRET = secrets.token_hex(24)
 
 
 def model(overlay, gated):
@@ -18,22 +22,24 @@ def model(overlay, gated):
         command.extend(['-f', 'infra/compose/e2e.yml'])
     if gated:
         command.extend(['--profile', 'gated'])
-    # Exercise actual substitutions using non-secret sentinels. The populated
+    # Exercise actual substitutions with disposable values. The populated
     # Compose model is never logged, including on command and parse failure.
     environment = {key: os.environ[key] for key in ('HOME', 'PATH', 'DOCKER_CONFIG') if key in os.environ}
-    environment.update(KEYCLOAK_DEMO_PASSWORD='fixture-only-demo',
-                       KEYCLOAK_HUB_DEMO_PASSWORD='fixture-only-hub',
-                       KEYCLOAK_API_CLIENT_SECRET='fixture-only-service',
-                       KEYCLOAK_ACCOUNT_REMOVAL_SECRET='fixture-only-removal',
-                       SEAWEEDFS_ACCESS_KEY='testaccess', SEAWEEDFS_SECRET_KEY='teststorage',
-                       LIVEKIT_API_KEY='testkey', LIVEKIT_API_SECRET='testmedia',
-                       COTURN_USER='testuser', COTURN_PASSWORD='testrelay')
+    environment.update(KEYCLOAK_DEMO_PASSWORD=secrets.token_hex(24),
+                       KEYCLOAK_HUB_DEMO_PASSWORD=secrets.token_hex(24),
+                       KEYCLOAK_API_CLIENT_SECRET=secrets.token_hex(24),
+                       KEYCLOAK_ACCOUNT_REMOVAL_SECRET=secrets.token_hex(24),
+                       SEAWEEDFS_ACCESS_KEY='testaccess', SEAWEEDFS_SECRET_KEY=STORAGE_SECRET,
+                       LIVEKIT_API_KEY='testkey', LIVEKIT_API_SECRET=MEDIA_SECRET,
+                       COTURN_USER='testuser', COTURN_PASSWORD=RELAY_PASSWORD)
     result = subprocess.run([*command, 'config', '--format', 'json'], cwd=ROOT, env=environment,
                             capture_output=True, timeout=30, check=True)
     return json.loads(result.stdout)
 
 
 def verify_relay(service, content):
+    if service.get('read_only'):
+        raise SystemExit('Compose needs a writable root for the inline Coturn config.')
     options = content.splitlines()
     # In coturn, an unspecified IPv6 lower bound also catches IPv4 peers.
     if ('denied-peer-ip=::1' not in options or any(
@@ -52,33 +58,34 @@ def relay_smoke(document):
     """Transfer packets between two allocations on an isolated documentation subnet."""
     name = 'learnstack-turn-' + uuid.uuid4().hex
     service = document['services']['coturn']
-    # The model carries synthetic credentials. No host mounts or published ports.
-    capabilities = [f'--cap-{op}={cap}' for op in ('drop', 'add') for cap in service.get('cap_' + op, [])]
-    server = """
-        set -eu
-        cat >/tmp/turn.conf
-        turnserver -c /tmp/turn.conf --listening-ip 192.0.2.4 --relay-ip 192.0.2.4 >/tmp/log 2>&1 &
-        pid=$!
-        trap 'kill "$pid" 2>/dev/null || true' EXIT
-        for attempt in 1 2 3 4 5; do
-            if timeout 2 turnutils_stunclient -p 3478 192.0.2.4 >/dev/null 2>&1; then break; fi
-            kill -0 "$pid"
-        done
-        timeout 20 turnutils_uclient -X -y -c -n 3 -u testuser -w testrelay -p 3478 192.0.2.4
-    """
-    subprocess.run(['docker', 'network', 'create', '--internal', '--subnet', '192.0.2.0/28', name],
-                   check=True, stdout=subprocess.DEVNULL, timeout=30)
+    # Exercise Compose config delivery and the image entrypoint. Running the
+    # binary with a hand-written config misses startup failures on read-only roots.
+    isolated = {key: value for key, value in service.items() if key not in ('ports', 'networks', 'restart')}
+    isolated['networks'] = {'relay': {'ipv4_address': '192.0.2.4'}}
+    stack = json.dumps({
+        'services': {'coturn': isolated},
+        'configs': {'coturn-local': {'content': document['configs']['coturn-local']['content']}},
+        'networks': {'relay': {'internal': True, 'ipam': {'config': [{'subnet': '192.0.2.0/28'}]}}},
+    })
+    command = ['docker', 'compose', '--env-file', os.devnull, '--project-name', name, '-f', '-']
+    environment = {key: os.environ[key] for key in ('HOME', 'PATH', 'DOCKER_CONFIG') if key in os.environ}
+
+    def compose(*args, timeout):
+        return subprocess.run([*command, *args], input=stack, text=True, capture_output=True,
+                              env=environment, timeout=timeout)
+
     try:
-        result = subprocess.run(['docker', 'run', '--rm', '--name', name, '--network', name,
-                                 '--ip', '192.0.2.4', *capabilities, '--read-only',
-                                 '--tmpfs', '/tmp', '-i', '--entrypoint', 'sh', service['image'], '-ec', server],
-                                input=document['configs']['coturn-local']['content'], text=True,
-                                capture_output=True, timeout=100)
+        started = compose('up', '-d', '--wait', '--wait-timeout', '40', timeout=100)
+        if started.returncode:
+            raise SystemExit('Compose could not start Coturn with the inline configuration.')
+        result = compose('exec', '-T', 'coturn', 'timeout', '20', 'turnutils_uclient', '-X', '-y', '-c',
+                         '-n', '3', '-u', 'testuser', '-w', RELAY_PASSWORD, '-p', '3478', '192.0.2.4', timeout=30)
         if result.returncode or 'tot_send_msgs=6, tot_recv_msgs=6' not in result.stdout + result.stderr:
             raise SystemExit(f'Coturn relay failed (exit {result.returncode}, expected six IPv4 packets).')
     finally:
-        subprocess.run(['docker', 'rm', '-f', name], capture_output=True, timeout=20)
-        subprocess.run(['docker', 'network', 'rm', name], check=True, stdout=subprocess.DEVNULL, timeout=20)
+        cleanup = compose('down', '--timeout', '2', '--volumes', timeout=30)
+        if cleanup.returncode:
+            raise SystemExit('Coturn relay stack cleanup failed.')
     print('Coturn relayed six IPv4 packets on the isolated network.')
 
 
@@ -98,9 +105,9 @@ def verify(document, expected):
     configurations = document['configs']
     verify_relay(services['coturn'], configurations['coturn-local']['content'])
     identity = json.loads(configurations['seaweedfs-identities']['content'])['identities'][0]
-    if (identity['credentials'] != [{'accessKey': 'testaccess', 'secretKey': 'teststorage'}]
-            or 'user=testuser:testrelay' not in configurations['coturn-local']['content'].splitlines()
-            or services['livekit']['environment']['LIVEKIT_KEYS'] != '"testkey": "testmedia"'):
+    if (identity['credentials'] != [{'accessKey': 'testaccess', 'secretKey': STORAGE_SECRET}]
+            or f'user=testuser:{RELAY_PASSWORD}' not in configurations['coturn-local']['content'].splitlines()
+            or services['livekit']['environment']['LIVEKIT_KEYS'] != f'"testkey": "{MEDIA_SECRET}"'):
         raise SystemExit('A media or storage credential override is ineffective.')
     return set(services)
 
@@ -120,7 +127,7 @@ def main():
             relay_smoke(document)
         if verify(model(True, gated), int(count)) != development:
             raise SystemExit('The e2e overlay must preserve the development services.')
-    print('Compose loopback ports, documented counts and file-backed credentials verified for both profiles and overlays.')
+    print('Compose loopback ports, documented counts and config credentials verified for both profiles and overlays.')
 
 
 if __name__ == '__main__':

@@ -865,7 +865,7 @@ export function productionDemoSources(
           [path, 'e1bb7363c425183ee1a1fed3ceaf9ccde0f6e1d6d2b4f3eb0258e546cf410dba'],
           [
             'frontend/apps/web/scripts/bff-proof-host.mjs',
-            '306df085ead4eecca04d016f154eceae27a06da3e2f2a996ea8ef7441063a162',
+            '396baa6adb3b085c43e75791584867cf2187913415dd1b46ec26f6574e6f8dc7',
           ],
           [
             'frontend/apps/web/scripts/bff-custom-fields-fixture.mjs',

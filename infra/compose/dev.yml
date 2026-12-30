@@ -338,8 +338,8 @@ services:
 
   coturn:
     image: coturn/coturn:4.11.0
-    # The image runs as nobody:nogroup. Only the PID and temporary state are writable.
-    read_only: true
+    # Compose must create the inline config before starting the non-root process.
+    # A read-only root requires a file-backed config and rejects inline content.
     tmpfs: [/tmp]
     cap_drop: [ALL]
     # The tagged binary has this file capability. Without it exec returns EPERM.
