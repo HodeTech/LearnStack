@@ -69,7 +69,10 @@ Configure these in **GitHub → Settings → Branches → Branch protection rule
       and [ADR-0100](../docs/decisions/0100-p038-federation-contract-transition.md)
       each permit one exact, explicitly approved incompatibility (P03-5, P03-8); raw
       findings remain retained. Additional findings, altered approval/comparison inputs or
-      failed tools/controls still refuse. Actual API/SDK behavior and final-source
+      failed tools/controls still refuse. The installer retries only HTTP
+      502, 503 and 504 from the pinned release, with at most three attempts
+      sharing one 60-second connection budget. Checksum, extraction and
+      version errors fail immediately. Actual API/SDK behavior and final-source
       CI qualification remain separate; the job is not a general pre-MVP bypass.
     - `public demo + lighthouse` — **required since P02d-7, 2026-10-11.** The
       first complete [real PR run](https://github.com/HodeTech/LearnStack/actions/runs/38106505383)

@@ -7,6 +7,8 @@ import platform
 import subprocess
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 
 VERSION = '1.33.0'
@@ -14,11 +16,38 @@ SHA256 = '43a4e328e2d13ba1552d760aa68d2485c75c5621f309f6ff64ae895188345247'
 URL = 'https://github.com/oasdiff/oasdiff/releases/download/v' + VERSION + '/oasdiff_' + VERSION + '_linux_amd64.tar.gz'
 
 
+def retry_delay(error, backoff):
+    if error.code not in (502, 503, 504) or backoff is None:
+        return None
+    # Do not shorten a server delay or guess an unsupported HTTP date.
+    requested = error.headers.get('Retry-After', '0')
+    if not requested.isascii() or not requested.isdecimal() or len(requested) > 2:
+        return None
+    return max(backoff, int(requested))
+
+
+def download():
+    """Retry temporary gateway responses within the original connection budget."""
+    deadline = time.monotonic() + 60
+    for backoff in (2, 4, None):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('oasdiff download budget expired')
+        try:
+            with urllib.request.urlopen(URL, timeout=remaining) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            error.close()
+            delay = retry_delay(error, backoff)
+            if delay is None or delay >= deadline - time.monotonic():
+                raise
+            time.sleep(delay)
+
+
 def main():
     if len(sys.argv) != 2 or sys.platform != 'linux' or platform.machine() not in ('x86_64', 'amd64'):
         raise ValueError('Usage on Linux AMD64: install-oasdiff.py DESTINATION')
-    with urllib.request.urlopen(URL, timeout=60) as response:
-        archive = response.read()
+    archive = download()
     if hashlib.sha256(archive).hexdigest() != SHA256:
         raise ValueError('Pinned oasdiff archive checksum mismatch')
     destination = Path(sys.argv[1])
