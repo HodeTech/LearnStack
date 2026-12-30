@@ -8035,7 +8035,9 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   requests, minimized receipts/problems, fair recovery and least-privilege
   fifth database role cannot become a business directory. Three exact definers,
   two retained machine checkouts, same-database qualification and one immutable
-  claim minter/ordinary UoW binding constrain scope. No raw provider data is retained.
+  claim minter/ordinary UoW binding constrain scope. Only the mirror's
+  `ExecuteAsync` calls its private `ProduceSliceAsync`, the sole caller of
+  `ProviderEventIntakeSource.ClaimAsync`. No raw provider data is retained.
 - **Source:** [ADR-0097](../decisions/0097-retained-provider-events-and-tenant-audit-mirror.md),
   [Database](05-database.md#provider-event-intake-storage).
 - **Type:** compiled owner/caller/ACL/function census, dirty controls and real
