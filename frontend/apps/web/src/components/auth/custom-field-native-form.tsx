@@ -57,6 +57,13 @@ function answerLocation(form: HTMLFormElement, name: string) {
   return labels.filter(Boolean).join(' › ');
 }
 
+// WebKit can leave focus outside the viewport after a long form changes
+// height. Scroll once, after the target and its ancestors are visible.
+function focusAndReveal(target: HTMLElement) {
+  target.focus({ preventScroll: true });
+  target.scrollIntoView?.({ block: 'center' });
+}
+
 function focusAnswer(form: HTMLFormElement, name: string) {
   const control = answerControl(form, name);
   if (!control) return;
@@ -67,7 +74,7 @@ function focusAnswer(form: HTMLFormElement, name: string) {
   ) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  control.focus();
+  focusAndReveal(control);
 }
 
 type CustomFieldNativeFormProps = Readonly<{
@@ -131,7 +138,7 @@ export function CustomFieldNativeForm({
   // A newly inserted live region can go unheard. Only a rejected submission
   // creates a new issue, including a retry of the same invalid answer.
   useLayoutEffect(() => {
-    if (issue) summary.current?.focus();
+    if (issue && summary.current) focusAndReveal(summary.current);
   }, [issue]);
   function goToAnswer(control: string) {
     const form = native.current?.querySelector('form') ?? formRef.current;

@@ -1443,12 +1443,15 @@ describe('finite custom-field UI', () => {
     expect(fireEvent.submit(form)).toBe(false);
     expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_missing);
     expect(screen.getByRole('alert')).not.toHaveTextContent(copy.answer_size);
-    const summary = screen.getByRole('alert').querySelector('p');
+    const summary = screen.getByRole('alert').querySelector('p')!;
     expect(summary).toHaveFocus();
+    const revealSummary = vi.fn();
+    summary.scrollIntoView = revealSummary;
     expect(input).toHaveAccessibleDescription(expect.stringContaining(copy.answer_missing));
     input.focus();
     expect(fireEvent.submit(form)).toBe(false);
     expect(summary).toHaveFocus();
+    expect(revealSummary).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
     input.focus();
     fireEvent.change(input, { target: { value: 'Derya' } });
     expect(input).toHaveFocus();

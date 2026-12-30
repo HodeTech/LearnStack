@@ -449,8 +449,14 @@ it('validates and compacts a large native editor retained by focus alone before 
     const details = answer.closest('details')!;
     details.open = false;
     const jump = alert!.querySelector('button')!;
+    const revealAnswer = vi.fn(() => {
+      expect(details.open).toBe(true);
+      expect(answer).toHaveFocus();
+    });
+    answer.scrollIntoView = revealAnswer;
     jump.focus();
     fireEvent.click(jump);
+    expect(revealAnswer).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
     expect(details.open).toBe(true);
     expect(answer).toHaveFocus();
     fireEvent.change(answer, { target: { value: selected } });
