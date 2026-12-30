@@ -14,6 +14,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
@@ -87,8 +88,7 @@ class AggregateControls(unittest.TestCase):
             state['now'] += seconds
         output = io.StringIO()
         with mock.patch.object(RESULTS, 'Api', FixtureApi), \
-                mock.patch.object(RESULTS.time, 'monotonic', side_effect=lambda: state['now']), \
-                mock.patch.object(RESULTS.time, 'sleep', side_effect=sleep), \
+                mock.patch.object(RESULTS, 'time', SimpleNamespace(monotonic=lambda: state['now'], sleep=sleep)), \
                 mock.patch('sys.stderr', output):
             yield state, output, lambda: RESULTS.acquire_jobs(deadline, self.context(), self.plan, scope)
 
@@ -455,8 +455,8 @@ class AggregateControls(unittest.TestCase):
             return pull(argv, *args, **kwargs) if pull else b'PRIVATE-CANARY'
         output = io.StringIO()
         with mock.patch.dict(os.environ, environment or self.fixture_environment(), clear=True), \
-                mock.patch.object(RESULTS.time, 'time', return_value=1000 + elapsed), \
-                mock.patch.object(RESULTS.time, 'monotonic', side_effect=monotonic or (lambda: 500)), \
+                mock.patch.object(RESULTS, 'time', SimpleNamespace(time=lambda: 1000 + elapsed,
+                                  monotonic=monotonic or (lambda: 500))), \
                 mock.patch.object(RESULTS.sys, 'platform', 'linux'), \
                 mock.patch.object(RESULTS.OWNER, 'command', side_effect=command) as calls, \
                 mock.patch('sys.stdout', output):
@@ -1311,13 +1311,16 @@ class AggregateControls(unittest.TestCase):
                         'path': '.github/workflows/ci.yml', 'event': 'pull_request', 'name': 'ci',
                         'repository': {'full_name': context['repository']},
                         'pull_requests': [{'number': 32, 'head': {'sha': 'c' * 40}}]}
+            # The Ruby workflow parser runs in a real subprocess. Its wait loop
+            # can also sleep on a busy host. Observe only aggregate polling.
+            clock = SimpleNamespace(time=time.time, monotonic=time.monotonic, sleep=mock.Mock())
             with mock.patch.object(RESULTS, 'ROOT', root), mock.patch.object(RESULTS, 'Api', FixtureApi), \
                     mock.patch.object(RESULTS.OWNER, 'shard_context', return_value=context), \
                     mock.patch.dict(os.environ, {'LEARNSTACK_CI_STARTED_AT': str(int(time.time()))}), \
-                    mock.patch.object(RESULTS.time, 'sleep') as sleep, \
+                    mock.patch.object(RESULTS, 'time', clock), \
                     mock.patch('sys.stdout', io.StringIO()):
                 self.assertEqual(0, RESULTS.aggregate('backend'))
-                sleep.assert_called_once_with(2)
+                clock.sleep.assert_called_once_with(2)
                 self.assertEqual(2, len(job_reads))
                 self.assertEqual(2, len(deadlines))
                 self.assertLessEqual(deadlines[1], deadlines[0])

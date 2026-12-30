@@ -479,14 +479,14 @@
       "artifactSha256": "ada8cec8cfde46450d6351eefa8c7c5bea7b3707ff666b37048ec11aa6938713",
       "sourceSha": "e27a6d3ef75fdf7aab03101ad1d4fe1dae52f9f5",
       "runId": "52726092550",
-      "note": "PR 50 head 17fd2ab3807174aadefa93047bc5bdc277eda743, attempt 1, architecture-1 proof 18232373769. All cases passed. Sum exact TRX case durations per method in ms via reconciled JSONL, ceil, min 1. Then scale by 14644/60154 (local after/before Release wall ratio for this test, hundredths of seconds), ceil. Advisory only."
+      "note": "Use pr50-52726092550-architecture-1 timing and round up again after scaling by 14644/60154. Local 2026-12-30 Release command wall centiseconds, auth1/auth0. Baseline f4baa05a, working edits to this detector committed in a71fea6c. SHA256 of concatenated auth0.log and auth1.log: 980187c143a800d4f5d539711be93c105257e4bb08a1d41374f0a46083e465c2. Advisory only."
     },
     "pr50-52726092550-architecture-5-scaled": {
       "kind": "hosted_trx",
       "artifactSha256": "9e7df4a997a86bce28202c22f88ca83e0d05778e89a3f34c44c390c16c7f8630",
       "sourceSha": "e27a6d3ef75fdf7aab03101ad1d4fe1dae52f9f5",
       "runId": "52726092550",
-      "note": "PR 50 head 17fd2ab3807174aadefa93047bc5bdc277eda743, attempt 1, architecture-5 proof 18232173005. All cases passed. Sum exact TRX case durations per method in ms via reconciled JSONL, ceil, min 1. Then scale by 22595/40553 (local after/before Release wall ratio for this test, hundredths of seconds), ceil. Advisory only."
+      "note": "Use pr50-52726092550-architecture-5 timing and round up again after scaling by 22595/40553. Local 2026-12-30 Release command wall centiseconds, capacity1/capacity0. Baseline f4baa05a, working edits to this detector committed in a71fea6c. SHA256 of concatenated capacity0.log and capacity1.log: c3aae2ef2c3252b537d84b7657edf9d83caa220148854322fdf13f19965a5a59. Advisory only."
     }
   },
   "weights": [

@@ -176,17 +176,14 @@ belongs to is decided by what it needs, not by what it is about:
   provider transaction is credited. Source outcomes/time are not processing
   outcomes/time or evidence of a login in one tenant.
 
-**Where a Docker-bound test lives, and what it takes, is what routes it.**
-`Every_Database_Test_Carries_The_Docker_Trait` scans the whole of
-`LearnStack.Tests.Integration` and requires the trait on every test class under
-`Database/` and on every one elsewhere that takes a container fixture —
-`SchemaFixture`, `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture`, or the
-`SharedSchema` / `SharedKeycloakRealm` / `TenantRealmApiTestGroup` collections, as
-`ApiHandlerCompositionTests` does. It scanned `Database/` alone until Packet 9's fifth
-review, which left a class beside the HTTP suites unchecked. A missing trait does not fail
-the class, it runs it in the `backend` job: the hosted runners also
-carry a Docker socket, so the container starts and the test passes — nothing goes red,
-and the Docker suite stops being where the Docker tests live. Its companion,
+**Routing Docker-bound tests.**
+[`Every_Database_Test_Carries_The_Docker_Trait`](21-architecture-tests-catalogue.md#every_database_test_carries_the_docker_trait)
+requires the Docker trait on every test class under `Database/` and on tests
+elsewhere in `LearnStack.Tests.Integration` using any fixture or collection
+listed in the catalogue. Before Packet 9’s fifth review, the scan covered
+only `Database/` and missed a class beside the HTTP suites. Without the
+trait a test can run in the non-Docker job and still pass because the
+hosted runner has a Docker socket. Its companion,
 `The_Docker_Trait_Sweep_Can_Actually_Fail`, feeds the predicate the shapes it must and must
 not flag. Both backend aggregates reject an empty or incomplete assigned population.
 All Docker executions and their aggregate additionally require their exact

@@ -246,12 +246,6 @@ public sealed partial class OutboxDispatchConventionTests
             var observedFields = new List<(MethodDefinition, Instruction, FieldReference)>();
             var uses = IndexMethodUses(OwnedBodies(census), detachedUses,
                 (owner, instruction, field) => observedFields.Add((owner, instruction, field)));
-            var expectedDetached = new SortedSet<string>(StringComparer.Ordinal);
-            var direct = EnumerateOwnedCallSites(census).ToArray();
-            RecordDetachedTargets(expectedDetached, direct);
-            detachedUses.Should().Equal(expectedDetached);
-            direct.SequenceEqual(methods.Select(item => new OwnedCallSite(item.Owner, item.Target))).Should().BeTrue(
-                "the independent state machine mapping must agree on every owner and occurrence");
             observedFields.SequenceEqual(fields.Select(item => (item.Owner, item.Instruction, item.Target))).Should().BeTrue();
             uses.Select(group => group.Key).Should().Equal(methodsByName.Select(group => group.Key));
             foreach (var group in methodsByName)
@@ -303,10 +297,12 @@ public sealed partial class OutboxDispatchConventionTests
                 census.FieldInstructions(expected.Target.Name).Single(item => ReferenceEquals(item.Instruction, expected.Instruction))
                     .OwnerId.Should().Be(MethodId(expected.Owner));
 
-            var sites = CallSites(census).ToArray();
-            var ownedSites = OwnedCallSites(census).ToArray();
+            var sites = CallSites(census);
+            var ownedSites = OwnedCallSites(census);
+            ownedSites.SequenceEqual(methods.Select(item => new OwnedCallSite(item.Owner, item.Target))).Should().BeTrue(
+                "the independent state machine mapping must agree on every owner and occurrence");
             var ownerIds = new Dictionary<MethodDefinition, string>(ReferenceEqualityComparer.Instance);
-            ownedSites.Length.Should().Be(sites.Length, "typed call sites must retain every duplicate operand");
+            ownedSites.Count().Should().Be(sites.Count(), "typed call sites must retain every duplicate operand");
             ownedSites.Zip(sites).All(pair => ReferenceEquals(pair.First.Target, pair.Second.Target)
                     && OwnerId(pair.First.Owner) == pair.Second.Owner).Should().BeTrue(
                 "the independent legacy traversal must retain the same actual target references, owner identities and order after each mutation");
@@ -314,6 +310,7 @@ public sealed partial class OutboxDispatchConventionTests
             var typedDetached = new SortedSet<string>(StringComparer.Ordinal);
             RecordDetachedTargets(legacyDetached, sites);
             RecordDetachedTargets(typedDetached, ownedSites);
+            detachedUses.Should().Equal(typedDetached);
             typedDetached.Should().Equal(legacyDetached, "detached targets must preserve exact offender diagnostics");
             foreach (var detached in ownedSites.Where(site => site.Target.Name == "DetachedIndexTarget"))
                 typedDetached.Should().Contain(OwnerId(detached.Owner) + ": detached production method target DetachedIndexTarget");
