@@ -33,20 +33,15 @@ public sealed partial class OutboxDispatchConventionTests
         if (offenders.Count != 0) return offenders;
         if (!subjects[OrchestrationRequest].IsNestedPrivate || !subjects[OrchestrationRequest].IsSealed)
             offenders.Add("The concrete queued result owner remains nested private sealed");
-        var sites = OwnedCallSites(census).ToArray();
-        RecordDetachedTargets(offenders, sites);
+        var bodies = OwnedBodies(census);
+        var (sitesByTargetName, fieldSites) = OrchestrationSites(bodies, offenders);
         if (offenders.Count != 0) return offenders;
-        var sitesByTargetName = sites.ToLookup(site => site.Target.Name, StringComparer.Ordinal);
-        var bodies = OwnedBodies(census).ToArray();
         // These indexes live for this one read-only detector evaluation only.
         // A mutation and its undo each receive a fresh complete metadata scan.
         var identities = new Dictionary<MethodReference, string>(ReferenceEqualityComparer.Instance);
         var resolvedMethods = new Dictionary<(string Type, string Name), MethodDefinition?>();
         var methodsByName = types.Values.SelectMany(type => type.Methods).ToLookup(method => method.Name, StringComparer.Ordinal);
-        var bodiesByOwner = bodies.ToLookup(item => item.Owner, ReferenceEqualityComparer.Instance);
-        // Rebuild the index inside each detector evaluation so mutations and
-        // restoration remain visible without rescanning every instruction per field.
-        var fieldSites = OrchestrationFieldSites(bodies);
+        var bodiesByOwner = bodies.ToLookup(item => item.Owner, (IEqualityComparer<MethodDefinition>)ReferenceEqualityComparer.Instance);
         foreach (var name in names.Take(4).Append(OrchestrationCheckpoint).Append(OrchestrationTerminal))
         {
             var type = subjects[name];
@@ -171,7 +166,7 @@ public sealed partial class OutboxDispatchConventionTests
             }
             else Exact(seam.Type, seam.Name, seam.Callers);
         }
-        CheckExternalAsyncRetention(census, offenders, subjects, bodies, fieldSites, Identity);
+        CheckExternalAsyncRetention(census, offenders, subjects, bodiesByOwner, fieldSites, Identity);
         CheckTerminalPrivilegedAwaits(census, offenders, subjects[OrchestrationTerminal]);
 
         Field(OrchestrationControl, "_executions", true, [".ctor", "CanRoute", "RelayStopAsync", "Release", "RetainedIds", "RunRenewalAsync", "TryBegin", "TryBeginExternalStatus", "TryBeginRecovery", "get_Snapshot"]);
@@ -382,11 +377,14 @@ public sealed partial class OutboxDispatchConventionTests
         return methodsByName[reference.Name].Where(candidate => identity(candidate) == expected).SingleOrDefault();
     }
 
-    private static ILookup<string, (MethodDefinition Owner, Instruction Instruction, FieldReference Field)> OrchestrationFieldSites(
-        IEnumerable<(MethodDefinition Body, MethodDefinition Owner)> bodies) =>
-        bodies.SelectMany(item => item.Body.Body.Instructions.Where(instruction => instruction.Operand is FieldReference)
-                .Select(instruction => (item.Owner, Instruction: instruction, Field: (FieldReference)instruction.Operand)))
-            .ToLookup(item => item.Field.Name, StringComparer.Ordinal);
+    private static (ILookup<string, MethodUse> Methods,
+        ILookup<string, (MethodDefinition Owner, Instruction Instruction, FieldReference Field)> Fields) OrchestrationSites(
+        IEnumerable<(MethodDefinition Body, MethodDefinition Owner)> bodies, SortedSet<string> offenders)
+    {
+        var fields = new List<(MethodDefinition Owner, Instruction Instruction, FieldReference Field)>();
+        var methods = IndexMethodUses(bodies, offenders, (owner, instruction, field) => fields.Add((owner, instruction, field)));
+        return (methods, fields.ToLookup(item => item.Field.Name, StringComparer.Ordinal));
+    }
 
     private static int OrchestrationWrites(string type, string name) =>
         ExternalOrchestrationFields.SingleOrDefault(field => field.Type == type && field.Name == name)?.Writes ?? type switch

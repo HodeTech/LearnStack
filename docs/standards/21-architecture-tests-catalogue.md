@@ -1878,7 +1878,8 @@ catalogue as the carrier of their status — so all three are Packet 10's.
 
 - **Asserts:** every test file in `LearnStack.Tests.Integration` that declares a test and
   needs a container — one under `Database/`, or one anywhere that names `SchemaFixture`,
-  `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture` or the `SharedSchema` /
+  `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture`, `SharedRealmFixture`
+  or the `SharedSchema` /
   `SharedKeycloakRealm` / `TenantRealmApiTestGroup` collections — carries
   `[Trait(RequiresDocker.Key, RequiresDocker.Value)]`.
   ADR-0062's shared native trait belongs to exactly the two complete native proof

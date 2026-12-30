@@ -20,20 +20,28 @@ public sealed class TenantRealmApiFixture : IAsyncLifetime
     internal KeycloakFixture Provider { get; } = new();
     internal IdentityPublicReadFixture Database { get; private set; } = null!;
 
+    private readonly DeferredRealm _legacy;
+
+    public TenantRealmApiFixture() => _legacy = new(StartLegacyAsync, ReleaseLegacyAsync);
+
+    // Warm qualification consumes only the parent database and owns its provider.
     public async Task InitializeAsync()
     {
-        try
-        {
-            await PublicDatabase.InitializeAsync();
-            await Provider.InitializeAsync();
-            await SelectLegacyScopedBearerFixtureAsync();
-            Database = await KeycloakIdentityDatabase.CreateAsync(PublicDatabase, Provider);
-        }
+        try { await PublicDatabase.InitializeAsync(); }
         catch
         {
-            await DisposeAsync();
+            await PublicDatabase.DisposeAsync();
             throw;
         }
+    }
+
+    internal Task EnsureLegacyAsync() => _legacy.EnsureStartedAsync();
+
+    private async Task StartLegacyAsync()
+    {
+        await Provider.InitializeAsync();
+        await SelectLegacyScopedBearerFixtureAsync();
+        Database = await KeycloakIdentityDatabase.CreateAsync(PublicDatabase, Provider);
     }
 
     private async Task SelectLegacyScopedBearerFixtureAsync()
@@ -60,13 +68,15 @@ public sealed class TenantRealmApiFixture : IAsyncLifetime
             .Should().NotContain(["learnstack-tenant-api", "learnstack-native-session"]);
     }
 
-    public async Task DisposeAsync()
+    private async Task ReleaseLegacyAsync()
     {
         try { if (Database is not null) await Database.DisposeAsync(); }
-        finally
-        {
-            try { await Provider.DisposeAsync(); }
-            finally { await PublicDatabase.DisposeAsync(); }
-        }
+        finally { await Provider.DisposeAsync(); }
+    }
+
+    public async Task DisposeAsync()
+    {
+        try { await _legacy.CloseAsync(); }
+        finally { await PublicDatabase.DisposeAsync(); }
     }
 }

@@ -14,11 +14,12 @@ namespace LearnStack.Tests.Integration.TenancyIdentity;
 /// <summary>Committed realm import and real confidential code/S256 issuance, with the native web scope separated from the scoped API client.</summary>
 [Collection(SharedKeycloakRealm.Name)]
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
-public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutputHelper output)
+public sealed class TenantRealmIssuanceTests(SharedRealmFixture shared, ITestOutputHelper output)
 {
     [Fact]
     public async Task Fixture_HTTPS_requires_its_owned_certificate_authority()
     {
+        var fixture = await shared.GetAsync();
         output.WriteLine("Owned provider startup wall time: {0:F3} seconds", fixture.StartupElapsed.TotalSeconds);
         await fixture.AssertLoopbackBindingsAsync();
         var inspection = new ContainerInspectResponse
@@ -69,6 +70,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [Fact]
     public async Task Fresh_import_issues_native_web_identity_without_provider_scope_for_all_four_declared_identities()
     {
+        var fixture = await shared.GetAsync();
         using var admin = await fixture.CreateAdminClientAsync();
         var subjects = new HashSet<string>(StringComparer.Ordinal);
         foreach (var identity in SeedData.IdentityUsers)
@@ -148,6 +150,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [Fact]
     public async Task Live_import_has_exact_lifespan_callbacks_and_confidential_PKCE_configuration()
     {
+        var fixture = await shared.GetAsync();
         using var admin = await fixture.CreateAdminClientAsync();
         var realm = await admin.GetAsync();
         realm.GetProperty("accessTokenLifespan").GetInt32().Should().Be(900);
@@ -200,6 +203,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [InlineData("plain")]
     public async Task Authorization_refuses_a_missing_or_plain_challenge(string challenge)
     {
+        var fixture = await shared.GetAsync();
         var identity = SeedData.IdentityUsers[0];
         using var browser = fixture.Browser();
         var authorization = await browser.AuthorizeAsync(identity.Username, KeycloakFixture.DemoPassword,
@@ -213,6 +217,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [InlineData(false)]
     public async Task Code_exchange_refuses_a_missing_or_wrong_client_secret(bool missing)
     {
+        var fixture = await shared.GetAsync();
         var identity = SeedData.IdentityUsers[0];
         using var browser = fixture.Browser();
         var authorization = await browser.AuthorizeAsync(identity.Username, KeycloakFixture.DemoPassword, Callback(identity));
@@ -228,6 +233,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [InlineData(false)]
     public async Task Code_exchange_refuses_a_missing_or_wrong_verifier(bool missing)
     {
+        var fixture = await shared.GetAsync();
         var identity = SeedData.IdentityUsers[0];
         using var browser = fixture.Browser();
         var authorization = await browser.AuthorizeAsync(identity.Username, KeycloakFixture.DemoPassword, Callback(identity));
@@ -241,6 +247,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [Fact]
     public async Task Authorization_refuses_an_unregistered_callback()
     {
+        var fixture = await shared.GetAsync();
         var identity = SeedData.IdentityUsers[0];
         using var browser = fixture.Browser();
         var authorization = await browser.AuthorizeAsync(identity.Username, KeycloakFixture.DemoPassword,
@@ -252,6 +259,7 @@ public sealed class TenantRealmIssuanceTests(KeycloakFixture fixture, ITestOutpu
     [Fact]
     public async Task Tenant_password_grant_stays_disabled()
     {
+        var fixture = await shared.GetAsync();
         using var browser = fixture.Browser();
         var refusal = await browser.RequestTokenAsync(new Dictionary<string, string>
         {

@@ -199,12 +199,24 @@ def workflow_topology(documents, plan):
     require(workflow.get('permissions') == {'contents': 'read'}, 'workflow_permissions_invalid')
     require(set(jobs) == {*REQUIRED, *JOB_IDS.values()}, 'workflow_jobs_invalid')
     realm_node_gates(jobs['meta'])
+    # Queue ordering may neither skip a gate on upstream failure nor
+    # launch a new wave after cancellation. No other job may join a wave.
+    previous = {'backend-base': 'meta', 'backend-native': 'secret-scan', 'public-demo': 'openapi-diff'}
+    for job_id, job in jobs.items():
+        if job_id in ('backend', 'backend-integration'):
+            continue
+        if job_id in previous:
+            require(job.get('needs') == [previous[job_id]] and job.get('if') == '${{ !cancelled() }}',
+                    'execution_schedule_invalid')
+        else:
+            require('if' not in job and 'needs' not in job, 'execution_schedule_invalid')
+        require('continue-on-error' not in job, 'execution_topology_invalid')
     for scope, job_id in JOB_IDS.items():
         job = jobs[job_id]
         owner = scope + '-0' if scope in ('architecture', 'ordinary') else scope
         require(job.get('runs-on') == 'ubuntu-24.04'
                 and job.get('timeout-minutes') == producer_seconds(owner, plan) // 60
-                and not any(key in job for key in ('if', 'permissions', 'continue-on-error', 'container', 'services')),
+                and not any(key in job for key in ('permissions', 'container', 'services')),
                 'execution_topology_invalid')
         if scope in ('architecture', 'ordinary'):
             require(job.get('strategy') == {'fail-fast': False, 'matrix': {

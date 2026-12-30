@@ -498,11 +498,7 @@ public sealed partial class OutboxDispatchConventionTests
             RequireBoundaryMethod(offenders, worker, "RefreshAsync", BoundaryTask, MethodAttributes.Private, BoundaryCancellation),
             MethodId(composition),
         }.Concat(factory is null ? [] : new[] { MethodId(factory) });
-        CheckSet(offenders, "privileged delivery store consumers", OwnedBodies(census)
-            .Where(item => item.Owner.DeclaringType.FullName != DeliveryStore && ReferencesCapability(item.Body, DeliveryStore))
-            .Select(item => MethodId(item.Owner)).Concat(types.Values.SelectMany(type => type.Methods)
-                .Where(method => !method.HasBody && method.DeclaringType.FullName != DeliveryStore && ReferencesCapability(method, DeliveryStore))
-                .Select(MethodId)).Distinct(StringComparer.Ordinal), expected.Concat(CleanupOwnerConsumerIds(census, DeliveryStore))
+        CheckSet(offenders, "privileged delivery store consumers", census.StoreConsumers(DeliveryStore), expected.Concat(CleanupOwnerConsumerIds(census, DeliveryStore))
                     .Concat(MessagingStoreConsumerIds(DeliveryStore)));
         var stateMachines = OwnedBodies(census).Where(item => item.Body != item.Owner && item.Owner.DeclaringType.FullName == DeliveryStore)
             .Select(item => Key(item.Body.DeclaringType)).ToHashSet();

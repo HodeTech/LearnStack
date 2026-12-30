@@ -1016,6 +1016,7 @@ public sealed partial class PersistenceConventionTests
             ("RootTraitedTests.cs", $"{Qualified} public class RootTraitedTests(Database.SchemaFixture schema) {{ [Theory] public void A() {{ }} }}"),
             ("HttpOnlyTests.cs", "public class HttpOnlyTests { [Fact] public void A() { } }"),
             ("IdentityMissingTests.cs", "public class IdentityMissingTests(KeycloakFixture realm) { [Fact] public void A() { } }"),
+            ("DeferredMissingTests.cs", "public class DeferredMissingTests(SharedRealmFixture realm) { [Fact] public void A() { } }"),
             ("IdentityCollectionMissingTests.cs", "[Collection(SharedKeycloakRealm.Name)] public class IdentityCollectionMissingTests { [Fact] public void A() { } }"),
             ("IdentityTraitedTests.cs", $"{Trait} public class IdentityTraitedTests(KeycloakFixture realm) {{ [Fact] public void A() {{ }} }}"),
             ("IdentityApiCollectionMissingTests.cs", "[Collection(TenantRealmApiTestGroup.Name)] public class IdentityApiCollectionMissingTests { [Fact] public void A() { } }"),
@@ -1039,7 +1040,7 @@ public sealed partial class PersistenceConventionTests
             ("Database/NonPartialTrait.cs", $"namespace Unmerged; {Trait} public class UnmergedTests {{ }}"),
             ("Database/NonPartialCase.cs", "namespace Unmerged; public class UnmergedTests { [Fact] public void A() { } }"),
         ]).Should().Equal("Database/CommentOnly.cs", "Database/ForeignTrait.cs", "Database/ForgotTests.cs", "Database/MissingPartialCase.cs",
-            "Database/NonPartialCase.cs", "Database/SameFile.cs", "IdentityApiCollectionMissingTests.cs", "IdentityApiPartialCase.cs",
+            "Database/NonPartialCase.cs", "Database/SameFile.cs", "DeferredMissingTests.cs", "IdentityApiCollectionMissingTests.cs", "IdentityApiPartialCase.cs",
             "IdentityCollectionMissingTests.cs", "IdentityMissingTests.cs", "PublicReadMissingTests.cs", "RootForgotTests.cs");
 
         const string Native = "[Trait(NativeCrashProof.Key, NativeCrashProof.Value)]";
@@ -1375,7 +1376,7 @@ public sealed partial class PersistenceConventionTests
 
     /// <summary>Fixture and collection identifiers that own PostgreSQL or Keycloak containers.</summary>
     private static readonly string[] DockerFixtures =
-        ["SchemaFixture", "PostgresFixture", "PublicReadFixture", "SharedSchema", "KeycloakFixture", "SharedKeycloakRealm", "TenantRealmApiTestGroup"];
+        ["SchemaFixture", "PostgresFixture", "PublicReadFixture", "SharedSchema", "KeycloakFixture", "SharedRealmFixture", "SharedKeycloakRealm", "TenantRealmApiTestGroup"];
 
     [Fact]
     public void Migrate_Target_Covers_Every_Migration_Chain()

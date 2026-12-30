@@ -357,7 +357,7 @@ public sealed partial class KeycloakFixture : IAsyncLifetime, IAsyncDisposable
 }
 
 [CollectionDefinition(Name)]
-public sealed class SharedKeycloakRealm : ICollectionFixture<KeycloakFixture>
+public sealed class SharedKeycloakRealm : ICollectionFixture<SharedRealmFixture>
 {
     public const string Name = "tenant-keycloak-realm";
 }

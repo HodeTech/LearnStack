@@ -11,7 +11,7 @@ namespace LearnStack.Tests.Integration.TenancyIdentity;
 /// <summary>Actual shared tooling against owned HTTPS Keycloak, including a controlled pre-mapper import.</summary>
 [Collection(SharedKeycloakRealm.Name)]
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
-public sealed partial class TenantRealmReconciliationTests(KeycloakFixture fresh)
+public sealed partial class TenantRealmReconciliationTests(SharedRealmFixture shared)
 {
     private const string ChangedPassword = "preserved-fixture-password";
     private const string ExtraUsername = "unmanaged-account@fixture.test";
@@ -20,6 +20,7 @@ public sealed partial class TenantRealmReconciliationTests(KeycloakFixture fresh
     [Fact]
     public async Task Committed_fresh_import_is_already_converged_and_repeated_runs_have_zero_writes()
     {
+        var fresh = await shared.GetAsync();
         using var admin = await fresh.CreateAdminClientAsync();
         (await admin.GetAsync()).GetProperty("registrationEmailAsUsername").GetBoolean().Should().BeTrue();
         var before = await StateAsync(admin);
@@ -36,6 +37,7 @@ public sealed partial class TenantRealmReconciliationTests(KeycloakFixture fresh
     [Fact]
     public async Task Backchannel_refusals_preserve_the_structured_driver_outcome_without_writes()
     {
+        var fresh = await shared.GetAsync();
         using var admin = await fresh.CreateAdminClientAsync();
         var before = await StateAsync(admin);
         var invalid = await KeycloakReconciliationDriver.RunAsync(fresh,

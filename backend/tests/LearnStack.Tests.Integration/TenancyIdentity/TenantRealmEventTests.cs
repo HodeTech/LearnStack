@@ -11,7 +11,7 @@ namespace LearnStack.Tests.Integration.TenancyIdentity;
 /// <summary>Actual pinned provider storage, separate from a durable LearnStack session ledger.</summary>
 [Collection(SharedKeycloakRealm.Name)]
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
-public sealed class TenantRealmEventTests(KeycloakFixture fresh)
+public sealed class TenantRealmEventTests(SharedRealmFixture shared)
 {
     private static readonly string[] Required =
         ["LOGIN", "LOGIN_ERROR", "LOGOUT", "LOGOUT_ERROR", "CODE_TO_TOKEN", "CODE_TO_TOKEN_ERROR", "REFRESH_TOKEN", "REFRESH_TOKEN_ERROR",
@@ -23,6 +23,7 @@ public sealed class TenantRealmEventTests(KeycloakFixture fresh)
     [Fact]
     public async Task Fresh_provider_stores_real_login_code_refresh_and_refresh_error_events()
     {
+        var fresh = await shared.GetAsync();
         using var admin = await fresh.CreateAdminClientAsync();
         var configuration = await admin.GetAsync("events/config");
         configuration.GetProperty("eventsEnabled").GetBoolean().Should().BeTrue();

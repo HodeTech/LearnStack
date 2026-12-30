@@ -407,15 +407,23 @@ public sealed partial class OutboxDispatchConventionTests
 
     private static IEnumerable<(MethodDefinition Body, MethodDefinition Owner)> EnumerateOwnedBodies(ProductionCensus census)
     {
-        var owners = census.Types.Values.SelectMany(type => type.Methods)
-            .SelectMany(method => method.CustomAttributes.Where(attribute => attribute.AttributeType.FullName is
-                    "System.Runtime.CompilerServices.AsyncStateMachineAttribute" or "System.Runtime.CompilerServices.IteratorStateMachineAttribute"
-                    or "System.Runtime.CompilerServices.AsyncIteratorStateMachineAttribute")
-                .Where(attribute => attribute.ConstructorArguments.FirstOrDefault().Value is TypeReference)
-                .Select(attribute => (Type: Key((TypeReference)attribute.ConstructorArguments[0].Value), Method: method)))
-            .ToDictionary(item => item.Type, item => item.Method);
-        foreach (var method in census.Types.Values.SelectMany(type => type.Methods).Where(method => method.HasBody))
-            yield return (method, method.Name == "MoveNext" && owners.TryGetValue(Key(method.DeclaringType), out var owner) ? owner : method);
+        var types = census.Types.Values;
+        var owners = new Dictionary<(string Assembly, string Type), MethodDefinition>();
+        foreach (var type in types)
+            foreach (var method in type.Methods)
+            {
+                if (!method.HasCustomAttributes) continue;
+                foreach (var attribute in method.CustomAttributes)
+                    if (attribute.AttributeType.FullName is "System.Runtime.CompilerServices.AsyncStateMachineAttribute"
+                        or "System.Runtime.CompilerServices.IteratorStateMachineAttribute"
+                        or "System.Runtime.CompilerServices.AsyncIteratorStateMachineAttribute"
+                        && attribute.ConstructorArguments.FirstOrDefault().Value is TypeReference generated)
+                        owners.Add(Key(generated), method);
+            }
+        foreach (var type in types)
+            foreach (var method in type.Methods)
+                if (method.HasBody)
+                    yield return (method, method.Name == "MoveNext" && owners.TryGetValue(Key(method.DeclaringType), out var owner) ? owner : method);
     }
 
     private static SortedSet<string> ObservationOffenders(ProductionCensus census)

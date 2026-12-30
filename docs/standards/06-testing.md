@@ -144,9 +144,12 @@ belongs to is decided by what it needs, not by what it is about:
   `SharedKeycloakRealm` shares a baseline provider, not an immutable or read-only
   store: real login changes provider sessions, and the actual reconciler runs
   against it with independently checked zero-write expectations. Cases in that
-  collection serialize. Warm/mutated realm variants own private providers;
-  tests changing shared owner state restore it before returning. The provider
-  uses owned HTTPS with a generated
+  collection serialize. The collection starts its baseline once on first use.
+  A shard containing only private realms never starts that baseline. A startup
+  failure remains a failure for all consumers. Collection disposal joins any
+  pending startup and propagates cleanup failures. Warm/mutated realm variants
+  own private providers. Tests changing shared owner state restore it before
+  returning. The provider uses owned HTTPS with a generated
   fixture CA, explicit custom-root trust and normal hostname verification; no
   host trust-store mutation or certificate-validation bypass is allowed.
   Code/S256 login and signed tokens are real;
@@ -156,7 +159,10 @@ belongs to is decided by what it needs, not by what it is about:
   failure output. These cases carry the Docker trait and enter ordinary shards.
   `TenantRealmApiTestGroup` separately combines the provider with the actual
   `PublicReadFixture` and preserves its physical read-only/application-role
-  observations. It is nonparallel within its process; do not add that database
+  observations. The parent database starts for the collection. Its legacy
+  scoped-bearer provider and child database start together on first use.
+  Warm qualification needs the parent and its own provider and child database.
+  The collection is nonparallel within its process. Do not add that database
   fixture to the provider-only collection. `TenantRealmProfileProtectionTests`
   owns a class fixture rather than changing the shared baseline's profile.
   Offline realm tooling controls run in meta with
@@ -255,6 +261,21 @@ artifact. Integration additionally requires base as this common witness; it
 does not count base's non-Docker cases in its Docker union. Base also requires
 the actual Release build, format and Hangfire distribution/source/replacement gates.
 Matching worker digests alone cannot replace API or result evidence.
+
+The workflow offers the eighteen long shards, frontend and three short checks
+to the runner pool first. Base follows meta, native follows secret scan and
+public demo follows OpenAPI. These edges order work only. Each successor
+runs after a failed check, unless the workflow was cancelled. No predecessor
+supplies build output, state or a passing result. Both aggregates still run
+after failures and refuse missing producers. Queue delay depends on available
+runners and is separate from the job deadlines.
+
+When recalibrating, compare both assignments against the same discovery
+manifest with `assignment_diff`. Check individual filter sizes, fixture
+distribution and shared-fixture co-membership. Preserve the exact timing
+source and unit in the plan. A change in runner speed or one-time startup
+can move many case durations together. Replaying a second run helps expose
+that variation. Verify actual wall time on both layouts.
 
 Base/Architecture use only the approved non-root child and owned systemd/cgroup
 boundary on exclusive Ubuntu 24.04 VMs: no Docker census/disposal, collector

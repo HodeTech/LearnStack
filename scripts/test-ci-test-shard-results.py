@@ -651,8 +651,29 @@ class AggregateControls(unittest.TestCase):
             with mock.patch.object(RESULTS.subprocess, 'run', return_value=failed):
                 self.refuses('workflow_yaml_refused', RESULTS.yaml_document, path)
 
+    def test_only_short_check_successors_wait_and_upstream_failure_cannot_skip_them(self):
+        for job_id, parent in [('backend-base', 'meta'), ('backend-native', 'secret-scan'),
+                               ('public-demo', 'openapi-diff')]:
+            job = self.documents['.github/workflows/ci.yml']['jobs'][job_id]
+            self.assertEqual([parent], job['needs'])
+            self.assertEqual('${{ !cancelled() }}', job['if'])
+            for key, value in [('if', 'always()'), ('if', 'success()'), ('if', None),
+                               ('needs', None), ('needs', ['frontend']), ('needs', [parent, 'frontend'])]:
+                documents = copy.deepcopy(self.documents)
+                changed = documents['.github/workflows/ci.yml']['jobs'][job_id]
+                if value is None:
+                    del changed[key]
+                else:
+                    changed[key] = value
+                with self.subTest(job=job_id, key=key, value=value):
+                    self.refuses('execution_schedule_invalid', RESULTS.workflow_topology, documents, self.plan)
+
     def test_topology_rejects_wrong_counts_authority_gates_permissions_and_canonical_collisions(self):
         mutations = [
+            ('execution_schedule_invalid', lambda jobs: jobs['backend-architecture'].update(needs=['meta'])),
+            ('execution_schedule_invalid', lambda jobs: jobs['backend-integration-tests'].update({'if': 'always()'})),
+            ('execution_schedule_invalid', lambda jobs: jobs['frontend'].update(needs=['public-demo'])),
+            ('execution_topology_invalid', lambda jobs: jobs['public-demo'].update({'continue-on-error': True})),
             ('workflow_matrix_invalid', lambda jobs: jobs['backend-architecture']['strategy']['matrix']['index'].pop()),
             ('execution_topology_invalid', lambda jobs: jobs['backend-base'].update(permissions={'actions': 'read'})),
             ('execution_topology_invalid', lambda jobs: jobs['backend-native'].update(container='ubuntu')),

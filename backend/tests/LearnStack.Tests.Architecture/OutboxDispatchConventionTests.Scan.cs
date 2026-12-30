@@ -27,6 +27,34 @@ public sealed partial class OutboxDispatchConventionTests
         public string OwnerId => MethodId(Owner);
     }
 
+    // Detectors needing callers and opcodes together can stream into a
+    // single lookup without materializing both complete ordered snapshots.
+    // Inspect every target before any type filter, including detached ones.
+    private readonly record struct MethodUse(MethodDefinition Owner, Instruction Instruction, MethodReference Target);
+
+    private static ILookup<string, MethodUse> IndexMethodUses(
+        IEnumerable<(MethodDefinition Body, MethodDefinition Owner)> bodies, SortedSet<string> offenders,
+        Action<MethodDefinition, Instruction, FieldReference> observeField)
+    {
+        return Uses().ToLookup(site => site.Target.Name, StringComparer.Ordinal);
+
+        IEnumerable<MethodUse> Uses()
+        {
+            foreach (var (body, owner) in bodies)
+                foreach (var instruction in body.Body.Instructions)
+                {
+                    if (instruction.Operand is MethodReference target)
+                    {
+                        if (!HasAttachedDeclaringType(target))
+                            offenders.Add(MethodId(owner) + ": detached production method target " + target.Name);
+                        yield return new(owner, instruction, target);
+                    }
+                    else if (instruction.Operand is FieldReference field)
+                        observeField(owner, instruction, field);
+                }
+        }
+    }
+
     // Runs inside the existing planted-control companion, without another
     // catalogue rule or fewer clean/dirty/restored production evaluations.
     private static void AssertDetectorInstructionIndexes(ProductionCensus census, ModuleDefinition module, MethodReference target)
@@ -214,6 +242,21 @@ public sealed partial class OutboxDispatchConventionTests
             snapshot.OrderedFields.SequenceEqual(fields).Should().BeTrue(
                 "the whole field snapshot must retain independent raw body/owner/target/instruction order and duplicates across names");
             var methodsByName = methods.ToLookup(item => item.Target.Name, StringComparer.Ordinal);
+            var detachedUses = new SortedSet<string>(StringComparer.Ordinal);
+            var observedFields = new List<(MethodDefinition, Instruction, FieldReference)>();
+            var uses = IndexMethodUses(OwnedBodies(census), detachedUses,
+                (owner, instruction, field) => observedFields.Add((owner, instruction, field)));
+            var expectedDetached = new SortedSet<string>(StringComparer.Ordinal);
+            var direct = EnumerateOwnedCallSites(census).ToArray();
+            RecordDetachedTargets(expectedDetached, direct);
+            detachedUses.Should().Equal(expectedDetached);
+            direct.SequenceEqual(methods.Select(item => new OwnedCallSite(item.Owner, item.Target))).Should().BeTrue(
+                "the independent state machine mapping must agree on every owner and occurrence");
+            observedFields.SequenceEqual(fields.Select(item => (item.Owner, item.Instruction, item.Target))).Should().BeTrue();
+            uses.Select(group => group.Key).Should().Equal(methodsByName.Select(group => group.Key));
+            foreach (var group in methodsByName)
+                uses[group.Key].SequenceEqual(group.Select(item => new MethodUse(item.Owner, item.Instruction, item.Target)))
+                    .Should().BeTrue("each target keeps every caller, opcode and duplicate in order");
             seenMethodNames.UnionWith(methodsByName.Select(group => group.Key));
             foreach (var name in seenMethodNames)
                 census.MethodInstructions(name).SequenceEqual(methodsByName[name]).Should().BeTrue(

@@ -82,7 +82,7 @@ public sealed partial class OutboxDispatchConventionTests
     ];
 
     private static void CheckRecoveryMinterSeams(ProductionCensus census, SortedSet<string> offenders,
-        ILookup<string, OwnedCallSite> sitesByName, ILookup<string, Instruction> instructionsByName,
+        ILookup<string, MethodUse> sitesByName,
         (MethodDefinition Body, MethodDefinition Owner)[] bodies)
     {
         var seams = RecoveryMinterSeams();
@@ -97,9 +97,6 @@ public sealed partial class OutboxDispatchConventionTests
         var sitesByTarget = names.SelectMany(name => sitesByName[name])
             .Where(site => guardedTypes.Contains(site.Target.DeclaringType.FullName))
             .ToLookup(site => (site.Target.DeclaringType.FullName, site.Target.Name));
-        var instructionsByTarget = names.SelectMany(name => instructionsByName[name])
-            .Where(instruction => guardedTypes.Contains(((MethodReference)instruction.Operand).DeclaringType.FullName))
-            .ToLookup(instruction => (((MethodReference)instruction.Operand).DeclaringType.FullName, ((MethodReference)instruction.Operand).Name));
         var bodiesByOwner = bodies.ToLookup(item => (item.Owner.DeclaringType.FullName, item.Owner.Name));
         var resolved = new Dictionary<string, MethodDefinition>(StringComparer.Ordinal);
         foreach (var seam in seams)
@@ -149,13 +146,11 @@ public sealed partial class OutboxDispatchConventionTests
         foreach (var seam in seams)
         {
             if (!resolved.TryGetValue(seam.Key, out var method)) continue;
-            CheckSet(offenders, "exact recovery mint callers " + seam.Key,
-                sitesByTarget[(seam.Type, seam.Name)].Where(site => TargetsDeclaredType(site.Target, method.DeclaringType)
-                    && ParametersMatch(site.Target, seam.Parameters)).Select(site => MethodId(site.Owner)),
+            var matches = sitesByTarget[(seam.Type, seam.Name)].Where(site => TargetsDeclaredType(site.Target, method.DeclaringType)
+                && ParametersMatch(site.Target, seam.Parameters)).ToArray();
+            CheckSet(offenders, "exact recovery mint callers " + seam.Key, matches.Select(site => MethodId(site.Owner)),
                 seam.Owners.Select(owner => ids.TryGetValue(owner, out var id) ? id : "missing:" + owner));
-            foreach (var instruction in instructionsByTarget[(seam.Type, seam.Name)].Where(instruction =>
-                         instruction.Operand is MethodReference target && TargetsDeclaredType(target, method.DeclaringType)
-                         && ParametersMatch(target, seam.Parameters)))
+            foreach (var instruction in matches.Select(site => site.Instruction))
                 if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt
                     && !(seam.Name == ".ctor" && instruction.OpCode == OpCodes.Newobj))
                     offenders.Add("Recovery mint capability escapes as a delegate: " + seam.Key);
