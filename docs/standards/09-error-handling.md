@@ -436,7 +436,14 @@ keeps the diff honest and the debug experience straightforward.
 
 ### Boundaries
 
-- **Root error boundary** catches unexpected client errors and shows a recovery page with a correlation id.
+- **Root error boundary** offers recovery even if the layout failed. When
+  diagnostics are available it shows a support reference. A `web-` reference
+  carries the numeric Next.js render digest for comparison with a server
+  error. A `browser-` reference identifies the matching local console event.
+  Both use the label `LearnStack page recovery` in the browser log. The
+  fallback logs no exception message, stack, URL or form input. Neither value
+  is an API correlation ID. Central browser error capture belongs to
+  [Phase 11](10-observability.md#frontend-observability).
 - **Route group `error.tsx`** shows a context-appropriate fallback.
 - **Form errors** render inline at the field level.
 - **Toasts** for transient, non-blocking failures.
@@ -448,7 +455,7 @@ keeps the diff honest and the debug experience straightforward.
 type AppError =
   | { code: "validation_failed"; fieldErrors: Record<string, string[]> }
   | { code: "not_found"; resource?: string }
-  | { code: "concurrency_conflict"; latestVersion?: number }
+  | { code: "concurrency_conflict" }
   | { code: "request_in_progress" }
   | { code: "idempotency_key_reuse" }
   | { code: "idempotency_outcome_unavailable" }

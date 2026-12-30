@@ -35,28 +35,35 @@ export const uiOtherRole: PageRole = {
   version: '1',
 };
 
+function screenPath(view: PageView): string {
+  switch (view.kind) {
+    case 'data_request':
+      return '/studio/data-requests/' + view.request.id;
+    case 'invitation':
+      return '/studio/invitations/' + view.invitation.invitationId;
+    case 'member':
+      return '/studio/members/' + view.member.membershipId;
+    case 'role':
+      return '/studio/roles/' + view.role.roleId;
+    case 'custom_field':
+      return '/studio/custom-fields/' + view.definition.definitionId;
+    case 'profile':
+      return '/portal/profile';
+    case 'portal':
+    case 'studio':
+      return '/' + view.kind;
+    case 'data_request_erasure':
+      return '/studio/data-requests/erasure';
+    default:
+      return '/studio/' + view.kind.replaceAll('_', '-');
+  }
+}
+
 export function administrationSnapshot(
   view: PageView,
   overrides: Partial<NativePageSnapshot> = {},
 ): NativePageSnapshot {
-  const path =
-    view.kind === 'data_request'
-      ? '/studio/data-requests/' + view.request.id
-      : view.kind === 'invitation'
-        ? '/studio/invitations/' + view.invitation.invitationId
-        : view.kind === 'member'
-          ? '/studio/members/' + view.member.membershipId
-          : view.kind === 'role'
-            ? '/studio/roles/' + view.role.roleId
-            : view.kind === 'custom_field'
-              ? '/studio/custom-fields/' + view.definition.definitionId
-              : view.kind === 'profile'
-                ? '/portal/profile'
-                : view.kind === 'portal' || view.kind === 'studio'
-                  ? '/' + view.kind
-                  : view.kind === 'data_request_erasure'
-                    ? '/studio/data-requests/erasure'
-                    : '/studio/' + view.kind.replaceAll('_', '-');
+  const path = screenPath(view);
   if (!isNativeReturnPath(path)) throw new Error('Invalid test screen');
   return {
     target: path,

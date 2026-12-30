@@ -929,62 +929,8 @@ jobs:
               echo "Base '${base}' does not resolve; auditing every tracked Markdown file."
               base=""
           fi
-          if [[ -n "$base" ]]; then
-              # Link existence compares snapshots; it needs no merge base.
-              changed=$(git diff --name-only "$base" HEAD -- '*.md')
-          else
-              changed=$(git ls-files -- '*.md')
-          fi
-          if [[ -z "$changed" ]]; then
-              echo "No changed Markdown files (base: ${base:-<full tree>})."
-              exit 0
-          fi
-          echo "Auditing $(printf '%s\n' "$changed" | wc -l | tr -d ' ') file(s) against base '${base:-<full tree>}'."
-          broken=0
-          # Backticks in the patterns below are literal Markdown delimiters.
-          # shellcheck disable=SC2016
-          while IFS= read -r f; do
-              # `]\(([^)#][^)]*)\)` — capture every non-anchor link target.
-              # Then filter out externals.
-              while IFS= read -r link; do
-                  # Skip external schemes.
-                  case "$link" in
-                      http://*|https://*|mailto:*|tel:*|ftp://*) continue ;;
-                  esac
-                  # Strip anchor + query suffixes for the existence check.
-                  link_path="${link%%#*}"
-                  link_path="${link_path%%\?*}"
-                  [[ -z "$link_path" ]] && continue
-                  # Markdown resolves relative links against the source
-                  # file's directory by default; the project ALSO uses
-                  # repo-relative shapes (`docs/foo.md`) per CLAUDE.md
-                  # § Cross-link. Try source-relative first, fall back to
-                  # repo-relative — a link that resolves either way is ok.
-                  source_relative="$(dirname "$f")/$link_path"
-                  if [[ -e "$source_relative" || -e "$link_path" ]]; then
-                      :
-                  else
-                      echo "BROKEN: $f → $link"
-                      broken=$((broken + 1))
-                  fi
-                  # Fenced code blocks are stripped first. `](…)` inside a fence
-                  # is sample text — no renderer linkifies it, so no target has to
-                  # exist — and the audit flagged two of them: the ADR template's
-                  # `NNNN-related.md` placeholders and ADR-0041's erratum shape.
-                  # Working around it in the documents made both templates worse
-                  # at being templates, which is the sign the check was the thing
-                  # that was wrong. Code spans are stripped for the same reason:
-                  # `[x](y)` between backticks is sample text too (ADR-0069 names
-                  # the link shapes its fragment audit reads that way).
-              done < <(awk '/^[[:space:]]*```/ { fence = !fence; next } !fence' "$f" \
-                  | sed -E 's/`[^`]*`//g' \
-                  | grep -oE '\]\(([^)#][^)]*)\)' \
-                  | sed -E 's/^\]\((.+)\)$/\1/')
-          done <<< "$changed"
-          if [[ $broken -gt 0 ]]; then
-              echo "::error::$broken broken relative link(s) in changed Markdown."
-              exit 1
-          fi
+          # Match the whole-tree parser, including escaped path components.
+          python3 scripts/markdown-fragment-audit.py --changed-links "$base"
 
       - name: Markdown link audit regression controls
         timeout-minutes: 1

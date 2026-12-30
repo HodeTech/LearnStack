@@ -69,14 +69,14 @@ function nativeFields(): URLSearchParams {
 
 describe('native finite no-JS answer reconstruction', () => {
   it('uses ordinal paths and explicit optional absence', () => {
-    const fields = new URLSearchParams({ answer_0_root_0: '1.25', presence_0_root_1: 'off' });
+    const fields = new URLSearchParams({ answer_0_0: '1.25', presence_0_1: 'off' });
     expect(buildCustomFieldAnswer(schema, fields)).toEqual({ 'child-name': 1.25 });
   });
   it.each(['1e-400', '1e400', '9007199254740992'])('rejects lossy numeric %s', (raw) =>
     expect(() =>
       buildCustomFieldAnswer(
         { type: 'number', minimum: -1e20, maximum: 1e20 },
-        new URLSearchParams({ answer_0_root: raw }),
+        new URLSearchParams({ answer_0: raw }),
       ),
     ).toThrow(),
   );
@@ -90,7 +90,7 @@ describe('native finite no-JS answer reconstruction', () => {
         set: [{ ...pin, envelope: { value: null }, consentEvidenceId: null }],
         remove: [],
       }),
-      answer_0_root: 'false',
+      answer_0: 'false',
     });
     const metadata: MembershipCustomFields = {
       membershipId: id,
@@ -129,6 +129,27 @@ describe('native finite no-JS answer reconstruction', () => {
         value: false,
       });
   });
+  it('accepts an older native page without accepting mixed aliases or rewriting free text', () => {
+    const metadata = nativeMetadata({
+      type: 'string',
+      minLength: 1,
+      maxLength: 1,
+      enum: ['a', 'b'],
+    });
+    const fields = nativeFields();
+    fields.set('answer_0_root', 'choice-1');
+    const parse = (schema: MembershipCustomFields) => {
+      const { operation } = customFieldForm('/api/account/custom-fields', fields, schema);
+      if (operation.kind !== 'setOwnCustomFields') throw new Error('Wrong form operation');
+      return JSON.parse(operation.patch as string).set[0].envelope.value;
+    };
+    expect(parse(metadata)).toBe('b');
+    fields.append('answer_0', 'c0');
+    expect(() => parse(metadata)).toThrow();
+    fields.delete('answer_0');
+    fields.set('textmode_0_root', 'plain');
+    expect(parse(nativeMetadata({ type: 'string', minLength: 1, maxLength: 10 }))).toBe('choice-1');
+  });
   it('ignores only finite schema-declared controls in excluded optional branches and unused list items', () => {
     const metadata = nativeMetadata({
       type: 'object',
@@ -151,13 +172,13 @@ describe('native finite no-JS answer reconstruction', () => {
     });
     const fields = nativeFields();
     for (const [name, value] of Object.entries({
-      presence_0_root_0: 'off',
-      count_0_root_0: '2',
-      answer_0_root_0_0: 'UNUSED_CANARY',
-      answer_0_root_0_1: '1e999',
-      count_0_root_1: '1',
-      answer_0_root_1_0: '1.00',
-      answer_0_root_1_1: 'UNUSED_LAST',
+      presence_0_0: 'off',
+      count_0_0: '2',
+      answer_0_0_0: 'UNUSED_CANARY',
+      answer_0_0_1: '1e999',
+      count_0_1: '1',
+      answer_0_1_0: '1.00',
+      answer_0_1_1: 'UNUSED_LAST',
     }))
       fields.set(name, value);
     const result = customFieldForm('/api/account/custom-fields', fields, metadata);
@@ -166,26 +187,26 @@ describe('native finite no-JS answer reconstruction', () => {
       value: { required: [1] },
     });
     expect(result.operation.patch).not.toContain('UNUSED');
-    for (const unknown of ['answer_0_root_0_2', 'presence_0_root_1', 'answer_1_root_0']) {
+    for (const unknown of ['answer_0_0_2', 'presence_0_1', 'answer_1_0']) {
       const hostile = new URLSearchParams(fields);
       hostile.set(unknown, 'ignored-looking');
       expect(() => customFieldForm('/api/account/custom-fields', hostile, metadata)).toThrow();
     }
     const duplicate = new URLSearchParams(fields);
-    duplicate.append('answer_0_root_0_1', 'duplicate');
+    duplicate.append('answer_0_0_1', 'duplicate');
     expect(() => customFieldForm('/api/account/custom-fields', duplicate, metadata)).toThrow();
     const missing = new URLSearchParams(fields);
-    missing.delete('answer_0_root_1_0');
+    missing.delete('answer_0_1_0');
     expect(() => customFieldForm('/api/account/custom-fields', missing, metadata)).toThrow();
     const lossy = new URLSearchParams(fields);
-    lossy.set('answer_0_root_1_0', '1.0000000000000000001');
+    lossy.set('answer_0_1_0', '1.0000000000000000001');
     expect(() => customFieldForm('/api/account/custom-fields', lossy, metadata)).toThrow();
   });
 
   it('normalizes an identical explicit retry through its exact retained Deprecated schema without granting new writes', () => {
     const active = nativeMetadata({ type: 'boolean' });
     const fields = nativeFields();
-    fields.set('answer_0_root', 'true');
+    fields.set('answer_0', 'true');
     const original = customFieldForm('/api/account/custom-fields', fields, active);
     const retired: MembershipCustomFields = {
       ...active,
@@ -234,22 +255,22 @@ describe('native finite no-JS answer reconstruction', () => {
     expect(
       buildCustomFieldAnswer(
         { type: 'string', minLength: 1, maxLength: 32 },
-        new URLSearchParams({ answer_0_root: encoded, textmode_0_root: mode }),
-      ) === value,
-    ).toBe(true);
+        new URLSearchParams({ answer_0: encoded, textmode_0: mode }),
+      ),
+    ).toBe(value);
   });
   it('counts decoded text and rejects malformed escapes or an unspecified text mode', () => {
     expect(
       buildCustomFieldAnswer(
         { type: 'string', minLength: 1, maxLength: 1 },
-        new URLSearchParams({ answer_0_root: '\\r', textmode_0_root: 'escaped' }),
+        new URLSearchParams({ answer_0: '\\r', textmode_0: 'escaped' }),
       ),
     ).toBe('\r');
     for (const fields of [
-      new URLSearchParams({ answer_0_root: '\\q', textmode_0_root: 'escaped' }),
-      new URLSearchParams({ answer_0_root: '\\', textmode_0_root: 'escaped' }),
-      new URLSearchParams({ answer_0_root: 'text' }),
-      new URLSearchParams({ answer_0_root: 'text', textmode_0_root: 'unknown' }),
+      new URLSearchParams({ answer_0: '\\q', textmode_0: 'escaped' }),
+      new URLSearchParams({ answer_0: '\\', textmode_0: 'escaped' }),
+      new URLSearchParams({ answer_0: 'text' }),
+      new URLSearchParams({ answer_0: 'text', textmode_0: 'unknown' }),
     ])
       expect(() =>
         buildCustomFieldAnswer({ type: 'string', minLength: 1, maxLength: 32 }, fields),
@@ -259,14 +280,13 @@ describe('native finite no-JS answer reconstruction', () => {
     const choices = ['one\rtwo', 'one\r\ntwo', 'one\ntwo'];
     const shape = { type: 'string', minLength: 1, maxLength: 32, enum: choices };
     choices.forEach((choice, index) =>
-      expect(
-        buildCustomFieldAnswer(shape, new URLSearchParams({ answer_0_root: 'choice-' + index })) ===
-          choice,
-      ).toBe(true),
+      expect(buildCustomFieldAnswer(shape, new URLSearchParams({ answer_0: 'c' + index }))).toBe(
+        choice,
+      ),
     );
-    for (const token of ['choice-01', 'choice-3', 'choice-0\n', choices[0]!])
+    for (const token of ['c01', 'c3', 'c20', 'c-1', 'c0\n', '0', 'choice-0', choices[0]!])
       expect(() =>
-        buildCustomFieldAnswer(shape, new URLSearchParams({ answer_0_root: token })),
+        buildCustomFieldAnswer(shape, new URLSearchParams({ answer_0: token })),
       ).toThrow();
   });
 

@@ -62,6 +62,7 @@ public static class IdentityFoundationRegistration
         services.TryAddScoped<IFederationConnectionStore, FederationConnectionStore>();
         services.TryAddScoped<IPublicSignInReader, PublicSignInReader>();
         services.TryAddScoped<FederationAuthorization>();
+        services.TryAddScoped<FederationOperationPolicy>();
         services.TryAddScoped<FederationOperationRunner>();
         services.TryAddSingleton(FederationOperationBudgets.Default);
         services.TryAddSingleton<IFederationProvider, UnconfiguredFederationProvider>();

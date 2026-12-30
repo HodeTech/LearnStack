@@ -89,7 +89,8 @@ internal sealed class FederationHarness : IDisposable
     /// <summary>Calls the provider makes, through a wrapper that proves no transaction is open across them.</summary>
     internal IFederationProvider ObservedProvider => new Observing(this);
 
-    internal FederationOperationRunner Runner(ILogger<FederationOperationRunner>? logger = null) => new(Sender, ObservedProvider, Egress, Features, RunnerContext, new Ids(), Clock,
+    internal FederationOperationRunner Runner(ILogger<FederationOperationRunner>? logger = null) => new(Sender, ObservedProvider, Egress,
+        new FederationOperationPolicy(Features, RunnerContext, Clock), new Ids(),
         FederationOperationBudgets.Default with { Provider = _providerBudget, Complete = TimeSpan.FromSeconds(5), DatabaseStep = TimeSpan.FromSeconds(5) }, logger);
 
     /// <summary>Sends one request straight to its real handler, as one top-level frame.</summary>

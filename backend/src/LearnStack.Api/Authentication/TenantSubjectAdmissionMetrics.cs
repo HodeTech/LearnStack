@@ -15,7 +15,12 @@ internal sealed class TenantSubjectAdmissionMetrics : IDisposable
     // The host owns factory meters. Standalone test limiters own their meter.
     internal TenantSubjectAdmissionMetrics(IMeterFactory? factory)
     {
-        var meter = factory?.Create(MeterName) ?? (_owned = new Meter(MeterName));
+        var meter = factory?.Create(MeterName);
+        if (meter is null)
+        {
+            _owned = new Meter(MeterName);
+            meter = _owned;
+        }
         _rejected = meter.CreateCounter<long>(RejectedCounterName);
         _cleanupFailed = meter.CreateCounter<long>(CleanupFailedCounterName);
     }

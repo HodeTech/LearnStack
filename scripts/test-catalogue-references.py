@@ -114,6 +114,22 @@ class CatalogueReferences(unittest.TestCase):
         self.write('docs/standards/example.md', '`Earlier_Name`')
         self.assertIn('unknown catalogue rule Earlier_Name', self.check())
 
+    def test_reference_grammar_includes_every_live_catalogue_heading(self):
+        source = (catalogue.ROOT / catalogue.CATALOGUE).read_text()
+        identifiers = {name for entry in catalogue.ENTRY.finditer(source)
+                       for name in catalogue.IDENTIFIER.findall(entry[1])}
+        self.assertTrue(identifiers)
+        self.assertEqual(set(), {name for name in identifiers if not catalogue.RULE.fullmatch(f'`{name}`')})
+
+    def test_reverse_check_handles_lowercase_words_and_numeric_suffixes(self):
+        for name in ('Descriptors_preserve_array_order', 'Exact_reads_distinguish',
+                     'The_registration_marker', 'Problem_Details_Return_500'):
+            with self.subTest(name=name):
+                self.write('docs/architecture/example.md', f'`{name}` and `ENV_500`')
+                errors = self.check()
+                self.assertIn('unknown catalogue rule ' + name, errors)
+                self.assertNotIn('ENV_500', errors)
+
     def test_reverse_check_respects_fences_and_reports_file_and_line(self):
         for area in ('decisions', 'standards', 'architecture'):
             path = f'docs/{area}/example.md'

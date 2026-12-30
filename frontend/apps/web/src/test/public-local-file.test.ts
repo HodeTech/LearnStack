@@ -38,7 +38,12 @@ function fixture() {
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'frontend/apps/web/.server'), { recursive: true });
   writeFileSync(join(root, 'package.json'), '{"type":"module"}\n');
-  for (const name of ['public-local.mjs', 'public-runtime.mjs', 'demo-database.mjs'])
+  for (const name of [
+    'public-local.mjs',
+    'public-runtime.mjs',
+    'demo-database.mjs',
+    'local-tool.mjs',
+  ])
     writeFileSync(
       join(root, 'scripts', name),
       readFileSync(new URL(`../../../../../scripts/${name}`, import.meta.url)),
@@ -78,7 +83,7 @@ function prepare(root: string) {
 function refused(f: ReturnType<typeof fixture>) {
   const result = prepare(f.root);
   expect(result.error).toBeUndefined();
-  expect(result.signal).toBe(null);
+  expect(result.signal).toBeNull();
   expect(result.status).toBe(1);
   expect(result.stdout).toBe('');
   expect(result.stderr).toBe('Local public configuration or launch failed\n');
@@ -140,7 +145,7 @@ describe('public-local prepare private file ownership', () => {
     if (bytes === 256) {
       expect(after.startsWith(source)).toBe(true);
       expect(after.includes('LEARNSTACK_PUBLIC_HOP_SECRET=')).toBe(true);
-    } else expect(after === source).toBe(true);
+    } else expect(Buffer.compare(Buffer.from(after), Buffer.from(source))).toBe(0);
   });
 
   it.each(['absent', 'empty'])(

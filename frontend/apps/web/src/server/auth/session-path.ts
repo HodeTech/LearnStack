@@ -1,4 +1,5 @@
-const UUID_V7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const UUID_V7 =
+  '(?!00000000-0000-7000-8000-00000000000[12])[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 // Ingress runs before the SDK can be loaded. Use the same grammar for
 // standalone screen query identifiers and dynamic return paths.
 const SCREEN_ID = new RegExp('^' + UUID_V7 + '$');

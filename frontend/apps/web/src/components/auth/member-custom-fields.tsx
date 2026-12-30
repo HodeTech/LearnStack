@@ -12,7 +12,12 @@ import { FormIdentityFields, MutationFields } from './admin-forms';
 import { FieldAnswer, FieldControls, StaticFieldControls } from './custom-field-controls';
 import type { FieldCopy } from './custom-field-controls';
 import { CustomFieldNativeForm } from './custom-field-native-form';
-import { authoredText, readFieldSchema, fieldControlLabelsSupported } from './custom-field-schema';
+import {
+  authoredText,
+  fieldKeyOrder,
+  readFieldSchema,
+  fieldControlLabelsSupported,
+} from './custom-field-schema';
 
 type MemberFieldsProps = Readonly<{
   snapshot: NativePageSnapshot;
@@ -23,6 +28,29 @@ type MemberFieldsProps = Readonly<{
   locale: string;
   copy: FieldCopy;
 }>;
+
+function consentDigest(
+  notice: Readonly<{ lang: string; text: string }>,
+  hashes: Readonly<Record<string, string>> | null,
+) {
+  if (hashes !== null) return hashes[notice.lang];
+  // Hash only the exact authored notice when the API omits its optional
+  // digest map. Confirmation still rechecks the immutable revision on the API.
+  return createHash('sha256')
+    .update('learnstack.membership-field-consent.notice.v1\0')
+    .update(notice.text, 'utf8')
+    .digest('hex');
+}
+
+function answerStatus(
+  copy: FieldCopy,
+  state: MembershipCustomFields['fields'][number]['state'],
+  withheld: boolean,
+) {
+  if (withheld) return copy.withheld;
+  if (state === 'Retired') return copy.retired;
+  return state === 'Missing' ? copy.missing : copy.current;
+}
 
 /** Removal and consent are independent forms; none contain another field's required controls. */
 export function MemberCustomFields({
@@ -44,16 +72,15 @@ export function MemberCustomFields({
   const ordered = [...fields.fields].sort(
     (left, right) =>
       left.definition.sort - right.definition.sort ||
-      (left.conceptKey < right.conceptKey
-        ? -1
-        : left.conceptKey > right.conceptKey
-          ? 1
-          : left.schemaVersion - right.schemaVersion),
+      fieldKeyOrder(left.conceptKey, right.conceptKey) ||
+      left.schemaVersion - right.schemaVersion,
   );
   const active = ordered.filter((field) => field.definition.status === 'Active');
-  const selected = active.find((field) => field.definitionId === selectedFieldId);
   const missingRequired = active.filter((field) => field.isRequired && field.state === 'Missing');
-  const editing = missingRequired.length > 0 ? missingRequired : selected ? [selected] : [];
+  const editing =
+    missingRequired.length > 0
+      ? missingRequired
+      : active.filter((field) => field.definitionId === selectedFieldId).slice(0, 1);
   const eligible = (field: MembershipCustomFields['fields'][number]) =>
     field.definition.piiCategory !== 'Sensitive' || field.consent?.isGranted === true;
   const ready =
@@ -91,7 +118,6 @@ export function MemberCustomFields({
     <section aria-labelledby="member-custom-fields-title">
       <h2 id="member-custom-fields-title">{copy.answers}</h2>
       <p>{copy.incomplete}</p>
-      <p>{copy.value_budget}</p>
       {missingRequired.length > 0 && <p>{copy.required_first}</p>}
       <p>{copy.remove_hint}</p>
       {!own && <p>{copy.admin_consent}</p>}
@@ -114,16 +140,9 @@ export function MemberCustomFields({
               notices && noticeLocales.find((tag) => Object.hasOwn(notices, tag));
             const notice =
               notices && noticeLocale ? { lang: noticeLocale, text: notices[noticeLocale]! } : null;
-            // Hash only the exact authored notice when the API omits its optional
-            // digest map. Confirmation still rechecks the immutable revision on the API.
             const noticeHash =
               own && notice && field.definition.piiCategory === 'Sensitive'
-                ? field.definition.noticeHashes === null
-                  ? createHash('sha256')
-                      .update('learnstack.membership-field-consent.notice.v1\0')
-                      .update(notice.text, 'utf8')
-                      .digest('hex')
-                  : field.definition.noticeHashes[notice.lang]
+                ? consentDigest(notice, field.definition.noticeHashes)
                 : undefined;
             const grantable =
               own &&
@@ -139,15 +158,7 @@ export function MemberCustomFields({
                   {copy.revision}: {field.schemaVersion} ·{' '}
                   {field.isRequired ? copy.required : copy.optional}
                 </p>
-                <p>
-                  {withheld
-                    ? copy.withheld
-                    : field.state === 'Retired'
-                      ? copy.retired
-                      : field.state === 'Missing'
-                        ? copy.missing
-                        : copy.current}
-                </p>
+                <p>{answerStatus(copy, field.state, withheld)}</p>
                 {!withheld &&
                   field.envelope !== null &&
                   (schema ? (
@@ -266,79 +277,75 @@ export function MemberCustomFields({
         </ul>
       )}
       {canWrite && ready && (
-        <>
-          <CustomFieldNativeForm
-            action={action}
-            patch={patch}
-            schemata={schemata}
-            complex={complex}
-            nativeFallback={
-              complex && (
-                <section aria-labelledby="custom-field-native-fallback-title">
-                  <h3 id="custom-field-native-fallback-title">{copy.no_js_answers}</h3>
-                  <p>{copy.no_js_answers_hint}</p>
-                  <form action={action} method="post">
-                    <MutationFields
-                      snapshot={snapshot}
-                      form="nativeAnswers"
-                      version={fields.version}
-                      target={own ? undefined : ['membershipId', fields.membershipId]}
+        <CustomFieldNativeForm
+          action={action}
+          patch={patch}
+          schemata={schemata}
+          complex={complex}
+          nativeFallback={
+            complex && (
+              <section aria-labelledby="custom-field-native-fallback-title">
+                <h3 id="custom-field-native-fallback-title">{copy.no_js_answers}</h3>
+                <p>{copy.no_js_answers_hint}</p>
+                <form action={action} method="post">
+                  <MutationFields
+                    snapshot={snapshot}
+                    form="nativeAnswers"
+                    version={fields.version}
+                    target={own ? undefined : ['membershipId', fields.membershipId]}
+                  />
+                  <input type="hidden" name="payload" value={JSON.stringify(patch)} />
+                  {editing.map((field, index) => (
+                    <StaticFieldControls
+                      key={field.definitionId}
+                      schema={schemata[index]!.properties.value}
+                      labels={field.definition.labels}
+                      formLabels={field.definition.formLabels}
+                      locale={locale}
+                      defaultLocale={defaultLocale}
+                      copy={copy}
+                      prefix={String(index)}
+                      value={
+                        eligible(field) && field.state !== 'Withheld'
+                          ? field.envelope?.value
+                          : undefined
+                      }
                     />
-                    <input type="hidden" name="payload" value={JSON.stringify(patch)} />
-                    {editing.map((field, index) => (
-                      <StaticFieldControls
-                        key={field.definitionId}
-                        schema={schemata[index]!.properties.value}
-                        labels={field.definition.labels}
-                        formLabels={field.definition.formLabels}
-                        locale={locale}
-                        defaultLocale={defaultLocale}
-                        copy={copy}
-                        prefix={String(index)}
-                        value={
-                          eligible(field) && field.state !== 'Withheld'
-                            ? field.envelope?.value
-                            : undefined
-                        }
-                      />
-                    ))}
-                    <button type="submit">{copy.save}</button>
-                  </form>
-                </section>
-              )
-            }
-            copy={copy}
-          >
-            <MutationFields
-              snapshot={snapshot}
-              form="answers"
-              version={fields.version}
-              target={own ? undefined : ['membershipId', fields.membershipId]}
-            />
-            <input type="hidden" name="payload" value={JSON.stringify(patch)} />
-            {editing.map((field, index) => {
-              const schema = readFieldSchema(field.definition.schema)!;
-              return (
-                <FieldControls
-                  key={field.definitionId}
-                  schema={schema.properties.value}
-                  labels={field.definition.labels}
-                  formLabels={field.definition.formLabels}
-                  locale={locale}
-                  defaultLocale={defaultLocale}
-                  copy={copy}
-                  prefix={String(index)}
-                  value={
-                    eligible(field) && field.state !== 'Withheld'
-                      ? field.envelope?.value
-                      : undefined
-                  }
-                />
-              );
-            })}
-            <button type="submit">{copy.save}</button>
-          </CustomFieldNativeForm>
-        </>
+                  ))}
+                  <button type="submit">{copy.save}</button>
+                </form>
+              </section>
+            )
+          }
+          copy={copy}
+        >
+          <MutationFields
+            snapshot={snapshot}
+            form="answers"
+            version={fields.version}
+            target={own ? undefined : ['membershipId', fields.membershipId]}
+          />
+          <input type="hidden" name="payload" value={JSON.stringify(patch)} />
+          {editing.map((field, index) => {
+            const schema = readFieldSchema(field.definition.schema)!;
+            return (
+              <FieldControls
+                key={field.definitionId}
+                schema={schema.properties.value}
+                labels={field.definition.labels}
+                formLabels={field.definition.formLabels}
+                locale={locale}
+                defaultLocale={defaultLocale}
+                copy={copy}
+                prefix={String(index)}
+                value={
+                  eligible(field) && field.state !== 'Withheld' ? field.envelope?.value : undefined
+                }
+              />
+            );
+          })}
+          <button type="submit">{copy.save}</button>
+        </CustomFieldNativeForm>
       )}
       {own && (
         <p>

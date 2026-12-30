@@ -301,21 +301,25 @@ a missing Keycloak secret. A fresh setup checks the generated candidate before
 writing it and checks the actual file again if another process created it first.
 
 Every launch requires the two demo passwords and the legacy API client
-secret in the selected private file. For an existing installation, retain
-the values used at import. Restore any missing values from the original
-private configuration or the matching historical Compose defaults if that
-installation used them. Generating new values does not rotate an existing
-realm. The import values must be distinct from each other and from other
-credentials. Seed and demo check the resolved Compose environment before startup.
+secret in the selected private file. Keep the values used at import.
+Generating new values does not rotate an existing realm. Fresh imports
+require three distinct values, each separate from other credentials. See
+[upgrading a shared demo password](#upgrading-a-shared-demo-password) if the
+original realm exports supplied the same initial password in both realms.
+Seed and demo check the resolved Compose environment before startup.
 Reconciliation repeats the private-source checks and verifies the bootstrap
 credentials, three import values and three confidential clients against both
 the resolved model and the running Keycloak container before authentication.
 
 Compose and the reconciler read the selected file through one no-follow handle
 and verify that it is a regular file owned by the current user, has one hard link
-and has no group/other permission bits. A new Makefile-created `.env` is private;
-existing files are never repaired silently. This prerequisite also applies to
-lifecycle commands: an older `0644` file is refused before Docker. After verifying
+and has no group/other permission bits. A new Makefile-created `.env` is private.
+After an interruption during first setup, retry `make .env`. If a completed
+`0600` file still has its second name in the owner's private
+`.env.setup-XXXXXX` directory, setup removes only that staging link and the
+empty directory. It preserves the file, its contents and permissions.
+Other hard links still fail the private-file check. This prerequisite also
+applies to lifecycle commands. An older `0644` file is refused before Docker. After verifying
 an older path is your own regular, nonsymlink, single-link file, explicitly run
 `chmod 600 .env` (or the selected private path). Do not print its contents or copy
 it to a report.
@@ -334,6 +338,48 @@ These credentials are development-only. Production provisioning and rotation
 belong to Phase 11 and [Infrastructure Standards](../../docs/standards/12-infrastructure.md#secrets-management).
 Do not reuse local secrets in production or put them in command arguments,
 URLs, logs or public configuration.
+
+### Upgrading a shared demo password
+
+This exception is for a local development project whose PostgreSQL volume
+already contains **both** realms. Confirm the project and volume and read
+[the pin upgrade precautions](#fresh-import-and-warm-upgrade) before starting
+the new image. Keep the volume. Use `make down` to stop the stack if needed.
+`make clean` deletes the data.
+
+1. In the selected private file (mode `0600`), restore `KEYCLOAK_DEMO_PASSWORD` and
+   `KEYCLOAK_HUB_DEMO_PASSWORD` to the shared initial password. Restore the
+   separate `KEYCLOAK_API_CLIENT_SECRET` too. Use the private installation
+   record. For an unmodified older import, the matching release's
+   `infra/keycloak/realms/` JSON exports carry the initial passwords under
+   the demo users' credentials and the secret on the `learnstack-api` client.
+   Keep the values out of terminal output and reports.
+2. Add exactly one unquoted line to that private file. The default project uses
+   `LEARNSTACK_RETAIN_IMPORTED_REALMS=learnstack-dev`. For a custom project
+   use its exact name and set `LEARNSTACK_COMPOSE_PROJECT` to that same name
+   for every Make invocation. Local `make demo` uses only `learnstack-dev`.
+   A shell variable cannot enable this exception.
+3. Run `make seed-config`, then `make seed` twice. Check that the existing
+   tenant and operator accounts still sign in with their installed passwords
+   and second factors. A password changed after import remains in effect.
+   Only a missing tenant persona gets the selected initial password on
+   creation. An absent realm requires restoring the correct project and
+   volume before proceeding.
+
+The managed launcher selects [the retained realm overlay](../compose/retained-realms.yml)
+for that development project only. It disables startup import, so an empty
+database cannot create realms with a shared password. Seed and demo verify the
+startup command in both the Compose model and the running container. The
+exception never applies to end-to-end stacks or to a client or admin secret.
+
+Historical defaults are public. Retire the exception promptly after the
+upgrade. Pause launches and use the Keycloak Admin Console
+to set separate, independent tenant and operator demo passwords. Update the
+four tenant personas and the Hub operator in their own realms, preserving
+their user IDs and authenticators. Update both password assignments in the
+private file to match, remove `LEARNSTACK_RETAIN_IMPORTED_REALMS` and run
+`make seed-config` and `make seed`. Verify sign-in in each realm before
+resuming use. Keep the API client secret unchanged.
 
 ## Invitation email and recipient verification
 
@@ -708,8 +754,10 @@ restoring an intended reserved login; never repair a conflict by changing actor 
 
 ## Fresh import and warm upgrade
 
-Keycloak starts with `start-dev --import-realm`, reading both committed exports
-only when their realms do not already exist. Restarting a populated database
+Normally Keycloak starts with `start-dev --import-realm`, reading each committed
+export only when its realm does not already exist. The
+[shared password upgrade](#upgrading-a-shared-demo-password) starts Keycloak
+without import. Restarting a populated database
 does not apply export changes. Dropping the database or replaying a whole import
 is not an upgrade procedure.
 

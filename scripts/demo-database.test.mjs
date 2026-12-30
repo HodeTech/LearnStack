@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { developmentEnvironment } from './development-env.mjs';
+import { createDevelopmentEnvironment, developmentEnvironment } from './development-env.mjs';
+import { readComposeEnvironmentFile } from './compose.mjs';
 import { publicApiEnvironment } from './public-runtime.mjs';
 import { auditWitnessEnvironment, developmentSeederRuntimeEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 
@@ -80,6 +81,56 @@ for (const key of Object.keys(selected)) {
 const template = new URL('../.env.example', import.meta.url);
 const randomKey = () => randomBytes(32).toString('base64');
 const ring = keys => JSON.stringify({ active: 'active', keys });
+
+test('make retries an interrupted publication without replacing or regenerating the private file', t => {
+  const root = mkdtempSync(join(tmpdir(), 'learnstack-publication-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'scripts'));
+  for (const name of ['Makefile', '.env.example', 'scripts/development-env.mjs'])
+    copyFileSync(new URL('../' + name, import.meta.url), join(root, name));
+  const file = join(root, '.env');
+  writeFileSync(join(root, 'interrupt.cjs'), `
+    const fs = require('node:fs');
+    const link = fs.linkSync;
+    fs.linkSync = (...args) => { link(...args); process.exit(79); };
+  `);
+  const run = (name, args) => spawnSync(name, args, {
+    cwd: root, env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 10000,
+  });
+  assert.equal(run(process.execPath, ['--require', './interrupt.cjs', 'scripts/development-env.mjs']).status, 79);
+  const original = statSync(file);
+  assert.equal(original.nlink, 2);
+  const bytes = readFileSync(file);
+  assert.throws(() => readComposeEnvironmentFile(file), { reason: 'private_file' });
+  for (let pass = 0; pass < 2; pass++) {
+    assert.equal(run('make', ['.env']).status, 0);
+    const current = statSync(file);
+    assert.equal(current.ino, original.ino);
+    assert.equal(current.nlink, 1);
+    assert.equal(current.mode & 0o777, 0o600);
+    assert.ok(bytes.equals(Buffer.from(readComposeEnvironmentFile(file))));
+    assert.ok(!readdirSync(root).some(name => name.startsWith('.env.setup-')));
+  }
+});
+
+test('recovery never removes a foreign link or follows a staging symlink', t => {
+  const root = mkdtempSync(join(tmpdir(), 'learnstack-foreign-link-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, '.env');
+  const foreign = join(root, 'other');
+  const alias = join(foreign, 'candidate');
+  mkdirSync(foreign, { mode: 0o700 });
+  writeFileSync(file, credentialCanary, { mode: 0o600 });
+  linkSync(file, alias);
+  symlinkSync(foreign, join(root, '.env.setup-AbCd12'));
+  const unrelated = mkdtempSync(join(root, '.env.setup-'));
+  writeFileSync(join(unrelated, 'candidate'), 'different', { mode: 0o600 });
+  createDevelopmentEnvironment(file, template);
+  assert.equal(statSync(file).nlink, 2);
+  assert.ok(readFileSync(alias, 'utf8') === credentialCanary);
+  assert.equal(readFileSync(join(unrelated, 'candidate'), 'utf8'), 'different');
+  assert.throws(() => readComposeEnvironmentFile(file), { reason: 'private_file' });
+});
 
 test('a symlinked environment CLI creates private local API settings once and leaves existing custody untouched', t => {
   const root = mkdtempSync(join(tmpdir(), 'learnstack-development-env-'));

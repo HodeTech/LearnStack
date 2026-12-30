@@ -65,12 +65,15 @@ check and this section change together.
 
 ## Provision it
 
-Development provisioning is the realm reconciler's: `make dev`, `make seed` and
-`make demo` create the client when it is absent and verify it exactly when present.
-On a new checkout, `make .env` and `make demo` generate the two matching
-account-removal assignments in the private file. Existing private files are
-preserved. Rotate the client in any existing realm provisioned with the former
-template value, then update both assignments through [Rotate it](#rotate-it).
+`make dev` starts Compose. Keycloak imports the client when creating the tenant
+realm and skips an existing realm. **Only `make seed` or a local `make demo`
+runs reconciliation** in these development flows.
+
+On a new checkout, `make .env` or a local `make demo` generates the two matching
+account-removal assignments in the private file. An existing file is preserved.
+If the client is already installed, restore both assignments from its private
+record. If it still uses a former public template value or the installed value
+is unknown, follow [Rotate it](#rotate-it).
 
 1. Set `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` to a distinct random value of at least
    16 characters. The [development realm preflight](../../infra/keycloak/README.md#account-removal-client)
@@ -80,8 +83,10 @@ template value, then update both assignments through [Rotate it](#rotate-it).
    `${` prefix and reuse of another development realm credential.
 2. Start the provider. Compose refuses to start without the variable; the import
    carries only the placeholder `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`.
-3. Run the reconciler. It refuses an existing client that differs (`secret_conflict`,
-   an extra role, scope or mapper) and never repairs or rotates one.
+3. Run `make seed`. It creates a missing client in an existing realm and checks
+   an installed client exactly. A secret mismatch (`secret_conflict`), extra
+   role, scope or mapper requires operator correction. Repeat the check after
+   correction. Reconciliation never repairs or rotates an existing client.
 
 A production realm is provisioned by Phase 11. Whatever provisions it creates the client
 with exactly these properties, and nothing broader:
@@ -165,33 +170,36 @@ of `Authentication:Tenant:Issuer`, and `ADMIN` is its admin address:
 
 ## Rotate it
 
-Rotate on schedule, on any suspicion, and whenever someone who held the value leaves.
+Rotate on schedule and whenever someone who held the value leaves. For any
+suspected exposure, start with [Leak response](#leak-response).
 
-1. Generate the new value (same bounds as above).
-2. Set it at the provider: regenerate or replace the client secret in the realm console.
-3. Set the same value in the private realm source (`KEYCLOAK_ACCOUNT_REMOVAL_SECRET`),
-   the secret store and the API's `AccountRemoval__ClientSecret`, then restart the API.
-4. Run the realm reconciler (`make seed` in development). It compares the
-   provider secret with the private source and refuses with `secret_conflict`
-   if they differ. It never rotates the secret.
-
-Between steps 2 and 3 the provider refuses the old secret and every closure stops with
-a refused answer. Nothing is lost: a closure's last step is repeated after rotation.
-
-If a scheduled rotation stops after the provider changes, keep closure
-processing paused and finish updating all consumers to the new value.
-Recheck reconciliation before resuming. If exposure is possible, follow
-the leak response below and never reactivate the suspect value.
+1. Pause account closures, including Begin, Finalize and retries. Keep them
+   paused across API restarts.
+2. Replace the client secret in the realm console with a new independent
+   value within the bounds above. Retire any previous value.
+3. Update the private realm source (`KEYCLOAK_ACCOUNT_REMOVAL_SECRET`), the
+   secret store and every API's `AccountRemoval__ClientSecret` to the same new
+   value. Restart the consumers.
+4. With the client **enabled on the new value**, run `make seed` in development
+   and [verify the confined client](#verify-the-confined-client). A disabled
+   client fails reconciliation with `readback_conflict`. A mismatched secret
+   fails with `secret_conflict`.
+5. Resume closures only after successful verification. If interrupted, keep
+   processing paused, finish updating all consumers and repeat the checks.
 
 ## Leak response
 
 Treat a suspected leak of `AccountRemoval:ClientSecret` as a realm-wide credential
 compromise.
 
-1. **Stop the credential.** Disable the client in the realm console (new tokens stop at
-   once). A token already issued works until it expires; the committed realm's access
-   token lifespan is 900 seconds.
-2. **Rotate.** Follow [Rotate it](#rotate-it) with a new value, then re-enable.
+1. **Contain the incident.** Disable the client in the realm console immediately
+   and pause account closures, including retries. Allow for previously issued
+   tokens until expiry. The committed realm's access token lifespan is 900 seconds.
+2. **Replace and verify.** Keep the client disabled during steps 2 and 3 of
+   [Rotate it](#rotate-it). Once the provider and all consumers use the new
+   value, enable the client and run step 4. If verification fails, disable the
+   client again and correct the configuration. Never reactivate the suspect
+   value. Keep closures paused throughout the incident review.
 3. **Review the realm.** From the last time you know the secret was held only by
    LearnStack, list the users the client's service account created, updated, disabled,
    deleted or gave a new credential, from the provider's admin events or its logs.
@@ -201,7 +209,10 @@ compromise.
 4. **Account for deletions.** A user the client deleted that no closure explains is a
    data event: check the retained closure requests and the tenants' audit rows for the
    subject, and report it under your incident process.
-5. **Closures in flight** are unaffected by a rotation: repeat their last step.
+5. **Resume closures** only after verification succeeds, previously issued
+   tokens have expired or been invalidated and the review is complete. Follow
+   the [closure runbook](account-closure.md#when-the-provider-step-does-not-finish)
+   for any outstanding retries.
 
 ## When a closure's last step does not finish
 

@@ -1,18 +1,14 @@
 'use client';
 
-import {
-  parseCustomFieldNumber,
-  decodeCustomFieldChoice,
-  decodeCustomFieldText,
-} from '@learnstack/sdk';
-import type { CustomFieldPatch, JsonValue } from '@learnstack/sdk/administration-server';
+import type { CustomFieldPatch } from '@learnstack/sdk/administration-server';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { HydratingAnswers } from './custom-field-control-node';
+import { AnswerError, readAnswer } from './custom-field-answer';
+import type { AnswerIssue } from './custom-field-answer';
+import { AnswerFeedback, HydratingAnswers } from './custom-field-control-node';
 import type { FieldCopy } from './custom-field-controls';
-import { fieldPropertyKeys } from './custom-field-schema';
-import type { FieldEnvelopeSchema, FieldSchema } from './custom-field-schema';
+import type { FieldEnvelopeSchema } from './custom-field-schema';
 import { selectChanged } from './select-changed';
 
 const answerName = /^(?:answer|presence|count|textmode)_/;
@@ -34,54 +30,40 @@ function editedAnswers(editor: HTMLElement | null) {
   return edits.size ? edits : null;
 }
 
-function readAnswer(
-  schema: FieldSchema,
-  fields: FormData,
-  path: string,
-  required: boolean,
-): JsonValue | undefined {
-  const text = (name: string) => {
-    const value = fields.get(name);
-    if (typeof value !== 'string') throw new Error('Incomplete answer');
-    return value;
-  };
-  if (!required && text('presence_' + path) === 'off') return undefined;
-  if (schema.type === 'object')
-    return Object.fromEntries(
-      fieldPropertyKeys(schema).flatMap((key, index) => {
-        const value = readAnswer(
-          schema.properties[key]!,
-          fields,
-          path + '_' + index,
-          schema.required.includes(key),
-        );
-        return value === undefined ? [] : [[key, value]];
-      }),
-    );
-  if (schema.type === 'array') {
-    const count = parseCustomFieldNumber(text('count_' + path), true);
-    if (count < schema.minItems || count > schema.maxItems) throw new Error('Invalid item count');
-    return Array.from(
-      { length: count },
-      (_, index) => readAnswer(schema.items, fields, path + '_' + index, true) as JsonValue,
-    );
+function answerControl(form: HTMLFormElement, name: string) {
+  const control = name ? form.elements.namedItem(name) : null;
+  if (
+    control instanceof HTMLInputElement ||
+    control instanceof HTMLTextAreaElement ||
+    control instanceof HTMLSelectElement
+  )
+    return control;
+  return null;
+}
+
+function answerLocation(form: HTMLFormElement, name: string) {
+  const control = answerControl(form, name);
+  if (!control) return '';
+  const labels = [control.labels?.[0]?.textContent];
+  let group = control.closest('fieldset.custom-field-group');
+  while (group) {
+    labels.unshift(group.querySelector(':scope > legend')?.textContent);
+    group = group.parentElement?.closest('fieldset.custom-field-group') ?? null;
   }
-  const raw = text('answer_' + path);
-  if (schema.type === 'string') {
-    const value = schema.enum
-      ? decodeCustomFieldChoice(raw, schema.enum)
-      : decodeCustomFieldText(raw, text('textmode_' + path));
-    if ([...value].length < schema.minLength || [...value].length > schema.maxLength)
-      throw new Error('Invalid text answer');
-    return value;
+  return labels.filter(Boolean).join(' › ');
+}
+
+function focusAnswer(form: HTMLFormElement, name: string) {
+  const control = answerControl(form, name);
+  if (!control) return;
+  for (
+    let parent = control.parentElement;
+    parent && parent !== form;
+    parent = parent.parentElement
+  ) {
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
-  if (schema.type === 'boolean') {
-    if (raw !== 'true' && raw !== 'false') throw new Error('Invalid choice');
-    return raw === 'true';
-  }
-  const value = parseCustomFieldNumber(raw, schema.type === 'integer');
-  if (value < schema.minimum || value > schema.maximum) throw new Error('Invalid numeric answer');
-  return value;
+  control.focus();
 }
 
 type CustomFieldNativeFormProps = Readonly<{
@@ -105,12 +87,12 @@ function prepareSubmission(
     set: patch.set.map((operation, index) => ({
       ...operation,
       envelope: {
-        value: readAnswer(schemata[index]!.properties.value, fields, index + '_root', true),
+        value: readAnswer(schemata[index]!.properties.value, fields, String(index), true),
       },
     })),
   };
   const payload = JSON.stringify(complete);
-  if (new TextEncoder().encode(payload).length > 4096) throw new Error('Answer exceeds its limit');
+  if (new TextEncoder().encode(payload).length > 4096) throw new AnswerError('', 'answer_size');
   const encoded = new URLSearchParams();
   for (const [name, value] of fields) {
     if (typeof value !== 'string') throw new Error('Unsupported answer');
@@ -118,7 +100,7 @@ function prepareSubmission(
   }
   encoded.set('payload', payload);
   if (new TextEncoder().encode(encoded.toString()).length > 16384)
-    throw new Error('Request exceeds its limit');
+    throw new AnswerError('', 'answer_size');
   return payload;
 }
 
@@ -139,7 +121,11 @@ export function CustomFieldNativeForm({
     typeof document === 'undefined' ? null : editedAnswers(document.getElementById(editorId)),
   );
   const [enhanced, setEnhanced] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  const [issue, setIssue] = useState<(AnswerIssue & { location: string }) | null>(null);
+  function goToAnswer(control: string) {
+    const form = native.current?.querySelector('form') ?? formRef.current;
+    if (form) focusAnswer(form, control);
+  }
   useLayoutEffect(() => {
     if (!edits) return;
     const form = complex ? native.current?.querySelector('form') : formRef.current;
@@ -159,22 +145,49 @@ export function CustomFieldNativeForm({
       payload = null;
       try {
         payload = prepareSubmission(form, patch, schemata);
-        setInvalid(false);
-      } catch {
+        setIssue(null);
+      } catch (error) {
         event.preventDefault();
-        setInvalid(true);
+        const { control, code } =
+          error instanceof AnswerError ? error : new AnswerError('', 'answer_invalid');
+        setIssue({ control, code, location: answerLocation(form, control) });
       }
     };
     const serialize = (event: Event) => {
       if (payload === null || !('formData' in event)) return;
       const data = (event as FormDataEvent).formData;
-      for (const name of [...data.keys()]) if (answerName.test(name)) data.delete(name);
+      // Deleting while iterating a live FormData skips the next field.
+      const controls = [...data.keys()].filter((name) => answerName.test(name));
+      for (const name of controls) data.delete(name);
       data.set('payload', payload);
       payload = null;
     };
+    const clearFeedback = (event: Event) => {
+      const control = event.target;
+      if (
+        !(
+          control instanceof HTMLSelectElement ||
+          control instanceof HTMLInputElement ||
+          control instanceof HTMLTextAreaElement
+        )
+      )
+        return;
+      setIssue((previous) => {
+        if (!previous?.control || previous.control === control.name) return null;
+        // Only a change to this answer or one of its ancestors can hide the error.
+        const path = control.name.replace(/^(?:count|presence|textmode)_/, '');
+        const affected = previous.control.replace(/^(?:count|answer)_/, '');
+        if (affected === path || affected.startsWith(path + '_')) return null;
+        return previous;
+      });
+    };
+    form.addEventListener('input', clearFeedback);
+    form.addEventListener('change', clearFeedback);
     form.addEventListener('submit', submit);
     form.addEventListener('formdata', serialize);
     return () => {
+      form.removeEventListener('input', clearFeedback);
+      form.removeEventListener('change', clearFeedback);
       form.removeEventListener('submit', submit);
       form.removeEventListener('formdata', serialize);
     };
@@ -195,7 +208,9 @@ export function CustomFieldNativeForm({
     <>
       {complex && !enhanced && (
         <div id={editorId} ref={native}>
-          <HydratingAnswers.Provider value={edits}>{nativeFallback}</HydratingAnswers.Provider>
+          <AnswerFeedback.Provider value={issue}>
+            <HydratingAnswers.Provider value={edits}>{nativeFallback}</HydratingAnswers.Provider>
+          </AnswerFeedback.Provider>
         </div>
       )}
       <form
@@ -206,14 +221,21 @@ export function CustomFieldNativeForm({
         className="custom-field-editor"
         hidden={complex && !enhanced}
       >
-        <HydratingAnswers.Provider value={complex ? null : edits}>
-          {children}
-        </HydratingAnswers.Provider>
+        <AnswerFeedback.Provider value={complex && !enhanced ? null : issue}>
+          <HydratingAnswers.Provider value={complex ? null : edits}>
+            {children}
+          </HydratingAnswers.Provider>
+        </AnswerFeedback.Provider>
       </form>
-      {invalid && (
-        <p role="alert">
-          {copy.errors} {copy.value_budget}
-        </p>
+      {issue && (
+        <div role="alert" aria-live="polite">
+          <p>{copy[issue.code]}</p>
+          {issue.location && (
+            <button type="button" onClick={() => goToAnswer(issue.control)}>
+              {copy.go_to_answer} <bdi>{issue.location}</bdi>
+            </button>
+          )}
+        </div>
       )}
     </>
   );

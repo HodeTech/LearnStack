@@ -17,7 +17,11 @@ Container creation and full configuration output require `KEYCLOAK_DEMO_PASSWORD
 reconciled client secrets `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_FEDERATION_ADMIN_SECRET` and
 `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` in that
 selected private source. First setup fills the blank credential fields.
-Retain the values used at import on older installations. Compose refuses
+Retain the values used at import on older installations. If both demo
+accounts shared their initial password, follow the
+[warm upgrade procedure](../keycloak/README.md#upgrading-a-shared-demo-password).
+The managed wrapper selects `retained-realms.yml` only for the named development
+project and disables startup import while that exception is active. Compose refuses
 missing values. Only the managed wrapper's recognized `down`, `logs`, `ps`, `stop`
 and `config --services` commands can use process-only interpolation placeholders
 for these six values. They still require a private file. The federation secret is the

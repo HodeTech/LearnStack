@@ -46,6 +46,25 @@ public enum FederationProviderObservation { NotRead = 1, Matches = 2, Drift = 3,
 
 public sealed record FederationConnectionDetail(FederationConnectionView? Connection, FederationProviderObservation Provider);
 
+/// <summary>Tenant ownership, entitlement and expiry decisions for a federation operation.</summary>
+public sealed class FederationOperationPolicy(IFeatureFlags features, ITenantContext context, IClock clock)
+{
+    internal Task<bool> EntitledAsync(FederationBrokerProtocol protocol, CancellationToken cancellationToken) =>
+        features.IsEnabledAsync(protocol == FederationBrokerProtocol.Oidc ? FeatureKeys.SsoOidc : FeatureKeys.SsoSaml, cancellationToken);
+
+    internal FederationBrokerOwner Owner(Guid connectionId, string alias) => new(context.TenantId, connectionId, alias);
+
+    internal bool RequiresReconciliation(FederationConnectionView view, string? observed, FederationProviderObservation status)
+    {
+        var expired = view.Status is FederationConnectionStatus.TestOpen or FederationConnectionStatus.TestPassed
+            && view.TestExpiresAt is { } expires && clock.UtcNow >= expires;
+        // The same rule as the handler's IsNewDrift: only a Draft connection can already have recorded this state.
+        var newDrift = status == FederationProviderObservation.Drift
+            && (view.Status != FederationConnectionStatus.Draft || !string.Equals(observed, view.LastProviderDigest, StringComparison.Ordinal));
+        return expired || newDrift;
+    }
+}
+
 /// <summary>
 /// The one Identity application service around federation provider I/O. It is not a MediatR handler: it sends
 /// top-level requests through <see cref="ISender"/>, each in its own frame and transaction, and calls the provider
@@ -53,7 +72,7 @@ public sealed record FederationConnectionDetail(FederationConnectionView? Connec
 /// thin and call this service; nothing else holds <see cref="IFederationProvider"/>.
 /// </summary>
 public sealed partial class FederationOperationRunner(ISender sender, IFederationProvider provider, IFederationEgressFetcher egress,
-    IFeatureFlags features, ITenantContext context, IGuidFactory ids, IClock clock, FederationOperationBudgets budgets,
+    FederationOperationPolicy policy, IGuidFactory ids, FederationOperationBudgets budgets,
     ILogger<FederationOperationRunner>? logger = null)
 {
     private const int MaximumUrlLength = 2048;
@@ -61,24 +80,24 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationRun>> ConfigureAsync(FederationConfigureInput input, long? expectedVersion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (!Shape(input, creating: expectedVersion is null)) return Fail<FederationRun>("lockey_validation_failed");
-        if (!await EntitledAsync(input.Protocol, cancellationToken)) return Fail<FederationRun>("lockey_feature_disabled");
+        if (!Shape(input, creating: expectedVersion is null)) return Fail<FederationRun>(FederationErrors.Validation);
+        if (!await policy.EntitledAsync(input.Protocol, cancellationToken)) return Fail<FederationRun>(FederationErrors.Disabled);
         var resolved = await ResolveAsync(input, cancellationToken);
-        if (resolved.IsFailure) return Result<FederationRun>.Fail(resolved.Error!);
-        var configuration = resolved.Value!;
+        if (resolved.IsFailure) return Result<FederationRun>.Fail(resolved.Error);
+        var configuration = resolved.Value;
         var begun = await StepAsync(new BeginConfigureFederationCommand(expectedVersion, input.Protocol, input.DisplayName, input.Source,
             configuration is FederationOidcConfiguration oidc ? oidc.Issuer : ((FederationSamlConfiguration)configuration).EntityId,
             (configuration as FederationOidcConfiguration)?.ClientId, FederationDigest.Configuration(configuration), input.Secret is not null),
             cancellationToken);
-        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error!)
-            : await ProviderThenCompleteAsync(begun.Value!, configuration, input.Secret, cancellationToken);
+        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error)
+            : await ProviderThenCompleteAsync(begun.Value, configuration, input.Secret, cancellationToken);
     }
 
     public async Task<Result<FederationRun>> RotateSecretAsync(long expectedVersion, FederationClientSecret secret, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(secret);
         var begun = await StepAsync(new BeginRotateFederationSecretCommand(expectedVersion), cancellationToken);
-        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error!) : await ProviderThenCompleteAsync(begun.Value!, null, secret, cancellationToken);
+        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error) : await ProviderThenCompleteAsync(begun.Value, null, secret, cancellationToken);
     }
 
     public Task<Result<FederationRun>> RenameAsync(long expectedVersion, string displayName, CancellationToken cancellationToken) =>
@@ -97,7 +116,7 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationRun>> EnableAsync(long expectedVersion, CancellationToken cancellationToken)
     {
         var enabled = await StepAsync(new EnableFederationCommand(expectedVersion), cancellationToken);
-        return enabled.IsFailure ? Result<FederationRun>.Fail(enabled.Error!) : Result.Ok(new FederationRun(enabled.Value!));
+        return enabled.IsFailure ? Result<FederationRun>.Fail(enabled.Error) : Result.Ok(new FederationRun(enabled.Value));
     }
 
     /// <summary>
@@ -108,13 +127,13 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationRun>> ResumeAsync(long expectedVersion, CancellationToken cancellationToken)
     {
         var resumed = await StepAsync(new ResumeFederationOperationCommand(expectedVersion), cancellationToken);
-        if (resumed.IsFailure) return Result<FederationRun>.Fail(resumed.Error!);
-        var pending = resumed.Value!;
+        if (resumed.IsFailure) return Result<FederationRun>.Fail(resumed.Error);
+        var pending = resumed.Value;
         string? observed;
         try
         {
             using var budget = Budget(budgets.Provider, cancellationToken);
-            var owner = Owner(pending);
+            var owner = policy.Owner(pending.ConnectionId, pending.Alias);
             observed = FederationDigest.Readback(owner, await provider.ReadAsync(owner, budget.Token));
         }
         catch (Exception failure)
@@ -147,15 +166,15 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationRun>> ActivateAsync(long expectedVersion, CancellationToken cancellationToken)
     {
         var observation = await ObserveAsync(expectedVersion, cancellationToken);
-        if (observation.IsFailure) return Result<FederationRun>.Fail(observation.Error!);
+        if (observation.IsFailure) return Result<FederationRun>.Fail(observation.Error);
         var (view, readback, observed) = observation.Value;
-        if (!await EntitledAsync(view.Protocol, cancellationToken)) return Fail<FederationRun>("lockey_feature_disabled");
-        if (observed is null) return Fail<FederationRun>("lockey_dependency_unavailable");
+        if (!await policy.EntitledAsync(view.Protocol, cancellationToken)) return Fail<FederationRun>(FederationErrors.Disabled);
+        if (observed is null) return Fail<FederationRun>(FederationErrors.Unavailable);
         if (string.Equals(observed, view.DesiredDigest, StringComparison.Ordinal))
         {
             var admitted = await AdmitEndpointsAsync(readback.State!.Configuration, cancellationToken);
             if (admitted is not null) return Fail<FederationRun>(admitted == FederationEgressStatus.Refused
-                ? "lockey_business_rule_violation" : "lockey_dependency_unavailable");
+                ? FederationErrors.BusinessRule : FederationErrors.Unavailable);
         }
         return await SettleCorrectiveAsync(await StepAsync(new ActivateFederationCommand(expectedVersion, observed), cancellationToken),
             cancellationToken);
@@ -169,7 +188,7 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationRun>> RecordTestResultAsync(long expectedVersion, Guid attempt, bool passed, CancellationToken cancellationToken)
     {
         var observation = await ObserveAsync(expectedVersion, cancellationToken);
-        if (observation.IsFailure) return Result<FederationRun>.Fail(observation.Error!);
+        if (observation.IsFailure) return Result<FederationRun>.Fail(observation.Error);
         return await SettleCorrectiveAsync(await StepAsync(new RecordFederationTestResultCommand(expectedVersion, attempt, passed,
             observation.Value.Observed), cancellationToken), cancellationToken);
     }
@@ -184,50 +203,68 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     public async Task<Result<FederationConnectionDetail>> ReadAsync(CancellationToken cancellationToken)
     {
         var read = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
-        if (read.IsFailure) return Result<FederationConnectionDetail>.Fail(read.Error!);
+        if (read.IsFailure) return Result<FederationConnectionDetail>.Fail(read.Error);
         // ADR-0099 § Lifecycle: an entitlement lapse refuses sessions and hides the option at once, and the provider broker is
         // disabled by the next operation or readback. This is that readback: the ordinary Disable, with its own MUST audit row,
         // attributed to the administrator whose read found the lapse. Only an Active connection is disabled: a Draft or Disabled
         // one advertises nothing, and a test window ends on its own.
-        if (read.Value!.Connection is { Pending: null, Status: FederationConnectionStatus.Active } lapsed
-            && !await EntitledAsync(lapsed.Protocol, cancellationToken))
+        if (read.Value.Connection is { Pending: null, Status: FederationConnectionStatus.Active } lapsed
+            && !await policy.EntitledAsync(lapsed.Protocol, cancellationToken))
         {
             var result = await BeginThenWriteAsync(new BeginDisableFederationCommand(lapsed.Version), cancellationToken);
             ReportCorrection(lapsed.ConnectionId, result);
             read = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
-            if (read.IsFailure) return Result<FederationConnectionDetail>.Fail(read.Error!);
+            if (read.IsFailure) return Result<FederationConnectionDetail>.Fail(read.Error);
         }
-        if (read.Value!.Connection is not { Pending: null } view)
+        if (read.Value.Connection is not { Pending: null } view)
             return Result.Ok(new FederationConnectionDetail(read.Value.Connection, FederationProviderObservation.NotRead));
-        var owner = new FederationBrokerOwner(context.TenantId, view.ConnectionId, view.Alias);
+        var owner = policy.Owner(view.ConnectionId, view.Alias);
         var readback = await ReadProviderAsync(owner, cancellationToken);
         var observed = FederationDigest.Readback(owner, readback);
-        var status = observed is null ? FederationProviderObservation.Unavailable
-            : string.Equals(observed, view.DesiredDigest, StringComparison.Ordinal) ? FederationProviderObservation.Matches
-            : FederationProviderObservation.Drift;
-        var expired = view.Status is FederationConnectionStatus.TestOpen or FederationConnectionStatus.TestPassed
-            && view.TestExpiresAt is { } expires && clock.UtcNow >= expires;
-        // The same rule as the handler's IsNewDrift: only a Draft connection can already have recorded this state.
-        var newDrift = status == FederationProviderObservation.Drift
-            && (view.Status != FederationConnectionStatus.Draft || !string.Equals(observed, view.LastProviderDigest, StringComparison.Ordinal));
-        // Only a broker the corrective write can rewrite counts, so a drifted one is recorded once, never rewritten per load.
-        // Its configuration is the provider's, not the row's: a refused or uncertain Configure of a changed configuration
-        // begun from an enabled state leaves the old one enabled, and only the enabled flag is rewritten.
+        var status = Compare(view, observed);
+        // A refused Configure can leave a different configuration enabled. Only the enabled flag may change.
         var held = RewritableConfiguration(owner, readback, view.Protocol);
         var strayEnabled = view.Status is FederationConnectionStatus.Draft or FederationConnectionStatus.Disabled
             && readback.State is { Enabled: true } && held is not null;
-        if (!expired && !newDrift && !strayEnabled) return Result.Ok(new FederationConnectionDetail(view, status));
+        if (!strayEnabled && !policy.RequiresReconciliation(view, observed, status))
+            return Result.Ok(new FederationConnectionDetail(view, status));
+
         var reconciled = await StepAsync(new ReconcileFederationConnectionCommand(view.Version, observed, held), cancellationToken);
         if (reconciled.IsFailure)
         {
             if (logger is not null) CorrectionFailed(logger, view.ConnectionId, "Refused");
-            return Result.Ok(new FederationConnectionDetail(view, status));
+            return Result.Ok(new FederationConnectionDetail(view, FederationProviderObservation.Unavailable));
         }
-        if (reconciled.Value!.Corrective is { } corrective)
-            ReportCorrection(view.ConnectionId, await ProviderThenCompleteAsync(corrective, null, null, cancellationToken));
+        var receipt = reconciled.Value;
+        if (receipt.Corrective is { } corrective)
+        {
+            var correction = await ApplyAndObserveAsync(corrective, null, null, cancellationToken);
+            ReportCorrection(view.ConnectionId, correction.Run);
+            receipt = correction.Run.Value?.Receipt;
+            observed = correction.Observed;
+        }
         var reread = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
-        return reread.IsFailure ? Result<FederationConnectionDetail>.Fail(reread.Error!)
-            : Result.Ok(new FederationConnectionDetail(reread.Value!.Connection, status));
+        if (reread.IsFailure) return Result<FederationConnectionDetail>.Fail(reread.Error);
+        var current = reread.Value.Connection;
+        return Result.Ok(new FederationConnectionDetail(current, AfterReconciliation(current, receipt, observed)));
+    }
+
+    // Never attach an observation to a different revision, or reuse the match that triggered expiry.
+    private static FederationProviderObservation AfterReconciliation(FederationConnectionView? current, FederationOperationReceipt? receipt,
+        string? observed)
+    {
+        if (current is null) return FederationProviderObservation.NotRead;
+        if (current.Pending is not null || receipt is null || receipt.ConnectionId != current.ConnectionId || receipt.Version != current.Version
+            || receipt.Outcome is FederationResultKind.Superseded or FederationResultKind.Pending or FederationResultKind.Uncertain)
+            return FederationProviderObservation.Unavailable;
+        return Compare(current, observed);
+    }
+
+    private static FederationProviderObservation Compare(FederationConnectionView view, string? observed)
+    {
+        if (observed is null) return FederationProviderObservation.Unavailable;
+        return string.Equals(observed, view.DesiredDigest, StringComparison.Ordinal)
+            ? FederationProviderObservation.Matches : FederationProviderObservation.Drift;
     }
 
     private void ReportCorrection(Guid connectionId, Result<FederationRun> result)
@@ -244,15 +281,19 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     private async Task<Result<FederationRun>> BeginThenWriteAsync(IRequest<Result<FederationPendingOperation>> begin, CancellationToken cancellationToken)
     {
         var begun = await StepAsync(begin, cancellationToken);
-        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error!) : await ProviderThenCompleteAsync(begun.Value!, null, null, cancellationToken);
+        return begun.IsFailure ? Result<FederationRun>.Fail(begun.Error) : await ProviderThenCompleteAsync(begun.Value, null, null, cancellationToken);
     }
 
-    /// <summary>
-    /// The provider half: with no transaction open, under one provider budget, write the full desired state (or delete),
-    /// read it back and compare digests. Any budget overrun or unknown result is uncertain. Then Complete.
-    /// </summary>
     private async Task<Result<FederationRun>> ProviderThenCompleteAsync(FederationPendingOperation pending, FederationBrokerConfiguration? configuration,
-        FederationClientSecret? secret, CancellationToken cancellationToken)
+        FederationClientSecret? secret, CancellationToken cancellationToken) =>
+        (await ApplyAndObserveAsync(pending, configuration, secret, cancellationToken)).Run;
+
+    /// <summary>
+    /// Apply and verify within the same provider budget. Carry the final observation only as far as the
+    /// detail response. A definitive refusal preserves the pre-write state but confirms no new provider digest.
+    /// </summary>
+    private async Task<(Result<FederationRun> Run, string? Observed)> ApplyAndObserveAsync(FederationPendingOperation pending,
+        FederationBrokerConfiguration? configuration, FederationClientSecret? secret, CancellationToken cancellationToken)
     {
         FederationApplyOutcome outcome;
         string? observed;
@@ -261,14 +302,15 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         try
         {
             using var budget = Budget(budgets.Provider, cancellationToken);
-            (outcome, observed, reason) = await ProviderAsync(pending, Owner(pending), configuration, secret, budget.Token, cancellationToken);
+            (outcome, observed, reason) = await ProviderAsync(pending, policy.Owner(pending.ConnectionId, pending.Alias), configuration, secret, budget.Token, cancellationToken);
             attempt = outcome == FederationApplyOutcome.Applied && pending.Kind == FederationPendingKind.TestStart ? ids.NewUuidV7() : null;
         }
         catch (Exception failure)
         {
-            return await CompleteUncertainAsync(pending, failure);
+            return (await CompleteUncertainAsync(pending, failure), null);
         }
-        return await CompleteAsync(pending, outcome, observed, attempt, reason);
+        var confirmed = reason == FederationFailureReason.ProviderRefused ? null : observed;
+        return (await CompleteAsync(pending, outcome, confirmed, attempt, reason), observed);
     }
 
     private async Task<(FederationApplyOutcome, string?, FederationFailureReason?)> ProviderAsync(FederationPendingOperation pending,
@@ -277,17 +319,15 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     {
         if (pending.Kind == FederationPendingKind.Delete)
             return await SettleAsync(await provider.DeleteAsync(owner, budget), pending, owner, budget);
+        string? before = null;
         if (configuration is null)
         {
-            // A full-state rewrite starts from the owned representation, which must still be the configuration recorded.
             var current = await provider.ReadAsync(owner, budget);
-            var observed = FederationDigest.Readback(owner, current);
-            if (current.Status == FederationReadbackStatus.Unavailable) return (FederationApplyOutcome.Failed, null, FederationFailureReason.ProviderUnavailable);
-            if (current.Status == FederationReadbackStatus.Foreign) return (FederationApplyOutcome.Failed, null, FederationFailureReason.OwnerMismatch);
-            if (current.Status != FederationReadbackStatus.Present || current.MapperCount != 0 || !current.ProfileConforms
-                || current.State!.Owner != owner || current.State.Protocol != pending.Protocol
-                || !string.Equals(FederationDigest.Configuration(current.State.Configuration), pending.ConfigurationDigest, StringComparison.Ordinal))
-                return (FederationApplyOutcome.Failed, observed, FederationFailureReason.Drift);
+            before = FederationDigest.Readback(owner, current);
+            // A full-state rewrite requires the owned configuration the Begin recorded.
+            var held = RewritableConfiguration(owner, current, pending.Protocol);
+            if (held is null || current.State is null || !string.Equals(held, pending.ConfigurationDigest, StringComparison.Ordinal))
+                return RefusedRewrite(current.Status, before);
             configuration = current.State.Configuration;
         }
         if (pending.Kind == FederationPendingKind.TestStart)
@@ -301,23 +341,33 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         // The write is exactly the state the Begin committed to; anything else is refused before the provider sees it.
         if (!string.Equals(FederationDigest.Desired(state), pending.DesiredDigest, StringComparison.Ordinal))
             return (FederationApplyOutcome.Failed, null, FederationFailureReason.Drift);
-        return await SettleAsync(await provider.ApplyAsync(new FederationBrokerWrite(state, secret), budget), pending, owner, budget);
+        var written = await provider.ApplyAsync(new FederationBrokerWrite(state, secret), budget);
+        return await SettleAsync(written, pending, owner, budget, before);
     }
 
+    private static (FederationApplyOutcome, string?, FederationFailureReason?) RefusedRewrite(FederationReadbackStatus status,
+        string? observed) => status switch
+        {
+            FederationReadbackStatus.Unavailable => (FederationApplyOutcome.Failed, null, FederationFailureReason.ProviderUnavailable),
+            FederationReadbackStatus.Foreign => (FederationApplyOutcome.Failed, null, FederationFailureReason.OwnerMismatch),
+            _ => (FederationApplyOutcome.Failed, observed, FederationFailureReason.Drift),
+        };
+
     private async Task<(FederationApplyOutcome, string?, FederationFailureReason?)> SettleAsync(FederationProviderResult written,
-        FederationPendingOperation pending, FederationBrokerOwner owner, CancellationToken budget)
+        FederationPendingOperation pending, FederationBrokerOwner owner, CancellationToken budget, string? before = null)
     {
         switch (written.Status)
         {
-            case FederationProviderStatus.Refused: return (FederationApplyOutcome.Failed, null, FederationFailureReason.ProviderRefused);
+            case FederationProviderStatus.Refused: return (FederationApplyOutcome.Failed, before, FederationFailureReason.ProviderRefused);
             case FederationProviderStatus.Foreign: return (FederationApplyOutcome.Failed, null, FederationFailureReason.OwnerMismatch);
             case FederationProviderStatus.Applied: break;
             default: return (FederationApplyOutcome.Uncertain, null, null);
         }
         // Applied means the readback equalled the desired digest; anything else is drift, not success.
         var observed = FederationDigest.Readback(owner, await provider.ReadAsync(owner, budget));
-        return observed is null ? (FederationApplyOutcome.Uncertain, null, null)
-            : string.Equals(observed, pending.DesiredDigest, StringComparison.Ordinal) ? (FederationApplyOutcome.Applied, observed, null)
+        if (observed is null) return (FederationApplyOutcome.Uncertain, null, null);
+        return string.Equals(observed, pending.DesiredDigest, StringComparison.Ordinal)
+            ? (FederationApplyOutcome.Applied, observed, null)
             : (FederationApplyOutcome.Failed, observed, FederationFailureReason.Drift);
     }
 
@@ -334,21 +384,21 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         }
         catch (OperationCanceledException)
         {
-            completed = Fail<FederationOperationReceipt>("lockey_dependency_unavailable");
+            completed = Fail<FederationOperationReceipt>(FederationErrors.Unavailable);
         }
         if (completed.IsFailure)
             return Result.Ok(new FederationRun(new FederationOperationReceipt(pending.ConnectionId, pending.Version, FederationResultKind.Pending)));
-        return Result.Ok(new FederationRun(completed.Value!, completed.Value!.Outcome == FederationResultKind.Applied ? attempt : null));
+        return Result.Ok(new FederationRun(completed.Value, completed.Value.Outcome == FederationResultKind.Applied ? attempt : null));
     }
 
     private async Task<Result<(FederationConnectionView View, FederationBrokerReadback Readback, string? Observed)>> ObserveAsync(
         long expectedVersion, CancellationToken cancellationToken)
     {
         var read = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
-        if (read.IsFailure) return Result<(FederationConnectionView, FederationBrokerReadback, string?)>.Fail(read.Error!);
-        if (read.Value!.Connection is not { } view) return Fail<(FederationConnectionView, FederationBrokerReadback, string?)>("lockey_not_found");
-        if (view.Version != expectedVersion) return Fail<(FederationConnectionView, FederationBrokerReadback, string?)>("lockey_concurrency_conflict");
-        var owner = new FederationBrokerOwner(context.TenantId, view.ConnectionId, view.Alias);
+        if (read.IsFailure) return Result<(FederationConnectionView, FederationBrokerReadback, string?)>.Fail(read.Error);
+        if (read.Value.Connection is not { } view) return Fail<(FederationConnectionView, FederationBrokerReadback, string?)>("lockey_not_found");
+        if (view.Version != expectedVersion) return Fail<(FederationConnectionView, FederationBrokerReadback, string?)>(FederationErrors.Concurrency);
+        var owner = policy.Owner(view.ConnectionId, view.Alias);
         var readback = await ReadProviderAsync(owner, cancellationToken);
         return Result.Ok((view, readback, FederationDigest.Readback(owner, readback)));
     }
@@ -370,12 +420,12 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     /// </summary>
     private async Task<Result<FederationRun>> SettleCorrectiveAsync(Result<FederationOperationReceipt> step, CancellationToken cancellationToken)
     {
-        if (step.IsFailure) return Result<FederationRun>.Fail(step.Error!);
-        var receipt = step.Value!;
+        if (step.IsFailure) return Result<FederationRun>.Fail(step.Error);
+        var receipt = step.Value;
         if (receipt.Corrective is not { } corrective) return Result.Ok(new FederationRun(receipt));
-        // CompleteAsync turns every refusal into a Pending receipt and never returns a failure, so the value is always present.
         var written = await ProviderThenCompleteAsync(corrective, null, null, cancellationToken);
-        return Result.Ok(new FederationRun(receipt with { Version = written.Value!.Receipt.Version, Corrective = null }));
+        if (written.IsFailure) return Result<FederationRun>.Fail(written.Error);
+        return Result.Ok(new FederationRun(receipt with { Version = written.Value.Receipt.Version, Corrective = null }));
     }
 
     /// <summary>
@@ -429,44 +479,11 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         using var budget = Budget(budgets.Egress, cancellationToken);
         try
         {
-            FederationBrokerConfiguration configuration;
-            if (input.Protocol == FederationBrokerProtocol.Oidc)
-            {
-                string issuer;
-                Uri authorization, token, jwks;
-                Uri? userInfo;
-                if (input.Source == FederationSource.DiscoveryUrl)
-                {
-                    var discovery = await egress.FetchOidcDiscoveryAsync(input.DocumentUrl!, budget.Token);
-                    if (discovery.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(discovery.Status);
-                    (issuer, authorization, token, jwks, userInfo) = (discovery.Value!.Issuer, discovery.Value.AuthorizationEndpoint,
-                        discovery.Value.TokenEndpoint, discovery.Value.JwksEndpoint, discovery.Value.UserInfoEndpoint);
-                    if (!Issuer(issuer) || !Https(authorization) || !Https(token) || !Https(jwks) || userInfo is not null && !Https(userInfo))
-                        return Fail<FederationBrokerConfiguration>("lockey_validation_failed");
-                }
-                else (issuer, authorization, token, jwks, userInfo) = (input.IssuerOrEntityId!, input.AuthorizationEndpoint!, input.TokenEndpoint!,
-                    input.JwksEndpoint!, input.UserInfoEndpoint);
-                var keys = await egress.FetchJwksAsync(jwks, budget.Token);
-                if (keys.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(keys.Status);
-                if (keys.Value!.SigningKeyCount < 1) return Fail<FederationBrokerConfiguration>("lockey_validation_failed");
-                configuration = new FederationOidcConfiguration(issuer, input.ClientId!, input.ClientAuthentication, authorization, token, jwks, userInfo);
-            }
-            else
-            {
-                string entity;
-                Uri singleSignOn;
-                ImmutableArray<string> certificates;
-                if (input.Source == FederationSource.MetadataUrl)
-                {
-                    var metadata = await egress.FetchSamlMetadataAsync(input.DocumentUrl!, budget.Token);
-                    if (metadata.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(metadata.Status);
-                    (entity, singleSignOn, certificates) = (metadata.Value!.EntityId, metadata.Value.SingleSignOnEndpoint, metadata.Value.SigningCertificates);
-                    if (!VisibleAscii(entity) || !Https(singleSignOn) || !Certificates(certificates))
-                        return Fail<FederationBrokerConfiguration>("lockey_validation_failed");
-                }
-                else (entity, singleSignOn, certificates) = (input.IssuerOrEntityId!, input.SingleSignOnEndpoint!, input.SigningCertificates);
-                configuration = new FederationSamlConfiguration(entity, singleSignOn, certificates);
-            }
+            var resolved = input.Protocol == FederationBrokerProtocol.Oidc
+                ? await ResolveOidcAsync(input, budget.Token)
+                : await ResolveSamlAsync(input, budget.Token);
+            if (resolved.IsFailure) return resolved;
+            var configuration = resolved.Value;
             foreach (var endpoint in configuration.Endpoints.Where(endpoint => configuration is not FederationOidcConfiguration oidc
                 || endpoint != oidc.JwksEndpoint))
             {
@@ -477,8 +494,49 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         }
         catch (Exception failure) when (IsProviderFault(failure) && !cancellationToken.IsCancellationRequested)
         {
-            return Fail<FederationBrokerConfiguration>("lockey_dependency_unavailable");
+            return Fail<FederationBrokerConfiguration>(FederationErrors.Unavailable);
         }
+    }
+
+    private async Task<Result<FederationBrokerConfiguration>> ResolveOidcAsync(
+        FederationConfigureInput input, CancellationToken cancellationToken)
+    {
+        string issuer;
+        Uri authorization, token, jwks;
+        Uri? userInfo;
+        if (input.Source == FederationSource.DiscoveryUrl)
+        {
+            var discovery = await egress.FetchOidcDiscoveryAsync(input.DocumentUrl!, cancellationToken);
+            if (discovery.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(discovery.Status);
+            (issuer, authorization, token, jwks, userInfo) = (discovery.Value!.Issuer, discovery.Value.AuthorizationEndpoint,
+                discovery.Value.TokenEndpoint, discovery.Value.JwksEndpoint, discovery.Value.UserInfoEndpoint);
+            if (!Issuer(issuer) || !Https(authorization) || !Https(token) || !Https(jwks) || userInfo is not null && !Https(userInfo))
+                return Fail<FederationBrokerConfiguration>(FederationErrors.Validation);
+        }
+        else (issuer, authorization, token, jwks, userInfo) = (input.IssuerOrEntityId!, input.AuthorizationEndpoint!, input.TokenEndpoint!,
+            input.JwksEndpoint!, input.UserInfoEndpoint);
+        var keys = await egress.FetchJwksAsync(jwks, cancellationToken);
+        if (keys.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(keys.Status);
+        if (keys.Value!.SigningKeyCount < 1) return Fail<FederationBrokerConfiguration>(FederationErrors.Validation);
+        return Result.Ok<FederationBrokerConfiguration>(new FederationOidcConfiguration(issuer, input.ClientId!, input.ClientAuthentication, authorization, token, jwks, userInfo));
+    }
+
+    private async Task<Result<FederationBrokerConfiguration>> ResolveSamlAsync(
+        FederationConfigureInput input, CancellationToken cancellationToken)
+    {
+        string entity;
+        Uri singleSignOn;
+        ImmutableArray<string> certificates;
+        if (input.Source == FederationSource.MetadataUrl)
+        {
+            var metadata = await egress.FetchSamlMetadataAsync(input.DocumentUrl!, cancellationToken);
+            if (metadata.Status != FederationEgressStatus.Admitted) return Egress<FederationBrokerConfiguration>(metadata.Status);
+            (entity, singleSignOn, certificates) = (metadata.Value!.EntityId, metadata.Value.SingleSignOnEndpoint, metadata.Value.SigningCertificates);
+            if (!VisibleAscii(entity) || !Https(singleSignOn) || !Certificates(certificates))
+                return Fail<FederationBrokerConfiguration>(FederationErrors.Validation);
+        }
+        else (entity, singleSignOn, certificates) = (input.IssuerOrEntityId!, input.SingleSignOnEndpoint!, input.SigningCertificates);
+        return Result.Ok<FederationBrokerConfiguration>(new FederationSamlConfiguration(entity, singleSignOn, certificates));
     }
 
     private static bool Shape(FederationConfigureInput input, bool creating)
@@ -488,17 +546,24 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
             return false;
         var document = input.Source != FederationSource.Manual;
         if (document != (input.DocumentUrl is not null) || input.DocumentUrl is { } url && !Https(url)) return false;
-        if (input.Protocol == FederationBrokerProtocol.Oidc)
-        {
-            if (input.Source == FederationSource.MetadataUrl || !VisibleAscii(input.ClientId, 255) || input.SingleSignOnEndpoint is not null
-                || !input.SigningCertificates.IsEmpty || creating && input.Secret is null)
-                return false;
-            return document
-                ? input.IssuerOrEntityId is null && input.AuthorizationEndpoint is null && input.TokenEndpoint is null
-                    && input.JwksEndpoint is null && input.UserInfoEndpoint is null
-                : Issuer(input.IssuerOrEntityId) && Https(input.AuthorizationEndpoint) && Https(input.TokenEndpoint)
-                    && Https(input.JwksEndpoint) && (input.UserInfoEndpoint is null || Https(input.UserInfoEndpoint));
-        }
+        return input.Protocol == FederationBrokerProtocol.Oidc
+            ? OidcShape(input, creating, document) : SamlShape(input, document);
+    }
+
+    private static bool OidcShape(FederationConfigureInput input, bool creating, bool document)
+    {
+        if (input.Source == FederationSource.MetadataUrl || !VisibleAscii(input.ClientId, 255) || input.SingleSignOnEndpoint is not null
+            || !input.SigningCertificates.IsEmpty || creating && input.Secret is null)
+            return false;
+        return document
+            ? input.IssuerOrEntityId is null && input.AuthorizationEndpoint is null && input.TokenEndpoint is null
+                && input.JwksEndpoint is null && input.UserInfoEndpoint is null
+            : Issuer(input.IssuerOrEntityId) && Https(input.AuthorizationEndpoint) && Https(input.TokenEndpoint)
+                && Https(input.JwksEndpoint) && (input.UserInfoEndpoint is null || Https(input.UserInfoEndpoint));
+    }
+
+    private static bool SamlShape(FederationConfigureInput input, bool document)
+    {
         if (input.Source == FederationSource.DiscoveryUrl || input.ClientId is not null || input.Secret is not null
             || input.AuthorizationEndpoint is not null || input.TokenEndpoint is not null || input.JwksEndpoint is not null
             || input.UserInfoEndpoint is not null)
@@ -515,7 +580,7 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
 
     /// <summary>An OIDC issuer has no query, fragment or userinfo; the aggregate and the storage CHECK refuse the same.</summary>
     private static bool Issuer(string? value) => VisibleAscii(value) && Uri.TryCreate(value, UriKind.Absolute, out var issuer)
-        && issuer.Scheme == Uri.UriSchemeHttps && issuer.UserInfo.Length == 0 && value!.IndexOfAny(['?', '#']) < 0;
+        && issuer.Scheme == Uri.UriSchemeHttps && issuer.UserInfo.Length == 0 && value.IndexOfAny(['?', '#']) < 0;
 
     private static bool Https(Uri? value) => value is { IsAbsoluteUri: true } uri && uri.Scheme == Uri.UriSchemeHttps
         && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && uri.OriginalString.Length <= MaximumUrlLength;
@@ -529,14 +594,9 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         try { return await sender.Send(request, step.Token); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Fail<T>("lockey_dependency_unavailable");
+            return Fail<T>(FederationErrors.Unavailable);
         }
     }
-
-    private Task<bool> EntitledAsync(FederationBrokerProtocol protocol, CancellationToken cancellationToken) =>
-        features.IsEnabledAsync(protocol == FederationBrokerProtocol.Oidc ? FeatureKeys.SsoOidc : FeatureKeys.SsoSaml, cancellationToken);
-
-    private FederationBrokerOwner Owner(FederationPendingOperation pending) => new(context.TenantId, pending.ConnectionId, pending.Alias);
 
     private static CancellationTokenSource Budget(TimeSpan limit, CancellationToken cancellationToken)
     {
@@ -546,7 +606,7 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
     }
 
     private static Result<T> Egress<T>(FederationEgressStatus status) =>
-        Fail<T>(status == FederationEgressStatus.Refused ? "lockey_validation_failed" : "lockey_dependency_unavailable");
+        Fail<T>(status == FederationEgressStatus.Refused ? FederationErrors.Validation : FederationErrors.Unavailable);
 
     private static Result<T> Fail<T>(string key) => Result<T>.Fail(new Error(LocalizedMessage.Of(key)));
 }

@@ -36,6 +36,38 @@ const problem = (status: number, code: string) =>
   );
 
 describe('closed administration server SDK', () => {
+  it.each(['00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002'])(
+    'rejects reserved resource %s before constructing a request',
+    async (id) => {
+      const transport = vi.fn<AdministrationFetch>();
+      const sdk = createAdministrationServerSdk(transport);
+      expect(await sdk.getMembership(id)).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([2147483647, 2147483648, Number.MAX_SAFE_INTEGER])(
+    'clamps safe integral page size %i before transmission',
+    async (limit) => {
+      const transport = vi.fn<AdministrationFetch>(async () => problem(403, 'forbidden'));
+      await createAdministrationServerSdk(transport).listOrganizationMemberships({ limit });
+      expect(transport.mock.calls[0]?.[0]).toBe(
+        '/api/v1/identity/organization-memberships?limit=100',
+      );
+    },
+  );
+
+  it.each([0, -1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects non-positive or unsafe page size %s without transmission',
+    async (limit) => {
+      const transport = vi.fn<AdministrationFetch>();
+      expect(
+        await createAdministrationServerSdk(transport).listOrganizationMemberships({ limit }),
+      ).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['3&scope=other', '2', null, 0, 4, 2.5, 1 + Number.EPSILON])(
     'refuses an untyped release version %j before I/O',
     async (sourceReleaseVersion) => {

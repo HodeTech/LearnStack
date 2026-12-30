@@ -73,6 +73,7 @@ function seedFixture(root: string) {
     'seed-admin-origins.mjs',
     'connection-string.awk',
     'compose.mjs',
+    'local-tool.mjs',
     'demo-database.mjs',
     'demo-process.mjs',
     'development-realm-owner.mjs',

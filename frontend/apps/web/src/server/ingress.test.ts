@@ -185,6 +185,16 @@ describe('captured ingress provenance', () => {
     expect(normalizeHost(input ?? '')).toBe(output);
   });
 
+  it('bounds a fully qualified hostname independently from its port (ADR-0036)', () => {
+    const name = ['a'.repeat(63), 'a'.repeat(63), 'a'.repeat(63), 'a'.repeat(61)].join('.');
+    expect(name).toHaveLength(253);
+    expect(normalizeHost(name)).toBe(name);
+    expect(normalizeHost(name + '.')).toBe(name);
+    expect(normalizeHost(name + 'a')).toBeNull();
+    expect(normalizeHost(name + '.:65535')).toBe(name + ':65535');
+    expect(normalizeHost(name + 'a.:65535')).toBeNull();
+  });
+
   it.each([
     '/en/courses',
     '/en/courses?next=https%3A%2F%2Fevil.example&x=%2F',

@@ -97,9 +97,9 @@ it.each([
     try {
       host.innerHTML = renderToString(editor);
       const answer = host.querySelector('textarea')!;
-      const select = host.querySelector<HTMLSelectElement>('[name="textmode_0_root_0"]')!;
+      const select = host.querySelector<HTMLSelectElement>('[name="textmode_0_0"]')!;
       if (focused) {
-        host.querySelector<HTMLSelectElement>('[name="count_0_root"]')!.value = '2';
+        host.querySelector<HTMLSelectElement>('[name="count_0"]')!.value = '2';
         answer.focus();
       }
       select.value = mode;
@@ -129,7 +129,7 @@ it.each([
           decodeCustomFieldText(typed, mode),
         );
         if (focused)
-          fireEvent.change(form.querySelector('[name="answer_0_root_1"]')!, {
+          fireEvent.change(form.querySelector('[name="answer_0_1"]')!, {
             target: { value: 'Second' },
           });
         if (!typed) fireEvent.change(answer, { target: { value: 'Filled' } });
@@ -228,12 +228,12 @@ it.each([false, true])(
     document.body.append(host);
     try {
       host.innerHTML = renderToString(editor);
-      const native = host.querySelector<HTMLInputElement>('[name="answer_0_root_0"]')!;
+      const native = host.querySelector<HTMLInputElement>('[name="answer_0_0"]')!;
       if (edited) native.value = '2.00';
       await act(async () => {
         root = hydrateRoot(host, editor);
       });
-      const answer = host.querySelector<HTMLInputElement>('[name="answer_0_root_0"]')!;
+      const answer = host.querySelector<HTMLInputElement>('[name="answer_0_0"]')!;
       expect(answer === native).toBe(edited);
       expect(answer).toBeVisible();
       expect(answer).toHaveValue(edited ? '2.00' : '1');
@@ -316,21 +316,38 @@ it('validates and compacts a large native editor retained by focus alone before 
   try {
     host.innerHTML = renderToString(editor);
     const form = host.querySelector('form')!;
-    const answer = form.querySelector<HTMLSelectElement>('[name="answer_0_root_0_0"]')!;
+    const answer = form.querySelector<HTMLSelectElement>('[name="answer_0_2_6"]')!;
     answer.focus();
     await act(async () => {
       root = hydrateRoot(host, editor);
     });
     expect(answer).toHaveFocus();
     expect(host.querySelector('.custom-field-editor')).not.toBeVisible();
-    expect(encodedLength(new FormData(form))).toBeGreaterThan(16384);
+    expect(encodedLength(new FormData(form))).toBeLessThanOrEqual(16384);
     const selected = answer.value;
     fireEvent.change(answer, { target: { value: '' } });
     expect(fireEvent.submit(form)).toBe(false);
     const alert = host.querySelector('[role="alert"]');
     expect(alert).toBeVisible();
-    expect(alert).toHaveTextContent(enAdmin.custom_fields.value_budget);
+    expect(alert).toHaveTextContent(enAdmin.custom_fields.answer_missing);
+    expect(alert).not.toHaveTextContent(enAdmin.custom_fields.value_budget);
+    expect(alert).not.toHaveTextContent(enAdmin.custom_fields.errors);
+    expect(alert).toHaveTextContent('Answer 0');
+    expect(alert).toHaveTextContent('Row · Item 3');
+    expect(alert).toHaveTextContent('Choice · Item 7');
+    expect(answer).toHaveAttribute('aria-invalid', 'true');
+    expect(answer).toHaveAccessibleDescription(
+      expect.stringContaining(enAdmin.custom_fields.answer_missing),
+    );
+    const details = answer.closest('details')!;
+    details.open = false;
+    const jump = alert!.querySelector('button')!;
+    jump.focus();
+    fireEvent.click(jump);
+    expect(details.open).toBe(true);
+    expect(answer).toHaveFocus();
     fireEvent.change(answer, { target: { value: selected } });
+    expect(answer).not.toHaveAttribute('aria-invalid');
     const data = submittedFields(form);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     const payload = JSON.stringify({

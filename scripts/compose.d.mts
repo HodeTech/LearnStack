@@ -1,5 +1,6 @@
 export const repositoryRoot: string;
 export function readComposeEnvironmentFile(path: string): string;
+export function retainedRealmProject(source: string, values?: NodeJS.ProcessEnv): string | undefined;
 export function readLocalWebProjection(file: string, root?: string): string;
 export function composeSelectionFailure(error: unknown): string | undefined;
 export function composeSelection(

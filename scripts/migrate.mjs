@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import { localTool } from './local-tool.mjs';
 import { composeProcessEnvironment, readComposeEnvironmentFile, readLocalWebProjection } from './compose.mjs';
 import { auditWitnessEnvironment, publicSeederEnvironment, validAuditWitnessKey } from './demo-database.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
@@ -63,8 +64,9 @@ export function migrationConfiguration(environment = process.env, root = process
 function validateRole(connection, root, environment) {
   let role;
   try {
-    role = execFileSync('awk', ['-f', join(root, 'scripts/connection-string.awk'), '-v', 'field=user'], {
-      input: connection, encoding: 'utf8', env: publicSeederEnvironment(undefined, environment),
+    const env = publicSeederEnvironment(undefined, environment);
+    role = execFileSync(localTool('awk', env), ['-f', join(root, 'scripts/connection-string.awk'), '-v', 'field=user'], {
+      input: connection, encoding: 'utf8', env,
       stdio: ['pipe', 'pipe', 'pipe'], timeout: 5000, maxBuffer: 2048,
     }).trim();
   } catch { throw configurationFailure(); }
@@ -75,7 +77,7 @@ function validateRole(connection, root, environment) {
 }
 
 function run(args, cwd, env, quiet = false) {
-  const result = spawnSync('dotnet', args, { cwd, env, stdio: ['ignore', quiet ? 'ignore' : 'inherit', 'inherit'] });
+  const result = spawnSync(localTool('dotnet', env), args, { cwd, env, stdio: ['ignore', quiet ? 'ignore' : 'inherit', 'inherit'] });
   return result.error || result.signal ? 1 : result.status ?? 1;
 }
 

@@ -15,7 +15,7 @@ function exitStatus(failure: unknown): number | null {
 export function closedFrameworkProofSync<T>(operation: () => T): T {
   try {
     return operation();
-  } catch (failure) {
-    throw Object.assign(new Error('Framework proof refused'), { exitStatus: exitStatus(failure) });
+  } catch (error) {
+    throw Object.assign(new Error('Framework proof refused'), { exitStatus: exitStatus(error) });
   }
 }

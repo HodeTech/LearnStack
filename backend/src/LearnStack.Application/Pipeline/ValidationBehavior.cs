@@ -85,7 +85,9 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
 
     // WithMessage supplies a localized key even when FluentValidation filled
     // ErrorCode with a rule name. Never project rule names or raw messages.
-    private static string MessageKey(string? code, string? message) =>
-        LocalizedMessage.IsValidKey(code) ? code :
-        LocalizedMessage.IsValidKey(message) ? message : ValidationFailedKey;
+    private static string MessageKey(string? code, string? message)
+    {
+        if (LocalizedMessage.IsValidKey(code)) return code;
+        return LocalizedMessage.IsValidKey(message) ? message : ValidationFailedKey;
+    }
 }

@@ -477,19 +477,20 @@ route.
 
 ## 8. Correlation ID
 
-APISIX `request-id` plugin injects `X-Correlation-Id` on every request (or echoes the
-client's value if present and validated as UUID-shaped). The same header propagates
-through:
+Treat a gateway request ID as a gateway log lookup key. Even if APISIX
+forwards it in `X-Correlation-Id`, the API ignores that input. The API's
+[correlation middleware](../../backend/src/LearnStack.Api/Common/CorrelationHeaderMiddleware.cs)
+captures the current request activity's full W3C traceparent once, generating
+a new handle when the activity ID is absent or invalid. It returns this handle
+in the response's `X-Correlation-Id`. Problem Details and the request's
+[audit context](../decisions/0044-audit-write-path.md) use that same value.
 
-- The backend's `Activity.Current?.TraceId` (via `ASP.NET Core RequestId middleware`).
-- The audit row's `correlation_id` ([ADR-0044](../decisions/0044-audit-write-path.md)).
-- Every emitted log line (via Serilog `LogContext`).
-- Every outbound HTTP call (via `HttpClient` interceptor).
-- Every Dapr pub/sub event (`metadata.correlationId`).
-- Every Hangfire job parameter.
-
-End-to-end observability: a `correlation_id` traces a request from browser through
-gateway, backend, Dapr, Kafka topic, consumer module, Hangfire job, audit log row.
+For example, a gateway entry may have request ID `edge-42`. Given an API response
+handle `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`, look up
+the **whole handle** as `correlation_id` in application records. Search traces
+by the 32-digit `trace_id` `4bf92f3577b34da6a3ce929d0e0e4736`. A child span
+has its own span ID. A message or job needs its own explicit propagation
+contract. See [the observability standard](../standards/10-observability.md).
 
 ## 9. TLS
 

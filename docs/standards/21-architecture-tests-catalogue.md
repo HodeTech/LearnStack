@@ -254,9 +254,25 @@ Implemented and Partial entries against named xUnit test declarations in
 the backend source tree or a cited frontend or script test file. It also
 checks backticked rule identifiers in ADRs, standards and architecture
 documents against the catalogue. Historical spellings are allowed only
-in ADRs. Source checks catch
-reference drift. The architecture suite's compiled check and the required CI
+in ADRs. This includes lowercase words and numeric suffixes. All-uppercase
+constants and the four host and JWT symbols from ADR-0036 are outside the
+rule grammar. Source checks catch reference drift. The architecture suite's compiled check and the required CI
 test runs establish discovery and execution.
+
+The integration methods named directly in related decisions and standards
+are companion evidence. The source check requires the declaration as well
+as this reference.
+
+- `TrustedVisitorHttpTests.Physical_peer_ceiling_bounds_rotating_trusted_visitors_before_lookup`
+  and `TrustedVisitorHttpTests.Known_visitor_refusals_preserve_all_remaining_peer_permits_before_lookup`
+  exercise the two independent bounds in ADR-0054.
+- `TenantAuthenticationHttpTests.Discovery_failure_on_actual_public_and_account_routes_is_401_and_never_anonymous`
+  covers the route populations in ADR-0071.
+- `SeedAdministrationOriginTests.Origin_adoption_refuses_a_retained_Tenant_without_a_completed_v1_installation`
+  covers ADR-0081's origin check.
+- `PublicEducationHttpTests.Course_draft_branch_foreign_and_unknown_are_uniformly_hidden`
+  and `PublicEducationHttpTests.Organization_host_never_serves_a_sibling_organization`
+  exercise the public reads cited in Standard 06.
 
 ## Canonical names and superseded spellings
 
@@ -270,6 +286,11 @@ the fix is to replace it with the canonical name — not to add a row here.
 | `Cross_Aggregate_Writes_Are_Confined_To_Tenant_Provisioning` | `Cross_Aggregate_Writes_Are_Confined_To_Named_Exceptions` |
 | `Forwarded_Host_Header_Is_Never_Read_Directly` | `Forwarded_Headers_Are_Not_Wired` |
 | `BackgroundJob_Runtime_Has_No_Production_Definitions_Or_Dashboard` | `BackgroundJob_Runtime_Has_Only_Approved_Production_Definitions_And_No_Dashboard` |
+
+| Superseded companion method in an ADR | Current companion method |
+|---|---|
+| `Visitor_refusals_charge_the_peer_once_and_preserve_its_remaining_allowance` | `Known_visitor_refusals_preserve_all_remaining_peer_permits_before_lookup` |
+| `Discovery_failure_on_an_actual_public_route_is_401_and_never_anonymous` | `Discovery_failure_on_actual_public_and_account_routes_is_401_and_never_anonymous` |
 
 ### Terminal audit witness rules
 
@@ -2200,9 +2221,9 @@ diagnostic above row security, not the boundary, as its own note says.
 - **Asserts:** tenant-owned domain factories accepting `TenantId`, including
   those returning a result, and exposed constructors reach
   `TenantOwnership.EnsureRealTenant` or `IsRealTenant`. A local factory or
-  base constructor may supply the guard. The negative control removes
-  guard coverage on each discovered path. This checks presence. Domain
-  tests exercise nil and reserved identifiers.
+  base constructor may supply the guard. Compiled controls exercise a factory
+  with no guard and one with two guarded branches. This checks presence.
+  Domain tests exercise nil and reserved identifiers.
 - **Source:** [ADR-0003](../decisions/0003-tenant-isolation-defense-in-depth.md)
   and [ADR-0044 § 1](../decisions/0044-audit-write-path.md).
 - **Type:** xUnit + compiled IL. **Kind:** structural.

@@ -53,7 +53,7 @@ import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 
 export { receiptPageResponseLimit } from './data-request-server.js';
-export { admittedJsonMedia } from './response-body.js';
+export { admittedJsonMedia, exceedsDeclaredLimit } from './response-body.js';
 export type * from './administration-contract.js';
 export type * from './custom-field-contract.js';
 export type * from './data-request-contract.js';
@@ -88,15 +88,12 @@ function resource(prefix: string, id: string): string | undefined {
   return identifier(id) ? prefix + '/' + id : undefined;
 }
 function page(path: string, options?: AdministrationPageOptions): string | undefined {
-  if (options?.cursor !== undefined && !text(options.cursor, 1024)) return undefined;
-  if (
-    options?.limit !== undefined &&
-    (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 2147483647)
-  )
-    return undefined;
+  const { cursor, limit } = options ?? {};
+  if (cursor !== undefined && !text(cursor, 1024)) return undefined;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) return undefined;
   const query = new URLSearchParams();
-  if (options?.cursor !== undefined) query.set('cursor', options.cursor);
-  if (options?.limit !== undefined) query.set('limit', String(Math.min(options.limit, 100)));
+  if (cursor !== undefined) query.set('cursor', cursor);
+  if (limit !== undefined) query.set('limit', String(Math.min(limit, 100)));
   return path + (query.size ? '?' + query.toString() : '');
 }
 function write(

@@ -29,6 +29,10 @@ public sealed class EffectiveHostTests
         var label = new string('a', 63);
         var host = string.Join('.', label, label, label, label[..61]);
         host.Length.Should().Be(EffectiveHost.MaxLength);
+        EffectiveHost.Normalize(host).Should().Be(host);
+        EffectiveHost.Normalize(host + ".").Should().Be(host);
+        EffectiveHost.Normalize(host + "a").Should().BeNull();
+        EffectiveHost.Normalize(host + "a.:65535").Should().BeNull();
         EffectiveHost.Normalize(host + ":8443").Should().Be(host);
         EffectiveHost.Normalize(host + ".:65535").Should().Be(host);
         EffectiveHost.Normalize(host + "a:80").Should().BeNull();

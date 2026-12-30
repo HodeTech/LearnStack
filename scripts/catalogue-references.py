@@ -14,13 +14,15 @@ prose = import_module('adr-status').prose
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = Path('docs/standards/21-architecture-tests-catalogue.md')
 # Match the heading and first Status field understood by CorpusConsistencyTests.
-ENTRY = re.compile(r'^#{3,4} (`[\w-]+`(?: / `[\w-]+`)*)(.*?)(?=\n#{2,4} |\Z)', re.M | re.S)
+ENTRY = re.compile(r'^#{3,4} (`[\w-]+`(?: / `[\w-]+`)*)([^\n]*(?:\n(?!#{2,4} )[^\n]*)*)', re.M)
 IDENTIFIER = re.compile(r'`([\w-]+)`')
 STATUS = re.compile(r'^- \*\*Status:\*\* \*\*([^*\n]+)\*\*[^\n]*(?:\n(?!- \*\*|#{1,6} )[^\n]*)*', re.M)
 OWNER = re.compile(r'`(\w+Tests)(?:\.(\w+))?`')
 FILE = re.compile(r'`((?:frontend/[\w./-]+\.test\.[cm]?[jt]sx?|scripts/test-[\w-]+\.py))`')
-RULE = re.compile(r'`([A-Z][a-zA-Z0-9]*(?:_[A-Z][a-zA-Z0-9]*)+|LearnStackException-[a-zA-Z0-9]+)`')
+RULE = re.compile(r'`([A-Z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)+|LearnStackException-[a-zA-Z0-9]+)`')
 TABLE_ROW = re.compile(r'^\| `([\w-]+)` \|', re.M)
+# ADR-0036 names host and JWT terms with mathematical subscripts.
+NOTATION = {'T_h', 'O_h', 'T_j', 'O_j'}
 # LearnStack uses top-level test classes, including partials with different filenames.
 CLASS = re.compile(r'^(?:public |internal )(?:sealed |partial |abstract |static )*class (\w+Tests)\b', re.M)
 METHOD = re.compile(
@@ -79,7 +81,7 @@ def references(root, catalogue, methods):
     companions.update(method for owner, method in OWNER.findall(catalogue)
                       if method in methods.get(owner, set()))
     for area in ('decisions', 'standards', 'architecture'):
-        allowed = names | companions
+        allowed = names | companions | NOTATION
         if area == 'decisions':
             allowed.update(aliases)
         for path in sorted((root / 'docs' / area).glob('*.md')):

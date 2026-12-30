@@ -20,7 +20,6 @@ const originalRuntime = readFileSync(
   'utf8',
 );
 const listener = "server.listen(PUBLIC_HTTPS_PORT, '127.0.0.1', () => {";
-assert.equal(originalRuntime.split(listener).length, 2, 'one production listener anchor');
 const runtime = originalRuntime.replace(listener, "server.listen(0, '127.0.0.1', () => {");
 const generated = instrumentFrameworkOwnershipMatrix({
   configuration: 'export default nextConfig;',
@@ -79,6 +78,7 @@ assert.deepEqual(events.map(event=>event.event),['render-work-entered','render-w
   }
 }
 test('emitted page registers and awaits the same actual held promise', () => {
+  assert.equal(originalRuntime.split(listener).length, 2, 'one production listener anchor');
   const result = execute('none');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, '');

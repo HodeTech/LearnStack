@@ -25,6 +25,53 @@ public sealed partial class PostgresIdempotencyStoreTests
         Assert.Equal(IdempotencyClaim.Acquired, (await store.TryClaimAsync(tenant, Key, "fingerprint", CancellationToken.None)).Outcome);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Expiry_while_waiting_for_an_unchanged_row_ends_ownership(bool complete)
+    {
+        var tenant = Tenant();
+        await using var source = ApplicationDataSource.Build(schema.Postgres.AppConnectionString);
+        var store = Store(source);
+        const string Key = "expiry-during-row-wait";
+        var claim = await store.TryClaimAsync(tenant, Key, "fingerprint", CancellationToken.None);
+        Assert.Equal(IdempotencyClaim.Acquired, claim.Outcome);
+        await using var holder = (NpgsqlConnection)await PostgresFixture.OpenAsync(schema.Postgres.AppConnectionString);
+        await SchemaQueries.AssertApplicationRoleAsync(holder);
+        await using var tx = await holder.BeginTransactionAsync();
+        await SchemaQueries.SetTenantAsync(holder, tx, tenant.Value);
+        // Shorten the lease before taking the lock. The holder must not update the row,
+        // otherwise PostgreSQL rechecks the UPDATE predicate against a new tuple.
+        await MutateAsync(tenant, """
+            UPDATE public.idempotency_keys SET expires_at=clock_timestamp()+interval '1 second' WHERE key=@key
+            """, ("key", Key));
+        var before = await SnapshotAsync(tenant);
+        await using var hold = new NpgsqlCommand("""
+            SELECT expires_at > clock_timestamp() FROM public.idempotency_keys WHERE key=@key FOR UPDATE
+            """, holder, tx);
+        hold.Parameters.AddWithValue("key", Key);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Assert.Equal(true, await hold.ExecuteScalarAsync(deadline.Token));
+        var pending = complete ? store.CompleteAsync(tenant, Key, claim.Token, Receipt(), deadline.Token)
+            : store.AbandonAsync(tenant, Key, claim.Token, deadline.Token);
+        await using var blocked = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT FROM pg_catalog.pg_locks
+                WHERE NOT granted AND pg_backend_pid() = ANY(pg_catalog.pg_blocking_pids(pid)))
+            """, holder, tx);
+        while (await blocked.ExecuteScalarAsync(deadline.Token) is not true)
+        {
+            Assert.False(pending.IsCompleted);
+            await Task.Delay(10, deadline.Token);
+        }
+        Assert.Equal(true, await hold.ExecuteScalarAsync(deadline.Token));
+        while (await hold.ExecuteScalarAsync(deadline.Token) is true)
+            await Task.Delay(10, deadline.Token);
+        Assert.False(pending.IsCompleted);
+        await tx.CommitAsync(deadline.Token);
+        Assert.False(await pending);
+        Assert.Equal(before, await SnapshotAsync(tenant));
+    }
+
     [Fact]
     public async Task Claims_progress_while_the_business_tenant_fence_is_held_and_return_after_capacity_release()
     {

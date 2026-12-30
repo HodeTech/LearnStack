@@ -9,6 +9,7 @@ import { extendBffSession } from '@/client/bff-session';
 import type { NativeReturnPath } from '@/server/auth/session-contract';
 import type { SessionProjection } from '@/server/auth/session-projection';
 
+import { draftEditEvent } from './draft-edit';
 import { selectChanged } from './select-changed';
 import { formatSessionDeadline } from './session-deadline';
 
@@ -25,6 +26,12 @@ function editable(control: EventTarget | null): control is EditControl {
     !control.readOnly &&
     !['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type)
   );
+}
+
+function editedForm(event: Event) {
+  const target = event.target;
+  if (event.type === draftEditEvent && target instanceof HTMLFormElement) return target;
+  return editable(target) ? target.form : null;
 }
 
 function changedBeforeHydration(control: EditControl) {
@@ -84,7 +91,7 @@ export function SessionControls({
   const generation = useRef(0);
   const container = useRef<HTMLDivElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLOutputElement>(null);
   const extendButton = useRef<HTMLButtonElement>(null);
   const expired = now !== null && now >= session.expiresAt;
   const ended = expired || outcome === 'failed';
@@ -203,6 +210,7 @@ export function SessionControls({
       )
         return;
       event.preventDefault();
+      // Older browsers still require returnValue alongside preventDefault.
       event.returnValue = '';
     };
     const synchronize = () => {
@@ -214,9 +222,7 @@ export function SessionControls({
     };
     const edit = (event: Event) => {
       clearAttempt();
-      const control = event.target;
-      if (!editable(control)) return;
-      const form = control.form;
+      const form = editedForm(event);
       if (!form || !root.contains(form)) return;
       forms.add(form);
       synchronize();
@@ -232,6 +238,7 @@ export function SessionControls({
       // never reaches beforeunload, including in browsers without navigate.
       reset = window.setTimeout(clearAttempt, 1000);
     };
+    root.addEventListener(draftEditEvent, edit);
     root.addEventListener('input', edit);
     root.addEventListener('change', edit);
     // React delegates submit to its root. A descendant's validation can still
@@ -246,6 +253,7 @@ export function SessionControls({
     const retire = () => {
       clearAttempt();
       window.removeEventListener('pagehide', retire);
+      root.removeEventListener(draftEditEvent, edit);
       root.removeEventListener('input', edit);
       root.removeEventListener('change', edit);
       window.removeEventListener('submit', submit);
@@ -270,7 +278,9 @@ export function SessionControls({
     // never interrupt a user who moved to another part of the document.
     const focused = document.activeElement;
     if (focused !== document.body && !container.current?.contains(focused)) return;
-    (ended ? alert.current : recovery ? status.current : extendButton.current)?.focus();
+    if (ended) alert.current?.focus();
+    else if (recovery) status.current?.focus();
+    else extendButton.current?.focus();
   }, [ended, recovery, failure]);
   const warning = !ended && now !== null && session.expiresAt - now <= warningLeadMs;
   const signin = '/api/auth/signin?returnTo=' + encodeURIComponent(returnTo);
@@ -326,10 +336,10 @@ export function SessionControls({
       ) : (
         <>
           {recovery ? (
-            <p role="status" aria-atomic="true" tabIndex={-1} ref={status}>
+            <output aria-atomic="true" tabIndex={-1} ref={status}>
               {session.limitedByAbsolute ? labels.maximum : labels.unchanged}{' '}
               <a href={signin}>{labels.reauthenticate}</a>
-            </p>
+            </output>
           ) : (
             interactive && (
               <button

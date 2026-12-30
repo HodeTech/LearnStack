@@ -320,13 +320,10 @@ export function provider() {
       // Pinned execution listing: depth-first, a new step DISABLED unless REQUIRED is its only choice.
       const parent = state.executions.findIndex(value => value.displayName === parts[2]);
       const level = parent === -1 ? 0 : state.executions[parent].level + 1;
-      let at = parent === -1 ? state.executions.length : parent + 1;
-      let index = 0;
-      while (at < state.executions.length && (parent === -1 || state.executions[at].level > state.executions[parent].level)) {
-        if (state.executions[at].level === level) index++;
-        at++;
-      }
-      if (parent === -1) index = state.executions.filter(value => value.level === 0).length;
+      const boundary = parent === -1 ? -1 : state.executions.findIndex(
+        (step, position) => position > parent && step.level < level);
+      const at = boundary === -1 ? state.executions.length : boundary;
+      const index = state.executions.slice(parent + 1, at).filter(step => step.level === level).length;
       state.executions.splice(at, 0, { id: id(), level, index,
         requirement: body.provider === 'idp-username-password-form' ? 'REQUIRED' : 'DISABLED',
         ...(parts[4] === 'flow' ? { authenticationFlow: true, displayName: body.alias } : { providerId: body.provider, displayName: body.provider }) });

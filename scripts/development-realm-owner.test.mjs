@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import test from 'node:test';
+import { composeSelection } from './compose.mjs';
 import { RealmError, realmFailure } from './development-realm-errors.mjs';
 import {
   accountRemovalEnvironment, acquireRealmLock, federationAdminEnvironment, readRealmEnvironmentFile, realmCredentials, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel, validateRealmTarget,
@@ -318,6 +319,65 @@ function target() {
 function validate(f) {
   return validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, serviceValues);
 }
+
+const warmProject = 'selected-development';
+const retainKey = 'LEARNSTACK_RETAIN_IMPORTED_REALMS';
+const historic = { ...fullFile, KEYCLOAK_HUB_DEMO_PASSWORD: fullFile.KEYCLOAK_DEMO_PASSWORD };
+const selectedHistoric = selectedFile({ ...historic, [retainKey]: warmProject });
+
+test('shared historical demo credentials require an exact private opt-in and unique client secrets', () => {
+  const legacy = selectedFile(historic);
+  assert.throws(() => realmCredentials(legacy, { [retainKey]: warmProject }), refusal());
+  assert.throws(() => realmCredentials(selectedFile({ ...fullFile, [retainKey]: warmProject }), {}), refusal());
+  const exact = retainKey + '=' + warmProject;
+  for (const entry of [retainKey + '=', retainKey + '=invalid project', 'export ' + exact, exact + '\n' + exact])
+    assert.throws(() => realmCredentials(legacy + '\n' + entry, {}), refusal());
+  for (const name of ['KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET', 'KEYCLOAK_API_CLIENT_SECRET',
+    'KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'KEYCLOAK_FEDERATION_ADMIN_SECRET', 'IdentityEvents__ClientSecret']) {
+    const reused = { ...historic, [name]: historic.KEYCLOAK_DEMO_PASSWORD, [retainKey]: warmProject };
+    assert.throws(() => realmCredentials(selectedFile(reused), {}), refusal());
+  }
+});
+
+test('only the named development project may select the retained realm overlay', async t => {
+  const root = await directory(t);
+  const file = join(root, '.env');
+  const env = { LEARNSTACK_COMPOSE_PROJECT: warmProject };
+  await writeFile(file, selectedFile(historic), { mode: 0o600 });
+  assert.throws(() => composeSelection('dev', { ...env, [retainKey]: warmProject }, root), refusal());
+  await writeFile(file, selectedHistoric);
+  for (const args of [['up', '-d'], ['config'], []]) {
+    const choice = composeSelection('dev', env, root, args);
+    assert.deepEqual(choice.args.slice(-2), ['-f', join(root, 'infra/compose/retained-realms.yml')]);
+    assert.equal(choice.env[retainKey], undefined);
+  }
+  assert.throws(() => composeSelection('dev', {}, root), refusal());
+  assert.throws(() => composeSelection('e2e', env, root), refusal());
+  assert.doesNotThrow(() => composeSelection('dev', env, root, ['down']));
+  await writeFile(file, selectedFile(fullFile));
+  assert.equal(composeSelection('dev', env, root).args.at(-1), join(root, 'infra/compose/dev.yml'));
+});
+
+test('repeated warm validation requires import disabled on both model and running provider', async t => {
+  const file = join(await directory(t), '.env');
+  await writeFile(file, selectedHistoric, { mode: 0o600 });
+  for (let pass = 0; pass < 2; pass++) {
+    const { values } = realmCredentials(await readRealmEnvironmentFile(file), {});
+    const f = target();
+    const service = f.model.services.keycloak;
+    service.environment.KEYCLOAK_HUB_DEMO_PASSWORD = values.KEYCLOAK_DEMO_PASSWORD;
+    f.inspected.Config.Env = Object.entries(service.environment).map(([name, value]) => name + '=' + value);
+    const verify = () => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+    service.command = ['start-dev', '--import-realm'];
+    assert.throws(verify, refusal());
+    service.command = ['start-dev'];
+    f.inspected.Config.Cmd = ['start-dev', '--import-realm'];
+    assert.throws(verify, refusal());
+    f.inspected.Config.Cmd = ['start-dev'];
+    assert.doesNotThrow(verify);
+    assert.ok((await readFile(file, 'utf8')) === selectedHistoric);
+  }
+});
 
 async function directory(t) {
   const path = await mkdtemp(join(tmpdir(), 'learnstack-realm-owner-test-'));

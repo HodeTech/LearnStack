@@ -99,8 +99,13 @@ public sealed class InspectInvitationQueryHandler(IInvitationAcceptanceReadStore
         if (role is null || role.IsDeleted || role.Version != offer.PinnedRoleVersion
             || role.PermissionScope != (offer.OrganizationId is null ? PermissionScope.Tenant : PermissionScope.Organization)
             || !observed.Value.IsFor(witness.Invocation)) return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
-        return Result.Ok(new InvitationInspection(offer.Id.Value, offer.Version, offer.ExpiresAt, scope.Value.TenantLabel,
-            scope.Value.OrganizationLabel, role.Id.Value, role.BuiltInKey.ToString(), role.PermissionScope.ToString(), normalized));
+        var labels = scope.Value;
+        string? organization = null;
+        if (!InvitationDisplayLabel.TryForRecipient(labels.TenantLabel, labels.EntryHost, out var tenant)
+            || labels.OrganizationLabel is { } branch && !InvitationDisplayLabel.TryForRecipient(branch, labels.EntryHost, out organization))
+            return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
+        return Result.Ok(new InvitationInspection(offer.Id.Value, offer.Version, offer.ExpiresAt, tenant,
+            organization, role.Id.Value, role.BuiltInKey.ToString(), role.PermissionScope.ToString(), normalized));
     }
 }
 

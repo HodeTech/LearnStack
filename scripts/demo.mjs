@@ -15,7 +15,7 @@ import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
-import { developmentEnvironment, publishDevelopmentEnvironment } from './development-env.mjs';
+import { developmentEnvironment, publishDevelopmentEnvironment, recoverDevelopmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -308,6 +308,7 @@ export async function startDemo(mode) {
     let pendingLocalEnvironment;
     if (mode === 'local') {
       // Check the exact candidate before creating the lock or running any setup command.
+      recoverDevelopmentEnvironment(rootEnv);
       if (!existsSync(rootEnv))
         pendingLocalEnvironment = developmentEnvironment(
           readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
@@ -450,7 +451,7 @@ export async function startDemo(mode) {
           '-subj',
           '/CN=LearnStack temporary demo',
           '-addext',
-          `subjectAltName=DNS:localhost,${hosts.map((host) => `DNS:${host}`).join(',')}`,
+          'subjectAltName=DNS:localhost,' + hosts.map((host) => `DNS:${host}`).join(','),
         ],
         'Disposable CI TLS',
         { timeout: 15000 },

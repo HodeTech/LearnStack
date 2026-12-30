@@ -103,7 +103,7 @@ async function reader(frontendRoot, appRoot, kind) {
       const began = performance.now();
       try {
         lease = acquireFrameworkLease({ frontendRoot, appRoot, kind });
-        assert.deepEqual(records, Array(kind === 'install' ? 1 : 3).fill(lease.record));
+        assert.deepEqual(records, new Array(kind === 'install' ? 1 : 3).fill(lease.record));
         process.send({
           event: 'attempt',
           acquired: true,
@@ -120,7 +120,7 @@ async function reader(frontendRoot, appRoot, kind) {
     } else if (message === 'release') {
       process.send({ event: 'releasing' });
       lease.release();
-      assert.deepEqual(records, Array(kind === 'install' ? 2 : 6).fill(lease.record));
+      assert.deepEqual(records, new Array(kind === 'install' ? 2 : 6).fill(lease.record));
       lease = undefined;
       process.send({ event: 'released' });
     } else if (message === 'stop') {
@@ -147,6 +147,76 @@ async function holder(gate) {
       process.disconnect();
     }
   });
+}
+
+function verifyOwnerPublication(frontendRoot) {
+  const gate = join(fs.realpathSync(frontendRoot), '.framework-state/gate');
+  const owner = join(gate, 'owner.json');
+  const write = fs.writeFileSync;
+  const acquire = () =>
+    acquireFrameworkLease({
+      frontendRoot,
+      appRoot: join(frontendRoot, 'one'),
+      kind: 'install',
+    });
+  try {
+    fs.writeFileSync = (path, ...args) => {
+      if (path === owner) throw new Error('owner creation refused');
+      return write(path, ...args);
+    };
+    syncBuiltinESMExports();
+    assert.throws(acquire, { reason: 'runtime_owner' });
+    assert.equal(existsSync(gate), false);
+    fs.writeFileSync = (path, ...args) => {
+      write(path, ...args);
+      if (path === owner) write(path, 'foreign');
+    };
+    syncBuiltinESMExports();
+    assert.throws(acquire, { reason: 'owner_changed' });
+    assert.equal(readFileSync(owner, 'utf8'), 'foreign');
+    assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
+  } finally {
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+    rmSync(gate, { recursive: true, force: true });
+  }
+}
+
+function verifyReaderRollback(frontendRoot) {
+  // The app is busy. A replaced workspace reader must survive rollback
+  // without obscuring that primary refusal or printing the changed bytes.
+  const readers = join(fs.realpathSync(frontendRoot), '.framework-state/readers');
+  const write = fs.writeFileSync;
+  const report = console.error;
+  const messages = [];
+  let changed;
+  try {
+    console.error = (...args) => messages.push(args);
+    fs.writeFileSync = (path, ...args) => {
+      write(path, ...args);
+      if (typeof path === 'string' && path.startsWith(readers + '/')) {
+        changed = path;
+        write(path, '{"owner":"foreign"}');
+      }
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () =>
+        acquireFrameworkLease({
+          frontendRoot,
+          appRoot: join(frontendRoot, 'one'),
+          kind: 'build',
+        }),
+      { reason: 'owner_busy' },
+    );
+    assert.deepEqual(messages, [['Framework ownership cleanup failed']]);
+    assert.equal(readFileSync(changed, 'utf8'), '{"owner":"foreign"}');
+  } finally {
+    console.error = report;
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+    if (changed) rmSync(changed);
+  }
 }
 
 /** Timers bound observations or schedule an actual rmdir; they acknowledge no lease. */
@@ -180,77 +250,11 @@ export async function runFrameworkMetadataControl(mode) {
   const sdkReaderCount = () => readdirSync(join(sdk, '.framework-state/readers')).length;
   let held;
   try {
-    if (mode === 'compatible') {
-      const gate = join(fs.realpathSync(frontendRoot), '.framework-state/gate');
-      const owner = join(gate, 'owner.json');
-      const write = fs.writeFileSync;
-      const acquire = () =>
-        acquireFrameworkLease({
-          frontendRoot,
-          appRoot: join(frontendRoot, 'one'),
-          kind: 'install',
-        });
-      try {
-        fs.writeFileSync = (path, ...args) => {
-          if (path === owner) throw new Error('owner creation refused');
-          return write(path, ...args);
-        };
-        syncBuiltinESMExports();
-        assert.throws(acquire, { reason: 'runtime_owner' });
-        assert.equal(existsSync(gate), false);
-        fs.writeFileSync = (path, ...args) => {
-          write(path, ...args);
-          if (path === owner) write(path, 'foreign');
-        };
-        syncBuiltinESMExports();
-        assert.throws(acquire, { reason: 'owner_changed' });
-        assert.equal(readFileSync(owner, 'utf8'), 'foreign');
-        assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
-      } finally {
-        fs.writeFileSync = write;
-        syncBuiltinESMExports();
-        rmSync(gate, { recursive: true, force: true });
-      }
-    }
+    if (mode === 'compatible') verifyOwnerPublication(frontendRoot);
     const first = await spawnReader('one');
     first.send('go');
     assert.equal((await first.next('attempt')).acquired, true);
-    if (mode === 'compatible') {
-      // The app is busy. A replaced workspace reader must survive rollback
-      // without obscuring that primary refusal or printing the changed bytes.
-      const readers = join(fs.realpathSync(frontendRoot), '.framework-state/readers');
-      const write = fs.writeFileSync;
-      const report = console.error;
-      const messages = [];
-      let changed;
-      try {
-        console.error = (...args) => messages.push(args);
-        fs.writeFileSync = (path, ...args) => {
-          write(path, ...args);
-          if (typeof path === 'string' && path.startsWith(readers + '/')) {
-            changed = path;
-            write(path, '{"owner":"foreign"}');
-          }
-        };
-        syncBuiltinESMExports();
-        assert.throws(
-          () =>
-            acquireFrameworkLease({
-              frontendRoot,
-              appRoot: join(frontendRoot, 'one'),
-              kind: 'build',
-            }),
-          { reason: 'owner_busy' },
-        );
-        assert.deepEqual(messages, [['Framework ownership cleanup failed']]);
-        assert.equal(readFileSync(changed, 'utf8'), '{"owner":"foreign"}');
-      } finally {
-        console.error = report;
-        fs.writeFileSync = write;
-        syncBuiltinESMExports();
-        if (changed) rmSync(changed);
-      }
-    }
+    if (mode === 'compatible') verifyReaderRollback(frontendRoot);
     if (mode === 'retirement') {
       held = await spawnHolder();
       first.send('release');

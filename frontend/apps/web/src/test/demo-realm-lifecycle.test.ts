@@ -30,6 +30,11 @@ function writePrivateFileSync(path: string, source: Parameters<typeof writeFileS
   writeFileSync(path, source, { mode: 0o600 });
 }
 
+// Compare without disclosing private file contents in assertion failures.
+function expectSamePrivateValue(actual: string, expected: string) {
+  expect(Buffer.compare(Buffer.from(actual), Buffer.from(expected))).toBe(0);
+}
+
 // Model Compose's resolved environment from the selected private file.
 const composeRealmFixture = `
 import { parseEnv as parseFixture } from 'node:util';
@@ -679,8 +684,8 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
       expect(execution.error).toBeUndefined();
       if (expectSuccess) expect(execution.status).toBe(0);
       else expect(execution.status).not.toBe(0);
-      expect(readFileSync(join(f.root, '.env'), 'utf8') === defaultSource).toBe(true);
-      expect(readFileSync(selectedFile, 'utf8') === f.source).toBe(true);
+      expectSamePrivateValue(readFileSync(join(f.root, '.env'), 'utf8'), defaultSource);
+      expectSamePrivateValue(readFileSync(selectedFile, 'utf8'), f.source);
       return readFileSync(events, 'utf8')
         .trim()
         .split('\n')
@@ -1405,16 +1410,16 @@ describe('private configuration refuses launch before commands', () => {
     const values = parseLocalEnvironment(source);
     const key = values.DataExport__AuditWitnessKey!;
     expect(validAuditWitnessKey(key)).toBe(true);
-    expect(key !== parseEnv(developmentEnvironment(template)).DataExport__AuditWitnessKey).toBe(
-      true,
-    );
+    const next = parseEnv(developmentEnvironment(template)).DataExport__AuditWitnessKey!;
+    expect(Buffer.compare(Buffer.from(key), Buffer.from(next))).not.toBe(0);
     expect(
       Buffer.from(key, 'base64').equals(
         Buffer.from(values.AccountRemoval__ClientSecret!, 'base64url'),
       ),
     ).toBe(false);
-    expect(auditWitnessEnvironment(source, values, {}).DataExport__AuditWitnessKey === key).toBe(
-      true,
+    expectSamePrivateValue(
+      auditWitnessEnvironment(source, values, {}).DataExport__AuditWitnessKey,
+      key,
     );
     expect(() => developmentEnvironment(source)).toThrow();
     expect(() => auditWitnessEnvironment(template, parseEnv(template), {})).toThrow();
@@ -1468,7 +1473,7 @@ describe('private configuration refuses launch before commands', () => {
         expect(result.commands).toEqual([]);
         expect(existsSync(join(f.root, 'actions'))).toBe(false);
         expect(existsSync(join(f.root, '.data'))).toBe(false);
-        expect(readFileSync(file, 'utf8') === source).toBe(true);
+        expectSamePrivateValue(readFileSync(file, 'utf8'), source);
       }
     },
   );
@@ -1516,7 +1521,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(result.exitCode).toBe(1);
       expect(result.commands).toEqual([]);
       expect(existsSync(join(f.root, '.data'))).toBe(false);
-      expect(readFileSync(file, 'utf8') === f.source).toBe(true);
+      expectSamePrivateValue(readFileSync(file, 'utf8'), f.source);
     },
   );
 
@@ -1560,8 +1565,8 @@ describe('private configuration refuses launch before commands', () => {
       expect(existsSync(join(f.root, 'actions'))).toBe(false);
       expect(existsSync(join(f.root, '.data'))).toBe(false);
       if (kind === 'fresh witness conflict') expect(existsSync(file)).toBe(false);
-      else expect(readFileSync(file, 'utf8') === f.source).toBe(true);
-      expect(readFileSync(web, 'utf8') === projection).toBe(true);
+      else expectSamePrivateValue(readFileSync(file, 'utf8'), f.source);
+      expectSamePrivateValue(readFileSync(web, 'utf8'), projection);
     },
     10_000,
   );
@@ -1871,7 +1876,7 @@ describe('private configuration refuses launch before commands', () => {
         expect(result.exitCode).toBe(1);
         expect(result.notice).toBe('realm: preflight/configuration');
         expect(result.commands).toEqual([]);
-        expect(readFileSync(file, 'utf8') === source).toBe(true);
+        expectSamePrivateValue(readFileSync(file, 'utf8'), source);
       }
       const validation = spawnSync('bash', ['scripts/seed.sh', '--validate-config'], {
         cwd: f.root,
@@ -1929,7 +1934,7 @@ describe('private configuration refuses launch before commands', () => {
       const result = execute(f, 'demo', 'preflight');
       expect(result.failure).toBe('Local demo database configuration is invalid');
       expect(result.commands).toEqual([]);
-      expect(readFileSync(file, 'utf8') === source).toBe(true);
+      expectSamePrivateValue(readFileSync(file, 'utf8'), source);
     },
     15_000,
   );
@@ -1944,7 +1949,7 @@ describe('private configuration refuses launch before commands', () => {
     expect(result.failure).toBe('realm: preflight/configuration');
     expect(result.commands).toEqual([]);
     expect(existsSync(join(f.root, '.data'))).toBe(false);
-    expect(readFileSync(join(f.root, '.env'), 'utf8') === source).toBe(true);
+    expectSamePrivateValue(readFileSync(join(f.root, '.env'), 'utf8'), source);
   }, 15_000);
 
   it.each(['comment', 'duplicate', 'projection', 'ambient', 'import reuse'])(
@@ -1977,7 +1982,7 @@ describe('private configuration refuses launch before commands', () => {
       expect(validation.stdout).toBe('');
       expect(validation.stderr).toBe('realm: preflight/configuration\n');
       expect(existsSync(join(f.root, '.data'))).toBe(false);
-      expect(readFileSync(join(f.root, '.env'), 'utf8') === source).toBe(true);
+      expectSamePrivateValue(readFileSync(join(f.root, '.env'), 'utf8'), source);
     },
     15_000,
   );
@@ -2023,9 +2028,10 @@ describe('private configuration refuses launch before commands', () => {
     expect(validate().status).toBe(0);
     const generated = parseEnv(readFileSync(target, 'utf8'));
     expect(Boolean(generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)).toBe(true);
-    expect(
-      generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET === generated.AccountRemoval__ClientSecret,
-    ).toBe(true);
+    expectSamePrivateValue(
+      generated.KEYCLOAK_ACCOUNT_REMOVAL_SECRET!,
+      generated.AccountRemoval__ClientSecret!,
+    );
     expect(existsSync(join(f.root, 'actions'))).toBe(false);
   }, 15_000);
 
@@ -2042,7 +2048,7 @@ describe('private configuration refuses launch before commands', () => {
     expect(result.exitCode).toBe(1);
     expect(result.notice).toBe('realm: preflight/configuration');
     expect(result.commands.at(-1)?.label).toBe('Seed-derived manifest');
-    expect(readFileSync(join(f.root, '.env'), 'utf8') === competing).toBe(true);
+    expectSamePrivateValue(readFileSync(join(f.root, '.env'), 'utf8'), competing);
     expect(existsSync(join(f.root, '.data/demo.lock'))).toBe(false);
   }, 15_000);
 

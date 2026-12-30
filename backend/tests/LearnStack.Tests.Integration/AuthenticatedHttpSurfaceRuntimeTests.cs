@@ -557,9 +557,9 @@ public sealed partial class AuthenticatedHttpSurfaceRuntimeTests
 
     /// <summary>The real runner with census collaborators: entitled, an empty broker store and admitted example egress.</summary>
     private static FederationOperationRunner CensusRunner(ISender sender, IServiceProvider services) => new(sender,
-        new InMemoryFederationProvider(), new InMemoryFederationEgressFetcher(), new CensusFeatureFlags(), new CensusTenantContext(),
-        services.GetRequiredService<IGuidFactory>(), services.GetRequiredService<LearnStack.SharedKernel.Time.IClock>(),
-        FederationOperationBudgets.Default);
+        new InMemoryFederationProvider(), new InMemoryFederationEgressFetcher(),
+        new FederationOperationPolicy(new CensusFeatureFlags(), new CensusTenantContext(), services.GetRequiredService<LearnStack.SharedKernel.Time.IClock>()),
+        services.GetRequiredService<IGuidFactory>(), FederationOperationBudgets.Default);
 
     /// <summary>
     /// The census's answer to a declared read: the connection at revision 7, whose desired digest differs from the empty

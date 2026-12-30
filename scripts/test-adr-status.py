@@ -59,8 +59,9 @@ class LifecycleTests(unittest.TestCase):
         base = '## Status\nAccepted\nSee [`file`](a.md).\n## Context\n`x` [text](a.md) `[example](b.md)`'
         status.check_record(base, base.replace('a.md', 'new.md'))
         for token in ('file', 'text', 'b.md'):
+            current = base.replace(token, 'other')
             with self.subTest(token=token), self.assertRaises(ValueError):
-                status.check_record(base, base.replace(token, 'other'))
+                status.check_record(base, current)
 
     def test_new_entry_requires_new_number_and_body_and_preserves_retired_records(self):
         base = next((ROOT / 'docs/decisions').glob('0048-*.md')).read_text()
@@ -81,12 +82,14 @@ class LifecycleTests(unittest.TestCase):
         status.check_record(base, base + note)
         status.check_record(base, base.replace('a.md', 'new.md') + note)
         for change in ('', 'Unrelated.\n'):
+            current = base.replace('Old [text](a.md).\n', change) + note
             with self.assertRaisesRegex(ValueError, 'previous amendment'):
-                status.check_record(base, base.replace('Old [text](a.md).\n', change) + note)
+                status.check_record(base, current)
         status.check_record(base, base.replace('Old', 'Updated') + note + 'Corrects Amendment 1.\n')
         for invalid in ('Corrects Amendment 10.\n', '<!-- Amendment 1 -->\n', '```\nAmendment 1\n```\n'):
+            current = base.replace('Old', 'Updated') + note + invalid
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'previous amendment'):
-                status.check_record(base, base.replace('Old', 'Updated') + note + invalid)
+                status.check_record(base, current)
 
     def test_another_decisions_amendment_does_not_identify_a_local_correction(self):
         base = '## Status\nAccepted\n## Amendments\n### Amendment 1 — History (2026-10-01)\nOld.\n'
@@ -111,17 +114,26 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual([], status.amendment_entries(
             '### Amend<!-- hidden\nsecond -->ment 1 — Fabricated (2026-12-30)\nNothing.\n'))
 
+    def test_unclosed_comments_and_mixed_tick_lengths(self):
+        self.assertEqual("a\n \n", status.without_comments("a<!--b\nc--> <!--\nunfinished"))
+        ticks = chr(96)
+        literal = ticks * 2 + 'example ' + ticks + ' [a](b)' + ticks * 2
+        self.assertEqual(literal + ' [c](LINK)', status.normalize_line(literal + ' [c](d)'))
+        self.assertEqual(ticks * 10000, status.normalize_line(ticks * 10000))
+
     def test_legacy_date_heading_cannot_be_reused_as_disclosure(self):
         base = next((ROOT / 'docs/decisions').glob('0013-*.md')).read_text()
-        with self.assertRaisesRegex(ValueError, 'preserve amendment headings'):
-            status.check_record(base, base.replace('### 2026-05-19 — Tenant-defined block keys per ADR-0018',
+        current = (base.replace('### 2026-05-19 — Tenant-defined block keys per ADR-0018',
                                                    '### Amendment 1 — Replacement (2026-12-29)'))
+        with self.assertRaisesRegex(ValueError, 'preserve amendment headings'):
+            status.check_record(base, current)
 
     def test_retired_successor_is_part_of_the_lifecycle(self):
         base = next((ROOT / 'docs/decisions').glob('0048-*.md')).read_text()
-        with self.assertRaisesRegex(ValueError, 'lifecycle declaration'):
-            status.check_record(base, base.replace('(0050-publication-and-course-content-access.md)',
+        current = (base.replace('(0050-publication-and-course-content-access.md)',
                                                    '(0112-decision-record-lifecycle.md)'))
+        with self.assertRaisesRegex(ValueError, 'lifecycle declaration'):
+            status.check_record(base, current)
 
     def test_only_accepted_decisions_can_be_retired(self):
         for before in (None, '## Status\nProposed\n'):
@@ -175,9 +187,10 @@ class LifecycleTests(unittest.TestCase):
     def test_successor_number_and_path_must_match(self):
         base = '## Status\nAccepted\n## Context\nExample.\n'
         for path in ('template.md', '0041-wrong.md', '0001-self.md', '0001-missing.md'):
+            current = (base.replace('Accepted', f'Superseded by [ADR-0001]({path})')
+                                    + '### Amendment 1 — Disclosure (2026-12-29)\nNote.')
             with self.subTest(path=path), self.assertRaises(ValueError):
-                status.check_record(base, base.replace('Accepted', f'Superseded by [ADR-0001]({path})')
-                                    + '### Amendment 1 — Disclosure (2026-12-29)\nNote.',
+                status.check_record(base, current,
                                     'docs/decisions/0001-self.md', {'docs/decisions/0001-self.md'})
 
     def test_only_real_sections_count_at_acceptance(self):
@@ -186,28 +199,36 @@ class LifecycleTests(unittest.TestCase):
                     '## Decision\nC.\n## Context\nD.\n## Consequences\nE.\n')
         for previous in (None, '## Status\nProposed\n'):
             status.check_record(previous, decision)
-            with self.assertRaisesRegex(ValueError, 'metadata'):
-                status.check_record(previous, decision.replace('## Decision Drivers',
+            current = (decision.replace('## Decision Drivers',
                                     '**Implementation:** Shipped today\n## Decision Drivers'))
+            with self.assertRaisesRegex(ValueError, 'metadata'):
+                status.check_record(previous, current)
+            current = decision.replace('C.', '<!-- an empty section -->')
             with self.assertRaisesRegex(ValueError, 'Decision'):
-                status.check_record(previous, decision.replace('C.', '<!-- an empty section -->'))
+                status.check_record(previous, current)
+            current = decision.replace('\nAccepted\n', '\n<!--\nAccepted\n-->\n')
             with self.assertRaises(ValueError):
-                status.check_record(previous, decision.replace('\nAccepted\n', '\n<!--\nAccepted\n-->\n'))
+                status.check_record(previous, current)
             for invalid in ('**Deciders:** Team', '**Date:** 2026-01-01', '**Accepted:** 2026-01-02'):
+                current = decision.replace(invalid, '')
                 with self.assertRaises(ValueError):
-                    status.check_record(previous, decision.replace(invalid, ''))
+                    status.check_record(previous, current)
+            current = decision.replace('## Decision Drivers', '> Delivered\n## Decision Drivers')
             with self.assertRaises(ValueError):
-                status.check_record(previous, decision.replace('## Decision Drivers', '> Delivered\n## Decision Drivers'))
+                status.check_record(previous, current)
+            current = decision.replace('D.', '')
             with self.assertRaisesRegex(ValueError, 'Context'):
-                status.check_record(previous, decision.replace('D.', ''))
+                status.check_record(previous, current)
+            current = decision.replace('## Context', '~~~\n## Context\n~~~')
             with self.assertRaisesRegex(ValueError, 'Context'):
-                status.check_record(previous, decision.replace('## Context', '~~~\n## Context\n~~~'))
+                status.check_record(previous, current)
 
     def test_legacy_standalone_date_is_immutable(self):
         base = next((ROOT / 'docs/decisions').glob('0015-*.md')).read_text()
-        with self.assertRaisesRegex(ValueError, 'standalone metadata'):
-            status.check_record(base, base.replace('2026-05-18', '2026-05-19')
+        current = (base.replace('2026-05-18', '2026-05-19')
                                 + '\n### Amendment 50 — Change (2026-12-29)\nExplanation.')
+        with self.assertRaisesRegex(ValueError, 'standalone metadata'):
+            status.check_record(base, current)
 
     def test_actual_cli_consumes_a_large_input_without_early_exit(self):
         source = '## Status\n> delivery banner\n\nAccepted\n## Context\n' + 'context\n' * 100000

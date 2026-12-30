@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
+import { localTool } from './local-tool.mjs';
 import { composeProcessEnvironment, composeSelection, composeSelectionFailure, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
@@ -32,9 +33,10 @@ async function selectedConfiguration(selected) {
   // reaches only stdin, never argv, logs or the parser's environment.
   let role;
   try {
-    role = execFileSync('awk', ['-f', join(repositoryRoot, 'scripts/connection-string.awk'), '-v', 'field=user'], {
+    const env = publicSeederEnvironment();
+    role = execFileSync(localTool('awk', env), ['-f', join(repositoryRoot, 'scripts/connection-string.awk'), '-v', 'field=user'], {
       input: values.ConnectionStrings__Default ?? '', encoding: 'utf8', timeout: 5000,
-      maxBuffer: 2048, env: publicSeederEnvironment(), stdio: ['pipe', 'pipe', 'pipe'],
+      maxBuffer: 2048, env, stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
   } catch { refuse('preflight', 'configuration'); }
   if (role !== 'learnstack_app') throw new SeedRoleError();
@@ -57,6 +59,8 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     LEARNSTACK_COMPOSE_MODE: selected.mode };
   const processes = new DemoProcesses(signal);
   let preparationDispatched = false;
+  let result;
+  let failure;
   const run = (command, args, options) => {
     console.log(`seed: ${options.label}`);
     return processes.run(command, args, options);
@@ -89,26 +93,28 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     });
     await waitCompose(selected, processes, signal);
     await run('dotnet', ['build', 'src/LearnStack.Tools.Seeder', '--configuration', 'Release', '--nologo', '--disable-build-servers'], {
-      cwd: backendRoot, env: publicSeederEnvironment(), label: 'Release Seeder build', timeout: 180000,
+      cwd: backendRoot, env, label: 'Release Seeder build', timeout: 180000,
     });
     const seedOutput = await run('dotnet', [seederDll], {
       cwd: backendRoot, env: developmentSeederRuntimeEnvironment(values), label: 'Application seed', timeout: 180000, capture: true,
     });
     const originTenants = seedAdministrationOriginTenantIds(seedOutput);
-    const result = await reconcileDevelopmentRealm({ selected, signal, seedIdentityFoundation: true });
+    result = await reconcileDevelopmentRealm({ selected, signal, seedIdentityFoundation: true });
     preparationDispatched = result.preparationDispatched === true;
     await adoptSeedAdministrationOrigins(processes, values, adoptAdministrationOrigins ? 'all' : originTenants, preparationDispatched);
-    return result;
   } catch (error) {
     preparationDispatched ||= error instanceof RealmError && error.preparationDispatched === true;
-    throw error;
-  } finally {
-    try { await processes.dispose(); }
-    catch (error) {
-      if (preparationDispatched) throw new RealmError('cleanup', 'cleanup', true);
-      throw error;
-    }
+    failure = { error };
   }
+  // A failed cleanup takes precedence because ownership may still be live.
+  // Preserve the durable preparation notice even if a later step failed.
+  try { await processes.dispose(); }
+  catch (error) {
+    if (preparationDispatched) throw new RealmError('cleanup', 'cleanup', true);
+    throw error;
+  }
+  if (failure) throw failure.error;
+  return result;
 }
 
 if (import.meta.main) {
@@ -132,12 +138,10 @@ if (import.meta.main) {
       console.error(realmFailureNotice(error));
     } else if (selectionNotice !== undefined) {
       console.error(`seed: ${selectionNotice}`);
-    } else {
-      console.error(error instanceof DemoCommandError
-        ? `${error.message.replace(/^demo:/, 'seed:')} (${error.reason})`
-        : error instanceof SeedRoleError
-          ? error.message : 'seed: setup or convergence failed; verify configuration and migrations.');
-    }
+    } else if (error instanceof DemoCommandError)
+      console.error(`${error.message.replace(/^demo:/, 'seed:')} (${error.reason})`);
+    else if (error instanceof SeedRoleError) console.error(error.message);
+    else console.error('seed: setup or convergence failed; verify configuration and migrations.');
     process.exitCode = controller.signal.aborted ? 130 : 1;
   } finally {
     removeCancellation();

@@ -153,7 +153,7 @@ catch (Exception failure)
 {
     if (!selectionRead)
     {
-        Console.Error.WriteLine("seed: administration origin input was refused or timed out.");
+        await Console.Error.WriteLineAsync("seed: administration origin input was refused or timed out.");
         return 1;
     }
     if (!sourceStartupQualified)

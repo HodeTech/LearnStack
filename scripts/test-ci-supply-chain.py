@@ -109,10 +109,12 @@ class SupplyChainControls(unittest.TestCase):
             self.assertEqual(len(source.splitlines()), len(result.splitlines()))
             self.assertEqual(sum(left != right for left, right in zip(source.splitlines(), result.splitlines())), count)
             self.assertTrue(result.endswith(sentinel))
+            modified = data.replace(change, change + sentinel, 1)
+            nested = Path('nested') / path
             with self.assertRaises(ValueError):
-                scan['projected'](path, data.replace(change, change + sentinel, 1))
+                scan['projected'](path, modified)
             with self.assertRaises(ValueError):
-                scan['projected'](Path('nested') / path, data)
+                scan['projected'](nested, data)
         self.assertFalse(any(line.strip() and not line.startswith('#')
                              for line in (ROOT / '.leakwatchignore').read_text().splitlines()))
 

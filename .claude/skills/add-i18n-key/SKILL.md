@@ -66,8 +66,10 @@ Each supported UI locale has a directory under
 [`frontend/apps/web/src/i18n/messages/`](../../../frontend/apps/web/src/i18n/messages/).
 Check both `en` and `tr` and follow the consumer for the namespace.
 
-- [request.ts](../../../frontend/apps/web/src/i18n/request.ts) mounts `public`
-  and `auth`, plus `admin`, `profile` and `data` from
+- [request.ts](../../../frontend/apps/web/src/i18n/request.ts) mounts only `public`
+  for a public page (for example `public.page.error.retry`). A prepared
+  protected page additionally receives `auth` and the `admin`, `profile`
+  and `data` namespaces (for example `admin.failure.retry`) from
   [administration-catalogues.ts](../../../frontend/apps/web/src/i18n/administration-catalogues.ts).
 - The [native runtime](../../../frontend/apps/web/scripts/public-server-runtime.mjs)
   loads `invitation` separately for the

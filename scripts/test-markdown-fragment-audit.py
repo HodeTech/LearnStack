@@ -67,6 +67,15 @@ class AuditTests(unittest.TestCase):
         with directory:
             return audit.audit(root, sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()))
 
+    def test_encoded_path_and_fragment_are_decoded_once(self):
+        files = {'docs/setup guide.md': '# Setup\n',
+                 'docs/start.md': '[ok](setup%20guide.md?mode=dev#%73etup)\n[bad](setup%2520guide.md)'}
+        directory, root = tree(files)
+        with directory:
+            problems, checked = audit.audit(root, files, whole_tree=True)
+            self.assertEqual(1, checked)
+            self.assertEqual(['docs/start.md:2: missing link target setup%2520guide.md'], problems)
+
     def test_every_resolvable_shape_passes(self):
         problems, checked = self.run_audit()
         self.assertEqual([], problems)

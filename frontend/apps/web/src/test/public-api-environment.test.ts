@@ -376,7 +376,12 @@ function launcher() {
   for (const path of ['scripts', 'frontend/apps/web/.server/auth', 'backend', 'bin'])
     mkdirSync(join(root, path), { recursive: true });
   writeFileSync(join(root, 'package.json'), '{"type":"module"}\n');
-  for (const name of ['public-local.mjs', 'public-runtime.mjs', 'demo-database.mjs'])
+  for (const name of [
+    'public-local.mjs',
+    'public-runtime.mjs',
+    'demo-database.mjs',
+    'local-tool.mjs',
+  ])
     writeFileSync(
       join(root, 'scripts', name),
       readFileSync(new URL(`../../../../../scripts/${name}`, import.meta.url)),

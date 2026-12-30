@@ -285,7 +285,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
         >
           <label>
             Count
-            <input name="answer_0_root" defaultValue="1" />
+            <input name="answer_0" defaultValue="1" />
           </label>
         </CustomFieldNativeForm>,
       ),
@@ -293,7 +293,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
     const answer = screen.getByRole<HTMLInputElement>('textbox', { name: 'Count' });
     fireEvent.input(answer, { target: { value: '17' } });
     expect(fireEvent.submit(answer.form!)).toBe(false);
-    expect(screen.getByRole('alert')).toHaveTextContent(enAdmin.custom_fields.errors);
+    expect(screen.getByRole('alert')).toHaveTextContent(enAdmin.custom_fields.answer_integer);
     expect(screen.getByText(en.session.unsaved)).toBeVisible();
     expect(leaving()).toBe(true);
     fireEvent.input(answer, { target: { value: '7' } });

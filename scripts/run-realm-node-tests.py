@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 # Per-file expectations also fix the total; an empty or deleted test file cannot be
 # replaced by a passing named suite or by extra tests in another file.
 EXPECTED = {
-    'development-backchannel.test.mjs': 10,
+    'development-backchannel.test.mjs': 11,
     'development-realm-backchannel.test.mjs': 6,
     'development-realm-events.test.mjs': 67,
     'development-event-reader.test.mjs': 16,
     'development-realm-core.test.mjs': 67,
     'development-realm-http.test.mjs': 42,
-    'development-realm-owner.test.mjs': 95,
+    'development-realm-owner.test.mjs': 98,
     'development-realm-plan.test.mjs': 93,
     'development-realm-federation.test.mjs': 33,
     'development-realm-account-removal.test.mjs': 20,

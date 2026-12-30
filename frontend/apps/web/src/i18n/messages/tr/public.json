@@ -50,7 +50,8 @@
     "error": {
       "title": "Bir sorun oluştu",
       "description": "Bu sayfa görüntülenemedi. Lütfen tekrar deneyin.",
-      "retry": "Tekrar dene"
+      "retry": "Tekrar dene",
+      "reference": "Bu kodu destek ekibine iletin"
     },
     "recovery": "Kurslara göz at"
   }

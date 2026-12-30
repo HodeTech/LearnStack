@@ -61,8 +61,10 @@ public sealed class ProviderEventCompositionTests
             .Where(registration => registration.Name == ProviderEventMirrorHealth.Name).Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task Stopping_the_mirror_cancels_and_drains_the_in_flight_policy_read()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stopping_the_mirror_cancels_and_drains_the_in_flight_policy_read(bool hostDeadlineExpired)
     {
         var source = new BlockingPolicy();
         var services = new ServiceCollection();
@@ -75,7 +77,15 @@ public sealed class ProviderEventCompositionTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await mirror.StartAsync(deadline.Token);
         await source.Entered.Task.WaitAsync(deadline.Token);
-        await mirror.StopAsync(deadline.Token);
+        var stopped = mirror.StopAsync(hostDeadlineExpired ? new CancellationToken(canceled: true) : deadline.Token);
+        try
+        {
+            await source.Cleaning.Task.WaitAsync(deadline.Token);
+            stopped.IsCompleted.Should().BeFalse("the provider still owns the read even after host timeout");
+            mirror.ExecuteTask!.IsCompleted.Should().BeFalse();
+        }
+        finally { source.Release.TrySetResult(); }
+        await stopped.WaitAsync(deadline.Token);
         deadline.IsCancellationRequested.Should().BeFalse();
         source.Drained.Should().BeTrue();
         mirror.ExecuteTask!.IsCompletedSuccessfully.Should().BeTrue();
@@ -84,12 +94,19 @@ public sealed class ProviderEventCompositionTests
     private sealed class BlockingPolicy : IIdentityEventProvider
     {
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Cleaning = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Drained { get; private set; }
         public async Task<IdentityEventSourcePolicy> ReadPolicyAsync(CancellationToken cancellationToken = default)
         {
             Entered.SetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
-            finally { Drained = cancellationToken.IsCancellationRequested; }
+            finally
+            {
+                Cleaning.TrySetResult();
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+                Drained = cancellationToken.IsCancellationRequested;
+            }
             throw new InvalidOperationException();
         }
         public Task<IdentityEventPage> ReadAsync(IdentityEventRead request, CancellationToken cancellationToken = default) =>

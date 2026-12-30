@@ -13,7 +13,7 @@ export function exceedsDeclaredLimit(headers: Headers, limit: number): boolean {
   const encoding = headers.get('content-encoding')?.toLowerCase();
   if (encoding && encoding !== 'identity') return false;
   const declared = headers.get('content-length');
-  return declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > limit;
+  return declared !== null && /^\d+$/.test(declared) && Number(declared) > limit;
 }
 
 export function admittedJsonMedia(headers: Headers, success: boolean) {
@@ -70,8 +70,6 @@ export async function readJsonResponse(
   const cancel = () => {
     cancelling ??= reader.cancel().catch(() => undefined);
   };
-  let bytes = new Uint8Array(0);
-  let size = 0;
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     if (signal?.aborted) {
@@ -85,6 +83,29 @@ export async function readJsonResponse(
       cancel();
       return invalid;
     }
+    return await readChunks(reader, limit, policy, signal, cancel, invalid);
+  } catch {
+    // Even a SyntaxError originating in the stream is a transport failure.
+    cancel();
+    return { kind: 'transport-error' };
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (cancelling) await cancelling;
+    reader.releaseLock();
+  }
+}
+
+async function readChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  limit: number,
+  policy: BodyPolicy,
+  signal: AbortSignal | undefined,
+  cancel: () => void,
+  invalid: Extract<BodyResult, { kind: 'invalid-response' }>,
+): Promise<BodyResult> {
+  let bytes = new Uint8Array(0);
+  let size = 0;
+  try {
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) break;
@@ -115,14 +136,7 @@ export async function readJsonResponse(
     } catch {
       return { kind: 'invalid-response', reason: 'malformed-json' };
     }
-  } catch {
-    // Even a SyntaxError originating in the stream is a transport failure.
-    cancel();
-    return { kind: 'transport-error' };
   } finally {
     bytes.fill(0);
-    signal?.removeEventListener('abort', cancel);
-    if (cancelling) await cancelling;
-    reader.releaseLock();
   }
 }

@@ -139,7 +139,7 @@ with the same secret provider and mode selected at the composition root.
 
 ```csharp
 builder.Services.AddLearnStackErrorTracking(
-    secretProvider, builder.Configuration, deploymentMode);
+    secretProvider, builder.Configuration, deploymentMode, builder.Environment.EnvironmentName);
 ```
 
 Modules never reference `Sentry.SentrySdk`. The architecture test

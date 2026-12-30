@@ -236,7 +236,7 @@ function readRegularFile(descriptor, size, scratch) {
   return scratch.subarray(0, size);
 }
 
-function regularBytes(path, maximum = 128 * 1024 * 1024, scratch) {
+function regularBytes(path, maximum = 128 * 1024 * 1024, scratch = undefined) {
   let descriptor;
   try {
     // O_NOFOLLOW is not portable to every supported Windows surface; the lstat
@@ -617,22 +617,25 @@ function visitSubjectFiles(
     const entries = readdirSync(directory, { withFileTypes: true });
     if (ordered) entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
     for (const entry of entries) {
-      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (privateEnvironment && PRIVATE_ENVIRONMENT_SOURCE.test(name)) {
-        // A normal module import can load even .env.local as code. Reserve
-        // every dotenv name inside source and refuse metadata-only, before
-        // reading/hashing any content. App-root dotenv configuration remains
-        // outside the source tree and is checked separately by key only.
-        refuse('private_source');
-      }
-      if (exclude.some((pattern) => pattern.test(name))) continue;
-      const path = join(directory, entry.name);
-      if (entry.isSymbolicLink()) refuse('graph_alias');
-      if (entry.isDirectory()) visit(path, name);
-      else if (entry.isFile() && (!extensions || extensions.test(name))) {
-        inspect(path, name);
-      } else if (!entry.isFile()) refuse('graph_file');
+      visitEntry(directory, prefix, entry);
     }
+  }
+  function visitEntry(directory, prefix, entry) {
+    const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (privateEnvironment && PRIVATE_ENVIRONMENT_SOURCE.test(name)) {
+      // A normal module import can load even .env.local as code. Reserve
+      // every dotenv name inside source and refuse metadata-only, before
+      // reading/hashing any content. App-root dotenv configuration remains
+      // outside the source tree and is checked separately by key only.
+      refuse('private_source');
+    }
+    if (exclude.some((pattern) => pattern.test(name))) return;
+    const path = join(directory, entry.name);
+    if (entry.isSymbolicLink()) refuse('graph_alias');
+    if (entry.isDirectory()) visit(path, name);
+    else if (entry.isFile() && (!extensions || extensions.test(name))) {
+      inspect(path, name);
+    } else if (!entry.isFile()) refuse('graph_file');
   }
   if (existsSync(root)) visit(root, '');
 }
@@ -1530,10 +1533,8 @@ export function createFrameworkRestartGuard(identity) {
   // A source edit between child admission and runtime startup cannot
   // become the new trusted baseline for the lifetime of this process.
   const manifest = jsonFile(join(identity.appRoot, DEVELOPMENT), 16 * 1024 * 1024);
-  sameGraph(
-    current.sort((a, b) => a.path.localeCompare(b.path, 'en')),
-    manifest.restart,
-  );
+  current.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+  sameGraph(current, manifest.restart);
   const scratch = Buffer.allocUnsafe(Math.min(largest, 1024 * 1024));
   return () => {
     let count = 0;

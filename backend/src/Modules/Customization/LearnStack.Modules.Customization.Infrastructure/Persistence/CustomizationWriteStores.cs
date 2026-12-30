@@ -52,7 +52,7 @@ public sealed class TenantContentTypeStore(CustomizationDbContext db, Customizat
             .Where(row => row.DeletedAt == null && row.Key != BuiltInCustomizations.Card.Key)
             .Select(row => row.Key).Distinct();
         var usage = await customKeys.GroupBy(_ => 1)
-            .Select(group => new ContentTypeQuotaUsage(group.LongCount(), group.Count(existing => existing == key) > 0))
+            .Select(group => new ContentTypeQuotaUsage(group.LongCount(), group.Any(existing => existing == key)))
             .SingleOrDefaultAsync(cancellationToken);
         return usage ?? new ContentTypeQuotaUsage(0, false);
     }

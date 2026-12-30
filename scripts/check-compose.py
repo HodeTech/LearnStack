@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the effective development and e2e models without opening private configuration."""
+"""Check fresh, retained and e2e Compose models without opening private configuration."""
 import argparse
 import json
 import os
@@ -19,7 +19,7 @@ MEDIA_SECRET = secrets.token_hex(24)
 def model(overlay, gated):
     command = ['docker', 'compose', '--env-file', '.env.example', '-f', 'infra/compose/dev.yml']
     if overlay:
-        command.extend(['-f', 'infra/compose/e2e.yml'])
+        command.extend(['-f', f'infra/compose/{overlay}.yml'])
     if gated:
         command.extend(['--profile', 'gated'])
     # Exercise actual substitutions with disposable values. The populated
@@ -32,9 +32,20 @@ def model(overlay, gated):
                        SEAWEEDFS_ACCESS_KEY='testaccess', SEAWEEDFS_SECRET_KEY=STORAGE_SECRET,
                        LIVEKIT_API_KEY='testkey', LIVEKIT_API_SECRET=MEDIA_SECRET,
                        COTURN_USER='testuser', COTURN_PASSWORD=RELAY_PASSWORD)
+    retained = overlay == 'retained-realms'
+    if retained:
+        environment['KEYCLOAK_HUB_DEMO_PASSWORD'] = environment['KEYCLOAK_DEMO_PASSWORD']
     result = subprocess.run([*command, 'config', '--format', 'json'], cwd=ROOT, env=environment,
                             capture_output=True, timeout=30, check=True)
-    return json.loads(result.stdout)
+    document = json.loads(result.stdout)
+    keycloak = document['services']['keycloak']
+    startup = ['start-dev'] if retained else ['start-dev', '--import-realm']
+    if keycloak.get('command') != startup:
+        raise SystemExit('Keycloak import must be disabled only for retained realms.')
+    for name in ('KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET'):
+        if keycloak['environment'].get(name) != environment[name]:
+            raise SystemExit('Keycloak import credential substitution failed.')
+    return document
 
 
 def verify_relay(service, content):
@@ -121,12 +132,13 @@ def main():
     if len(counts) != 1:
         raise SystemExit('Expected one default and gated service count in the Compose guide.')
     for gated, count in enumerate(counts[0]):
-        document = model(False, gated)
+        document = model(None, gated)
         development = verify(document, int(count))
         if not gated and options.relay:
             relay_smoke(document)
-        if verify(model(True, gated), int(count)) != development:
-            raise SystemExit('The e2e overlay must preserve the development services.')
+        for overlay in ('e2e', 'retained-realms'):
+            if verify(model(overlay, gated), int(count)) != development:
+                raise SystemExit(f'The {overlay} overlay must preserve the development services.')
     print('Compose loopback ports, documented counts and config credentials verified for both profiles and overlays.')
 
 

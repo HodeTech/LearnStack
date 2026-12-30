@@ -199,26 +199,9 @@ public static class JsonValue
         switch (element.ValueKind)
         {
             case System.Text.Json.JsonValueKind.Object:
-                foreach (var property in element.EnumerateObject())
+                foreach (var fault in UnstorableProperties(element, location))
                 {
-                    // The OBJECT's location for a bad member name, not the member's.
-                    // A pointer built from a name carrying a NUL would put that NUL
-                    // into a Problem Details key, an audit row and a log line — three
-                    // sinks, to say something the parent already says.
-                    if (!TryDecode(property, out var name))
-                    {
-                        yield return (location, JsonStorageFault.Text);
-
-                        // The member's own value is not walked: its pointer would
-                        // have to be built from the name that cannot be decoded, and
-                        // the document is refused either way.
-                        continue;
-                    }
-
-                    foreach (var fault in Unstorable(property.Value, Locate(location, name)))
-                    {
-                        yield return fault;
-                    }
+                    yield return fault;
                 }
 
                 break;
@@ -258,6 +241,32 @@ public static class JsonValue
 
             default:
                 break;
+        }
+    }
+
+    private static IEnumerable<(string Location, JsonStorageFault Fault)> UnstorableProperties(
+        System.Text.Json.JsonElement element, string location)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            // The OBJECT's location for a bad member name, not the member's.
+            // A pointer built from a name carrying a NUL would put that NUL
+            // into a Problem Details key, an audit row and a log line — three
+            // sinks, to say something the parent already says.
+            if (!TryDecode(property, out var name))
+            {
+                yield return (location, JsonStorageFault.Text);
+
+                // The member's own value is not walked: its pointer would
+                // have to be built from the name that cannot be decoded, and
+                // the document is refused either way.
+                continue;
+            }
+
+            foreach (var fault in Unstorable(property.Value, Locate(location, name)))
+            {
+                yield return fault;
+            }
         }
     }
 
@@ -316,30 +325,21 @@ public static class JsonValue
     /// </remarks>
     public static bool IsStorableText(string text)
     {
-        for (var index = 0; index < text.Length; index++)
+        ArgumentNullException.ThrowIfNull(text);
+        var remaining = text.AsSpan();
+        while (!remaining.IsEmpty)
         {
-            var character = text[index];
-
-            if (character == '\0')
+            if (remaining[0] == '\0' || char.IsLowSurrogate(remaining[0]))
             {
                 return false;
             }
 
-            if (char.IsHighSurrogate(character))
-            {
-                if (index + 1 >= text.Length || !char.IsLowSurrogate(text[index + 1]))
-                {
-                    return false;
-                }
-
-                index++;
-                continue;
-            }
-
-            if (char.IsLowSurrogate(character))
+            var pair = char.IsHighSurrogate(remaining[0]);
+            if (pair && (remaining.Length < 2 || !char.IsLowSurrogate(remaining[1])))
             {
                 return false;
             }
+            remaining = remaining[(pair ? 2 : 1)..];
         }
 
         return true;
@@ -388,11 +388,31 @@ public static class JsonValue
             fraction = token[start..at];
         }
 
-        long exponent = 0;
-
-        if (at < token.Length && (token[at] is 'e' or 'E'))
+        if (!TryReadExponent(token[at..], out var exponent))
         {
-            at++;
+            return false;
+        }
+
+        var leading = 0;
+
+        while (leading < integer.Length && integer[leading] == '0')
+        {
+            leading++;
+        }
+
+        // Trailing zeros in the fraction are NOT trimmed: `1.0` has scale 1 in
+        // PostgreSQL, and the cap is on the stored scale rather than on the value.
+        return integer.Length - leading + exponent <= MaxWholeDigits
+            && fraction.Length - exponent <= MaxFractionDigits;
+    }
+
+    private static bool TryReadExponent(ReadOnlySpan<char> token, out long exponent)
+    {
+        exponent = 0;
+
+        if (!token.IsEmpty && token[0] is 'e' or 'E')
+        {
+            var at = 1;
             var negative = at < token.Length && token[at] == '-';
 
             if (at < token.Length && (token[at] == '-' || token[at] == '+'))
@@ -421,16 +441,6 @@ public static class JsonValue
             exponent = negative ? -digits : digits;
         }
 
-        var leading = 0;
-
-        while (leading < integer.Length && integer[leading] == '0')
-        {
-            leading++;
-        }
-
-        // Trailing zeros in the fraction are NOT trimmed: `1.0` has scale 1 in
-        // PostgreSQL, and the cap is on the stored scale rather than on the value.
-        return integer.Length - leading + exponent <= MaxWholeDigits
-            && fraction.Length - exponent <= MaxFractionDigits;
+        return true;
     }
 }

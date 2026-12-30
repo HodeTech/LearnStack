@@ -246,10 +246,9 @@ hooks: ## Activate the repo's pre-commit hook (.githooks/pre-commit).
 # ─── Env scaffolding ──────────────────────────────────────────────────────
 # `.env` is gitignored. On first run the bootstrap creates it from the
 # template with installation-specific client, audit and encryption keys.
-# `touch -c .env` afterward keeps the timestamp ahead of `.env.example` so the
-# rule does not re-fire on every invocation after a rebase shifts mtimes.
+# Run even with a current timestamp so an interrupted link can be completed.
+.PHONY: .env
 .env: .env.example scripts/development-env.mjs
 	@node scripts/development-env.mjs
 	@test -s .env || { echo "Missing development environment. Check the pinned Node.js version." >&2; exit 1; }
-	@touch -c .env
 	@printf "$(CYAN).env ready.$(RESET)\n"

@@ -16,6 +16,8 @@ it('admits fixed screens at compile time and brands only validated detail URLs',
 
 it.each([
   id,
+  '00000000-0000-7000-8000-000000000001',
+  '00000000-0000-7000-8000-000000000002',
   id.toUpperCase(),
   id.replace('-7', '-4'),
   id.replace('-8', '-c'),

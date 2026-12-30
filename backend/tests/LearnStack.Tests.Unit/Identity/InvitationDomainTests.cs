@@ -26,6 +26,9 @@ public sealed class InvitationDomainTests
     [InlineData("A\u202e\u2066\u200bB\u2028C\u2029D", "A B C D")]
     [InlineData("A\U000e0001B \U0001f600", "A B \U0001f600")]
     [InlineData("Merkez Sube", "Merkez Sube")]
+    [InlineData("کلاس\u200cهای هنر", "کلاس\u200cهای هنر")]
+    [InlineData("👩\u200d🏫 Academy", "👩\u200d🏫 Academy")]
+    [InlineData("👨\u200d👩\u200d👧\u200d👦", "👨\u200d👩\u200d👧\u200d👦")]
     [InlineData("Merkez\nSube", "Merkez Sube")]
     [InlineData("  Merkez\r\n\t Sube \u0085 ", "Merkez Sube")]
     [InlineData("\u0001A\u0007\u0007B\u007f", "A B")]
@@ -38,12 +41,24 @@ public sealed class InvitationDomainTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
+    [InlineData("\u200c \u200d")]
+    [InlineData("\u200b")]
     [InlineData("\u0001\u0002")]
     [InlineData("\n \t")]
     public void Display_label_refuses_an_empty_or_control_only_name(string? input)
     {
         InvitationDisplayLabel.TryNormalize(input, out var actual).Should().BeFalse();
         actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Control_only_stored_names_can_use_the_complete_entry_host_but_never_a_truncated_one()
+    {
+        InvitationDisplayLabel.TryForRecipient("\u200b", "school.example.test", out var label).Should().BeTrue();
+        label.Should().Be("school.example.test");
+        var longHost = string.Join('.', Enumerable.Repeat(new string('a', 60), 4));
+        InvitationDisplayLabel.TryForRecipient("\u200b", longHost, out _).Should().BeFalse();
+        InvitationDisplayLabel.TryForRecipient(new string('a', 201), "school.example.test", out _).Should().BeFalse();
     }
 
     [Fact]

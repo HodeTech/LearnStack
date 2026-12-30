@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, readFile, rename, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localTool } from './local-tool.mjs';
 import { realmFailureNotice, refuse } from './development-realm-errors.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -18,7 +19,7 @@ function executeJoined(args, options) {
     };
     // An AbortError callback can precede the child's physical close. Cleanup
     // must wait for both, so a signing process cannot outlive its staging area.
-    const child = execFile('openssl', args, options, error => {
+    const child = execFile(localTool('openssl', options.env), args, options, error => {
       failure = error; callbackDone = true; settle();
     });
     child.once('close', () => { closed = true; settle(); });

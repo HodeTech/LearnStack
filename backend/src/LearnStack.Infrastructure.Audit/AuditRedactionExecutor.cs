@@ -730,8 +730,8 @@ public sealed class AuditRedactionExecutor : IAuditRedactor
             CancellationToken cancellationToken)
         {
             var selected = new List<(Guid Id, DateTime Timestamp)>();
-            await using var command = Command(plan.Pass == AuditRedactionPass.ClosureSentinel ? SentinelSelectionSql
-                : 1 + _memberships.Length >= executor._setLookupFrom ? SetSelectionSql : SelectionSql);
+            var lookup = 1 + _memberships.Length >= executor._setLookupFrom ? SetSelectionSql : SelectionSql;
+            await using var command = Command(plan.Pass == AuditRedactionPass.ClosureSentinel ? SentinelSelectionSql : lookup);
             Bind(command, "lower", lower);
             Bind(command, "upper", upper);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

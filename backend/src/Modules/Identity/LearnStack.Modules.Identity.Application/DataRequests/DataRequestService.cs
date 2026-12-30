@@ -80,6 +80,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
     IDataExportArtifactStore artifacts, IIdentityMutationLocks locks, ITenantContext context, IAuditSubject audit, IGuidFactory ids,
     IClock clock)
 {
+    private const string DependencyUnavailable = "lockey_dependency_unavailable";
     private DataRequestScopeGroup Group => new(context.TenantId, context.OrganizationId);
 
     /// <summary>
@@ -180,7 +181,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
         catch (IdentityMutationLockException)
         {
-            return DataRequestRules.Fail<DataRequestMutationResult>("lockey_dependency_unavailable");
+            return DataRequestRules.Fail<DataRequestMutationResult>(DependencyUnavailable);
         }
     }
 
@@ -313,7 +314,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
             .ConfigureAwait(false);
         var page = rows.Take(limit).ToArray();
         var views = await ViewsAsync(caller, page, cancellationToken).ConfigureAwait(false);
-        if (views is null) return DataRequestRules.Fail<Page<DataRequestView>>("lockey_dependency_unavailable");
+        if (views is null) return DataRequestRules.Fail<Page<DataRequestView>>(DependencyUnavailable);
         var current = await caller.RecheckAsync(cancellationToken).ConfigureAwait(false);
         if (current.IsFailure)
         {
@@ -336,7 +337,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
 
         audit.Designate(request);
         var views = await ViewsAsync(caller, [DataRequestReceiptRow.From(request)], cancellationToken).ConfigureAwait(false);
-        if (views is null) return DataRequestRules.Fail<DataRequestView>("lockey_dependency_unavailable");
+        if (views is null) return DataRequestRules.Fail<DataRequestView>(DependencyUnavailable);
         var current = await caller.RecheckAsync(cancellationToken).ConfigureAwait(false);
         return current.IsFailure ? Result<DataRequestView>.Fail(current.Error) : Result.Ok(views[0]);
     }
@@ -417,7 +418,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
         catch (IdentityMutationLockException)
         {
-            return DataRequestRules.Fail<DataRequestMutationResult>("lockey_dependency_unavailable");
+            return DataRequestRules.Fail<DataRequestMutationResult>(DependencyUnavailable);
         }
     }
 

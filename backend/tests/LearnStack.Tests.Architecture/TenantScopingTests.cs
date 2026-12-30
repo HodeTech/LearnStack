@@ -74,16 +74,15 @@ public sealed class TenantScopingTests
                 .ToArray();
             factories.Should().NotBeEmpty("every current scoped domain has a tenant-taking factory in {0}", domain.GetName().Name);
             foreach (var factory in factories)
-            {
-                var guard = FindGuard(factory, []);
-                guard.Should().NotBeNull("Fix: {0} must check TenantOwnership before accepting a tenant id", factory.FullName);
-                // Plant a missing guard in the actual compiled graph, including inherited checks.
-                var operand = guard!.Operand;
-                guard.Operand = null;
-                try { FindGuard(factory, []).Should().BeNull("the census must detect a missing check in {0}", factory.FullName); }
-                finally { guard.Operand = operand; }
-            }
+                HasGuard(factory, []).Should().BeTrue("Fix: {0} must check TenantOwnership before accepting a tenant id", factory.FullName);
         }
+
+        // A production factory may check more than once. Test both outcomes on a known
+        // compiled graph so a second valid guard cannot invalidate the negative control.
+        using var fixtures = AssemblyDefinition.ReadAssembly(typeof(TenantScopingTests).Assembly.Location);
+        var methods = fixtures.MainModule.GetType(typeof(TenantScopingTests).FullName).Methods;
+        HasGuard(methods.Single(method => method.Name == nameof(UncheckedFactory)), []).Should().BeFalse();
+        HasGuard(methods.Single(method => method.Name == nameof(GuardedFactory)), []).Should().BeTrue();
 
         static bool HasTenantInput(MethodReference method) =>
             method.Parameters.Any(parameter => parameter.ParameterType.FullName == typeof(TenantId).FullName);
@@ -93,24 +92,33 @@ public sealed class TenantScopingTests
             method.ReturnType is GenericInstanceType result &&
             result.GenericArguments.Any(argument => argument.FullName == method.DeclaringType.FullName);
 
-        static Instruction? FindGuard(MethodDefinition method, HashSet<MethodDefinition> visited)
+        static bool HasGuard(MethodDefinition method, HashSet<MethodDefinition> visited)
         {
-            if (!visited.Add(method)) return null;
+            if (!visited.Add(method)) return false;
             foreach (var site in method.Body.Instructions)
             {
                 if (site.OpCode.Code is not (Code.Call or Code.Newobj) ||
                     site.Operand is not MethodReference target || !HasTenantInput(target)) continue;
                 if (target.DeclaringType.Scope.Name == typeof(TenantOwnership).Assembly.GetName().Name &&
                     target.DeclaringType.FullName == typeof(TenantOwnership).FullName &&
-                    target.Name is nameof(TenantOwnership.EnsureRealTenant) or nameof(TenantOwnership.IsRealTenant)) return site;
+                    target.Name is nameof(TenantOwnership.EnsureRealTenant) or nameof(TenantOwnership.IsRealTenant)) return true;
                 var owner = target.DeclaringType.GetElementType();
                 var callsBase = method.IsConstructor && target.Name == ".ctor" &&
                     owner == method.DeclaringType.BaseType?.GetElementType();
                 if (owner.Scope != method.Module || (owner != method.DeclaringType && !callsBase)) continue;
-                if (target.Resolve() is { HasBody: true } local && FindGuard(local, visited) is { } guard) return guard;
+                if (target.Resolve() is { HasBody: true } local && HasGuard(local, visited)) return true;
             }
-            return null;
+            return false;
         }
+    }
+
+    private static TenantId UncheckedFactory(TenantId tenant) => tenant;
+
+    private static TenantId GuardedFactory(TenantId tenant, bool strict)
+    {
+        if (strict) TenantOwnership.EnsureRealTenant(tenant, "Tenant required.", nameof(tenant));
+        else if (!TenantOwnership.IsRealTenant(tenant)) throw new ArgumentException("Tenant required.", nameof(tenant));
+        return tenant;
     }
 
     [Fact]

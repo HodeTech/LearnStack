@@ -1,0 +1,5 @@
+# Development upgrade only. Never import a new realm with a legacy shared
+# password. Both existing realms must pass issuer readiness before seeding.
+services:
+  keycloak:
+    command: ["start-dev"]

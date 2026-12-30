@@ -66,14 +66,20 @@ This would mean building a custom SFU on top of an open-source WebRTC library (M
 | Bandwidth | $381 | ~$0 (in plan) | ~$310 | ~$0 (in plan) |
 | Compute (SFU + Valkey + TURN) | included | ~$150 | ~$200 | ~$150 |
 | Storage (recordings) | included up to 600 min | $5 | $5 | $5 |
-| Engineering (amortised) | ~$0 | ~$300/mo SRE slice | ~$300/mo SRE slice | **~$3,000–5,000/mo for 12 months, then ongoing** |
-| **Monthly steady-state** | **~$596** | **~$455** | **~$815** | **~$3,155–5,155** |
+| Ongoing engineering after launch | ~$0 | ~$300/mo SRE slice | ~$300/mo SRE slice | ~$6,000–18,000/mo maintenance |
+| Initial build spread over first 12 months after launch | — | — | — | ~$12,000–18,000/mo |
+| **Monthly total during amortisation** | **~$596** | **~$455** | **~$815** | **~$18,155–36,155** |
+| **Monthly steady-state** | **~$596** | **~$455** | **~$815** | **~$6,155–18,155** |
 
 Notes:
 
 - Both self-hosted totals include the stated $300 monthly SRE allocation.
   Under these assumptions the Cloud estimate falls between Hetzner and AWS.
-- The "engineering amortised" line for the custom Mediasoup column reflects 6–12 months of senior development to reach feature parity with LiveKit OSS, then ongoing maintenance. This is the line that kills custom builds for a small team.
+- Two engineers for six months at $12,000–18,000 per engineer-month cost
+  $144,000–216,000 upfront. Allocating that cost across 12 months adds
+  $12,000–18,000 per month. Ongoing staffing of 0.5–1.0 FTE adds
+  $6,000–18,000 per month to the $155 infrastructure estimate.
+  The steady-state row excludes the initial build.
 - Hetzner bandwidth quota includes 20 TB on most VM tiers; LiveKit traffic at this scale fits comfortably. AWS charges egress at roughly $0.09/GB after the first 100 GB, which is where the AWS column climbs.
 - LiveKit Cloud numbers come from the LiveKit Cloud pricing page (see snapshot below).
 

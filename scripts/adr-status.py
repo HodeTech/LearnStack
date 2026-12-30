@@ -20,12 +20,25 @@ def prose(source: str):
             yield index, line
 
 
+def without_comments(source):
+    """Preserve line positions even in a multiline or unterminated comment."""
+    chunks = []
+    start = 0
+    while (opening := source.find('<!--', start)) != -1:
+        chunks.append(source[start:opening])
+        closing = source.find('-->', opening + 4)
+        start = len(source) if closing == -1 else closing + 3
+        chunks.append('\n' * source.count('\n', opening, start))
+    chunks.append(source[start:])
+    return ''.join(chunks)
+
+
 def parse_status(source: str):
     statuses = []
     sections = []
     inside = False
     end = None
-    visible = re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'), source, flags=re.S)
+    visible = without_comments(source)
     for index, line in prose(visible):
         if re.match(r'^ {0,3}#{1,2}\s+', line):
             if inside:
@@ -53,7 +66,7 @@ def lifecycle(source: str) -> str:
 
 def visible_prose(source):
     text = '\n'.join(line for _, line in prose(source))
-    return re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'), text, flags=re.S).splitlines()
+    return without_comments(text).splitlines()
 
 
 def amendment_entries(source):
@@ -63,8 +76,8 @@ def amendment_entries(source):
     for line in visible_prose(source):
         if re.match(r'^#{1,3} ', line):
             pending = None
-            match = re.match(r'^#{2,3} Amendment ([1-9][0-9]*)\b', line)
-            if re.match(r'^#{2,3} [0-9]{4}-[0-9]{2}-[0-9]{2}\b', line):
+            match = re.match(r'(?a)^#{2,3} Amendment ([1-9]\d*)\b', line)
+            if re.match(r'(?a)^#{2,3} \d{4}-\d{2}-\d{2}\b', line):
                 entries.append((0, line, False))
             elif match:
                 entries.append((int(match[1]), line, False))
@@ -80,8 +93,7 @@ def amendment_sections(source, entries):
     """Preserve examples in the body but only use visible headings as boundaries."""
     lines = source.splitlines()
     visible = list(prose(source))
-    heading_text = re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m[0].count('\n'),
-                          '\n'.join(line for _, line in visible), flags=re.S)
+    heading_text = without_comments('\n'.join(line for _, line in visible))
     headings = [(index, line) for (index, _), line in zip(visible, heading_text.split('\n'))
                 if re.match(r'^#{1,3} ', line)]
     references = next((i for i, line in headings if line.strip() == '## References'), len(lines))
@@ -103,7 +115,7 @@ def local_disclosure(source, path):
         if path and path.startswith(f'docs/decisions/{match[1]}-'):
             return match[2]
         return ''
-    return re.sub(r'\bADR-([0-9]{4})\s+(Amendment \d+)\b', local_reference, prose_text, flags=re.I)
+    return re.sub(r'\bADR-((?a:\d{4}))\s+(Amendment \d+)\b', local_reference, prose_text, flags=re.I)
 
 
 def check_disclosure(previous, current, path=None):
@@ -122,6 +134,11 @@ def check_disclosure(previous, current, path=None):
     if any(after != after_references for after, _ in updated[len(old):]):
         raise ValueError('place amendments before References unless continuing legacy history')
     disclosures = [local_disclosure(source, path) for _, source in updated[len(old):]]
+    check_corrections(old, history, updated, disclosures)
+    check_additions(old, additions)
+
+
+def check_corrections(old, history, updated, disclosures):
     for (number, title, _), (_, body), (_, changed) in zip(old, history, updated):
         if changed == body:
             continue
@@ -130,9 +147,12 @@ def check_disclosure(previous, current, path=None):
         marker = rf'\bAmendment {number}\b' if number else re.escape(title.split(' ', 1)[1].strip())
         if not changed or not any(re.search(marker, text, re.I) for text in disclosures):
             raise ValueError('preserve previous amendment text or name the corrected entry in the disclosure')
+
+
+def check_additions(old, additions):
     last = max((number for number, _, _ in old), default=0)
     for number, title, body in additions:
-        date = re.fullmatch(r'#{2,3} Amendment \d+ — .+ \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)', title)
+        date = re.fullmatch(r'(?a)#{2,3} Amendment \d+ — .+ \((\d{4}-\d{2}-\d{2})\)', title)
         if not date or not body or number <= last:
             raise ValueError('append a new numbered, dated amendment with disclosure text')
         datetime.date.fromisoformat(date[1])
@@ -140,13 +160,41 @@ def check_disclosure(previous, current, path=None):
 
 
 # A code example is literal, including an entire link inside a code span.
-INLINE = re.compile(r'(`+)(?:(?!\1).)+?\1|(\[[^\]]+\])\([^()\s]+\)')
+TICKS = re.compile(r'\x60+')
+INLINE_LINK = re.compile(r'(\[[^\]\[]+\])\([^()\s]+\)')
+
+
+def normalize_line(line):
+    # Pair delimiters of equal length. Unpaired runs are literal punctuation.
+    runs = list(TICKS.finditer(line))
+    following, last = {}, {}
+    for run in reversed(runs):
+        if run[0] in last:
+            following[run.start()] = last[run[0]]
+        last[run[0]] = run.end()
+    start, spans = 0, []
+    for run in runs:
+        if run.start() >= start and run.start() in following:
+            start = following[run.start()]
+            spans.append((run.start(), start))
+    protected = iter(spans)
+    span = next(protected, None)
+
+    def substitute(match):
+        nonlocal span
+        while span and span[1] <= match.end(1):
+            span = next(protected, None)
+        if span and span[0] < match.end():
+            return match[0]
+        return match[1] + '(LINK)'
+
+    return INLINE_LINK.sub(substitute, line)
 
 
 def normalize_links(source):
     lines = source.splitlines()
     for index, line in prose(source):
-        lines[index] = INLINE.sub(lambda m: m[0] if m[1] else m[2] + '(LINK)', line)
+        lines[index] = normalize_line(line)
     return '\n'.join(lines)
 
 
@@ -160,7 +208,7 @@ def historical_metadata(source):
 def check_acceptance(source):
     _, before, declaration, after = parse_status(source)
     metadata = '\n'.join(before[1:] + after)
-    metadata = re.sub(r'<!--.*?-->', '', metadata, flags=re.S)
+    metadata = without_comments(metadata)
     allowed = re.compile(r'^\*\*(?:Date|Accepted|Deciders|Supersedes|Bounded supersession):\*\*\s+\S')
     if declaration != 'Accepted' or any(line.strip() and not allowed.match(line) for line in metadata.splitlines()):
         raise ValueError('new Status sections contain only the lifecycle and metadata')
@@ -188,7 +236,7 @@ def check_record(previous, current, path=None, records=()):
         if old in ('Accepted', 'Deprecated', 'Superseded'):
             raise ValueError('keep the numbered decision at its original path')
         return
-    state, before, declaration, after = parse_status(current)
+    state, _, declaration, _ = parse_status(current)
     if old in (None, 'Proposed'):
         if state == 'Proposed':
             return
@@ -204,14 +252,21 @@ def check_record(previous, current, path=None, records=()):
         raise ValueError('preserve standalone metadata')
     if (before, after) != (original_before, original_after):
         raise ValueError('preserve Status metadata and delivery history')
+    check_transition(old, state, normalized_declaration != original_declaration,
+                     declaration, previous, path, records)
+    if previous_text != current_text:
+        check_disclosure(previous, current, path)
+
+
+def check_transition(old, state, changed, declaration, previous, path, records):
     if old == state:
-        if (normalized_declaration != original_declaration
+        if (changed
                 or (old == 'Superseded' and declaration != parse_status(previous)[2])):
             raise ValueError('preserve the lifecycle declaration')
     elif old != 'Accepted':
         raise ValueError('a retired decision cannot be reassigned')
     elif state == 'Superseded':
-        match = re.fullmatch(r'Superseded by \[ADR-([0-9]{4})\]\((\1-[a-z0-9-]+\.md)\)', declaration)
+        match = re.fullmatch(r'Superseded by \[ADR-((?a:\d{4}))\]\((\1-[a-z0-9-]+\.md)\)', declaration)
         if not match:
             raise ValueError('link the superseding decision')
         successor = 'docs/decisions/' + match[2]
@@ -220,8 +275,6 @@ def check_record(previous, current, path=None, records=()):
             raise ValueError('successor must be another accepted decision')
     elif state != 'Deprecated':
         raise ValueError('invalid lifecycle transition')
-    if previous_text != current_text:
-        check_disclosure(previous, current, path)
 
 
 def git(*arguments):
@@ -241,7 +294,7 @@ def check_diff(base):
 
     existing, original, tip = map(files, (base, ancestor, 'HEAD'))
     for path in changed.split('\0'):
-        if not re.fullmatch(r'docs/decisions/[0-9]{4}-[^/]+\.md', path):
+        if not re.fullmatch(r'docs/decisions/(?a:\d{4})-[^/]+\.md', path):
             continue
         previous = git('show', f'{base}:{path}') if path in existing else None
         if previous is None and path in original:

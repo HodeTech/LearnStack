@@ -37,8 +37,13 @@ export const validFieldKey = (key: string) =>
   !['constructor', 'prototype', '__proto__'].includes(key);
 const keys = (value: Record<string, unknown>, allowed: readonly string[]) =>
   Object.keys(value).every((key) => allowed.includes(key));
+// Match the immutable schema's ordinal property order in every UI language.
+export function fieldKeyOrder(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
 export const fieldPropertyKeys = (schema: Extract<FieldSchema, { type: 'object' }>) =>
-  Object.keys(schema.properties).sort();
+  Object.keys(schema.properties).sort(fieldKeyOrder);
 
 /** Refuse unsupported shapes explicitly; never interpret ignored JSON Schema keywords. */
 export function readFieldSchema(value: unknown): FieldEnvelopeSchema | null {
@@ -135,11 +140,10 @@ export function authoredText(
   locale: string,
   defaultLocale: string,
 ): Readonly<{ text: string; lang: string }> {
-  const lang = Object.hasOwn(labels, locale)
-    ? locale
-    : Object.hasOwn(labels, defaultLocale)
-      ? defaultLocale
-      : (Object.keys(labels).sort()[0] ?? defaultLocale);
+  if (Object.hasOwn(labels, locale)) return { text: labels[locale]!, lang: locale };
+  const lang = Object.hasOwn(labels, defaultLocale)
+    ? defaultLocale
+    : (Object.keys(labels).sort(fieldKeyOrder)[0] ?? defaultLocale);
   return { text: labels[lang] ?? '', lang };
 }
 

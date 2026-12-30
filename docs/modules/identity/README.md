@@ -103,8 +103,10 @@ confined functions and the fifth database login. Targets are framework delivery
 metadata, not a Membership mutation or human action. Source event time does not
 establish a tenant login; recipient tenants are selected at durable acceptance.
 The API's bounded `ProviderEventMirrorService` drives the fixed
-`IIdentityEventProvider` port, scanner and target publisher. The required Audit
-consumer uses the ordinary inbox and central typed-evidence writer. The
+`IIdentityEventProvider` port, scanner and target publisher. Shutdown requests
+cancellation and waits for the active read, publisher scope and cleanup to finish
+even if the host's grace period expires. The required Audit consumer uses the
+ordinary inbox and central typed-evidence writer. The
 [provider specification](providers.md#retained-user-event-reader) owns adapter and
 deployment configuration; the phase Status owns final qualification.
 
@@ -195,6 +197,15 @@ owns the decision. The following defines the P03-4 boundary. The
 | Accepted disposition | Immutable accepted actor, original MembershipId and `created`/`already_member`; retained consumed verifier permits only own-result recovery |
 | Generation | Create stages generation 1; explicit reissue advances generation, token and job, using the current TTL; old codes are invalid immediately |
 | Email and verifier | Email is personal data; current/consumed domain-separated SHA-256 token verifiers are sensitive credential material; all raw values are excluded from audit/diagnostic sinks |
+
+The email and confirmation screen use the same single-line tenant label.
+They retain U+200C and U+200D for scripts and joined emoji, and replace
+controls, line separators and other formatting marks with word breaks.
+If a stored nonblank name contains only such marks or join controls, the
+recipient sees the complete approved entry host. If it exceeds the label
+budget, creation and reissue return a business rule error before staging.
+Inspection applies the same rules to branch labels and withholds an offer
+whose labels cannot be displayed.
 
 `CreateInvitationCommand` automatically uses `IInvitationEmailStager` to enroll
 its encrypted envelope and identifier-only typed external job on the Invitation's
@@ -729,6 +740,11 @@ new drift or an enabled broker the state does not admit begin a corrective disab
 write, which the runner applies and completes before returning. That write keeps the
 configuration the provider holds and changes only the enabled flag
 ([ADR-0099 Amendment 4](../../decisions/0099-confined-tenant-federation.md#amendment-4--corrective-disable-writes-and-gated-rotate-and-activate-2026-11-14)).
+The detail response compares the latest definitive provider read with the
+desired digest of the settled connection version. A refused write preserves
+the last observed mismatch. A verified correction reports `Matches`, while an
+unknown outcome or a superseding version reports `Unavailable`. This comparison
+uses the existing readbacks within the operation budget.
 Every read selects the live connection through `FederationConnectionReads.Live`, so a
 `Deleted` tombstone is never returned. Configure, Rotate secret, test start and
 Activate require the protocol's entitlement (`identity.sso.oidc` or

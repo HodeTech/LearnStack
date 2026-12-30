@@ -32,6 +32,7 @@ public sealed partial class BoundedAdministrationHttpTests
     public async Task Actual_invitation_entry_accepts_atomic_roots_and_converges_without_provider_or_new_audit(bool existing)
     {
         await using var proof = await CreatePreparedAsync();
+        await SetInvitationLabelAsync(proof, Tenant, empty: existing);
         var actor = existing ? EnglishLearner : YogaAdmin;
         var offer = await SeedEntryOfferAsync(proof);
         var token = EntryToken(proof, actor);
@@ -41,6 +42,7 @@ public sealed partial class BoundedAdministrationHttpTests
         {
             var body = await JsonAsync(inspected);
             Assert.Equal(EntryEmail, body.GetProperty("verifiedEmail").GetString());
+            Assert.Equal(existing ? Tenant.Host : InvitationLabel, body.GetProperty("tenantLabel").GetString());
             AssertVersionHeader(inspected, body);
             Assert.Empty(await proof.AuditAsync(inspected, Tenant));
         }

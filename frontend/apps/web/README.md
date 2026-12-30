@@ -39,6 +39,21 @@ A protected retry reloads the document to obtain a fresh snapshot and form keys.
 A client error without a layout falls back to a small English or Turkish recovery
 message, with English as the default when no document language is available.
 
+### Custom field submissions
+
+Member and Studio editors use the same immutable schema to interpret positional
+controls. A native post carries short names such as `answer_0_2_6` and opaque
+option indices such as `c10`. An enhanced post sends the compact patch instead.
+Both paths keep the 16 KiB encoded request and 4 KiB patch limits. A page opened
+before the name change can still submit the previous spelling. A submission
+cannot mix the two sets of control names.
+
+Validation identifies the first active answer that needs attention. The message
+links to that control, which retains its hint and the submitted value. Opening
+the link expands a collapsed group. No answer is copied to browser storage.
+Structural edits in Studio, including deleting a choice before typing anything,
+participate in the same unsaved-change warning as text edits.
+
 ## Optional tenant sign-in
 
 Optional provider-driven logout uses the callback-only TLS listener in the same

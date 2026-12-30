@@ -395,7 +395,7 @@ describe('native action recovery response lifetime', () => {
       expect(body.includes('id="recover-custom-field-payload"')).toBe(false);
       if (mode === 'validation') {
         expect(response?.status).toBe(400);
-        expect(body.includes('name="answer_0_root_0"')).toBe(true);
+        expect(body.includes('name="answer_0_0"')).toBe(true);
         expect(body.includes('>original</textarea>')).toBe(true);
         expect(body.includes('name="version" value="7"')).toBe(true);
         expect(body.includes('name="version" value="99"')).toBe(false);

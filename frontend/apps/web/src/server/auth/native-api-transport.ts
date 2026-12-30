@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   admittedJsonMedia,
   DATA_EXPORT_BATCH_RESPONSE_BYTES,
+  exceedsDeclaredLimit,
   isTenantId,
   isPlatformId,
   receiptPageResponseLimit,
@@ -193,6 +194,7 @@ export function createNativeApiTransport(
         (scope === null ? retainedBatch : liveBatch).test(path)
           ? DATA_EXPORT_BATCH_RESPONSE_BYTES
           : (receiptLimit ?? invitationEntryResponseLimit(path) ?? NATIVE_API_MAX_BYTES);
+      if (exceedsDeclaredLimit(response.headers, limit)) throw new NativeApiError('response');
       const source = reader;
       body = source
         ? await readBoundedBody(

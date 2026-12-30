@@ -16,7 +16,7 @@ public sealed record InvitationEmailCiphertext(string KeyVersion, byte[] Nonce, 
 /// <summary>Fixed-for-process secret custody; no fallback keys or plaintext persistence.</summary>
 public sealed class InvitationEmailCipher : IDisposable
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, byte[]> _keys = new(StringComparer.Ordinal);
     private bool _disposed;
     private readonly string _active;

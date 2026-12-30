@@ -46,6 +46,21 @@ describe('route feedback', () => {
     },
   );
 
+  it('shows only a bounded reference that matches the diagnostic record', () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = Object.assign(new Error('private-canary'), { digest: '1234567890' });
+    const { rerender, container } = render(<StudioError error={error} />);
+    expect(screen.getByRole('status')).toHaveTextContent('web-1234567890');
+    expect(log).toHaveBeenCalledWith('LearnStack page recovery', 'web-1234567890');
+    const unsafe = Object.assign(new Error('private-canary'), { digest: 'unsafe-canary' });
+    rerender(<StudioError error={unsafe} />);
+    expect(screen.getByRole('status')).toHaveTextContent(/browser-[a-f\d-]{36}/);
+    expect(container.textContent).toContain(log.mock.calls.at(-1)?.[1]);
+    expect(container.textContent).not.toContain('canary');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('canary');
+    log.mockRestore();
+  });
+
   it.each([
     ['en', enPublic],
     ['tr', trPublic],
@@ -53,8 +68,8 @@ describe('route feedback', () => {
     'keeps only the verified %s recovery labels when a provider is missing',
     (locale, messages) => {
       document.documentElement.lang = locale;
-      const { title, retry } = messages.page.error;
-      expect(emergencyLabels[locale]).toEqual({ title, retry });
+      const { title, retry, reference } = messages.page.error;
+      expect(emergencyLabels[locale]).toEqual({ title, retry, reference });
       const reset = vi.fn();
       const { container } = render(
         <PublicError error={new Error('private-canary')} reset={reset} />,

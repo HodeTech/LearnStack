@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 import { CAPABILITY_FLAGS, REGISTRY_RELEASES } from './administration-policy.js';
 import {
   isActorId,
+  isPlatformId,
   isTenantId,
   PERMISSION_PAIRS,
   PLATFORM_TENANT_ID,
@@ -32,6 +33,8 @@ it('binds the reserved tenant and system identities to their backend values', ()
   const actor = sentinel('UserId');
   expect(actor).toBeDefined();
   expect(isActorId(actor)).toBe(false);
+  expect(isPlatformId(actor)).toBe(false);
+  expect(isPlatformId(PLATFORM_TENANT_ID)).toBe(false);
 });
 it('binds the accepted role templates and permission releases to their backend declarations', () => {
   const manifest = read(domain + 'IdentityFoundationManifest');

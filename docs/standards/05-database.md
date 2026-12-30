@@ -5549,7 +5549,7 @@ owns fingerprints, wire receipts, preconditions and replay disclosure.
 |---|---|
 | `IdempotencyTenantCapacity` | A transaction-level exclusive canonical bigint advisory key in the separate `learnstack.idempotency.capacity.v1` domain, with length-prefixed TenantId RFC bytes. Its own short READ COMMITTED claim transaction checks an existing requested key first, then serializes new INSERT/expired-row rekey. It commits and disposes before any business dispatch. |
 | Business User/Tenant/Role/Membership | Existing canonical complete plan, on the later business owner. It never takes or waits while holding an idempotency capacity fence. |
-| Outcome completion/release | A later short store owner, only after actual business-owner disposal. It verifies the exact claim token/key and does not acquire business locks. |
+| Outcome completion/release | A later short store owner, only after actual business-owner disposal. It locks the exact in-flight claim by tenant, key and token before comparing expiry with PostgreSQL `clock_timestamp()`, including after a wait that left the row unchanged. It acquires no business locks. |
 
 The capacity key uses SHA-256 over unsigned-32-bit-big-endian length-prefixed
 domain and Tenant UUID bytes; its first eight bytes use the same signed-bigint

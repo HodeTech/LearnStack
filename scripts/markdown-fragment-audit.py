@@ -54,7 +54,7 @@ def anchors(text):
             count = seen.get(base, 0)
             found.add(base if count == 0 else f'{base}-{count}')
             seen[base] = count + 1
-        if heading or underline or not line.strip() or re.match(r'^(?:    |\t| {0,3}(?:[>|]|(?:[-*+]|\d+[.)])\s))', line):
+        if heading or underline or not line.strip() or re.match(r'^(?: {4}|\t| {0,3}(?:[>|]|(?:[-*+]|\d+[.)])\s))', line):
             paragraph.clear()
         else:
             paragraph.append(line.strip())
@@ -82,10 +82,16 @@ def links(path, text, whole_tree=False):
 
 def resolve(root, source, path):
     """The Markdown file a link names, source-relative first, then repository-relative."""
+    path = unquote(path.split('?', 1)[0])
     if not path:
         return source
+    if '\0' in path:
+        return None
     for candidate in (source.parent / path, root / path):
-        candidate = candidate.resolve()
+        try:
+            candidate = candidate.resolve()
+        except (OSError, RuntimeError):
+            continue
         if candidate.is_relative_to(root) and candidate.exists():
             return candidate
     return None
@@ -98,6 +104,9 @@ def audit(root, files, *, whole_tree=False):
         source = root / relative
         if source.suffix not in SOURCES or not source.is_file():
             continue
+        if source.is_symlink() or not source.resolve().is_relative_to(root):
+            problems.append(f'{relative}: expected a repository file')
+            continue
         text = source.read_text(encoding='utf-8', errors='replace')
         if whole_tree:
             for number, line in enumerate(text.splitlines(), 1):
@@ -108,7 +117,7 @@ def audit(root, files, *, whole_tree=False):
                     problems.append(f'{relative}:{number}: private reference')
         for number, target in links(source, text, whole_tree):
             path, separator, fragment = target.partition('#')
-            destination = resolve(root, source, unquote(path.split('?', 1)[0]))
+            destination = resolve(root, source, path)
             if whole_tree and destination and destination.is_relative_to(root / 'docs' / 'analysis'):
                 problem = f'{relative}:{number}: private reference'
                 if problem not in problems:
@@ -135,8 +144,33 @@ def tracked(root):
     return sorted({line for line in listing.split('\0') if line and not line.endswith('/')})
 
 
+def changed_links(root, base):
+    """Compare snapshots without requiring history beyond the event base."""
+    command = (['diff', '--name-only', '--diff-filter=ACMRT', '-z', base, 'HEAD'] if base
+               else ['ls-files', '-z'])
+    listing = subprocess.check_output(['git', *command, '--', '*.md'], cwd=root)
+    files = [root / name.decode() for name in listing.split(b'\0') if name]
+    if not files:
+        print('No changed Markdown files.')
+        return 0
+    print(f'Auditing {len(files)} file(s).')
+    broken = 0
+    for source in files:
+        if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(root):
+            print(f'BROKEN: {source.relative_to(root)}: expected a repository file')
+            broken += 1
+            continue
+        for number, target in links(source, source.read_text(encoding='utf-8'), True):
+            if resolve(root, source, target.partition('#')[0]) is None:
+                print(f'BROKEN: {source.relative_to(root)}:{number} → {target}')
+                broken += 1
+    return int(broken != 0)
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
+    if len(sys.argv) == 3 and sys.argv[1] == '--changed-links':
+        return changed_links(root, sys.argv[2])
     problems, checked = audit(root, tracked(root), whole_tree=True)
     for problem in problems:
         print(f'BROKEN REFERENCE: {problem}')
