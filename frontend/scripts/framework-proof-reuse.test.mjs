@@ -1,7 +1,15 @@
 // Inert controls for the fixed copied-fixture reuse helper and its actual join caller.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -93,6 +101,13 @@ test('dirty helper environment and wrong arguments refuse without diagnostic pay
   try {
     closed(execute(fixture, { NODE_OPTIONS: '--no-warnings' }), 1);
     closed(execute(fixture, {}, [fixture.app]), 1);
+    closed(execute(fixture, { TMPDIR: fixture.owner }), 1);
+    chmodSync(fixture.root, 0o750);
+    closed(execute(fixture), 1);
+    chmodSync(fixture.root, 0o700);
+    chmodSync(fixture.owner, 0o750);
+    closed(execute(fixture), 1);
+    chmodSync(fixture.owner, 0o700);
     closed(execute(fixture, {}, [fixture.app, fixture.app]), 1);
     const env = fixtureEnvironment({ root: fixture.root });
     assert.equal(Object.hasOwn(env, 'NODE_OPTIONS'), false);

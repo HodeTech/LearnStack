@@ -63,7 +63,8 @@ internal sealed class NativeSessionSourcePolicy
             var currentMatches = CryptographicOperations.FixedTimeEquals(candidate, _current);
             var previousMatches = _previous is not null
                 && CryptographicOperations.FixedTimeEquals(candidate, _previous);
-            return currentMatches | (previousMatches && _previousRetiresAt is { } retirement && now < retirement);
+            var previousActive = previousMatches && _previousRetiresAt is { } retirement && now < retirement;
+            return currentMatches || previousActive;
         }
         finally { CryptographicOperations.ZeroMemory(candidate); }
     }

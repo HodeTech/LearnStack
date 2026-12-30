@@ -64,6 +64,7 @@ function fixture(additional = false) {
     'migrate',
     'compose',
     'demo-database',
+    'local-tool',
     'development-realm-errors',
     'development-backchannel',
   ])

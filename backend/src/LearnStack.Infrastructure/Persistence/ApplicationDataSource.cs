@@ -27,8 +27,8 @@ public static class ApplicationDataSource
         var builder = new NpgsqlDataSourceBuilder(connectionString);
         if (loggerFactory is not null) builder.UseLoggerFactory(CustomFieldCommitDiagnostics.Wrap(loggerFactory));
         builder.UsePhysicalConnectionInitializer(
-            connection => RefuseBypassRole(connection, async: false).GetAwaiter().GetResult(),
-            connection => RefuseBypassRole(connection, async: true));
+            connection => RefuseBypassRole(connection, useAsync: false).GetAwaiter().GetResult(),
+            connection => RefuseBypassRole(connection, useAsync: true));
         return builder.Build();
     }
 
@@ -83,9 +83,9 @@ public static class ApplicationDataSource
 
     /// <summary>The confined authorization checkout applies this same guard within its total I/O deadline.</summary>
     internal static Task RefuseBypassRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken) =>
-        RefuseBypassRole(connection, async: true, cancellationToken);
+        RefuseBypassRole(connection, useAsync: true, cancellationToken);
 
-    private static async Task RefuseBypassRole(NpgsqlConnection connection, bool async,
+    private static async Task RefuseBypassRole(NpgsqlConnection connection, bool useAsync,
         CancellationToken cancellationToken = default)
     {
         await using var command = connection.CreateCommand();
@@ -105,7 +105,7 @@ public static class ApplicationDataSource
                   AND pg_has_role(current_user, r.oid, 'MEMBER'))
             """;
 
-        var bypasses = async
+        var bypasses = useAsync
             ? await command.ExecuteScalarAsync(cancellationToken)
             : command.ExecuteScalar();
 

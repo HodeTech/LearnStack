@@ -306,6 +306,10 @@ Generating new values does not rotate an existing realm. Fresh imports
 require three distinct values, each separate from other credentials. See
 [upgrading a shared demo password](#upgrading-a-shared-demo-password) if the
 original realm exports supplied the same initial password in both realms.
+The managed Compose launcher checks this separation even for direct
+`make dev`, `make dev-gated` and `make e2e-up`. Use literal values in the
+private file. Single-quote a password containing a literal `$NAME` or `$$`
+so Compose cannot interpolate it.
 Seed and demo check the resolved Compose environment before startup.
 Reconciliation repeats the private-source checks and verifies the bootstrap
 credentials, three import values and three confidential clients against both

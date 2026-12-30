@@ -306,7 +306,7 @@ function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }
                   focusAfterChange(id + '-add-choice');
                 }}
               >
-                {copy.remove_property} {index + 1}
+                {copy.remove_choice} {index + 1}
               </button>
             </fieldset>
           ))}
@@ -327,7 +327,7 @@ function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }
                 focusAfterChange(id + '-choice-' + node.choices.length);
               }}
             >
-              {copy.add_property}
+              {copy.add_choice}
             </button>
           }
         </>

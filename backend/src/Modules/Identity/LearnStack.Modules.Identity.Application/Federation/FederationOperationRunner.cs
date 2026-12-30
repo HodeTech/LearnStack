@@ -54,12 +54,12 @@ public sealed class FederationOperationPolicy(IFeatureFlags features, ITenantCon
 
     internal FederationBrokerOwner Owner(Guid connectionId, string alias) => new(context.TenantId, connectionId, alias);
 
-    internal bool RequiresReconciliation(FederationConnectionView view, string? observed, FederationProviderObservation status)
+    internal bool RequiresReconciliation(FederationConnectionView view, string? observed)
     {
         var expired = view.Status is FederationConnectionStatus.TestOpen or FederationConnectionStatus.TestPassed
             && view.TestExpiresAt is { } expires && clock.UtcNow >= expires;
         // The same rule as the handler's IsNewDrift: only a Draft connection can already have recorded this state.
-        var newDrift = status == FederationProviderObservation.Drift
+        var newDrift = observed is not null && !string.Equals(observed, view.DesiredDigest, StringComparison.Ordinal)
             && (view.Status != FederationConnectionStatus.Draft || !string.Equals(observed, view.LastProviderDigest, StringComparison.Ordinal));
         return expired || newDrift;
     }
@@ -221,13 +221,12 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         var owner = policy.Owner(view.ConnectionId, view.Alias);
         var readback = await ReadProviderAsync(owner, cancellationToken);
         var observed = FederationDigest.Readback(owner, readback);
-        var status = Compare(view, observed);
         // A refused Configure can leave a different configuration enabled. Only the enabled flag may change.
         var held = RewritableConfiguration(owner, readback, view.Protocol);
         var strayEnabled = view.Status is FederationConnectionStatus.Draft or FederationConnectionStatus.Disabled
             && readback.State is { Enabled: true } && held is not null;
-        if (!strayEnabled && !policy.RequiresReconciliation(view, observed, status))
-            return Result.Ok(new FederationConnectionDetail(view, status));
+        if (!strayEnabled && !policy.RequiresReconciliation(view, observed))
+            return Result.Ok(new FederationConnectionDetail(view, CompareSavedConfiguration(view, observed)));
 
         var reconciled = await StepAsync(new ReconcileFederationConnectionCommand(view.Version, observed, held), cancellationToken);
         if (reconciled.IsFailure)
@@ -246,24 +245,31 @@ public sealed partial class FederationOperationRunner(ISender sender, IFederatio
         var reread = await StepAsync(new GetFederationConnectionQuery(), cancellationToken);
         if (reread.IsFailure) return Result<FederationConnectionDetail>.Fail(reread.Error);
         var current = reread.Value.Connection;
-        return Result.Ok(new FederationConnectionDetail(current, AfterReconciliation(current, receipt, observed)));
+        var driftRecorded = reconciled.Value.Outcome == FederationResultKind.Drift;
+        return Result.Ok(new FederationConnectionDetail(current, AfterReconciliation(current, receipt, observed, driftRecorded)));
     }
 
     // Never attach an observation to a different revision, or reuse the match that triggered expiry.
     private static FederationProviderObservation AfterReconciliation(FederationConnectionView? current, FederationOperationReceipt? receipt,
-        string? observed)
+        string? observed, bool driftRecorded)
     {
         if (current is null) return FederationProviderObservation.NotRead;
         if (current.Pending is not null || receipt is null || receipt.ConnectionId != current.ConnectionId || receipt.Version != current.Version
             || receipt.Outcome is FederationResultKind.Superseded or FederationResultKind.Pending or FederationResultKind.Uncertain)
             return FederationProviderObservation.Unavailable;
-        return Compare(current, observed);
+        // ADR-0099: the owner sees newly recorded drift even if this load also corrected it.
+        if (driftRecorded && observed is not null) return FederationProviderObservation.Drift;
+        return CompareSavedConfiguration(current, observed);
     }
 
-    private static FederationProviderObservation Compare(FederationConnectionView view, string? observed)
+    private static FederationProviderObservation CompareSavedConfiguration(FederationConnectionView view, string? observed)
     {
         if (observed is null) return FederationProviderObservation.Unavailable;
-        return string.Equals(observed, view.DesiredDigest, StringComparison.Ordinal)
+        // A corrective disable targets the configuration the provider holds. Its
+        // desired digest can therefore differ from the one saved by the tenant.
+        var expected = FederationDigest.Desired(view.Alias, view.Protocol, view.ConfigurationDigest,
+            view.DisplayName, FederationMapping.ProviderEnabled(view.Status));
+        return string.Equals(observed, expected, StringComparison.Ordinal)
             ? FederationProviderObservation.Matches : FederationProviderObservation.Drift;
     }
 

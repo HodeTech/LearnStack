@@ -54,12 +54,10 @@ def owner_errors(root, name, status, methods):
         declared = methods.get(owner, set())
         if not declared:
             yield f'{name}: unknown xUnit test class {owner}'
-        if method and method != 'cs':
-            if method not in declared:
-                yield f'{name}: unknown xUnit test method {owner}.{method}'
-            else:
-                found = True
-        elif name in declared:
+        explicit = method and method != 'cs'
+        if explicit and method not in declared:
+            yield f'{name}: unknown xUnit test method {owner}.{method}'
+        elif (method if explicit else name) in declared:
             found = True
     files = FILE.findall(status)
     for path in files:
@@ -87,10 +85,14 @@ def references(root, catalogue, methods):
         for path in sorted((root / 'docs' / area).glob('*.md')):
             if path == root / CATALOGUE:
                 continue
-            for index, line in prose(path.read_text(encoding='utf-8')):
-                for name in RULE.findall(line):
-                    if not name.isupper() and name not in allowed:
-                        yield f'{path.relative_to(root)}:{index + 1}: unknown catalogue rule {name}'
+            yield from reference_errors(root, path, allowed)
+
+
+def reference_errors(root, path, allowed):
+    for index, line in prose(path.read_text(encoding='utf-8')):
+        for name in RULE.findall(line):
+            if not name.isupper() and name not in allowed:
+                yield f'{path.relative_to(root)}:{index + 1}: unknown catalogue rule {name}'
 
 
 def audit(root):

@@ -323,7 +323,12 @@ describe('shared explicit demo stack selection', () => {
     const root = temporary();
     mkdirSync(join(root, 'bin'));
     mkdirSync(join(root, 'scripts'));
-    for (const name of ['compose', 'development-realm-errors', 'development-backchannel'])
+    for (const name of [
+      'compose',
+      'local-tool',
+      'development-realm-errors',
+      'development-backchannel',
+    ])
       writeFileSync(
         join(root, `scripts/${name}.mjs`),
         readFileSync(new URL(`../../../../../scripts/${name}.mjs`, import.meta.url)),
@@ -653,6 +658,7 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
       'migrate',
       'compose',
       'demo-database',
+      'local-tool',
       'development-realm-errors',
       'development-backchannel',
     ])

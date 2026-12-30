@@ -270,6 +270,64 @@ describe('finite custom-field UI', () => {
     expect(document.getElementById(input.getAttribute('aria-describedby')!)).not.toBeNull();
   });
 
+  it.each([
+    ['en', enAdmin.custom_fields],
+    ['tr', trAdmin.custom_fields],
+  ] as const)('explains pasted numeric tabs in %s without changing the draft', (locale, copy) => {
+    const schema = envelopeSchema({ type: 'number', minimum: -32, maximum: 32 });
+    const props = {
+      schema: schema.properties.value,
+      labels: { en: 'Score', tr: 'Puan' },
+      locale,
+      defaultLocale: 'en',
+      copy,
+      prefix: '0',
+    };
+    const { container } = render(
+      <CustomFieldNativeForm
+        action="/api/account/custom-fields"
+        patch={{
+          set: [
+            {
+              conceptKey: 'score',
+              definitionId,
+              schemaVersion: 1,
+              consentEvidenceId: null,
+              envelope: { value: null },
+            },
+          ],
+          remove: [],
+        }}
+        schemata={[schema]}
+        complex={false}
+        copy={copy}
+      >
+        <FieldControls {...props} />
+      </CustomFieldNativeForm>,
+    );
+    const enhanced = container.querySelector('input')!;
+    const recovery = new DOMParser()
+      .parseFromString(renderStaticCustomFieldControls(props), 'text/html')
+      .querySelector('input')!;
+    for (const input of [enhanced, recovery]) {
+      input.value = '\t-1.25e+1';
+      expect(input.validity.patternMismatch).toBe(true);
+      expect(input.title).toBe(copy.answer_padding);
+      const hint = input.ownerDocument.getElementById(input.getAttribute('aria-describedby')!);
+      expect(hint?.textContent).toContain(copy.answer_padding);
+    }
+    // The enhanced handler also protects submitters that skip native validation.
+    expect(fireEvent.submit(enhanced.form!)).toBe(false);
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_padding);
+    expect(enhanced).toHaveValue('\t-1.25e+1');
+    expect(enhanced).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.input(enhanced, { target: { value: ' -1.25e+1 ' } });
+    expect(enhanced.checkValidity()).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const data = enhancedSubmission(enhanced.form!);
+    expect(JSON.parse(String(data.get('payload'))).set[0].envelope.value).toBe(-12.5);
+  });
+
   it('uses structural ordinal labels even when an earlier optional object property is absent', () => {
     const html = renderToStaticMarkup(
       <FieldAnswer
@@ -1163,9 +1221,16 @@ describe('finite custom-field UI', () => {
       </form>,
     );
     const form = container.querySelector('form')!;
-    for (const input of form.querySelectorAll<HTMLInputElement>('input[name^="answer_"]'))
-      input.value = '1e+' + '0'.repeat(125);
-    expect(form.querySelectorAll('[name^="answer_"]')).toHaveLength(100);
+    const numbers = form.querySelectorAll<HTMLInputElement>('input[name^="answer_"]');
+    expect(numbers).toHaveLength(100);
+    for (const input of numbers) input.value = '\t'.repeat(55) + '1';
+    const padded = new URLSearchParams(
+      [...new FormData(form)].map(([name, value]) => [name, String(value)]),
+    );
+    expect(padded.toString().length).toBeGreaterThan(AUTH_INPUT_LIMIT);
+    expect(form.checkValidity()).toBe(false);
+    for (const input of numbers) input.value = '1e+' + '0'.repeat(125);
+    expect(form.checkValidity()).toBe(true);
     const encoded = new URLSearchParams(
       [...new FormData(form)].map(([name, value]) => [name, String(value)]),
     );
@@ -2302,13 +2367,17 @@ describe('finite custom-field UI', () => {
     expect(JSON.parse(payload.value).notices).toBeNull();
   });
   it.each([
-    { structure: 'choice', action: 'delete' },
-    { structure: 'choice', action: 'add' },
-    { structure: 'list property', action: 'delete' },
-    { structure: 'list property', action: 'add' },
+    { structure: 'choice', action: 'delete', label: enAdmin.custom_fields.remove_choice + ' 1' },
+    { structure: 'choice', action: 'add', label: enAdmin.custom_fields.add_choice },
+    {
+      structure: 'list property',
+      action: 'delete',
+      label: enAdmin.custom_fields.remove_property + ' 1',
+    },
+    { structure: 'list property', action: 'add', label: enAdmin.custom_fields.add_property },
   ])(
     'protects a first $structure $action after hydration across other submissions and extension',
-    ({ structure, action }) => {
+    ({ structure, action, label }) => {
       const choices: CustomFieldDefinition = {
         ...authorTextDefinition('Root', true),
         schema: envelopeSchema({
@@ -2386,10 +2455,6 @@ describe('finite custom-field UI', () => {
       }
       expect(before).not.toBe('');
       expect(leave()).toBe(false);
-      const label =
-        action === 'delete'
-          ? enAdmin.custom_fields.remove_property + ' 1'
-          : enAdmin.custom_fields.add_property;
       fireEvent.click(screen.getByRole('button', { name: label }));
       const after = payload.value;
       expect(after).not.toBe(before);
@@ -2452,7 +2517,7 @@ describe('finite custom-field UI', () => {
     expect(first.checkValidity()).toBe(false);
     expect(payload.value).toBe('');
     fireEvent.click(
-      screen.getByRole('button', { name: enAdmin.custom_fields.remove_property + ' 1' }),
+      screen.getByRole('button', { name: enAdmin.custom_fields.remove_choice + ' 1' }),
     );
     const remaining = form.querySelector<HTMLTextAreaElement>('#definition-control-choice-0-en')!;
     expect(remaining).toBe(survivor);

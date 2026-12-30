@@ -6,6 +6,7 @@ import {
   normalizeCustomFieldEditorLines,
 } from '@learnstack/sdk';
 
+import { numericAnswerPattern } from './custom-field-answer';
 import type { AnswerIssue } from './custom-field-answer';
 import type { FieldControlsProps, FieldCopy } from './custom-field-controls';
 import {
@@ -79,7 +80,7 @@ function answerHint(node: Exclude<FieldSchema, { type: 'array' | 'object' }>, co
   if (node.type === 'boolean') return escape(copy.choose);
   if (node.type === 'string')
     return `${escape(copy.min)}: ${node.minLength} · ${escape(copy.max)}: ${node.maxLength}.${node.enum ? '' : ' ' + escape(copy.text_entry_hint)}`;
-  return `${escape(copy.min)}: ${node.minimum} · ${escape(copy.max)}: ${node.maximum}. ${escape(copy.numeric_hint)}`;
+  return `${escape(copy.min)}: ${node.minimum} · ${escape(copy.max)}: ${node.maximum}. ${escape(copy.numeric_hint)} ${escape(copy.answer_padding)}`;
 }
 
 /** Bounded native HTML for the same finite controls, without a React server renderer dependency. */
@@ -165,7 +166,7 @@ export function renderStaticCustomFieldControls(
     }
     const value =
       submitted?.['answer_' + name] ?? (typeof current === 'number' ? String(current) : '');
-    return `<input ${common} type="text" inputmode="decimal" maxlength="128" value="${escape(value)}">`;
+    return `<input ${common} type="text" inputmode="decimal" pattern="${escape(numericAnswerPattern)}" title="${escape(copy.answer_padding)}" maxlength="128" value="${escape(value)}">`;
   }
 
   function control(

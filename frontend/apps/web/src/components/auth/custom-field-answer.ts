@@ -8,6 +8,11 @@ import type { JsonValue } from '@learnstack/sdk/administration-server';
 import { fieldPropertyKeys } from './custom-field-schema';
 import type { FieldSchema } from './custom-field-schema';
 
+// A tab is three bytes (%09) when posted natively. With 100 numeric
+// controls even a valid, heavily padded number could exceed the body cap.
+// Spaces stay one byte. Preserve the complete signed/exponent lexeme.
+export const numericAnswerPattern = String.raw`[^\t]*`;
+
 export type AnswerMessage =
   | 'answer_missing'
   | 'answer_choice'
@@ -15,6 +20,7 @@ export type AnswerMessage =
   | 'answer_count'
   | 'answer_integer'
   | 'answer_number'
+  | 'answer_padding'
   | 'answer_size'
   | 'answer_invalid';
 
@@ -113,6 +119,7 @@ export function readAnswer(
     if (raw !== 'true' && raw !== 'false') throw new AnswerError(name, 'answer_choice');
     return raw === 'true';
   }
+  if (raw.includes('\t')) throw new AnswerError(name, 'answer_padding');
   return checkedNumber(
     raw,
     schema.type === 'integer',

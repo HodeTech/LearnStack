@@ -202,6 +202,10 @@ describe('ADR-0099 Studio federation page', () => {
     });
     expect(actions(document)).toContain('/api/studio/federation-resume');
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(2);
+    expect(document.body.textContent).toContain('We detected a sign-in configuration mismatch');
+    expect(render({ connection, provider: 'drift', values }, 'tr').body.textContent).toContain(
+      'Giriş ayarlarında uyumsuzluk saptandı',
+    );
     expect(render({ connection, provider: 'unavailable', values }).body.textContent).toContain(
       'could not be checked',
     );

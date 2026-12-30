@@ -75,6 +75,7 @@ function fixture() {
     'demo-observation',
     'public-runtime',
     'development-realm-owner',
+    'local-tool',
     'development-realm-errors',
     'development-backchannel',
     'development-env',

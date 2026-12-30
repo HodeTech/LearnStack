@@ -56,6 +56,11 @@ describe('route feedback', () => {
     rerender(<StudioError error={unsafe} />);
     expect(screen.getByRole('status')).toHaveTextContent(/browser-[a-f\d-]{36}/);
     expect(container.textContent).toContain(log.mock.calls.at(-1)?.[1]);
+    const getter = vi.fn(() => '1234567890');
+    const accessor = Object.defineProperty(new Error(), 'digest', { get: getter });
+    rerender(<StudioError error={accessor} />);
+    expect(getter).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(/browser-[a-f\d-]{36}/);
     expect(container.textContent).not.toContain('canary');
     expect(JSON.stringify(log.mock.calls)).not.toContain('canary');
     log.mockRestore();

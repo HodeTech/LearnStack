@@ -1209,11 +1209,12 @@ describe('entry and scope HTTP publication', () => {
     (cursor) => expect(() => bffCursor(cursor)).toThrow(),
   );
   it('bounds positive page limits and clamps valid large requests', () => {
-    expect(bffPageQuery(new URLSearchParams('limit=999'))).toEqual({
-      cursor: undefined,
-      limit: 100,
-    });
-    for (const limit of ['', '0', '-1', '01', '2147483648', '1e2'])
+    for (const limit of ['100', '999', '2147483648', '9'.repeat(512)])
+      expect(bffPageQuery(new URLSearchParams({ limit }))).toEqual({
+        cursor: undefined,
+        limit: 100,
+      });
+    for (const limit of ['', '0', '-1', '01', '2147483648x', '1e2', '100\n'])
       expect(() => bffPageQuery(new URLSearchParams({ limit }))).toThrow();
   });
 });

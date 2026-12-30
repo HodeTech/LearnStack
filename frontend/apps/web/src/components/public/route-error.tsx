@@ -27,7 +27,7 @@ function SupportReference({
   const [reference, setReference] = useState<string>();
   useEffect(() => {
     try {
-      const digest = error?.digest;
+      const digest: unknown = Object.getOwnPropertyDescriptor(error, 'digest')?.value;
       const id =
         typeof digest === 'string' && /^\d{1,10}$/.test(digest)
           ? 'web-' + digest

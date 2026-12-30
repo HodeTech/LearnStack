@@ -418,7 +418,7 @@ public sealed class FederationOperationRunnerTests
         var broker = harness.Provider.Find(alias)!;
         harness.Provider.Put(alias, broker with { State = broker.State with { DisplayName = "Tampered" } });
         var detail = await harness.Runner().ReadAsync(CancellationToken.None);
-        Assert.Equal(FederationProviderObservation.Matches, detail.Value!.Provider);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value!.Provider);
         Assert.Equal(FederationConnectionStatus.Draft, detail.Value.Connection!.Status);
         Assert.Contains("begin:ReconcileFederationConnectionCommand", harness.Log);
         // ADR-0099 § Provider writes: the corrective full-state write with the broker disabled follows the drift.
@@ -458,10 +458,19 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read", "begin:ReconcileFederationConnectionCommand", "provider:read",
             "provider:apply", "provider:read", "complete:Applied", "begin:GetFederationConnectionQuery"], harness.Log);
         AssertDisabledKeepingConfiguration(harness, held);
+        Assert.Equal("client-2", detail.Value.Connection.ClientId);
+        Assert.NotEqual(FederationDigest.Configuration(held.Configuration), detail.Value.Connection.ConfigurationDigest);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
         harness.Log.Clear();
         var again = await harness.Runner().ReadAsync(CancellationToken.None);
-        Assert.Equal(FederationProviderObservation.Matches, again.Value!.Provider);
+        Assert.Equal(FederationProviderObservation.Drift, again.Value!.Provider);
         Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read"], harness.Log);
+        // A successful resubmission brings the stored and provider configurations back into line.
+        var resubmitted = await harness.Runner().ConfigureAsync(OidcInput() with { ClientId = "client-2" },
+            harness.Connection.Version, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Applied, resubmitted.Value!.Receipt.Outcome);
+        var settled = await harness.Runner().ReadAsync(CancellationToken.None);
+        Assert.Equal(FederationProviderObservation.Matches, settled.Value!.Provider);
     }
 
     [Fact]
@@ -485,6 +494,7 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
         Assert.Null(detail.Value.Connection.Pending);
         AssertDisabledKeepingConfiguration(harness, held);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
     }
 
     [Fact]

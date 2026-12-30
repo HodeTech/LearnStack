@@ -33,6 +33,11 @@ def without_comments(source):
     return ''.join(chunks)
 
 
+def status_declaration(line):
+    declaration = re.sub(r'\*\*|__', '', line.strip())
+    return re.match(r'^(Proposed|Accepted|Superseded|Deprecated)(?=$|\s*(?:[—(]|$)|\s+(?:with|by)\b)', declaration)
+
+
 def parse_status(source: str):
     statuses = []
     sections = []
@@ -40,18 +45,15 @@ def parse_status(source: str):
     end = None
     visible = without_comments(source)
     for index, line in prose(visible):
-        if re.match(r'^ {0,3}#{1,2}\s+', line):
-            if inside:
-                end = index
-            inside = line.strip() == '## Status'
-            if inside:
-                sections.append(index)
+        if re.fullmatch(r' {0,3}## Status\s*', line):
+            inside = True
+            sections.append(index)
             continue
-        if not inside or line.lstrip().startswith('>'):
+        if inside and re.match(r'^ {0,3}#{1,2}\s+', line):
+            inside = False
+            end = index
             continue
-        declaration = re.sub(r'\*\*|__', '', line.strip())
-        match = re.match(r'^(Proposed|Accepted|Superseded|Deprecated)(?=$|\s*(?:[—(]|$)|\s+(?:with|by)\b)', declaration)
-        if match:
+        if inside and (match := status_declaration(line)):
             statuses.append((match[1], index))
     if len(sections) != 1 or len(statuses) != 1:
         raise ValueError('ADR needs exactly one lifecycle declaration in one Status section')

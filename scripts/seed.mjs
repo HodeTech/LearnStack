@@ -93,7 +93,7 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     });
     await waitCompose(selected, processes, signal);
     await run('dotnet', ['build', 'src/LearnStack.Tools.Seeder', '--configuration', 'Release', '--nologo', '--disable-build-servers'], {
-      cwd: backendRoot, env, label: 'Release Seeder build', timeout: 180000,
+      cwd: backendRoot, env: publicSeederEnvironment(), label: 'Release Seeder build', timeout: 180000,
     });
     const seedOutput = await run('dotnet', [seederDll], {
       cwd: backendRoot, env: developmentSeederRuntimeEnvironment(values), label: 'Application seed', timeout: 180000, capture: true,

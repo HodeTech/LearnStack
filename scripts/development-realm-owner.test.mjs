@@ -325,6 +325,54 @@ const retainKey = 'LEARNSTACK_RETAIN_IMPORTED_REALMS';
 const historic = { ...fullFile, KEYCLOAK_HUB_DEMO_PASSWORD: fullFile.KEYCLOAK_DEMO_PASSWORD };
 const selectedHistoric = selectedFile({ ...historic, [retainKey]: warmProject });
 
+test('direct Compose startup and seed agree on separate import credentials', async t => {
+  const root = await directory(t);
+  const file = join(root, '.env');
+  const launch = ['up', '-d'];
+  const env = { LEARNSTACK_COMPOSE_PROJECT: warmProject };
+  await writeFile(file, selectedFile(fullFile), { mode: 0o600 });
+  for (const mode of ['dev', 'e2e']) assert.doesNotThrow(() => composeSelection(mode, env, root, launch));
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    for (const name of Object.keys(fullFile).filter(name => name !== key && name !== 'KEYCLOAK_ADMIN')) {
+      const duplicate = selectedFile({ ...fullFile, [key]: "'" + fullFile[name] + "'" });
+      await writeFile(file, duplicate);
+      assert.throws(() => realmCredentials(duplicate, {}), refusal());
+      assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+      assert.throws(() => composeSelection('dev', env, root, ['--profile', 'gated', ...launch]), refusal());
+      assert.throws(() => composeSelection('e2e', env, root, launch), refusal());
+      assert.doesNotThrow(() => composeSelection('dev', env, root, ['--profile', '*', 'down']));
+    }
+  }
+  await writeFile(file, selectedFile({ ...historic, [retainKey]: warmProject,
+    KEYCLOAK_API_CLIENT_SECRET: historic.KEYCLOAK_DEMO_PASSWORD }));
+  assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+  const reference = '$KEYCLOAK_DEMO_PASSWORD';
+  for (const spelling of [reference, '"' + reference + '"']) {
+    await writeFile(file, selectedFile({ ...fullFile, KEYCLOAK_API_CLIENT_SECRET: spelling }));
+    assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+  }
+  await writeFile(file, selectedFile({ ...fullFile, KEYCLOAK_API_CLIENT_SECRET: "'" + reference + "'" }));
+  assert.doesNotThrow(() => composeSelection('dev', env, root, launch));
+});
+
+test('only the rendered Compose model doubles literal dollars in import credentials', () => {
+  const literal = 'synthetic$VALUE$$-check';
+  const serialized = 'synthetic$$VALUE$$$$-check';
+  const source = selectedFile({ ...fullFile, KEYCLOAK_DEMO_PASSWORD: "'" + literal + "'" });
+  const { values } = realmCredentials(source, {});
+  const f = target();
+  const environment = f.model.services.keycloak.environment;
+  const verify = () => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+  environment.KEYCLOAK_DEMO_PASSWORD = serialized;
+  f.inspected.Config.Env = Object.entries(environment).map(([name, value]) => name + '=' + value);
+  assert.throws(verify, refusal());
+  f.inspected.Config.Env = f.inspected.Config.Env.map(entry =>
+    entry.startsWith('KEYCLOAK_DEMO_PASSWORD=') ? 'KEYCLOAK_DEMO_PASSWORD=' + literal : entry);
+  assert.doesNotThrow(verify);
+  environment.KEYCLOAK_DEMO_PASSWORD = literal;
+  assert.throws(() => validateRealmModel(f.model, values), refusal());
+});
+
 test('shared historical demo credentials require an exact private opt-in and unique client secrets', () => {
   const legacy = selectedFile(historic);
   assert.throws(() => realmCredentials(legacy, { [retainKey]: warmProject }), refusal());

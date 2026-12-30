@@ -80,8 +80,13 @@ public sealed class DataExportTicket : Entity<DataExportTicketId>, IAggregateRoo
     public bool IsUsable(DateTimeOffset now) => ConsumedAt is null && now >= CreatedAt && now < ExpiresAt;
 
     /// <summary>Compares a presented ticket digest and session binding in fixed time.</summary>
-    public bool Matches(string digest, string sessionBindingDigest) =>
-        SameDigest(Digest, digest) & SameDigest(SessionBindingDigest, sessionBindingDigest);
+    public bool Matches(string digest, string sessionBindingDigest)
+    {
+        // Always perform both comparisons, including on a ticket mismatch.
+        var ticketMatches = SameDigest(Digest, digest);
+        var bindingMatches = SameDigest(SessionBindingDigest, sessionBindingDigest);
+        return ticketMatches && bindingMatches;
+    }
 
     /// <summary>Marks the download finished when its final chunk is served; a ticket is consumed once.</summary>
     public Result<None> Consume(DateTimeOffset at)

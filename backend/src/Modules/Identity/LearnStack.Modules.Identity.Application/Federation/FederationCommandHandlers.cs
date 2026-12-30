@@ -392,7 +392,10 @@ public static class FederationMapping
 {
     /// <summary>The provider is enabled exactly while a test window is open, the test has passed, or the connection is Active.</summary>
     internal static bool ProviderEnabled(FederationConnectionState state) =>
-        state is FederationConnectionState.TestOpen or FederationConnectionState.TestPassed or FederationConnectionState.Active;
+        state != FederationConnectionState.Deleted && ProviderEnabled(Map(state));
+
+    internal static bool ProviderEnabled(FederationConnectionStatus status) =>
+        status is FederationConnectionStatus.TestOpen or FederationConnectionStatus.TestPassed or FederationConnectionStatus.Active;
 
     public static FederationBrokerProtocol Map(FederationProtocol value) => value switch
     {

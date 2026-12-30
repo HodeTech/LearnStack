@@ -177,6 +177,7 @@ describe('observational CI demo source checkpoints', () => {
         'wait-compose',
         'compose',
         'development-realm-owner',
+        'local-tool',
         'development-realm-errors',
         'development-backchannel',
         'development-env',

@@ -83,9 +83,10 @@ export function bffCursor(value: string | null): string | undefined {
 export function bffPageQuery(fields: URLSearchParams) {
   const cursor = bffCursor(fields.get('cursor'));
   const raw = fields.get('limit');
-  if (raw !== null && (!/^[1-9][0-9]{0,9}$/.test(raw) || Number(raw) > 2147483647))
-    throw new BffInputError();
-  return Object.freeze({ cursor, limit: raw === null ? undefined : Math.min(Number(raw), 100) });
+  if (raw === null) return Object.freeze({ cursor, limit: undefined });
+  // AdministrationHttpInput validates the entire decimal and saturates at 100.
+  if (!/^[1-9]\d*$/.test(raw)) throw new BffInputError();
+  return Object.freeze({ cursor, limit: raw.length > 2 ? 100 : Number(raw) });
 }
 
 /** One grammar for public admission and native protected-page preparation. */

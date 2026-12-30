@@ -11,6 +11,7 @@ import type { CustomFieldTextMode } from '@learnstack/sdk';
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { numericAnswerPattern } from './custom-field-answer';
 import type { AnswerIssue } from './custom-field-answer';
 import type { FieldControlsProps, FieldCopy } from './custom-field-controls';
 import { authoredText, fieldPropertyKeys } from './custom-field-schema';
@@ -300,7 +301,8 @@ function ScalarHint({ node, copy }: Readonly<{ node: ScalarNode; copy: FieldCopy
     );
   return (
     <>
-      {copy.min}: {node.minimum} · {copy.max}: {node.maximum}. {copy.numeric_hint}
+      {copy.min}: {node.minimum} · {copy.max}: {node.maximum}. {copy.numeric_hint}{' '}
+      {copy.answer_padding}
     </>
   );
 }
@@ -354,6 +356,8 @@ function ScalarInput({
       {...common}
       type="text"
       inputMode="decimal"
+      pattern={numericAnswerPattern}
+      title={copy.answer_padding}
       defaultValue={posted ?? stored}
       maxLength={128}
     />

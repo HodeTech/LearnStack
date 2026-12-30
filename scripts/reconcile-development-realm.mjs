@@ -46,7 +46,7 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
     }));
     const desired = JSON.parse(await readFile(join(repositoryRoot, 'infra/keycloak/realms/learnstack.json'), 'utf8'));
     result = await reconcileRealm({ ...target, adminUsername: values.KEYCLOAK_ADMIN,
-      demoPassword: model.services.keycloak.environment.KEYCLOAK_DEMO_PASSWORD,
+      demoPassword: values.KEYCLOAK_DEMO_PASSWORD,
       adminPassword: values.KEYCLOAK_ADMIN_PASSWORD, webSecret: values.KEYCLOAK_WEB_CLIENT_SECRET, eventReaderSecret, federationSecret, accountRemovalSecret,
       manifest, desired, backchannel, signal: active,
       afterVerified: !seedIdentityFoundation ? undefined : async witness => {

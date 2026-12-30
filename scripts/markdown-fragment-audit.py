@@ -36,17 +36,22 @@ def slug(text):
     return re.sub(r'[^\w\- ]', '', text).replace(' ', '-')
 
 
+def content_lines(text, markdown=True):
+    """Skip fenced examples and break the paragraph on either boundary."""
+    fenced = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if markdown and FENCE.match(line):
+            fenced = not fenced
+            yield number, ''
+        elif not fenced:
+            yield number, line
+
+
 def anchors(text):
     """Every fragment a GitHub rendering of this Markdown answers, duplicates numbered."""
-    seen, found, fence = {}, set(), False
+    seen, found = {}, set()
     paragraph = []
-    for line in text.splitlines():
-        if FENCE.match(line):
-            fence = not fence
-            paragraph.clear()
-            continue
-        if fence:
-            continue
+    for _, line in content_lines(text):
         heading = HEADING.match(line)
         underline = SETEXT.fullmatch(line)
         if heading or (underline and paragraph):
@@ -65,13 +70,7 @@ def anchors(text):
 def links(path, text, whole_tree=False):
     """(line number, target) for each relevant link; fences and code spans are samples."""
     markdown = path.suffix == '.md'
-    fence = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if markdown and FENCE.match(line):
-            fence = not fence
-            continue
-        if fence:
-            continue
+    for number, line in content_lines(text, markdown):
         if markdown:
             line = CODE_SPAN.sub('', line)
         for match in LINK.finditer(line):
@@ -97,6 +96,39 @@ def resolve(root, source, path):
     return None
 
 
+def private_references(relative, text):
+    for number, line in enumerate(text.splitlines(), 1):
+        if relative == 'docs/standards/13-documentation.md':
+            for example in ('...', 'foo.md'):
+                line = line.replace(f'`docs/analysis/{example}`', '')
+        if PRIVATE_USE.search(line) or re.search(r'docs/analysis/[\w.]', line):
+            yield f'{relative}:{number}: private reference'
+
+
+def check_links(root, source, text, whole_tree, cache, problems):
+    checked = 0
+    for number, target in links(source, text, whole_tree):
+        location = f'{source.relative_to(root)}:{number}'
+        path, separator, fragment = target.partition('#')
+        destination = resolve(root, source, path)
+        if destination is None:
+            if whole_tree and source.suffix == '.md':
+                problems.append(f'{location}: missing link target {path}')
+            continue
+        if whole_tree and destination.is_relative_to(root / 'docs' / 'analysis'):
+            problems.append(f'{location}: private reference')
+            continue
+        # Partial fixture trees and non-Markdown destinations have no heading census.
+        if not separator or destination.suffix != '.md' or not destination.is_file():
+            continue
+        if destination not in cache:
+            cache[destination] = anchors(destination.read_text(encoding='utf-8', errors='replace'))
+        checked += 1
+        if unquote(fragment) not in cache[destination]:
+            problems.append(f'{location}: #{fragment} is not an anchor of {destination.relative_to(root)}')
+    return checked
+
+
 def audit(root, files, *, whole_tree=False):
     root = root.resolve()
     cache, problems, checked = {}, [], 0
@@ -109,32 +141,9 @@ def audit(root, files, *, whole_tree=False):
             continue
         text = source.read_text(encoding='utf-8', errors='replace')
         if whole_tree:
-            for number, line in enumerate(text.splitlines(), 1):
-                if relative == 'docs/standards/13-documentation.md':
-                    for example in ('...', 'foo.md'):
-                        line = line.replace(f'`docs/analysis/{example}`', '')
-                if PRIVATE_USE.search(line) or re.search(r'docs/analysis/[\w.]', line):
-                    problems.append(f'{relative}:{number}: private reference')
-        for number, target in links(source, text, whole_tree):
-            path, separator, fragment = target.partition('#')
-            destination = resolve(root, source, path)
-            if whole_tree and destination and destination.is_relative_to(root / 'docs' / 'analysis'):
-                problem = f'{relative}:{number}: private reference'
-                if problem not in problems:
-                    problems.append(problem)
-                continue
-            if whole_tree and source.suffix == '.md' and destination is None:
-                problems.append(f'{relative}:{number}: missing link target {path}')
-            # Partial fixture trees and non-Markdown destinations have no heading census.
-            if not separator or destination is None or destination.suffix != '.md':
-                continue
-            if destination not in cache:
-                cache[destination] = anchors(destination.read_text(encoding='utf-8', errors='replace'))
-            checked += 1
-            if unquote(fragment) not in cache[destination]:
-                problems.append(f'{relative}:{number}: #{fragment} is not an anchor of '
-                                f'{destination.relative_to(root)}')
-    return problems, checked
+            problems.extend(private_references(relative, text))
+        checked += check_links(root, source, text, whole_tree, cache, problems)
+    return list(dict.fromkeys(problems)), checked
 
 
 def tracked(root):

@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { readComposeEnvironmentFile, retainedRealmProject } from './compose.mjs';
+import { exactAssignment, readComposeEnvironmentFile, realmImportKeys as importKeys, realmImportProject } from './compose.mjs';
 import { validAccountRemovalSecret } from './demo-database.mjs';
 import { refuse } from './development-realm-errors.mjs';
 
@@ -14,18 +14,8 @@ const containerKeys = {
   KEYCLOAK_WEB_CLIENT_SECRET: 'KEYCLOAK_WEB_CLIENT_SECRET',
 };
 const privateKeys = Object.keys(containerKeys);
-const importKeys = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET'];
 const machineKeys = ['KEYCLOAK_FEDERATION_ADMIN_SECRET', 'KEYCLOAK_ACCOUNT_REMOVAL_SECRET'];
 const serviceKeys = [...privateKeys, ...importKeys, ...machineKeys];
-
-// parseEnv trims fields, interprets comments and collapses duplicates. Require
-// the exact line the paired launcher will consume, including any outer quotes.
-function exactAssignment(source, key, value) {
-  const lines = [...source.matchAll(new RegExp(String.raw`^[ \t]*(?:export[ \t]+)?${key}[ \t]*[=:].*$`, 'gm'))];
-  if (value === undefined) return lines.length === 0;
-  return lines.length === 1 && [value, "'" + value + "'", '"' + value + '"']
-    .some(raw => lines[0][0] === key + '=' + raw);
-}
 
 function checkApiCounterpart(source, values, key, expected, ambient) {
   if (!exactAssignment(source, key, values[key])
@@ -69,16 +59,7 @@ export function realmEnvironment(source, ambient = process.env) {
       refuse('preflight', key === 'KEYCLOAK_WEB_CLIENT_SECRET' ? 'missing_web_secret' : 'configuration');
     if (ambient[key] !== undefined && ambient[key] !== values[key]) refuse('preflight', 'configuration');
   }
-  // The retained overlay disables imports. Only the two existing demo
-  // credentials may coincide, and neither can double as a machine secret.
-  const retained = retainedRealmProject(source, values);
-  const passwords = selectedKeys.filter(key => key !== 'KEYCLOAK_ADMIN'
-    && !(retained && key === 'KEYCLOAK_HUB_DEMO_PASSWORD')).map(key => values[key]);
-  if (new Set(passwords).size !== passwords.length || importKeys.some(key => values[key] !== undefined
-      && (values[key].length < 12 || values[key].includes('${') || Buffer.byteLength(values[key]) > 256
-        || [values.IdentityEvents__ClientSecret, values.KEYCLOAK_FEDERATION_ADMIN_SECRET,
-          values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET].includes(values[key]))))
-    refuse('preflight', 'configuration');
+  realmImportProject(source, values);
   return Object.freeze(Object.fromEntries(selectedKeys.map((key) => [key, values[key]])));
 }
 
@@ -151,8 +132,6 @@ export function realmCredentials(source, ambient = process.env, webSource = '') 
   values.KEYCLOAK_FEDERATION_ADMIN_SECRET = federationSecret;
   values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET = accountRemovalSecret;
   if (importKeys.some(key => !values[key])) refuse('preflight', 'configuration');
-  // realmEnvironment compares the imports with every other credential.
-  // The three machine readers also check each other and the bootstrap pair.
   return Object.freeze({ values: Object.freeze(values), eventReaderSecret, federationSecret, accountRemovalSecret });
 }
 
@@ -226,7 +205,10 @@ export function validateRealmModel(model, values) {
   const environment = model?.services?.keycloak?.environment;
   for (const name of serviceKeys) {
     const key = containerKeys[name] ?? name;
-    if (!values[name] || environment?.[key] !== values[name] || (key !== name && environment[name] !== undefined))
+    // Compose serializes literal dollars doubled for re-interpolation in
+    // config JSON. The running container below must still match exactly.
+    const serialized = values[name]?.replaceAll('$', () => '$$');
+    if (!serialized || environment?.[key] !== serialized || (key !== name && environment[name] !== undefined))
       refuse('preflight', 'configuration');
   }
 }

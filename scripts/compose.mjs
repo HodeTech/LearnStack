@@ -115,8 +115,22 @@ function readBoundedSource(descriptor, maximumBytes) {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size));
 }
 
+// parseEnv trims fields, interprets comments and collapses duplicates. Require
+// the exact line the paired launcher will consume, including any outer quotes.
+export function exactAssignment(source, key, value, composing = false) {
+  const lines = [...source.matchAll(new RegExp(String.raw`^[ \t]*(?:export[ \t]+)?${key}[ \t]*[=:].*$`, 'gm'))];
+  if (value === undefined) return lines.length === 0;
+  if (lines.length !== 1) return false;
+  const line = lines[0][0];
+  if (line === key + "='" + value + "'") return true;
+  // Compose interpolates unquoted and double-quoted values. The compared
+  // credential must be the one the provider sees, even on direct make dev.
+  if (composing && key.startsWith('KEYCLOAK_') && /\$[A-Za-z_{$]/.test(value)) return false;
+  return line === key + '=' + value || line === key + '="' + value + '"';
+}
+
 /** Only a selected private file can opt an existing project out of realm import. */
-export function retainedRealmProject(source, values = parseEnv(source)) {
+function retainedRealmProject(source, values) {
   const project = values.LEARNSTACK_RETAIN_IMPORTED_REALMS;
   const shared = Boolean(values.KEYCLOAK_DEMO_PASSWORD)
     && values.KEYCLOAK_DEMO_PASSWORD === values.KEYCLOAK_HUB_DEMO_PASSWORD;
@@ -128,9 +142,37 @@ export function retainedRealmProject(source, values = parseEnv(source)) {
   return project;
 }
 
+export const realmImportKeys = Object.freeze([
+  'KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET',
+]);
+const realmSecrets = [
+  ...realmImportKeys, 'KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET',
+  'KEYCLOAK_FEDERATION_ADMIN_SECRET', 'KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'IdentityEvents__ClientSecret',
+];
+
+/** Seed and direct Compose startup must agree before the first import.
+ * Compose still reports missing required settings. Lifecycle commands
+ * use placeholders and never enter this path. */
+export function realmImportProject(source, values = parseEnv(source)) {
+  const retained = retainedRealmProject(source, values);
+  const composing = realmImportKeys.some(key => values[key] !== undefined);
+  const seen = new Set();
+  for (const key of realmSecrets) {
+    const value = values[key];
+    if (!exactAssignment(source, key, value, composing)) refuse('preflight', 'configuration');
+    if (!value) continue;
+    if (realmImportKeys.includes(key) && (value.length < 12 || value.includes('${') || Buffer.byteLength(value) > 256))
+      refuse('preflight', 'configuration');
+    if (retained && key === 'KEYCLOAK_HUB_DEMO_PASSWORD') continue;
+    if (seen.has(value)) refuse('preflight', 'configuration');
+    seen.add(value);
+  }
+  return retained;
+}
+
 function selectedFiles(mode, project, root, source, lifecycle) {
   const files = [resolve(root, 'infra/compose/dev.yml')];
-  const retained = lifecycle ? undefined : retainedRealmProject(source);
+  const retained = lifecycle ? undefined : realmImportProject(source);
   if (retained !== undefined) {
     if (mode !== 'dev' || project !== retained) refuse('preflight', 'configuration');
     files.push(resolve(root, 'infra/compose/retained-realms.yml'));

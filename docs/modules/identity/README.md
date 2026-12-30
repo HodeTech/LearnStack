@@ -741,10 +741,14 @@ write, which the runner applies and completes before returning. That write keeps
 configuration the provider holds and changes only the enabled flag
 ([ADR-0099 Amendment 4](../../decisions/0099-confined-tenant-federation.md#amendment-4--corrective-disable-writes-and-gated-rotate-and-activate-2026-11-14)).
 The detail response compares the latest definitive provider read with the
-desired digest of the settled connection version. A refused write preserves
-the last observed mismatch. A verified correction reports `Matches`, while an
-unknown outcome or a superseding version reports `Unavailable`. This comparison
-uses the existing readbacks within the operation budget.
+tenant's saved configuration, display name and expected enabled state.
+When a load records new drift, the owner sees `Drift` even if that load also
+corrects it. The next load reports `Matches` if the provider agrees. Disabling
+a broker that still holds a different configuration leaves `Drift` visible
+until the configurations agree. A refused correction preserves the last
+observed mismatch. An unknown outcome or a superseding version reports
+`Unavailable`. This comparison uses the existing readbacks within the
+operation budget.
 Every read selects the live connection through `FederationConnectionReads.Live`, so a
 `Deleted` tombstone is never returned. Configure, Rotate secret, test start and
 Activate require the protocol's entitlement (`identity.sso.oidc` or
