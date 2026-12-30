@@ -13,8 +13,9 @@ not acceptance of implementation choices. Navigate by the generated index below.
 
 **Index**
 
-- [P04-0 — Entry preparation](#p04-0--entry-preparation) — 173 lines
+- [P04-0 — Entry preparation](#p04-0--entry-preparation) — 205 lines
   - [Entry preparation (2026-12-03)](#entry-preparation-2026-12-03) — 171 lines
+  - [Phase 03 exit baseline (2026-12-12)](#phase-03-exit-baseline-2026-12-12) — 32 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -190,3 +191,35 @@ may preempt its own gate.
 
 **Preparation versus delivery.** The plan is ready for that decision pass. No CMS,
 media, search or renderer behaviour exists; this entry claims none of it passed.
+
+### Phase 03 exit baseline (2026-12-12)
+
+The [Phase 03 closeout](phase-03-delivery-log.md#p03-11-merge-and-phase-closeout-2026-12-12)
+establishes `a4fdb97f` on `main`, identical in content to `c628af49` on
+`development`. The local Hub baseline remains `dd243a0`. Compared with
+[entry preparation](#entry-preparation-2026-12-03) at `437975d2`:
+
+- **G1–G14 and G23.** Customization, Education, Content and Media source
+  trees are unchanged. Content and Media still contain assembly markers.
+  The renderer sets remain twelve primitives, nine declared composites and
+  four registered web composites. Membership remains the only custom-field
+  target and the Version1 Editor grant set is empty.
+- **Correction to the grant count.** At both revisions
+  [`AdministrationGrantResponse`](../../backend/openapi/v1.json) has ten
+  `oneOf` branches for eight distinct keys. Membership administration and
+  membership profile writing each have tenant and organization variants.
+  The earlier count described keys as branches. [Phase 03 G20](phase-03-identity-admin.md#the-decision-register)
+  stays open at its original owner across CMS and marketplace.
+- **G15–G22.** No storage, image, video, search or Hub sync port has landed.
+  Identity still composes the job definitions and the recurrence registry
+  defaults to empty. The export artifact storage decision remains due at
+  P04-6. New person-referencing stores must join the existing rights workflow
+  before their first writer. The pilot has its own public discovery scope.
+- **G24–G26.** The API request limit remains 1 MiB. The native input limit
+  remains 16 KiB. Only the two [export batch operations](../decisions/0110-bounded-export-download-and-retained-continuation.md#download-contract)
+  may exceed the 256 KiB response cap. CMS screens and uploads need their own
+  decisions. The ordinary
+  CI shard ceiling remains twelve.
+
+This check accepts no CMS gate. Recheck the relevant source and dependencies
+at the [P04-1 decision pass](phase-04-cms-media-pages.md#entry-and-activation-boundaries).

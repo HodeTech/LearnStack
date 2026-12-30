@@ -405,10 +405,6 @@ For `SelfHostedAirGapped`, LearnStack delivers the signed `.lic` file out-of-ban
 8. `SignedLicenseKeyEntitlementProvider` re-reads the file, verifies signature, populates
    cache.
 
-Same pattern as Nexora's license hot-reload
-(`Nexora/docs/decisions/0030-license-hot-reload-mechanism.md`,
-`Nexora/docs/operations/license-and-helm-upgrade.md`).
-
 ## 7. Revocation
 
 The revocation list is a **signed static artefact at a fixed URL**, not an internal-API
@@ -523,7 +519,7 @@ and each implementation ships against a written trigger.
 |-------|-------------|---------|
 | [02a Packet 6](../roadmap/phase-02a-kernel-tenancy.md) | `platform_entitlement_cache` table; `DeploymentMode` config enum | One-way door — the durable projection's schema and ownership |
 | [02a Packet 9](../roadmap/phase-02a-kernel-tenancy.md) | The socket [ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md) scopes: `IEntitlementProvider` + `EntitlementProjection` + `NullEntitlementProvider` (every feature `true`, every limit `-1`) as the **only** implementation, registered in **every** deployment mode; `IFeatureFlags` composing over the port, with its L1 cache; `FeatureKey` / `LimitKey` / `KillswitchKey` and the three typed catalogs — each feature key's `FeatureDescriptor` carrying its `Source`, default, `DegradedPosture` and killswitch reference or none, each limit key's `LimitDescriptor` its floor and its `LimitEnforcement` (`Soft` \| `Hard`), and each killswitch its default; the `AlterColumn` relaxing `valid_until` to `NULL`; `platform_killswitches` and the killswitch overlay, read-only until Phase 03 ships the toggle | — |
-| [02c](../roadmap/phase-02c-hub-foundation.md) | `HubEntitlementProvider` with the four-layer read path above; `entitlement-v1.schema.json` in both repositories; Hub-side `Entitlement` recompute on subscription change; the limit **enforcement** path — the refusal and the `usage.alert.soft_limit_reached` signal — alongside `IUsageReporter`, which is the first place a soft limit has to report to; the `SignedLicenseKeyEntitlementProvider` **skeleton**, arriving as a coordinated pull request from the Hub repository's `P02c-6` ([ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md)) | A tenant must be billed or plan-gated |
+| [02c](../roadmap/phase-02c-hub-foundation.md) | `HubEntitlementProvider` with the four-layer read path above; `entitlement-v1.schema.json` in both repositories; Hub-side `Entitlement` recompute on subscription change; [soft-limit reporting](../roadmap/phase-02c-hub-foundation.md#limit-enforcement) through `IUsageReporter` (each consumer implements its hard gate); the `SignedLicenseKeyEntitlementProvider` **skeleton**, arriving as a coordinated pull request from the Hub repository's `P02c-6` ([ADR-0045 § 6](../decisions/0045-entitlement-and-feature-flag-socket.md)) | A tenant must be billed or plan-gated |
 | [09b](../roadmap/phase-09b-hub-billing.md) | License-key issuance UI in the Hub operator portal | Commercial billing needed |
 | [11](../roadmap/phase-11-production-hardening.md) | `SignedLicenseKeyEntitlementProvider` hardened into `SelfHostedAirGapped`'s registered implementation; revocation-list signing + distribution; phone-home retry / backoff tuning; grace-period integration tests; SIGHUP hot-reload; key-rotation procedure | A Self-Hosted contract is signed |
 
@@ -543,9 +539,9 @@ schedule.
 
 ## 12. Operational runbook (Phase 11)
 
-- `docs/operations/license-key-management.md` — covers key generation, rotation, signing,
+- `docs/runbooks/license-key-management.md` — covers key generation, rotation, signing,
   delivery, revocation.
-- `docs/operations/phone-home-troubleshooting.md` — diagnostics for tenants that stop
+- `docs/runbooks/phone-home-troubleshooting.md` — diagnostics for tenants that stop
   phoning home (grace period banner, support actions).
 
 ## References
@@ -568,6 +564,3 @@ schedule.
 - [21-feature-flags.md](21-feature-flags.md) — the `FeatureKeys` / `LimitKeys` registries.
 - [25-deployment-models.md](25-deployment-models.md) — three-mode topology.
 - [24-learnstack-hub.md](24-learnstack-hub.md) — Hub architecture.
-- Nexora reference: `Nexora/docs/decisions/0030-license-hot-reload-mechanism.md`,
-  `Nexora/docs/operations/license-and-helm-upgrade.md`,
-  `Nexora/docs/decisions/0023-nmp-billing-model.md`.

@@ -163,7 +163,7 @@ internal sealed class AdministrationDocumentTransformer : IOpenApiDocumentTransf
             ("429", "rate_limited by the existing visitor/subject admission."),
             ("500", "internal_error without provider, query, identity or submitted-value diagnostics."),
             ("503", "dependency_unavailable or audit_unavailable; no successful payload is disclosed on unconfirmed storage, cleanup or MUST audit."),
-        ], methods);
+        ], methods, requireServiceRetry: false);
         if (contract.Body is not null) operation.Responses["409"] = Problem(document,
             "concurrency_conflict for a valid stale version; business_rule_violation for refused lifecycle/last-admin/last-organization rules; request_in_progress, idempotency_key_reuse or idempotency_outcome_unavailable for retained-key state.");
         if (contract.InvitationEntry)
@@ -171,7 +171,6 @@ internal sealed class AdministrationDocumentTransformer : IOpenApiDocumentTransf
             operation.Responses["409"] = Problem(document, "concurrency_conflict for changed Pending generation/version/effect classification, a Suspended exact membership, or a lost acceptance race. Explicit original-result recovery is separate.");
             operation.Responses["413"] = Problem(document, "payload_too_large; entry body maximum is 8 KiB.");
         }
-        if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers!.Remove("Retry-After");
         if (operation.Responses.TryGetValue(status, out var success) && success is OpenApiResponse response)
         {
             response.Headers ??= new Dictionary<string, IOpenApiHeader>();
@@ -296,8 +295,8 @@ internal sealed class AdministrationDocumentTransformer : IOpenApiDocumentTransf
         {
             Name = "limit",
             In = ParameterLocation.Query,
-            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1", Maximum = "2147483647", Default = JsonValue.Create(20) },
-            Description = "Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse."
+            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "1", Default = JsonValue.Create(20) },
+            Description = "Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse."
         });
     }
 

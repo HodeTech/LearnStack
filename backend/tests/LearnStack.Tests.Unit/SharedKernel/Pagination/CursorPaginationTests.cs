@@ -22,7 +22,7 @@ public sealed class CursorPaginationTests
         // Kernel-level programmer-error guard. The API-layer validation
         // turns malformed user input into validation_failed BEFORE the
         // kernel sees the request.
-        var act = () => new CursorPagination(Limit: limit);
+        var act = () => new CursorPagination(limit: limit);
 
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
@@ -34,7 +34,7 @@ public sealed class CursorPaginationTests
         // CursorPagination instance is guaranteed to have Limit in
         // [1, MaxLimit] without callers having to remember a separate
         // normalisation step (the previous Normalised() method).
-        var request = new CursorPagination(Limit: 500);
+        var request = new CursorPagination(limit: 500);
 
         request.Limit.Should().Be(CursorPagination.MaxLimit);
     }
@@ -43,7 +43,7 @@ public sealed class CursorPaginationTests
     public void Ctor_LimitEqualMax_IsAccepted()
     {
         // Off-by-one boundary: MaxLimit itself is legal, not above.
-        var request = new CursorPagination(Limit: CursorPagination.MaxLimit);
+        var request = new CursorPagination(limit: CursorPagination.MaxLimit);
 
         request.Limit.Should().Be(CursorPagination.MaxLimit);
     }
@@ -51,7 +51,7 @@ public sealed class CursorPaginationTests
     [Fact]
     public void Ctor_LimitOne_IsAccepted()
     {
-        var request = new CursorPagination(Limit: 1);
+        var request = new CursorPagination(limit: 1);
 
         request.Limit.Should().Be(1);
     }
@@ -59,7 +59,7 @@ public sealed class CursorPaginationTests
     [Fact]
     public void Ctor_CarriesCursor()
     {
-        var request = new CursorPagination(Cursor: "abc", Limit: 50);
+        var request = new CursorPagination(cursor: "abc", limit: 50);
 
         request.Cursor.Should().Be("abc");
         request.Limit.Should().Be(50);
@@ -93,7 +93,7 @@ public sealed class CursorPaginationTests
     [Fact]
     public void WithExpression_ZeroLimit_Throws()
     {
-        var request = new CursorPagination(Limit: 50);
+        var request = new CursorPagination(limit: 50);
 
         var act = () => request with { Limit = 0 };
 

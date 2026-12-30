@@ -194,6 +194,13 @@ and Vitest settings are not guaranteed return-time limits; canonical
 [Testing 06](../standards/06-testing.md#frontend-guarded-execution) records their
 semantics. This body remains historical; acceptance proves no hosted fit.
 
+### Amendment 2 — Ownership matrix deadlines (2026-12-30)
+
+[ADR-0114](0114-web-test-and-ownership-matrix-deadlines.md) replaces the two 180-second matrix timers with
+240 seconds each, the 210-second subprocess threshold with 270 seconds and
+the three 220-second case thresholds with 280 seconds each. The independent
+120-second runtime event limit and sequential registration remain.
+
 ## References
 
 - [ADR-0082](0082-current-source-ci-execution-windows.md),

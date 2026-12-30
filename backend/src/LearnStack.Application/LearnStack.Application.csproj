@@ -6,9 +6,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LearnStack.SharedKernel\LearnStack.SharedKernel.csproj" />
-    <ProjectReference Include="..\LearnStack.Domain\LearnStack.Domain.csproj" />
-    <ProjectReference Include="..\LearnStack.Application.Contracts\LearnStack.Application.Contracts.csproj" />
-
   </ItemGroup>
 
   <ItemGroup>

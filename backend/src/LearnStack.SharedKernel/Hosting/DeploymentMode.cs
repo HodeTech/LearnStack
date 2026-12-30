@@ -16,7 +16,9 @@ namespace LearnStack.SharedKernel.Hosting;
 /// </remarks>
 public enum DeploymentMode
 {
-    Development,
+    // Zero is deliberately unnamed. A missing setting cannot silently choose
+    // Development, and the configuration vocabulary remains the five names.
+    Development = 1,
     SaaS,
     Dedicated,
     SelfHostedOnline,

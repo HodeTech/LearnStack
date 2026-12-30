@@ -2,7 +2,10 @@
 
 **Status:** Active
 
-These are the beliefs that every other standard descends from. When a standard and a principle disagree, the principle wins and the standard gets fixed.
+This is the root of the standards. It has no derivation header under
+[Anchored Standards](13-documentation.md#anchored-standards). When a derived
+standard conflicts with a principle, the principle wins. Follow the
+[decision precedence rules](README.md#reading-a-rule) when an ADR applies.
 
 ## 1. The Core Stays Generic
 
@@ -118,9 +121,9 @@ foundation. One question separates the two
 - **No → additive. Ship the port now, the adapter on a named trigger.** A Dapr adapter
   touches three classes at the composition root today and will touch three classes in
   six months. So will Kafka, APISIX, Vault, the Hub client, signed licence keys,
-  custom-domain TLS automation, and `audit_log` partitioning. Each ships as an interface
-  in `LearnStack.SharedKernel` with a working default implementation behind it; the
-  vendor adapter arrives when its trigger fires.
+  custom-domain TLS automation, and `audit_log` partitioning. Use the
+  [gated set](../decisions/0035-demand-gated-infrastructure.md#the-gated-set)
+  for each boundary and its explicit exceptions.
 
 **Why this principle exists.** The Day-1 foundation doctrine, stated on its own, swept
 additive port-isolated choices into the same bucket as genuinely irreversible schema and
@@ -129,10 +132,9 @@ backend could call one of, and a first user-visible artefact sitting behind work
 can see. The doctrine is right; it needed a discriminator.
 
 A demand-gated building block is **not** "deferred". It qualifies only when four things
-are written down: the port, a working default implementation, an owning phase, and the
-trigger condition that promotes the adapter. Three of four is a gap with better
-paperwork. The current gated set and its triggers live in
-[ADR-0035](../decisions/0035-demand-gated-infrastructure.md); the day-to-day rules live
+are written down. Record the port, a working default implementation, an owning
+phase and the trigger condition, subject only to the exceptions recorded in
+[ADR-0035](../decisions/0035-demand-gated-infrastructure.md). The day-to-day rules live
 in [20-infrastructure-stack.md](20-infrastructure-stack.md).
 
 ## 17. A Hypothetical Customer Cannot Decide a Technical Question

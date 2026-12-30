@@ -118,7 +118,7 @@ public sealed partial class AuthenticationAuthorityTests
             node.Expression.ToString() == "TenantContextFactory.CreateForOwnDataRequestScope").ToArray();
         return calls.Length == 1 && calls[0].Ancestors().OfType<MethodDeclarationSyntax>().Single().Identifier.ValueText == "InvokeAsync"
             && SyntaxFactory.AreEquivalent(calls[0], SyntaxFactory.ParseExpression(
-                "TenantContextFactory.CreateForOwnDataRequestScope(classification.TenantId!.Value, classification.OrganizationId, dataRequestIdentity.ActorUserId, source.Selected, Activity.Current?.Id ?? context.TraceIdentifier)"));
+                "TenantContextFactory.CreateForOwnDataRequestScope(classification.TenantId!.Value, classification.OrganizationId, dataRequestIdentity.ActorUserId, source.Selected, CorrelationHeaderMiddleware.Resolve(context))"));
     }
 
     [Fact]

@@ -30,7 +30,7 @@ internal static class InvitationEmailComposition
             || policy.Timeout.TotalSeconds is <= 0 or > 60 || !double.IsFinite(policy.Timeout.TotalSeconds)
             || !policy.CircuitBreaker.Enabled || policy.Bulkhead is not { MaxConcurrency: >= 1 and <= 4, QueueLength: 0 })
             throw new InvalidOperationException("Invitation email requires finite resilience without send retries.");
-        services.AddProviderResilience<IEmailProvider>(policyConfiguration, "email");
+        services.AddProviderResilience<IEmailProvider>(policy, "email");
         var connectionString = configuration.GetConnectionString("Default");
         services.TryAddSingleton(_ => new InvitationSmtpProviderDataSource(connectionString
             ?? throw new InvalidOperationException("Invitation SMTP provider database is not configured.")));

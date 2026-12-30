@@ -93,7 +93,9 @@ public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantCo
 
     /// <summary>
     /// How many of the newest rows carrying a causal-actor or affected-user key the metadata count examines in each
-    /// branch of the reach (the group's organization, the tenant-level rows). Those references cannot be index-served
+    /// branch visible to the ordinary retained-count transaction (the group's organization and/or tenant-level
+    /// rows). ADR-0109 grants whole-tenant self export only to the witnessed export reader. That grant never
+    /// authorizes a metadata scan of another organization. These references cannot be index-served
     /// under the row policy (the JSON operators are not leakproof, so PostgreSQL evaluates them only after the
     /// policy), so the read is bounded by rows, which the index seeks per branch, and <c>audit_metadata_reference</c>
     /// is exact up to this many such rows per branch and a lower bound beyond it.
@@ -292,7 +294,8 @@ public sealed partial class AuditUserDataParticipant(IUnitOfWork unit, ITenantCo
         ];
     }
 
-    /// <summary>Completeness is relative to this declared reach (ADR-0109).</summary>
+    /// <summary>Export completeness is relative to this declared reach (ADR-0109).
+    /// Retained counts use the ordinary group connection.</summary>
     public static string ReachOf(UserDataSubject subject)
     {
         ArgumentNullException.ThrowIfNull(subject);

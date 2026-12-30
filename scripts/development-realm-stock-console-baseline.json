@@ -9,7 +9,7 @@
     "providerRepoDigest": "quay.io/keycloak/keycloak@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85",
     "sourceCaptureSha256": "5a770be1bd1b54978e64597425ba4c2c16f703628cc94c99aca758239211f3ab",
     "canonicalSha256": "2a947fa586a39bae1260644495112d4664724eb713abe94d27f93c73cda42241",
-    "extractionSha256": "8c696a918b3ec457718256abc498ca39b7099024671b10e120a1a277c68b5208",
+    "extractionSha256": "a56cd4f585f6801377e4cdb980d00d7ffcba213dee98915a5954bc50dda11f25",
     "normalization": "Replace bound generated IDs only; preserve stored and effective mapper DTOs separately. Sort only set-like endpoint collections and object keys.",
     "credentialTransformation": "Users, credentials, profile payload and the full realm representation are excluded from the canonical expectation; committed historical credentials are redacted, and the provider fixture supplies private test-only credentials in memory.",
     "initialExpectedCaptureSha256": "183f1790db8e500a04f8fd16bde0f105455d63bc143b99d7dc8d04106b5d0881",

@@ -24,14 +24,10 @@ production topology splits them per ADR-0029 § Implementation Notes.
 | S3 access key | `learnstack` |
 | S3 secret key | `learnstack-dev-secret` |
 
-Both come from `infra/seaweedfs/s3-identities.json`, mounted read-only at
-`/etc/s3.json`. Production loads identities from Vault via
-`ISecretProvider` per Standards 12 § Secrets Management; the literals
-above are dev-only.
-
-The credential pair intentionally matches the prior MinIO defaults so any
-test fixture, env var, or local script that already hard-coded
-`learnstack` / `learnstack-dev-secret` keeps working through the swap.
+Compose renders `SEAWEEDFS_ACCESS_KEY` and `SEAWEEDFS_SECRET_KEY` into the
+`seaweedfs-identities` configuration, mounted at `/etc/s3-identities.json` in
+both development and e2e. Keep S3 clients aligned with the selected file.
+See [local credential rules](../compose/README.md#dev-credentials-are-dev-credentials).
 
 ## Tenant isolation pattern (unchanged)
 

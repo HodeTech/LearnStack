@@ -11,6 +11,7 @@
     "bytes": 456,
     "sha256": "2c8d94cf05ea19c2c42b745b8c0efa52e4fd47c5cb75e18ca304952ebfcf4738"
   },
+  "originScope": "informational historical build output, excluded from installed distribution checks",
   "origins": [
     {
       "path": "next/server/chunks/772.js",

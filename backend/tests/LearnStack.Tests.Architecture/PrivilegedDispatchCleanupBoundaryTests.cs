@@ -35,7 +35,7 @@ public sealed partial class OutboxDispatchConventionTests
         CheckBridgeCapturedField(offenders, census, owner, "<owner>P", store.FullName,
             [constructor + ":stfld", cleanup + ":ldfld", cleanup + ":ldfld"]);
 
-        var sites = CallSites(census).ToArray();
+        var sites = CallSites(census);
         RecordDetachedTargets(offenders, sites);
         CheckSet(offenders, name + " gated acquisition callers", census.MethodInstructions("OpenConnectionAsync")
             .Where(site => TargetsDeclaredType(site.Target, store)).Select(site => site.OwnerId), callers);

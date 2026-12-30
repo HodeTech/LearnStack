@@ -75,7 +75,9 @@ public sealed class AdministrationHttpInputTests
     [InlineData("?limit=020", false, 0)]
     [InlineData("?limit=0", false, 0)]
     [InlineData("?limit=+1", false, 0)]
-    [InlineData("?limit=2147483648", false, 0)]
+    [InlineData("?limit=2147483648", true, 100)]
+    [InlineData("?limit=9999999999999999999999999", true, 100)]
+    [InlineData("?limit=111111111111111x", false, 0)]
     [InlineData("?limit=1&limit=1", false, 0)]
     [InlineData("?cursor=", false, 0)]
     [InlineData("?cursor=abc&cursor=abc", false, 0)]
@@ -85,7 +87,24 @@ public sealed class AdministrationHttpInputTests
     {
         var request = new DefaultHttpContext().Request;
         request.QueryString = new QueryString(query);
-        Assert.Equal(valid, AdministrationHttpInput.TryPage(request, out _, out var limit));
+        Assert.Equal(valid, AdministrationHttpInput.TryPage(request, out _, out var limit, out var invalidField));
+        if (!valid)
+        {
+            var expectedField = query.StartsWith("?limit=", StringComparison.Ordinal) ? "limit"
+                : query.StartsWith("?cursor=", StringComparison.Ordinal) ? "cursor" : null;
+            Assert.Equal(expectedField, invalidField);
+            var refusal = AdministrationHttpInput.Invalid(invalidField);
+            Assert.Equal(400, refusal.StatusCode);
+            Assert.Equal("validation_failed", refusal.Error.Code);
+            if (expectedField is null) Assert.Null(refusal.Error.Details);
+            else
+            {
+                var detail = Assert.Single(refusal.Error.Details!);
+                Assert.Equal(expectedField, detail.Key);
+                Assert.Equal(ModelBindingProblemDetails.FieldMessageKey, Assert.Single(detail.Value).Key);
+            }
+        }
+        if (valid) Assert.Null(invalidField);
         if (valid) Assert.Equal(expected, limit);
     }
 
@@ -156,9 +175,9 @@ public sealed class AdministrationHttpInputTests
         Assert.False(AdministrationHttpInput.TryRoles(repeated!.RootElement, out _));
         var http = Http(string.Empty);
         http.Request.QueryString = new QueryString("?cursor=" + new string('a', 1024));
-        Assert.True(AdministrationHttpInput.TryPage(http.Request, out _, out _));
+        Assert.True(AdministrationHttpInput.TryPage(http.Request, out _, out _, out _));
         http.Request.QueryString = new QueryString("?cursor=" + new string('a', 1025));
-        Assert.False(AdministrationHttpInput.TryPage(http.Request, out _, out _));
+        Assert.False(AdministrationHttpInput.TryPage(http.Request, out _, out _, out _));
     }
 
     /// <summary>

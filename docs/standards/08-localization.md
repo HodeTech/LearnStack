@@ -1,7 +1,7 @@
 # 08 — Localization Standards
 
 **Status:** Active
-**Derives from:** [ADR 0008 — Localization Schema](../decisions/0008-localization-schema.md).
+**Derives from:** [ADR-0008 — Localization Schema](../decisions/0008-localization-schema.md).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md).
 Frontend UI additions derive from [ADR-0027](../decisions/0027-frontend-i18n.md).
@@ -286,8 +286,9 @@ that foundation to the full Studio/Portal UI.
   `tr-TR`, `zh-Hans`).
 - Education translation keys store the full canonical code in `varchar(35)`, never a
   truncated or fully lowercased form. This is G6 (a)'s accepted storage decision.
-- Tenant locale membership is validated through a Tenancy application contract when
-  the P02d-2 writer lands, not through a cross-chain Education foreign key.
+- P02d-2 writers validate tenant locale membership through the
+  [Tenancy application contract](../modules/tenancy/README.md#locale-guarantees-and-read-contract).
+  Education has no cross-chain locale foreign key.
 
 **P02d-4 request contract delivered — 2026-10-04.** Education requires
 one query locale. Validate LocaleTag's 35-character grammar without trimming,

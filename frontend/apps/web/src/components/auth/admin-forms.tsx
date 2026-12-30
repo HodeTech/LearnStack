@@ -2,25 +2,26 @@ import type { ReactNode } from 'react';
 
 import type { ProfileCopy } from '@/i18n/administration-catalogues';
 import type { NativePageSnapshot, PageProfile } from '@/server/auth/page-contract';
+import { pageFormKey } from '@/server/auth/page-form-keys';
+import type { PageForm } from '@/server/auth/page-form-keys';
 
 import { languageLabel } from './admin-labels';
 
 export function MutationFields({
   snapshot,
-  index,
+  form,
   version,
   target,
 }: {
   readonly snapshot: NativePageSnapshot;
-  readonly index: number;
+  readonly form: PageForm;
   readonly version: string;
   readonly target?: readonly [
     'membershipId' | 'roleId' | 'invitationId' | 'definitionId' | 'requestId',
     string,
   ];
 }) {
-  const key = snapshot.formKeys[index];
-  if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error('Prepared form unavailable');
+  const key = pageFormKey(snapshot, form);
   return (
     <>
       <input type="hidden" name="csrfToken" value={snapshot.session.csrfToken} />
@@ -33,13 +34,12 @@ export function MutationFields({
 
 export function FormIdentityFields({
   snapshot,
-  index,
+  form,
 }: {
   readonly snapshot: NativePageSnapshot;
-  readonly index: number;
+  readonly form: PageForm;
 }) {
-  const key = snapshot.formKeys[index];
-  if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error('Prepared form unavailable');
+  const key = pageFormKey(snapshot, form);
   return (
     <>
       <input type="hidden" name="csrfToken" value={snapshot.session.csrfToken} />

@@ -13,29 +13,16 @@ to see how your change fits. The [working agreement](../CLAUDE.md) and
 Configure these in **GitHub → Settings → Branches → Branch protection rules
 → Branch name pattern: `main`** so the corpus matches what GitHub enforces:
 
-> **Two settings are deferred — maintainer decision, 2026-08-10.** While
-> LearnStack has one active contributor, the live `main` rule sets
-> **Require approvals: 0** and leaves **Do not allow bypassing** *off*. A second
-> approver on a single-contributor repository blocks every merge, and admin
-> enforcement with no second admin blocks the only person who could unblock it.
-> The settings below are the **target state**, not the current one.
+> **Target settings.** Verify the branch and applicable rulesets in GitHub before
+> relying on enforcement. On 2026-12-30 the GitHub API returned an unprotected
+> main branch and no applicable rules. The
+> [P02d-1 delivery record](../docs/roadmap/phase-02d-delivery-log.md#step-3--packet-completion-2026-09-14)
+> documents the configuration verified at that time.
 >
-> **Trigger:** a second active contributor gains write access. That is the
-> condition that makes the rule mean something, and it is self-evidencing —
-> nobody has to remember to check a date. Activating it is the same discipline
-> as the deferred status checks below: set both settings, and drop this note in
-> the same pull request.
->
-> Everything else in this section — required status checks, linear history, no
-> force pushes, no direct pushes — is live today. Only the two named settings
-> are deferred.
->
-> **Required checks repaired — 2026-09-14 (P02d-1).** The live rule now requires
-> the current `meta` name and `backend integration (Testcontainers)`. A fresh API
-> read verified all five check names and their GitHub Actions attribution, with
-> strict up-to-date checking and every other protection setting preserved.
-> [P02d-1's delivery record](../docs/roadmap/phase-02d-delivery-log.md#step-3--packet-completion-2026-09-14)
-> carries the dated verification.
+> Under the 2026-08-10 maintainer decision, keep the approval count at zero
+> and administrator bypass available while only one contributor has write
+> access. Activate the two target settings below when a second contributor
+> gains write access.
 
 - **Require a pull request before merging**
   - Require approvals: **1** (raise to 2 once the team grows past two
@@ -82,7 +69,10 @@ Configure these in **GitHub → Settings → Branches → Branch protection rule
       and [ADR-0100](../docs/decisions/0100-p038-federation-contract-transition.md)
       each permit one exact, explicitly approved incompatibility (P03-5, P03-8); raw
       findings remain retained. Additional findings, altered approval/comparison inputs or
-      failed tools/controls still refuse. Actual API/SDK behavior and final-source
+      failed tools/controls still refuse. The installer retries only HTTP
+      502, 503 and 504 from the pinned release, with at most three attempts
+      sharing one 60-second connection budget. Checksum, extraction and
+      version errors fail immediately. Actual API/SDK behavior and final-source
       CI qualification remain separate; the job is not a general pre-MVP bypass.
     - `public demo + lighthouse` — **required since P02d-7, 2026-10-11.** The
       first complete [real PR run](https://github.com/HodeTech/LearnStack/actions/runs/38106505383)
@@ -98,8 +88,9 @@ Configure these in **GitHub → Settings → Branches → Branch protection rule
   - P02d-5 keeps the existing check names. The frontend job uses the guarded
     workspace test runner and native production/cleanup controls.
     Package/proof windows and the discovered-file/reported-case evidence scope
-    follow [Testing 06](../docs/standards/06-testing.md#frontend-guarded-execution)
-    and [ADR-0092](../docs/decisions/0092-sdk-completion-and-frontend-job-windows.md).
+    follow [Testing 06](../docs/standards/06-testing.md#frontend-guarded-execution),
+    [ADR-0092](../docs/decisions/0092-sdk-completion-and-frontend-job-windows.md)
+    and [ADR-0114](../docs/decisions/0114-web-test-and-ownership-matrix-deadlines.md).
     A package stop is not complete detached-family retirement. Backend
     integration also builds a disposable Next app against the real API/PostgreSQL;
     Node 22.23.1/pnpm, frozen frontend dependencies and OpenSSL are required by
@@ -165,13 +156,25 @@ Per CLAUDE.md § Commit conventions:
   for the canonical structure, including migration/rollback details for schema or
   configuration changes and links to the related ADR / phase documents.
 
+## SonarQube Cloud
+
+The [LearnStack project](https://sonarcloud.io/project/overview?id=HodeTech_LearnStack)
+uses automatic analysis through the HodeTech GitHub App. Review the default
+branch and the pull request analysis separately. Sonar runs independently
+of the required Actions checks. Keep only one analysis method active and
+do not add a scanner token for automatic analysis.
+
 ## Local checks before pushing
 
 ```bash
 make install        # one-time per clone: deps + git hooks
 make lint           # dotnet format --verify + ESLint
 make typecheck      # tsc --noEmit
-make test           # unit + arch + contract + integration + vitest
+make test           # backend, frontend and local scripts
+make lint-docs      # links, roadmap, ADR and test catalogue references
+python3 scripts/test-ci-supply-chain.py
+python3 scripts/run-realm-node-tests.py
+python3 scripts/check-compose.py --relay  # isolated Docker TURN transfer
 ```
 
 `make test` depends on `install` since Phase 02a Packet 10, so it restores what it is
@@ -179,12 +182,12 @@ about to run rather than reporting a failure that is really a missing package. T
 is that a workspace whose `frontend/pnpm-lock.yaml` disagrees with its `package.json` —
 or an offline clone missing a package from the local store — now stops at that
 prerequisite. For a backend-only change, `make test-backend` runs the .NET suites without
-it.
+it. Both commands use Release to match the compiled instruction checks in CI.
 
 `make test` starts Testcontainers since Phase 02a Packet 6, so it needs a Docker
 socket and takes noticeably longer than it did. The Docker-bound cases are split
 out by `[Trait("Requires","Docker")]`; to skip them, run
-`dotnet test backend/LearnStack.slnx --filter "Requires!=Docker"` locally.
+`dotnet test backend/LearnStack.slnx --configuration Release --filter "Requires!=Docker"` locally.
 CI partitions that population into base and architecture producers, with exact
 coverage checked by the required backend aggregate under
 [ADR-0063](../docs/decisions/0063-complete-bounded-ci-test-shards.md).
@@ -193,20 +196,21 @@ The pre-commit hook (activated by `make install`) runs, on staged files only:
 `dotnet format` on `*.cs`; prettier on JS / TS / JSON / Markdown **under
 `frontend/`**; shared-subject `next lint --fix` on web JS/TS (including `.mts` and
 `.cts`); SDK/UI workspace lint when their JS/TS changes; and, when the binary is
-on PATH, `leakwatch scan fs <staged-file>`. Web source, scripts and root configs
+on PATH, Leakwatch. The hook projects the two files with approved examples
+through [scan-examples.py](../scripts/scan-examples.py). CI projects the
+complete index, rejects symlinks and keeps the rest of each file in scope.
+Web source, scripts and root configs
 share one subject census with CI; generated `next-env.d.ts`, `.next` and `.server`
-are excluded deliberately. So the
-three commands above are mostly a sanity check. There is deliberately no
-`make secret-scan` to pair with them — the hook and CI are the scanner's only
-runners, and CI re-runs every check as a hard gate, so a bypassed local commit
-will fail the PR build.
+are excluded deliberately. CI verifies backend formatting, frontend lint,
+Compose configuration and the repository secret scan. The staged Prettier
+pass runs locally. There is no separate `make secret-scan` target.
 
 The **commit-msg** hook (same activation) checks the subject against
 [Git Workflow § Commits](../docs/standards/14-git-workflow.md#commits): Conventional
 Commits shape and 72 characters, judged on the subject git will store. CI's `meta` job
-runs the **same hook** on every commit of a pull request, so the point is not a second
-rule but where the failure lands: CI catches a bad subject after a push, and a subject is
-only fixable by rewriting history; locally it is a retry. A merge is skipped, and git's
+runs the **same hook** on pull requests and pushes to main. The push check also
+covers the final squash subject. Run `make test-scripts` for the demo and
+seed tooling controls before pushing. A merge is skipped, and git's
 autosquash markers (`fixup!`, `squash!`, `amend!`) pass locally so a fixup workflow works
 — CI refuses them, so squash before review. Git's own `Revert "…"` subject is refused
 everywhere; § Reverts says what a revert's subject is. The `ADR:` and `Module:` trailers
@@ -251,8 +255,10 @@ If Leakwatch flags an intentional dev credential, prefer:
 1. **Inline ignore** at the literal — `# leakwatch:ignore` (or
    `# leakwatch:ignore:<detector-id>` for a targeted skip) at the end
    of the line carrying the dev credential. Lowest blast radius.
-2. **`.leakwatchignore`** path entry — for whole files where every
-   value is dev-only (env templates, the LiveKit / Coturn confs).
+2. For immutable examples, review the exact projection in
+   `scripts/scan-examples.py`. The hook and CI check the remaining content of
+   both files. No development template or service configuration is exempt.
+   Run `python3 scripts/scan-examples.py` on the staged tree for CI parity.
 3. **`.leakwatch.yaml` config tweak** — last resort; document the why.
 
 ## Never
@@ -260,12 +266,12 @@ If Leakwatch flags an intentional dev credential, prefer:
 - `git push --force` to `main`. Branch protection blocks it; do not work
   around it.
 - Bypass the pre-commit hook (`--no-verify`) for anything but a documented
-  emergency — CI will catch it and the PR will fail.
+  emergency. Local formatting checks have their own coverage.
 - Edit an Accepted ADR's body outside the two bounded mechanisms in
   [Documentation Standards § Correcting and Amending ADRs](../docs/standards/13-documentation.md)
   ([ADR-0041](../docs/decisions/0041-correcting-false-statements-in-accepted-adrs.md)):
   an inline erratum by default, in-place replacement only for a canonical
   artifact for reuse, both only for a statement false when it entered the record,
   and both owing a dated Amendment in every Accepted ADR the diff changes. A
-  changed decision is a new ADR that supersedes the old one, with the same number
-  rule preserved.
+  changed decision needs a new number. Preserve the original record under
+  [ADR-0112](../docs/decisions/0112-decision-record-lifecycle.md).

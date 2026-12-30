@@ -140,19 +140,16 @@
 
     <!-- OpenTelemetry SDK + canonical instrumentations + OTLP exporter. -->
     <PackageVersion Include="OpenTelemetry" Version="1.15.3" />
-    <PackageVersion Include="OpenTelemetry.Api" Version="1.15.3" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.15.3" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.2" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.15.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.15.1-beta.1" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
 
-    <!-- Polly v8 + the Microsoft.Extensions.Resilience surface used by
-         IProviderResilience<TPort>. -->
+    <!-- Polly v8 provides the IProviderResilience<TPort> pipelines. -->
     <PackageVersion Include="Polly" Version="8.5.0" />
     <PackageVersion Include="Polly.Extensions" Version="8.5.0" />
     <PackageVersion Include="Polly.RateLimiting" Version="8.5.0" />
-    <PackageVersion Include="Microsoft.Extensions.Resilience" Version="9.0.0" />
 
     <!-- Sentry SDK — referenced ONLY by LearnStack.Infrastructure.ErrorTracking
          per ADR-0032 § Sub-decision 9. The architecture test

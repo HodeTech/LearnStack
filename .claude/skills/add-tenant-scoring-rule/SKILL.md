@@ -55,10 +55,11 @@ and must be Accepted before this skill is used in production.
 
 ### Step 1: Confirm the engine ADR
 
-Open [decisions/README.md § Open ADR Drafts](../../../docs/decisions/README.md).
+Check the [open ADR drafts](../../../docs/decisions/README.md#open-adr-drafts).
 **ADR-0025 — Scoring + completion DSL sandbox engine** must be Accepted before
 authoring rules for production tenants. If it isn't, the rule can still be
-sketched as design-time documentation but should not ship.
+sketched as design-time documentation but should not ship. The DSL, APIs and
+tests below are sketches pending the Phase 05 engine decision.
 
 ### Step 2: Sketch the input + output shapes
 
@@ -236,7 +237,9 @@ DSL bug.
   `TenantLevelTaxonomy`.
 - Band-boundary tests cover transitions in both directions.
 - A malformed input is rejected with the expected `LocalizedMessage`.
-- Architecture test `Scoring_Rules_Compile_Against_Sandbox` is green.
+- Phase 05 owns `Scoring_Rules_Compile_Against_Sandbox` with the evaluator.
+  The [test catalogue](../../../docs/standards/21-architecture-tests-catalogue.md#awaiting-backfill)
+  records the obligation. There is no executable proof yet.
 
 ## Common pitfalls
 

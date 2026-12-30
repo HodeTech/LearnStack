@@ -1,3 +1,4 @@
+using LearnStack.Api.Common;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using LearnStack.Infrastructure.PlatformOperator;
@@ -173,7 +174,7 @@ internal static partial class PlatformOperatorEndpoints
                         result.Report?.Redacted.ToDictionary(
                             entry => AuditRedactionCodes.Columns.ToCode(entry.Key), entry => entry.Value, StringComparer.Ordinal),
                         result.Retained ?? new Dictionary<string, long>(StringComparer.Ordinal),
-                        admission!.Operator.CorrelationId ?? http.TraceIdentifier)),
+                        admission!.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http))),
                 ErasureCompletionOutcome.NotFound => Problem(http, StatusCodes.Status404NotFound, "lockey_not_found"),
                 ErasureCompletionOutcome.NotErasure => ResultProblem(http, Rule("kind", "lockey_data_request_not_erasure")),
                 ErasureCompletionOutcome.ClosureFanout => ResultProblem(http, Rule("origin", "lockey_data_request_closure_fanout")),

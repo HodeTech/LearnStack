@@ -198,13 +198,14 @@ public sealed class PublicSurfaceTests
 
     private static IEnumerable<string> ValidationOffenders(IEnumerable<TypeDefinition> roots, Dictionary<string, TypeDefinition> map)
     {
+        ILookup<string, TypeDefinition>? implementations = null;
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<TypeDefinition>(roots);
         while (queue.TryDequeue(out var type))
         {
             if (!visited.Add(Key(type))) continue;
             if (type.IsInterface || type.IsAbstract)
-                foreach (var implementation in map.Values.Where(candidate => !candidate.IsInterface && Implements(candidate, Key(type), map, [])))
+                foreach (var implementation in (implementations ??= Implementations(map))[Key(type)])
                     queue.Enqueue(implementation);
             foreach (var reference in Il.ReferencedTypeReferences(type))
             {
@@ -343,13 +344,14 @@ public sealed class PublicSurfaceTests
         var controllerKeys = controllers.Select(Key).ToHashSet(StringComparer.Ordinal);
         var queue = new Queue<(TypeDefinition Type, bool ExpandImplementations)>(controllers.Select(type => (type, true)));
         var paths = controllers.ToDictionary(Key, type => type.FullName, StringComparer.Ordinal);
+        ILookup<string, TypeDefinition>? implementations = null;
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var expanded = new HashSet<string>(StringComparer.Ordinal);
         while (queue.TryDequeue(out var current))
         {
             var type = current.Type;
             if (current.ExpandImplementations && (type.IsInterface || type.IsAbstract) && expanded.Add(Key(type)))
-                foreach (var implementation in map.Values.Where(candidate => !candidate.IsInterface && Implements(candidate, Key(type), map, [])))
+                foreach (var implementation in (implementations ??= Implementations(map))[Key(type)])
                 {
                     paths.TryAdd(Key(implementation), paths[Key(type)] + " -> " + implementation.FullName);
                     queue.Enqueue((implementation, true));
@@ -436,6 +438,33 @@ public sealed class PublicSurfaceTests
         .Concat(owner.Methods.SelectMany(method => method.Parameters.SelectMany(parameter => Il.ExpandedTypeReferences(parameter.ParameterType))
             .Concat(Il.ExpandedTypeReferences(method.ReturnType))))
         .Any(reference => Key(reference) == dependency);
+
+    // Reverse the same interface/base closure once per walk. Each candidate
+    // contributes at most once per contract, in the original map order. An
+    // edge back to the candidate itself still counts in cyclic metadata.
+    internal static ILookup<string, TypeDefinition> Implementations(Dictionary<string, TypeDefinition> map)
+    {
+        IEnumerable<string> Contracts(TypeDefinition candidate)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var pending = new Stack<TypeDefinition>();
+            pending.Push(candidate);
+            while (pending.TryPop(out var current))
+            {
+                foreach (var parent in current.Interfaces.Select(item => item.InterfaceType)
+                    .Concat(current.BaseType is { } basis ? [basis] : []))
+                {
+                    var key = Key(parent);
+                    if (!seen.Add(key)) continue;
+                    yield return key;
+                    if (map.TryGetValue(key, out var declaration)) pending.Push(declaration);
+                }
+            }
+        }
+        return map.Values.Where(candidate => !candidate.IsInterface)
+            .SelectMany(candidate => Contracts(candidate), (candidate, key) => (candidate, key))
+            .ToLookup(entry => entry.key, entry => entry.candidate, StringComparer.Ordinal);
+    }
 
     internal static bool Implements(TypeDefinition type, string contract, Dictionary<string, TypeDefinition> map, HashSet<string> visited)
     {

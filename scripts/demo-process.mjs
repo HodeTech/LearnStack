@@ -284,7 +284,7 @@ export class DemoProcesses {
       signal.addEventListener('abort', cancelled, { once: true });
       if (signal.aborted) cancelled();
     });
-    let failure;
+    let output;
     try {
       const result = await Promise.race([
         running.exit.then((status) => ({ kind: 'exit', status })),
@@ -310,23 +310,20 @@ export class DemoProcesses {
           reason: outcome.failureReason ?? 'exit',
         });
       this.assertActive();
-      return running.result().output;
+      output = running.result().output;
     } catch (error) {
-      failure = error;
-      throw error;
-    } finally {
       signal.removeEventListener('abort', cancelled);
-      try {
-        await running.stop();
-      } catch (error) {
-        // Retain this handle for dispose's cleanup failure; do not replace the
-        // triggering command failure or attribute teardown's signal to it.
-        if (!failure)
-          throw new DemoCommandError(options.label ?? command, error, undefined, {
-            reason: 'cleanup',
-          });
-      }
+      // Dispose retains the cleanup outcome. Preserve even a falsy original rejection.
+      try { await running.stop(); } catch { /* Reported by dispose. */ }
+      throw error;
     }
+    signal.removeEventListener('abort', cancelled);
+    try {
+      await running.stop();
+    } catch (error) {
+      throw new DemoCommandError(options.label ?? command, error, undefined, { reason: 'cleanup' });
+    }
+    return output;
   }
   async dispose() {
     this.#closed = true;

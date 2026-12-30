@@ -4,6 +4,7 @@ import type {
   FormLabel,
 } from '@learnstack/sdk/administration-server';
 import {
+  isPlatformId,
   parseCustomFieldJson,
   parseCustomFieldNumber,
   decodeCustomFieldChoice,
@@ -18,17 +19,14 @@ const fail = (): never => {
   throw new BffInputError();
 };
 const required = (fields: URLSearchParams, key: string) => fields.get(key) ?? fail();
-const id = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-    ? value
-    : fail();
+const id = (value: string) => (isPlatformId(value) ? value : fail());
 const version = (value: string) =>
-  /^(0|[1-9][0-9]{0,18})$/.test(value) && (value.length < 19 || value <= '9223372036854775807')
+  /^(0|[1-9]\d{0,18})$/.test(value) && (value.length < 19 || value <= '9223372036854775807')
     ? value
     : fail();
 function integer(value: string, zero = false): number {
   const result = Number(value);
-  if (!/^(0|[1-9][0-9]*)$/.test(value) || !Number.isSafeInteger(result) || result < (zero ? 0 : 1))
+  if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(result) || result < (zero ? 0 : 1))
     fail();
   return result;
 }
@@ -39,6 +37,48 @@ const parse = (source: string, maximum = 4096) => {
     return fail();
   }
 };
+// Control indices follow immutable ordinal property order, independent of locale.
+function propertyOrder(left: string, right: string) {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+function objectControls(schema: Record<string, unknown>) {
+  const { properties, required, additionalProperties } = schema;
+  if (!record(properties) || !Array.isArray(required) || additionalProperties !== false)
+    return fail();
+  const keys = Object.keys(properties).sort(propertyOrder);
+  if (
+    keys.length < 1 ||
+    keys.length > 10 ||
+    required.some((key) => typeof key !== 'string' || !keys.includes(key))
+  )
+    return fail();
+  return keys.map((key, index) => {
+    if (
+      key.length > 100 ||
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(key)?.[0] !== key ||
+      ['constructor', 'prototype', '__proto__'].includes(key)
+    )
+      return fail();
+    return { key, index, shape: properties[key], optional: !required.includes(key) };
+  });
+}
+
+function arrayBounds(schema: Record<string, unknown>) {
+  const { minItems, maxItems } = schema;
+  if (
+    typeof minItems !== 'number' ||
+    typeof maxItems !== 'number' ||
+    !Number.isSafeInteger(minItems) ||
+    !Number.isSafeInteger(maxItems) ||
+    minItems < 0 ||
+    maxItems < Math.max(1, minItems) ||
+    maxItems > 10
+  )
+    return fail();
+  return { minItems, maxItems };
+}
+
 function declareCustomFieldControls(
   schema: unknown,
   prefix: string,
@@ -47,48 +87,17 @@ function declareCustomFieldControls(
 ): void {
   if (!record(schema) || depth > 2) return fail();
   if (schema.type === 'object') {
-    if (
-      !record(schema.properties) ||
-      !Array.isArray(schema.required) ||
-      schema.additionalProperties !== false
-    )
-      return fail();
-    const keys = Object.keys(schema.properties).sort();
-    if (
-      keys.length < 1 ||
-      keys.length > 10 ||
-      schema.required.some((key) => typeof key !== 'string' || !keys.includes(key))
-    )
-      return fail();
-    keys.forEach((key, index) => {
-      if (
-        key.length > 100 ||
-        /^[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(key)?.[0] !== key ||
-        ['constructor', 'prototype', '__proto__'].includes(key)
-      )
-        return fail();
+    for (const { index, optional, shape } of objectControls(schema)) {
       const path = prefix + '_' + index;
-      if (!(schema.required as unknown[]).includes(key)) controls.add('presence_' + path);
-      declareCustomFieldControls(
-        (schema.properties as Record<string, unknown>)[key],
-        path,
-        depth + 1,
-        controls,
-      );
-    });
+      if (optional) controls.add('presence_' + path);
+      declareCustomFieldControls(shape, path, depth + 1, controls);
+    }
     return;
   }
   if (schema.type === 'array') {
-    if (
-      !Number.isSafeInteger(schema.minItems) ||
-      !Number.isSafeInteger(schema.maxItems) ||
-      (schema.minItems as number) < 0 ||
-      (schema.maxItems as number) < Math.max(1, schema.minItems as number) ||
-      (schema.maxItems as number) > 10
-    )
-      return fail();
+    const { maxItems } = arrayBounds(schema);
     controls.add('count_' + prefix);
-    for (let index = 0; index < (schema.maxItems as number); ++index)
+    for (let index = 0; index < maxItems; ++index)
       declareCustomFieldControls(schema.items, prefix + '_' + index, depth + 1, controls);
     return;
   }
@@ -101,95 +110,75 @@ function declareCustomFieldControls(
 export function buildCustomFieldAnswer(
   schema: unknown,
   fields: URLSearchParams,
-  prefix = '0_root',
+  prefix = '0',
   depth = 0,
   consumed: Set<string> = new Set(),
 ): unknown {
   if (depth === 0) declareCustomFieldControls(schema, prefix, 0, consumed);
   if (!record(schema) || depth > 2 || typeof schema.type !== 'string') return fail();
   if (schema.type === 'object') {
-    if (
-      !record(schema.properties) ||
-      !Array.isArray(schema.required) ||
-      schema.additionalProperties !== false
-    )
-      return fail();
-    const keys = Object.keys(schema.properties).sort();
-    if (
-      keys.length < 1 ||
-      keys.length > 10 ||
-      schema.required.some((key) => typeof key !== 'string' || !keys.includes(key))
-    )
-      return fail();
     const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-    keys.forEach((key, index) => {
-      if (
-        !(key.length <= 100 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key)) ||
-        ['constructor', 'prototype', '__proto__'].includes(key)
-      )
-        fail();
+    for (const { key, index, optional, shape } of objectControls(schema)) {
       const path = prefix + '_' + index;
-      if (schema.required instanceof Array && !schema.required.includes(key)) {
-        consumed.add('presence_' + path);
+      if (optional) {
         const present = required(fields, 'presence_' + path);
-        if (present === 'off') return;
-        if (present !== 'on') fail();
+        if (present === 'off') continue;
+        if (present !== 'on') return fail();
       }
-      result[key] = buildCustomFieldAnswer(
-        (schema.properties as Record<string, unknown>)[key],
-        fields,
-        path,
-        depth + 1,
-        consumed,
-      );
-    });
+      result[key] = buildCustomFieldAnswer(shape, fields, path, depth + 1, consumed);
+    }
     return result;
   }
   if (schema.type === 'array') {
-    if (
-      !Number.isInteger(schema.minItems) ||
-      !Number.isInteger(schema.maxItems) ||
-      (schema.minItems as number) < 0 ||
-      (schema.maxItems as number) > 10 ||
-      (schema.maxItems as number) < 1
-    )
-      return fail();
-    consumed.add('count_' + prefix);
+    const { minItems, maxItems } = arrayBounds(schema);
     const count = integer(required(fields, 'count_' + prefix), true);
-    if (count < (schema.minItems as number) || count > (schema.maxItems as number)) return fail();
+    if (count < minItems || count > maxItems) return fail();
     return Array.from({ length: count }, (_, index) =>
       buildCustomFieldAnswer(schema.items, fields, prefix + '_' + index, depth + 1, consumed),
     );
   }
-  consumed.add('answer_' + prefix);
   const raw = required(fields, 'answer_' + prefix);
+  if (schema.type === 'string') return stringAnswer(schema, fields, prefix, raw);
   if (schema.type === 'boolean') {
     if (raw !== 'true' && raw !== 'false') return fail();
     return raw === 'true';
   }
-  if (schema.type === 'string') {
-    let value: string;
-    try {
-      value =
-        schema.enum === undefined
-          ? decodeCustomFieldText(raw, required(fields, 'textmode_' + prefix))
-          : Array.isArray(schema.enum) && schema.enum.every((choice) => typeof choice === 'string')
-            ? decodeCustomFieldChoice(raw, schema.enum)
-            : fail();
-    } catch {
-      return fail();
+  return numericAnswer(schema, raw);
+}
+
+function stringAnswer(
+  schema: Record<string, unknown>,
+  fields: URLSearchParams,
+  prefix: string,
+  raw: string,
+) {
+  let value: string;
+  try {
+    if (schema.enum === undefined)
+      value = decodeCustomFieldText(raw, required(fields, 'textmode_' + prefix));
+    else {
+      if (!Array.isArray(schema.enum) || !schema.enum.every((choice) => typeof choice === 'string'))
+        return fail();
+      const token = prefix.includes('_root') ? raw.replace(/^choice-/, 'c') : raw;
+      value = decodeCustomFieldChoice(token, schema.enum);
     }
-    if (
-      !Number.isInteger(schema.minLength) ||
-      !Number.isInteger(schema.maxLength) ||
-      (schema.maxLength as number) > 256 ||
-      (schema.minLength as number) < 1 ||
-      [...value].length < (schema.minLength as number) ||
-      [...value].length > (schema.maxLength as number)
-    )
-      return fail();
-    return value;
+  } catch {
+    return fail();
   }
+  const length = [...value].length;
+  if (
+    !Number.isInteger(schema.minLength) ||
+    !Number.isInteger(schema.maxLength) ||
+    (schema.maxLength as number) > 256 ||
+    (schema.minLength as number) < 1 ||
+    length < (schema.minLength as number) ||
+    length > (schema.maxLength as number)
+  )
+    return fail();
+  return value;
+}
+
+function numericAnswer(schema: Record<string, unknown>, raw: string) {
   if (schema.type === 'integer' || schema.type === 'number') {
     let number: number;
     try {
@@ -291,12 +280,135 @@ export const customAuthorName = (name: string): boolean =>
     name,
   )?.[0] === name;
 export const customControlName = (name: string): boolean =>
-  /^(?:answer|presence|count|textmode)_[0-9]{1,2}_root(?:_[0-9]){0,2}$/.test(name);
-export function customFieldForm(
-  path: string,
+  /^(?:answer|presence|count|textmode)_(?:\d|1\d)(?:_root)?(?:_\d){0,2}$/.exec(name)?.[0] === name;
+function memberPayload(
   fields: URLSearchParams,
+  names: readonly string[],
   metadata?: MembershipCustomFields,
-): Readonly<{ operation: NativeOperation; destination: string }> {
+) {
+  let payload = required(fields, 'payload');
+  const parsed = parse(payload);
+  if (!record(parsed) || !Array.isArray(parsed.set) || !Array.isArray(parsed.remove)) return fail();
+  if (names.some(customControlName)) {
+    if (!metadata || parsed.set.length > 20) return fail();
+    // A form opened before deployment can still use the longer spelling.
+    // Declare exactly one vocabulary for the whole form, so aliases cannot
+    // override another answer or bypass duplicate / unknown-control checks.
+    const suffix = names.some((name) => name.includes('_root')) ? '_root' : '';
+    const allowedControls = new Set<string>();
+    parsed.set.forEach((item: unknown, index: number) => {
+      if (
+        !record(item) ||
+        !record(item.envelope) ||
+        Object.keys(item.envelope).length !== 1 ||
+        item.envelope.value !== null
+      )
+        return fail();
+      const field = metadata.fields.find(
+        (field) =>
+          field.definitionId === item.definitionId &&
+          field.schemaVersion === item.schemaVersion &&
+          field.conceptKey === item.conceptKey &&
+          ['Active', 'Deprecated'].includes(field.definition.status),
+      );
+      if (!field || !record(field.definition.schema.properties)) return fail();
+      const shape = field.definition.schema.properties.value;
+      item.envelope = {
+        value: buildCustomFieldAnswer(shape, fields, index + suffix, 0, allowedControls),
+      };
+    });
+    if (names.some((name) => customControlName(name) && !allowedControls.has(name))) return fail();
+    payload = JSON.stringify(parsed);
+    parse(payload);
+  }
+  return payload;
+}
+
+function authorShape(fields: URLSearchParams) {
+  const type = required(fields, 'authorType');
+  if (!['string', 'integer', 'number', 'boolean'].includes(type)) return fail();
+  const value: Record<string, unknown> = { type };
+  if (type === 'string') {
+    value.minLength = integer(required(fields, 'authorMinLength'));
+    value.maxLength = integer(required(fields, 'authorMaxLength'));
+  }
+  if (type === 'integer' || type === 'number') {
+    try {
+      value.minimum = parseCustomFieldNumber(required(fields, 'authorMinimum'), type === 'integer');
+      value.maximum = parseCustomFieldNumber(required(fields, 'authorMaximum'), type === 'integer');
+    } catch {
+      return fail();
+    }
+  }
+  return value;
+}
+
+function authorTranslation(fields: URLSearchParams, content: string, field: RegExpExecArray) {
+  let decoded: string;
+  try {
+    decoded = decodeCustomFieldText(
+      content,
+      required(fields, 'authorTextMode_' + field[1] + '_' + field[2]),
+    );
+  } catch {
+    return fail();
+  }
+  const limit = field[1] === 'Label' ? 128 : 512;
+  if (new TextEncoder().encode(decoded).length > limit) return fail();
+  return decoded;
+}
+
+function authorTranslations(fields: URLSearchParams) {
+  const labels: Record<string, string> = Object.create(null) as Record<string, string>;
+  const notices: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [name, content] of fields) {
+    const mode = /^authorTextMode_(Label|Notice)_(.+)$/.exec(name);
+    if (mode && !fields.has('author' + mode[1] + '_' + mode[2])) return fail();
+    const field = /^author(Label|Notice)_(.+)$/.exec(name);
+    if (!field) continue;
+    const decoded = authorTranslation(fields, content, field);
+    if (decoded !== '') (field[1] === 'Label' ? labels : notices)[field[2]!] = decoded;
+  }
+  return { labels, notices };
+}
+
+function authorPayload(fields: URLSearchParams, names: readonly string[]) {
+  if (fields.has('payload')) {
+    if (names.some((name) => name.startsWith('author'))) return fail();
+    const raw = required(fields, 'payload');
+    parse(raw);
+    return raw;
+  }
+  const value = authorShape(fields);
+  const { labels, notices } = authorTranslations(fields);
+  if (fields.has('authorRequired') && fields.get('authorRequired') !== 'on') return fail();
+  const purpose = required(fields, 'authorPurpose');
+  const sort = parse(required(fields, 'authorSort'));
+  if (typeof sort !== 'number' || !Number.isSafeInteger(sort)) return fail();
+  const raw = JSON.stringify({
+    targetEntity: 'Membership',
+    key: required(fields, 'authorKey'),
+    schemaVersion: integer(required(fields, 'schemaVersion')),
+    schema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: { value },
+      required: ['value'],
+      additionalProperties: false,
+    },
+    labels,
+    piiCategory: required(fields, 'authorCategory'),
+    isRequired: fields.get('authorRequired') === 'on',
+    sort,
+    purposeKey: purpose === '' ? null : purpose,
+    notices: Object.keys(notices).length ? notices : null,
+    formLabels: parse(fields.get('authorFormLabels') ?? 'null'),
+  });
+  parse(raw);
+  return raw;
+}
+
+function allowedNames(path: string, fields: URLSearchParams) {
   const allowed = CUSTOM_FIELD_FORMS[path];
   const names = [...fields.keys()];
   if (
@@ -319,6 +431,15 @@ export function customFieldForm(
     )
   )
     return fail();
+  return names;
+}
+
+export function customFieldForm(
+  path: string,
+  fields: URLSearchParams,
+  metadata?: MembershipCustomFields,
+): Readonly<{ operation: NativeOperation; destination: string }> {
+  const names = allowedNames(path, fields);
   const idempotencyKey = required(fields, 'idempotencyKey');
   if (!/^[\x21-\x7e]{8,128}$/.test(idempotencyKey)) return fail();
   if (path === '/api/account/consent-grant' || path === '/api/account/consent-withdraw') {
@@ -362,39 +483,7 @@ export function customFieldForm(
     };
   }
   if (path.endsWith('custom-fields')) {
-    let payload = required(fields, 'payload');
-    const parsed = parse(payload);
-    if (!record(parsed) || !Array.isArray(parsed.set) || !Array.isArray(parsed.remove))
-      return fail();
-    if (names.some(customControlName)) {
-      if (!metadata || parsed.set.length > 20) return fail();
-      const allowedControls = new Set<string>();
-      parsed.set.forEach((item: unknown, index: number) => {
-        if (
-          !record(item) ||
-          !record(item.envelope) ||
-          Object.keys(item.envelope).length !== 1 ||
-          item.envelope.value !== null
-        )
-          return fail();
-        const field = metadata.fields.find(
-          (field) =>
-            field.definitionId === item.definitionId &&
-            field.schemaVersion === item.schemaVersion &&
-            field.conceptKey === item.conceptKey &&
-            ['Active', 'Deprecated'].includes(field.definition.status),
-        );
-        if (!field || !record(field.definition.schema.properties)) return fail();
-        const shape = field.definition.schema.properties.value;
-        item.envelope = {
-          value: buildCustomFieldAnswer(shape, fields, index + '_root', 0, allowedControls),
-        };
-      });
-      if (names.some((name) => customControlName(name) && !allowedControls.has(name)))
-        return fail();
-      payload = JSON.stringify(parsed);
-      parse(payload);
-    }
+    const payload = memberPayload(fields, names, metadata);
     const write = { version: version(required(fields, 'version')), idempotencyKey };
     return path === '/api/account/custom-fields'
       ? {
@@ -411,83 +500,9 @@ export function customFieldForm(
           destination: '/studio/members/' + id(required(fields, 'membershipId')),
         };
   }
-  const authorPayload = () => {
-    if (fields.has('payload')) {
-      if (names.some((name) => name.startsWith('author'))) return fail();
-      const raw = required(fields, 'payload');
-      parse(raw);
-      return raw;
-    }
-    const type = required(fields, 'authorType');
-    if (!['string', 'integer', 'number', 'boolean'].includes(type)) return fail();
-    const value: Record<string, unknown> = { type };
-    if (type === 'string') {
-      value.minLength = integer(required(fields, 'authorMinLength'));
-      value.maxLength = integer(required(fields, 'authorMaxLength'));
-    }
-    if (type === 'integer' || type === 'number') {
-      try {
-        value.minimum = parseCustomFieldNumber(
-          required(fields, 'authorMinimum'),
-          type === 'integer',
-        );
-        value.maximum = parseCustomFieldNumber(
-          required(fields, 'authorMaximum'),
-          type === 'integer',
-        );
-      } catch {
-        return fail();
-      }
-    }
-    const labels: Record<string, string> = Object.create(null) as Record<string, string>;
-    const notices: Record<string, string> = Object.create(null) as Record<string, string>;
-    for (const [name, content] of fields) {
-      const mode = /^authorTextMode_(Label|Notice)_(.+)$/.exec(name);
-      if (mode && !fields.has('author' + mode[1] + '_' + mode[2])) return fail();
-      const field = /^author(Label|Notice)_(.+)$/.exec(name);
-      if (!field) continue;
-      let decoded: string;
-      try {
-        decoded = decodeCustomFieldText(
-          content,
-          required(fields, 'authorTextMode_' + field[1] + '_' + field[2]),
-        );
-      } catch {
-        return fail();
-      }
-      if (new TextEncoder().encode(decoded).length > (field[1] === 'Label' ? 128 : 512))
-        return fail();
-      if (decoded !== '') (field[1] === 'Label' ? labels : notices)[field[2]!] = decoded;
-    }
-    if (fields.has('authorRequired') && fields.get('authorRequired') !== 'on') return fail();
-    const purpose = required(fields, 'authorPurpose');
-    const sort = parse(required(fields, 'authorSort'));
-    if (typeof sort !== 'number' || !Number.isSafeInteger(sort)) return fail();
-    const raw = JSON.stringify({
-      targetEntity: 'Membership',
-      key: required(fields, 'authorKey'),
-      schemaVersion: integer(required(fields, 'schemaVersion')),
-      schema: {
-        $schema: 'https://json-schema.org/draft/2020-12/schema',
-        type: 'object',
-        properties: { value },
-        required: ['value'],
-        additionalProperties: false,
-      },
-      labels,
-      piiCategory: required(fields, 'authorCategory'),
-      isRequired: fields.get('authorRequired') === 'on',
-      sort,
-      purposeKey: purpose === '' ? null : purpose,
-      notices: Object.keys(notices).length ? notices : null,
-      formLabels: parse(fields.get('authorFormLabels') ?? 'null'),
-    });
-    parse(raw);
-    return raw;
-  };
   const destination = '/studio/custom-fields';
   if (path.endsWith('create')) {
-    const payload = authorPayload();
+    const payload = authorPayload(fields, names);
     return {
       operation: { kind: 'registerCustomFieldDefinition', input: payload, idempotencyKey },
       destination,
@@ -496,7 +511,7 @@ export function customFieldForm(
   const definitionId = id(required(fields, 'definitionId'));
   const write = { version: version(required(fields, 'version')), idempotencyKey };
   if (path.endsWith('revise')) {
-    const payload = authorPayload();
+    const payload = authorPayload(fields, names);
     return {
       operation: {
         kind: 'reviseCustomFieldDefinition',
@@ -564,9 +579,7 @@ export function customFieldControlDescriptions(
           }
         : null;
     });
-    return descriptions.some((entry) => entry === null)
-      ? []
-      : descriptions.filter((entry) => entry !== null);
+    return descriptions.includes(null) ? [] : descriptions.filter((entry) => entry !== null);
   } catch {
     return [];
   }

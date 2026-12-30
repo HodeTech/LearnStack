@@ -23,15 +23,23 @@ public sealed partial class PublicEducationDisplay(ICustomizationDefinitionProje
         if (pins.Length != 0)
         {
             var result = await definitions.ReadAsync(new DefinitionProjectionRequest([], pins, locale.Locale, locale.DefaultLocale), cancellationToken);
-            if (result.IsSuccess) projection = result.Value;
+            if (result.IsFailure)
+            {
+                DefinitionReadFailed(logger, result.Error.Code);
+                return rows.Select(row => Summary(row)).ToArray();
+            }
+            projection = result.Value;
         }
-        var summaries = rows.Select(row => new PublicCourseSummary(row.Slug, row.Title, row.Summary,
-            row.ContentAccess == CourseContentAccess.Public ? PublicCourseAccess.Public : PublicCourseAccess.EnrollmentRequired,
-            Level(row, projection))).ToArray();
+        var summaries = rows.Select(row => Summary(row, projection)).ToArray();
         var unavailableCount = summaries.Count(summary => summary.Level?.State == PublicDisplayState.Unavailable);
         if (unavailableCount != 0) UnavailableLevels(logger, unavailableCount);
         return summaries;
     }
+
+    internal static PublicCourseSummary Summary(PublicCourseReadRow row, DefinitionProjection? projection = null) =>
+        new(row.Slug, row.Title, row.Summary,
+            row.ContentAccess == CourseContentAccess.Public ? PublicCourseAccess.Public : PublicCourseAccess.EnrollmentRequired,
+            Level(row, projection));
 
     private static PublicLevel? Level(PublicCourseReadRow row, DefinitionProjection? projection)
     {
@@ -49,7 +57,12 @@ public sealed partial class PublicEducationDisplay(ICustomizationDefinitionProje
     {
         var pin = new DefinitionRevision(row.ContentTypeKey, row.ContentTypeVersion);
         var result = await definitions.ReadAsync(new DefinitionProjectionRequest([pin], [], locale.Locale, locale.DefaultLocale), cancellationToken);
-        if (result.IsFailure || !result.Value.ContentTypes.TryGetValue(pin, out var type)
+        if (result.IsFailure)
+        {
+            DefinitionReadFailed(logger, result.Error.Code);
+            return new PublicUnavailableContent();
+        }
+        if (!result.Value.ContentTypes.TryGetValue(pin, out var type)
             || type.RendererKey != "default-card" || type.Fields.Length == 0) return Unavailable();
         try
         {
@@ -81,6 +94,8 @@ public sealed partial class PublicEducationDisplay(ICustomizationDefinitionProje
     private static partial void UnavailableLevels(ILogger logger, int unavailableCount);
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Public lesson presentation is unavailable; its exact definition or selected content requires remediation.")]
     private static partial void UnavailableContent(ILogger logger);
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Public definition read failed with {ErrorCode}.")]
+    private static partial void DefinitionReadFailed(ILogger logger, string errorCode);
 }
 
 public sealed record PublicLocaleContext(string Locale, string DefaultLocale, string[] EnabledLocales);

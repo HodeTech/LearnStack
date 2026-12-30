@@ -44,6 +44,8 @@ internal sealed class FakeCatalog(params AuditCatalogEntry[] entries) : IAuditCa
     /// <summary>Set to register the request as silent rather than audited.</summary>
     public bool Silent { get; init; }
 
+    public Type RequestType { get; init; } = typeof(AuditLogBehaviorTests.DummyCommand);
+
     /// <summary>Set to leave the request unregistered — the rejection.</summary>
     public bool Unregistered { get; init; }
 
@@ -51,7 +53,8 @@ internal sealed class FakeCatalog(params AuditCatalogEntry[] entries) : IAuditCa
 
     public bool TryGet(Type requestType, out AuditRegistration registration)
     {
-        if (Unregistered)
+        if (requestType != RequestType) throw new InvalidOperationException("Unexpected request type at classification.");
+        if (Unregistered || !Silent && _registration is null)
         {
             registration = null!;
             return false;
@@ -79,13 +82,16 @@ internal sealed class FakeCatalog(params AuditCatalogEntry[] entries) : IAuditCa
 internal sealed class FakeClassifier(AuditClassification? forced = null) : IAuditConfigService
 {
     public Task<AuditClassification> ClassifyAsync(
-        TenantId? tenantId, AuditCatalogEntry entry, CancellationToken cancellationToken = default) =>
-        Task.FromResult(forced ?? entry.OperationClass switch
+        TenantId? tenantId, AuditCatalogEntry entry, CancellationToken cancellationToken = default)
+    {
+        if (tenantId != TenantId.From(AuditPipelineHarness.Tenant)) throw new InvalidOperationException("Unexpected tenant at classification.");
+        return Task.FromResult(forced ?? entry.OperationClass switch
         {
             OperationClass.Must => AuditClassification.Must,
             OperationClass.Should => AuditClassification.Should,
             _ => AuditClassification.May,
         });
+    }
 }
 
 /// <summary>Records every write, and fails the ones a case tells it to.</summary>
@@ -200,10 +206,12 @@ internal sealed class HarnessTenantContext(bool resolved = true) : ITenantContex
 {
     public bool IsResolved => resolved;
 
-    public TenantId TenantId => LearnStack.SharedKernel.Identifiers.TenantId.From(AuditPipelineHarness.Tenant);
+    public TenantId TenantId => resolved ? LearnStack.SharedKernel.Identifiers.TenantId.From(AuditPipelineHarness.Tenant)
+        : throw new InvalidOperationException("Unresolved tenant.");
 
     public OrganizationId? OrganizationId =>
-        LearnStack.SharedKernel.Identifiers.OrganizationId.From(AuditPipelineHarness.Organization);
+        resolved ? LearnStack.SharedKernel.Identifiers.OrganizationId.From(AuditPipelineHarness.Organization)
+            : throw new InvalidOperationException("Unresolved organization.");
 
     public UserId? UserId => LearnStack.SharedKernel.Identifiers.UserId.From(AuditPipelineHarness.Actor);
 

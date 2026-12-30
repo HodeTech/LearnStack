@@ -44,8 +44,8 @@ flowchart TB
     HubApi -- "ACME / DNS-01" --> LetsEncrypt
     HubApi --> Vault
 
-    HubApi -- "mTLS + signed JWT + HMAC<br/>POST /api/internal/*<br/>(tenant lifecycle, entitlement push)" --> LSApi
-    LSApi -- "mTLS + signed JWT + HMAC<br/>(license verify, usage report)<br/>POST /api/v1/internal/*" --> HubApi
+    HubApi -- "mTLS + signed JWT + HMAC<br/>/api/internal/*<br/>(tenant lifecycle, entitlement push)" --> LSApi
+    LSApi -- "mTLS + signed JWT + HMAC<br/>named outbound adapters" --> HubApi
 
     LSApi --> LSDb
     LSDb -. "RLS isolated; Hub NEVER queries" .- HubApi
@@ -58,6 +58,13 @@ Hub holds **metadata only**: `Tenant` (mirror), `Plan`, `HubSubscription`, `Enti
 protected, never accessed by Hub.
 
 ## 2. Hub domain model
+
+- Each tenant has one current subscription to a plan and one computed
+  entitlement. Subscription changes update that projection.
+- A subscription can have several invoices and webhook ledger entries.
+  Each invoice contains one or more line items.
+- A tenant can hold multiple domains, compliance policies, usage aggregates
+  by metric and period, and issued licence keys.
 
 ```mermaid
 erDiagram
@@ -266,7 +273,8 @@ Stripe and Iyzico POST webhooks to `https://hub.learnstack.dev/api/v1/webhooks/{
 ## 4. Entitlement projection
 
 The `Entitlement` row is a flattened projection of `Plan` + `HubSubscription` per tenant.
-It is the **only** shape `NmpLicenseVerifier` returns to the LearnStack runtime.
+LearnStack reads that projection through
+[`IEntitlementProvider`](../glossary.md#foundation-infrastructure).
 
 > The `features` key strings follow the typed `FeatureKey` catalog in
 > [21-feature-flags.md](21-feature-flags.md) and
@@ -334,11 +342,15 @@ carrying `{ tenant_id, generation, expires_at }` for eager cross-instance invali
 
 ### Cache TTL
 
-LearnStack runtime caches the `Entitlement` via `ICacheService` (key
-`{tenant_id}:hub:entitlement` — tenant segment first, per
-[Standards 20 § `ICacheService`](../standards/20-infrastructure-stack.md)). The current
-L1 TTL is 60 seconds. Phase 11 adds a 15-minute Valkey L2 upper bound and Dapr eager
-invalidation; neither is an application path today.
+Today's `NullEntitlementProvider` persists nothing. Tenant-owned flags use the
+60-second in-process cache. [Phase 02c](../roadmap/phase-02c-hub-foundation.md)
+adds Hub projection pushes. The durable `platform_entitlement_cache` row retains
+its own validity and grace timestamps independently of cache eviction.
+
+The [cache policy](../standards/20-infrastructure-stack.md#cache-layer-cheat-sheet)
+sets a 60-second L1 TTL for `{tenant_id}:hub:entitlement`. The 15-minute Valkey
+L2 upper bound and Dapr eager invalidation apply on their respective
+[Phase 11 triggers](../decisions/0035-demand-gated-infrastructure.md).
 
 ## 5. Sequence diagrams
 
@@ -394,23 +406,28 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant User
-    participant LSApi as LearnStack API
-    participant Cache as platform_entitlement_cache
-    participant HubAPI as Hub API
-
-    User->>LSApi: "Start recording" command
-    LSApi->>LSApi: IFeatureFlags.IsEnabledAsync(FeatureKeys.ClassroomRecording)
-    LSApi->>Cache: SELECT WHERE tenant_id = X
-    alt Cache fresh (<60s L1)
-        Cache-->>LSApi: Entitlement (gen=42)
-    else Cache stale or miss
-        LSApi->>HubAPI: POST /api/v1/internal/license/verify<br/>(mTLS + JWT + HMAC; tenant_id, feature_key)
-        HubAPI-->>LSApi: Entitlement (gen=42)
-        LSApi->>Cache: UPSERT
+    participant Flags as IFeatureFlags
+    participant Provider as HubEntitlementProvider
+    participant Cache as L1 and optional L2
+    participant DB as Durable projection
+    participant Hub as Hub API
+    Flags->>Provider: GetAsync for this tenant
+    Provider->>Cache: Check L1 then configured L2
+    opt Cache miss
+        Provider->>DB: Read stored projection
+        opt Remote verification required
+            Provider->>Hub: Verify licence
+            Hub-->>Provider: Projection or unavailable
+            Provider->>DB: Apply accepted generation on success
+        end
     end
-    LSApi-->>User: feature enabled → start recording
+    Provider-->>Flags: Effective projection under expiry and outage policy
 ```
+
+In the [Hub-backed path](../roadmap/phase-02c-hub-foundation.md#hubentitlementprovider)
+the provider checks caches, then durable storage, then the Hub if needed.
+The provider applies the grace and cold-start rules. A positive plan decision
+still passes through the [feature-flag overlay](21-feature-flags.md).
 
 ### Phone-home refresh (Self-Hosted Online)
 
@@ -594,14 +611,13 @@ the **LearnStack** repository, which is why it does not appear in this list.
 
 ## 11. Phasing
 
-| Phase | Hub deliverable |
-|-------|-----------------|
-| 01 | Repository scaffold: `learnstack-hub` git repo created. Skeleton .NET solution + skeleton Next.js operator portal. Docker compose entry for Hub API + Hub DB schema initialised. |
-| 02c (parallel track, runs alongside 02b) | Hub Foundation: domain model (LearnStackTenant, Plan, HubSubscription, Entitlement, CustomDomain, CompliancePolicy). Hub API skeleton: tenant lifecycle, plan management, entitlement projection, `POST /api/v1/internal/license/verify`. mTLS + signed JWT + HMAC chain wired between Hub and LearnStack. Keycloak `learnstack-hub` realm seeded. Operator portal: tenant list, plan editor scaffold. |
-| 03 | Identity integration with Hub on the operator side; SSO between Hub UI and Hub API. |
-| 09b (parallel track) | Hub Billing: Stripe + Iyzico integration via `IPaymentProvider`. HubInvoice, HubInvoiceLine, WebhookLedger. Operator UI for plan editor (full), invoice viewer, compliance caps editor, custom domain admin. |
-| 11 | Production hardening: mTLS cert rotation procedure. Hub's own production Helm chart. Self-Hosted on-prem mode (LearnStack runs without Hub; signed license key from Hub-hosted-by-us covers entitlement). Hub HA pair behind L4 LB. Cert renewal job in production. |
-| 12 (optional) | Hub Marketplace: theme marketplace, content template marketplace, integration adapter marketplace. 3rd-party developer onboarding. |
+The [Hub roadmap](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/README.md)
+owns Hub work. [Phase 02c](../roadmap/phase-02c-hub-foundation.md) owns the
+LearnStack integration and its billing or plan-enforcement trigger.
+[Phase 11](../roadmap/phase-11-production-hardening.md) covers production
+qualification. [Phase 09b](../roadmap/phase-09b-hub-billing.md) and
+[Phase 12](../roadmap/phase-12-hub-marketplace.md) describe the LearnStack
+boundaries for software billing and optional customization bundles.
 
 ## 12. Non-goals
 
@@ -623,7 +639,3 @@ the **LearnStack** repository, which is why it does not appear in this list.
 - [25-deployment-models.md](25-deployment-models.md) — three-mode topology.
 - [26-hybrid-license-model.md](26-hybrid-license-model.md) — license format + lifecycle.
 - [27-custom-domain-tls.md](27-custom-domain-tls.md) — custom domain admin workflow.
-- Nexora reference: `Nexora/docs/architecture/MANAGEMENT_PORTAL.md`,
-  `Nexora/docs/decisions/0023-nmp-billing-model.md`,
-  `Nexora/docs/roadmap/phases/phase-NMP-track.md`,
-  `Nexora/docs/decisions/0030-license-hot-reload-mechanism.md`.

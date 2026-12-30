@@ -51,11 +51,7 @@ describe('verified public next-intl request configuration', () => {
       expect(dependencies.request).toHaveBeenCalledWith();
       expect(dependencies.notFound).not.toHaveBeenCalled();
       expect(config.locale).toBe(uiLocale);
-      expect(config.messages).toEqual({
-        public: messages,
-        auth: getAuthCatalogue(String(locale ?? 'en')).messages,
-        ...getAdministrationCatalogue(String(locale ?? 'en')).messages,
-      });
+      expect(config.messages).toEqual({ public: messages });
       const translate = createTranslator({
         ...config,
         locale: config.locale!,
@@ -119,6 +115,22 @@ describe('verified public next-intl request configuration', () => {
         auth: getAuthCatalogue(expected).messages,
         ...getAdministrationCatalogue(expected).messages,
       });
+      const { admin, profile, data } = getAdministrationCatalogue(expected).messages;
+      for (const [namespace, fallback] of [
+        ['auth', getAuthCatalogue(expected).messages.error.description],
+        ['profile', profile.unavailable],
+        ['admin', admin.failure.unavailable],
+        ['admin.failure', admin.failure.unavailable],
+        ['data', data.error.unavailable],
+      ] as const) {
+        const t = createTranslator({
+          ...configured,
+          locale: configured.locale!,
+          messages: configured.messages!,
+          namespace,
+        });
+        expect(t('private_unknown_key')).toBe(fallback);
+      }
     },
   );
 

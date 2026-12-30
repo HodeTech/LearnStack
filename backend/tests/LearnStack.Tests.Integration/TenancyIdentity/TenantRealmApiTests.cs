@@ -13,8 +13,8 @@ namespace LearnStack.Tests.Integration.TenancyIdentity;
 [Trait(RequiresDocker.Key, RequiresDocker.Value)]
 public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, Xunit.Abstractions.ITestOutputHelper output)
 {
-    private readonly IdentityPublicReadFixture _database = fixture.Database;
-    private readonly KeycloakFixture _provider = fixture.Provider;
+    private IdentityPublicReadFixture _database => fixture.Database;
+    private KeycloakFixture _provider => fixture.Provider;
 
     [Theory]
     [InlineData(0)]
@@ -23,6 +23,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [InlineData(3)]
     public async Task Every_seed_persona_reads_its_actual_account_site_under_the_matching_host_scope(int index)
     {
+        await fixture.EnsureLegacyAsync();
         SeedData.IdentityUsers.Length.Should().Be(4);
         var identity = SeedData.IdentityUsers[index];
         var tokens = await TokensAsync(identity);
@@ -47,6 +48,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [InlineData(true)]
     public async Task Real_cross_tenant_tokens_refuse_before_configuration_and_audit_the_defended_host(bool yogaActor)
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First(user => user.Tenant == (yogaActor ? SeedData.Yoga : SeedData.English));
         var defended = yogaActor ? SeedData.English : SeedData.Yoga;
         var tokens = await TokensAsync(identity);
@@ -68,6 +70,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task A_real_provider_organization_disagreement_refuses_and_records_the_trusted_host_organization()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First(user => user.Tenant == SeedData.Yoga);
         using var admin = await _provider.CreateAdminClientAsync();
         var user = await admin.UserAsync(identity.Username);
@@ -116,6 +119,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task A_real_claimless_actor_retains_HostOnly_attribution_without_protected_read_authority()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First(user => user.Tenant == SeedData.Yoga);
         var positiveTokens = await TokensAsync(identity);
         using var client = Client(identity.Tenant, out var observation);
@@ -167,6 +171,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task A_genuine_ID_token_without_API_audience_is_401_on_account_and_public_routes()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First();
         var tokens = await TokensAsync(identity);
         var id = await KeycloakTokenVerifier.ValidateAsync(_provider, tokens.IdToken, "learnstack-web");
@@ -215,6 +220,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task A_genuine_Hub_issuer_token_is_rejected_without_changing_the_operator_or_Hub_client()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First();
         var positiveTokens = await TokensAsync(identity);
         using var client = Client(identity.Tenant, out var observation);
@@ -260,6 +266,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task The_real_backchannel_accepts_only_the_owned_CA_and_preserves_all_transport_bounds()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First();
         var tokens = await TokensAsync(identity);
         using (var client = Client(identity.Tenant, out var observation))
@@ -290,6 +297,7 @@ public sealed partial class TenantRealmApiTests(TenantRealmApiFixture fixture, X
     [Fact]
     public async Task Anonymous_public_reads_and_masked_account_refusals_do_not_contact_an_unavailable_identity_endpoint()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers.First();
         var tokens = await TokensAsync(identity);
         using (var positiveClient = Client(identity.Tenant, out var positiveObservation))

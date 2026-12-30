@@ -86,6 +86,55 @@ public sealed partial class InvitationSmtpRuntimeTests(SchemaFixture fixture)
         row.GetBoolean(2).Should().Be(expected != BackgroundJobExternalState.Unknown);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Shutdown_joins_one_physical_cleanup_even_when_the_submission_outcome_is_unknown(bool closeWhileSending)
+    {
+        await using var database = await OpenDatabaseAsync();
+        var provider = new HeldProvider();
+        await using var host = Host(2525, configure: services => services.AddSingleton<IEmailProvider>(provider));
+        var facts = await SeedAsync();
+        var (executor, _, read, arm) = await PrepareAndArmAsync(host.Services, facts.Job);
+        var source = host.Services.GetRequiredService<InvitationSmtpProviderDataSource>();
+        var sending = executor.ExecuteExternalAsync(read, arm, CancellationToken.None);
+        var timeout = TimeSpan.FromSeconds(10);
+        Task? closing = null;
+        try
+        {
+            await provider.Submitting.Task.WaitAsync(timeout);
+            if (closeWhileSending)
+            {
+                closing = source.DisposeAsync().AsTask();
+                closing.IsCompleted.Should().BeFalse("the admitted owner still has an active submission");
+                source.DisposeAsync().AsTask().Should().BeSameAs(closing);
+            }
+        }
+        finally
+        {
+            provider.Finish.TrySetResult();
+        }
+
+        var result = await sending.WaitAsync(timeout);
+        result.Observation!.State.Should().Be(BackgroundJobExternalState.Unknown);
+        source.IsHealthy.Should().Be(!closeWhileSending);
+        await (closing ?? source.DisposeAsync().AsTask()).WaitAsync(timeout);
+        source.IsHealthy.Should().BeFalse();
+    }
+
+    private sealed class HeldProvider : IEmailProvider
+    {
+        public TaskCompletionSource Submitting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<EmailSubmissionObservation> SubmitAsync(EmailSubmission message, CancellationToken cancellationToken = default)
+        {
+            Submitting.TrySetResult();
+            await Finish.Task.WaitAsync(cancellationToken);
+            return new(EmailSubmissionState.Unknown, ActualCleanup: true);
+        }
+    }
+
     [Fact]
     public async Task Identifiers_and_direct_adapter_call_never_mint_runtime_authority()
     {
@@ -275,7 +324,8 @@ public sealed partial class InvitationSmtpRuntimeTests(SchemaFixture fixture)
             organization: organization, tenant: tenantId, parameters: BackgroundJobPayloadContract.Serialize(parameters, typeof(InvitationEmailParameters), BackgroundJobPayloadKind.Parameters),
             capacityGroup: "identity.invitation_email", profile: "external");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["InvitationEmail:KeyRing"] = KeyRing }).Build();
-        var encrypted = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration)).Encrypt(
+        using var cipher = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration));
+        var encrypted = cipher.Encrypt(
             new(spool, tenantId, organization, invitation, generation, job.Value),
             new("recipient@example.test", "Invitation", "Synthetic invitation", "<p>Synthetic invitation</p>", "fixture@example.test"));
         await using var app = (NpgsqlConnection)await PostgresFixture.OpenAsync(_database!.AppConnectionString);

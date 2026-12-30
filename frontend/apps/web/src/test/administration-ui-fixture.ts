@@ -4,6 +4,7 @@ import type {
   PageRole,
   PageView,
 } from '../server/auth/page-contract';
+import { isNativeReturnPath } from '../server/auth/session-path';
 
 export const uiMemberId = '019a154b-0000-7000-8000-000000000011';
 export const uiRoleId = '019a154b-0000-7000-8000-000000000022';
@@ -34,38 +35,38 @@ export const uiOtherRole: PageRole = {
   version: '1',
 };
 
+function screenPath(view: PageView): string {
+  switch (view.kind) {
+    case 'data_request':
+      return '/studio/data-requests/' + view.request.id;
+    case 'invitation':
+      return '/studio/invitations/' + view.invitation.invitationId;
+    case 'member':
+      return '/studio/members/' + view.member.membershipId;
+    case 'role':
+      return '/studio/roles/' + view.role.roleId;
+    case 'custom_field':
+      return '/studio/custom-fields/' + view.definition.definitionId;
+    case 'profile':
+      return '/portal/profile';
+    case 'portal':
+    case 'studio':
+      return '/' + view.kind;
+    case 'data_request_erasure':
+      return '/studio/data-requests/erasure';
+    default:
+      return '/studio/' + view.kind.replaceAll('_', '-');
+  }
+}
+
 export function administrationSnapshot(
   view: PageView,
   overrides: Partial<NativePageSnapshot> = {},
 ): NativePageSnapshot {
+  const path = screenPath(view);
+  if (!isNativeReturnPath(path)) throw new Error('Invalid test screen');
   return {
-    target:
-      view.kind === 'data_request'
-        ? `/studio/data-requests/${view.request.id}`
-        : view.kind === 'data_requests'
-          ? '/studio/data-requests'
-          : view.kind === 'invitation'
-            ? `/studio/invitations/${view.invitation.invitationId}`
-            : view.kind === 'invitations'
-              ? '/studio/invitations'
-              : view.kind === 'invitation_policy'
-                ? '/studio/invitation-policy'
-                : view.kind === 'federation'
-                  ? '/studio/federation'
-                  : view.kind === 'member'
-                    ? (('/studio/members/' +
-                        view.member.membershipId) as `/studio/members/${string}`)
-                    : view.kind === 'role'
-                      ? (('/studio/roles/' + view.role.roleId) as `/studio/roles/${string}`)
-                      : view.kind === 'profile'
-                        ? '/portal/profile'
-                        : view.kind === 'members'
-                          ? '/studio/members'
-                          : view.kind === 'roles'
-                            ? '/studio/roles'
-                            : view.kind === 'data_request_erasure'
-                              ? '/studio/data-requests/erasure'
-                              : (('/' + view.kind) as '/studio' | '/portal'),
+    target: path,
     site: {
       displayName: 'Institution',
       defaultLocale: 'en',

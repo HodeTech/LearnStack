@@ -7,10 +7,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import test from 'node:test';
+import { composeSelection } from './compose.mjs';
 import { RealmError, realmFailure } from './development-realm-errors.mjs';
 import {
-  accountRemovalEnvironment, acquireRealmLock, federationAdminEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmTarget,
+  accountRemovalEnvironment, acquireRealmLock, federationAdminEnvironment, readRealmEnvironmentFile, realmCredentials, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel, validateRealmTarget,
 } from './development-realm-owner.mjs';
 
 const keys = ['KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET'];
@@ -205,12 +207,12 @@ test('an empty, short, masked, vault-reference or control-character account remo
   assert.equal(accountRemovalEnvironment(withRemoval('prefix-**********-suffix'), {}), 'prefix-**********-suffix');
 });
 
-test('the account removal secret is bounded at 1,024 UTF-8 bytes, not characters', () => {
-  assert.equal(accountRemovalEnvironment(withRemoval('r'.repeat(1024)), {}), 'r'.repeat(1024));
-  assert.throws(() => accountRemovalEnvironment(withRemoval('r'.repeat(1025)), {}), removalRefusal());
-  const edge = '\u00e9'.repeat(512);
+test('the account removal secret is bounded at 256 UTF-8 bytes, not characters', () => {
+  assert.equal(accountRemovalEnvironment(withRemoval('r'.repeat(256)), {}), 'r'.repeat(256));
+  assert.throws(() => accountRemovalEnvironment(withRemoval('r'.repeat(257)), {}), removalRefusal());
+  const edge = '\u00e9'.repeat(128);
   assert.equal(accountRemovalEnvironment(withRemoval(edge), {}), edge);
-  assert.throws(() => accountRemovalEnvironment(withRemoval('\u00e9'.repeat(513)), {}), removalRefusal());
+  assert.throws(() => accountRemovalEnvironment(withRemoval('\u00e9'.repeat(129)), {}), removalRefusal());
 });
 
 test('the account removal secret is distinct from every other private credential, the federation admin secret included', () => {
@@ -242,14 +244,58 @@ test('an inherited account removal secret may only repeat the selected file valu
   assert.equal(accountRemovalEnvironment(withRemoval(removalValue), { [removalKey]: removalValue }), removalValue);
 });
 
+const serviceValues = {
+  ...values,
+  KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-private',
+  KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-operator-private',
+  KEYCLOAK_API_CLIENT_SECRET: 'synthetic-service-private',
+  KEYCLOAK_FEDERATION_ADMIN_SECRET: federationValue,
+  KEYCLOAK_ACCOUNT_REMOVAL_SECRET: removalValue,
+};
+const selectedFile = input => Object.entries(input).map(([name, value]) => name + '=' + value).join('\n');
+const fullFile = { ...serviceValues, IdentityEvents__ClientSecret: 'synthetic-event-private' };
+
+for (const [name, value] of [['Federation__ClientSecret', federationValue], ['AccountRemoval__ClientSecret', removalValue]]) {
+  test(`${name} is one exact assignment and agrees across selected, process and local projection sources`, () => {
+    const base = selectedFile(fullFile);
+    const entry = name + '=' + value;
+    const other = name + '=synthetic-other-counterpart';
+    for (const raw of [value, "'" + value + "'", '"' + value + '"']) {
+      const line = name + '=' + raw;
+      assert.ok(realmCredentials(base + '\n' + line, { [name]: value }, line));
+    }
+    assert.throws(() => realmCredentials(base, { [name]: 'synthetic-other-counterpart' }), refusal());
+    for (const raw of [other, other + '\n' + entry, 'export ' + entry, entry + ' ', entry + ' # comment', entry + '\n' + entry]) {
+      assert.throws(() => realmCredentials(base + '\n' + raw, {}), refusal());
+      assert.throws(() => realmCredentials(base, {}, raw), refusal());
+    }
+  });
+}
+
+test('each private import credential is required even if a process override exists', () => {
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    const legacy = { ...fullFile };
+    delete legacy[key];
+    assert.throws(() => realmCredentials(selectedFile(legacy), {}), refusal());
+    assert.throws(() => realmCredentials(selectedFile(legacy), { [key]: fullFile[key] }), refusal());
+    for (const name of Object.keys(legacy).filter(name => name !== 'KEYCLOAK_ADMIN'))
+      assert.throws(() => realmCredentials(selectedFile({ ...fullFile, [name]: fullFile[key] }), {}), refusal());
+  }
+});
+
 function target() {
   const id = 'a'.repeat(64);
+  const environment = {
+    KC_BOOTSTRAP_ADMIN_USERNAME: values.KEYCLOAK_ADMIN,
+    KC_BOOTSTRAP_ADMIN_PASSWORD: values.KEYCLOAK_ADMIN_PASSWORD,
+    ...Object.fromEntries(Object.entries(serviceValues).filter(([name]) => !name.startsWith('KEYCLOAK_ADMIN'))),
+  };
   return {
     selected: { project: 'selected-development' },
     model: {
       name: 'selected-development',
       services: {
-        keycloak: { image: 'quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85', environment: { ...values } },
+        keycloak: { image: 'quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85', environment },
       },
     },
     containers: [id],
@@ -261,7 +307,7 @@ function target() {
           'com.docker.compose.project': 'selected-development',
           'com.docker.compose.service': 'keycloak',
         },
-        Env: keys.map((key) => `${key}=${values[key]}`),
+        Env: Object.entries(environment).map(([key, value]) => `${key}=${value}`),
       },
       State: { Running: true },
       NetworkSettings: { Ports: { '8080/tcp': [{ HostIp: '127.0.0.1', HostPort: '8080' }] } },
@@ -271,8 +317,115 @@ function target() {
 }
 
 function validate(f) {
-  return validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+  return validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, serviceValues);
 }
+
+const warmProject = 'selected-development';
+const retainKey = 'LEARNSTACK_RETAIN_IMPORTED_REALMS';
+const historic = { ...fullFile, KEYCLOAK_HUB_DEMO_PASSWORD: fullFile.KEYCLOAK_DEMO_PASSWORD };
+const selectedHistoric = selectedFile({ ...historic, [retainKey]: warmProject });
+
+test('direct Compose startup and seed agree on separate import credentials', async t => {
+  const root = await directory(t);
+  const file = join(root, '.env');
+  const launch = ['up', '-d'];
+  const env = { LEARNSTACK_COMPOSE_PROJECT: warmProject };
+  await writeFile(file, selectedFile(fullFile), { mode: 0o600 });
+  for (const mode of ['dev', 'e2e']) assert.doesNotThrow(() => composeSelection(mode, env, root, launch));
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    for (const name of Object.keys(fullFile).filter(name => name !== key && name !== 'KEYCLOAK_ADMIN')) {
+      const duplicate = selectedFile({ ...fullFile, [key]: "'" + fullFile[name] + "'" });
+      await writeFile(file, duplicate);
+      assert.throws(() => realmCredentials(duplicate, {}), refusal());
+      assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+      assert.throws(() => composeSelection('dev', env, root, ['--profile', 'gated', ...launch]), refusal());
+      assert.throws(() => composeSelection('e2e', env, root, launch), refusal());
+      assert.doesNotThrow(() => composeSelection('dev', env, root, ['--profile', '*', 'down']));
+    }
+  }
+  await writeFile(file, selectedFile({ ...historic, [retainKey]: warmProject,
+    KEYCLOAK_API_CLIENT_SECRET: historic.KEYCLOAK_DEMO_PASSWORD }));
+  assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+  const reference = '$KEYCLOAK_DEMO_PASSWORD';
+  for (const spelling of [reference, '"' + reference + '"']) {
+    await writeFile(file, selectedFile({ ...fullFile, KEYCLOAK_API_CLIENT_SECRET: spelling }));
+    assert.throws(() => composeSelection('dev', env, root, launch), refusal());
+  }
+  await writeFile(file, selectedFile({ ...fullFile, KEYCLOAK_API_CLIENT_SECRET: "'" + reference + "'" }));
+  assert.doesNotThrow(() => composeSelection('dev', env, root, launch));
+});
+
+test('only the rendered Compose model doubles literal dollars in import credentials', () => {
+  const literal = 'synthetic$VALUE$$-check';
+  const serialized = 'synthetic$$VALUE$$$$-check';
+  const source = selectedFile({ ...fullFile, KEYCLOAK_DEMO_PASSWORD: "'" + literal + "'" });
+  const { values } = realmCredentials(source, {});
+  const f = target();
+  const environment = f.model.services.keycloak.environment;
+  const verify = () => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+  environment.KEYCLOAK_DEMO_PASSWORD = serialized;
+  f.inspected.Config.Env = Object.entries(environment).map(([name, value]) => name + '=' + value);
+  assert.throws(verify, refusal());
+  f.inspected.Config.Env = f.inspected.Config.Env.map(entry =>
+    entry.startsWith('KEYCLOAK_DEMO_PASSWORD=') ? 'KEYCLOAK_DEMO_PASSWORD=' + literal : entry);
+  assert.doesNotThrow(verify);
+  environment.KEYCLOAK_DEMO_PASSWORD = literal;
+  assert.throws(() => validateRealmModel(f.model, values), refusal());
+});
+
+test('shared historical demo credentials require an exact private opt-in and unique client secrets', () => {
+  const legacy = selectedFile(historic);
+  assert.throws(() => realmCredentials(legacy, { [retainKey]: warmProject }), refusal());
+  assert.throws(() => realmCredentials(selectedFile({ ...fullFile, [retainKey]: warmProject }), {}), refusal());
+  const exact = retainKey + '=' + warmProject;
+  for (const entry of [retainKey + '=', retainKey + '=invalid project', 'export ' + exact, exact + '\n' + exact])
+    assert.throws(() => realmCredentials(legacy + '\n' + entry, {}), refusal());
+  for (const name of ['KEYCLOAK_ADMIN_PASSWORD', 'KEYCLOAK_WEB_CLIENT_SECRET', 'KEYCLOAK_API_CLIENT_SECRET',
+    'KEYCLOAK_ACCOUNT_REMOVAL_SECRET', 'KEYCLOAK_FEDERATION_ADMIN_SECRET', 'IdentityEvents__ClientSecret']) {
+    const reused = { ...historic, [name]: historic.KEYCLOAK_DEMO_PASSWORD, [retainKey]: warmProject };
+    assert.throws(() => realmCredentials(selectedFile(reused), {}), refusal());
+  }
+});
+
+test('only the named development project may select the retained realm overlay', async t => {
+  const root = await directory(t);
+  const file = join(root, '.env');
+  const env = { LEARNSTACK_COMPOSE_PROJECT: warmProject };
+  await writeFile(file, selectedFile(historic), { mode: 0o600 });
+  assert.throws(() => composeSelection('dev', { ...env, [retainKey]: warmProject }, root), refusal());
+  await writeFile(file, selectedHistoric);
+  for (const args of [['up', '-d'], ['config'], []]) {
+    const choice = composeSelection('dev', env, root, args);
+    assert.deepEqual(choice.args.slice(-2), ['-f', join(root, 'infra/compose/retained-realms.yml')]);
+    assert.equal(choice.env[retainKey], undefined);
+  }
+  assert.throws(() => composeSelection('dev', {}, root), refusal());
+  assert.throws(() => composeSelection('e2e', env, root), refusal());
+  assert.doesNotThrow(() => composeSelection('dev', env, root, ['down']));
+  await writeFile(file, selectedFile(fullFile));
+  assert.equal(composeSelection('dev', env, root).args.at(-1), join(root, 'infra/compose/dev.yml'));
+});
+
+test('repeated warm validation requires import disabled on both model and running provider', async t => {
+  const file = join(await directory(t), '.env');
+  await writeFile(file, selectedHistoric, { mode: 0o600 });
+  for (let pass = 0; pass < 2; pass++) {
+    const { values } = realmCredentials(await readRealmEnvironmentFile(file), {});
+    const f = target();
+    const service = f.model.services.keycloak;
+    service.environment.KEYCLOAK_HUB_DEMO_PASSWORD = values.KEYCLOAK_DEMO_PASSWORD;
+    f.inspected.Config.Env = Object.entries(service.environment).map(([name, value]) => name + '=' + value);
+    const verify = () => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, values);
+    service.command = ['start-dev', '--import-realm'];
+    assert.throws(verify, refusal());
+    service.command = ['start-dev'];
+    f.inspected.Config.Cmd = ['start-dev', '--import-realm'];
+    assert.throws(verify, refusal());
+    f.inspected.Config.Cmd = ['start-dev'];
+    assert.doesNotThrow(verify);
+    assert.ok((await readFile(file, 'utf8')) === selectedHistoric);
+  }
+});
 
 async function directory(t) {
   const path = await mkdtemp(join(tmpdir(), 'learnstack-realm-owner-test-'));
@@ -438,6 +591,7 @@ const mismatches = [
   ['malformed context host', (f) => { f.context[0].Endpoints.docker.Host = { host: 'unix:///tmp/socket' }; }],
   ['multiple contexts', (f) => { f.context.push(structuredClone(f.context[0])); }],
   ['missing context', (f) => { f.context = []; }],
+  ['obsolete bootstrap override', (f) => { f.inspected.Config.Env.push('KEYCLOAK_ADMIN=legacy'); }],
   ['missing private environment', (f) => { delete f.inspected.Config.Env; }],
   ['malformed private environment', (f) => { f.inspected.Config.Env.push(null); }],
 ];
@@ -449,10 +603,14 @@ for (const [name, mutate] of mismatches) {
   });
 }
 
-for (const key of keys) {
+for (const key of Object.keys(target().model.services.keycloak.environment)) {
   test(`${key} must agree with both selected model and actual container exactly once`, () => {
     for (const mutate of [
       (f) => { f.model.services.keycloak.environment[key] = 'different'; },
+      (f) => {
+        f.model.services.keycloak.environment[key] = 'different';
+        f.inspected.Config.Env = f.inspected.Config.Env.map(entry => entry.startsWith(key + '=') ? key + '=different' : entry);
+      },
       (f) => { f.inspected.Config.Env = f.inspected.Config.Env.filter((entry) => !entry.startsWith(key + '=')); },
       (f) => { f.inspected.Config.Env.push(`${key}=different`); },
       (f) => { f.inspected.Config.Env = f.inspected.Config.Env.map((entry) => entry.startsWith(key + '=') ? `${key}=different` : entry); },
@@ -567,3 +725,14 @@ for (const replacement of ['file', 'symlink', 'contents']) {
     assert.equal(await readFile(foreign, 'utf8'), 'foreign-owner');
   });
 }
+
+test('admin and client credentials cannot double as each other or an import password', () => {
+  assert.throws(() => realmEnvironment(source.replace(values.KEYCLOAK_ADMIN_PASSWORD, values.KEYCLOAK_WEB_CLIENT_SECRET), {}), refusal());
+  for (const key of ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET']) {
+    for (const value of [values.KEYCLOAK_ADMIN_PASSWORD, values.KEYCLOAK_WEB_CLIENT_SECRET, 'short', '${OTHER_VALUE}'])
+      assert.throws(() => realmEnvironment(source + '\n' + key + '=' + value, {}), refusal());
+    const f = target();
+    const selected = realmCredentials(selectedFile({ ...fullFile, [key]: 'different-import-password' }), {}).values;
+    assert.throws(() => validateRealmTarget(f.selected, f.model, f.containers, f.inspected, f.context, selected), refusal());
+  }
+});

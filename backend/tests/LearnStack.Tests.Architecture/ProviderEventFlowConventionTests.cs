@@ -38,12 +38,18 @@ public sealed class ProviderEventFlowConventionTests
         using var census = new CallCensus();
         const string intake = "LearnStack.Infrastructure.Identity.ProviderEvents.ProviderEventIntakeSource";
         const string scanner = "LearnStack.Infrastructure.Identity.ProviderEvents.ProviderEventScanner.";
-        const string runtime = "LearnStack.Api.Identity.ProviderEventMirrorService.";
+        const string mirror = "LearnStack.Api.Identity.ProviderEventMirrorService";
+        const string runtime = mirror + ".";
         census.Callers(intake, "AcceptAsync").Should().BeEquivalentTo([scanner + "AcceptItemAsync", scanner + "RetryOneAsync"],
             "Fix: only the bounded authenticated scanner and its retained-fact replay may admit global observations");
         census.Callers(intake, "QualifyAsync").Should().Equal(runtime + "QualifyAsync");
         census.Callers(intake, "RequireBusinessDatabaseAsync").Should().Equal(intake + ".QualifyCoreAsync");
-        census.Callers(intake, "ClaimAsync").Should().Equal(runtime + "ExecuteAsync");
+        const string slice = "ProduceSliceAsync";
+        types.Single(type => type.FullName == mirror)
+            .GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+            .Single(method => method.Name == slice).IsPrivate.Should().BeTrue();
+        census.Callers(mirror, slice).Should().Equal(runtime + "ExecuteAsync");
+        census.Callers(intake, "ClaimAsync").Should().Equal(runtime + slice);
         census.Callers(intake, "RecordPageProblemAsync").Should().Equal(scanner + "ReadAndAcceptAsync");
         census.Callers("LearnStack.SharedKernel.Identity.IIdentityEventProvider", "ReadAsync")
             .Should().BeEquivalentTo([scanner + "ReadAndAcceptAsync", scanner + "RetryOneAsync"]);

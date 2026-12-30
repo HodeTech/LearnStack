@@ -22,6 +22,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type * as FiniteDiagnostic from './framework-finite-diagnostic';
 import {
   bodylessFailureLine,
+  bodylessInstallationFailure,
   ownershipDiagnostic,
   provenanceCountDiagnostic,
   provenanceDiagnostic,
@@ -55,7 +56,30 @@ function refuses(action: () => unknown) {
   expect(error.cause).toBeUndefined();
   expect(String(error.stack)).not.toContain(canary);
   expect(JSON.stringify(Object.getOwnPropertyDescriptors(error))).not.toContain(canary);
+  return error;
 }
+
+it('reports installation failures using only fixed lines understood by the relay', () => {
+  const prefix = 'Framework bodyless proof failed: installation';
+  const getter = vi.fn(() => canary);
+  for (const [failure, suffix] of [
+    [Object.assign(new Error(canary), { code: 'MODULE_NOT_FOUND' }), ':missing'],
+    [{ code: 'ENOENT', path: canary }, ':missing'],
+    [{ reason: 'installed_bytes', message: canary }, ':drift'],
+    [{ reason: 'patch_identity' }, ':drift'],
+    [{ reason: 'subject_file', path: canary }, ':drift'],
+    [{ reason: 'package_resolution', path: canary }, ':drift'],
+    [Object.assign(new Error(canary), { code: canary }), ''],
+    [Object.create({ code: 'ENOENT' }), ''],
+    [Object.defineProperty({}, 'reason', { get: getter }), ''],
+    [Object.defineProperty({}, 'message', { get: getter }), ''],
+  ] as const) {
+    const line = bodylessInstallationFailure(failure);
+    expect(line).toBe(prefix + suffix + '\n');
+    expect(bodylessFailureLine(line)).toBe(line);
+  }
+  expect(getter).not.toHaveBeenCalled();
+});
 
 it('relays only one complete closed bodyless failure line', () => {
   const prefix = 'Framework bodyless proof failed: ';
@@ -83,6 +107,8 @@ it('relays only one complete closed bodyless failure line', () => {
     prefix + 'http-999-empty-direct-patched:setup\n',
     prefix + 'http-204-empty-direct-foreign:setup\n',
     prefix + 'installation:setup\n',
+    prefix + 'installation:drift:' + canary + '\n',
+    prefix + 'installation (' + canary + ')\n',
     prefix + 'certificate\n',
     prefix + 'certificate:setup:0\n',
     line.slice(0, -1),
@@ -114,7 +140,7 @@ it('relays only one complete closed bodyless failure line', () => {
   expect(touched).toBe(false);
 });
 
-it('keeps bodyless receiver vocabulary equal to the unchanged finite producer', () => {
+it('keeps bodyless receiver vocabulary equal to the finite producer', () => {
   const producer = readFileSync(
     new URL('../../../../scripts/framework-response-bodyless.test.mjs', import.meta.url),
     'utf8',
@@ -260,6 +286,7 @@ it('keeps the actual bodyless wrapper assertions closed while relaying only vali
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
   const line = 'Framework bodyless proof failed: https-fence-write-patched:native-credit:1\n';
+  const missing = bodylessInstallationFailure({ code: 'MODULE_NOT_FOUND' });
   const success = JSON.stringify({
     kind: 'qualified-response-bodyless',
     transports: 2,
@@ -273,6 +300,7 @@ it('keeps the actual bodyless wrapper assertions closed while relaying only vali
     installedUnchanged: true,
   });
   for (const scenario of [
+    { stderr: missing, status: 1, close: false, delivered: missing },
     { stderr: line, status: 3, close: false, delivered: line },
     { stderr: line, status: 0, close: false, delivered: line, spawnFault: true },
     { stderr: line, status: 0, close: false, delivered: line, signal: 'SIGTERM' },
@@ -1412,7 +1440,33 @@ it('contains an actual inert child nonzero stderr without exposing its output', 
     raw = error;
   }
   expect(raw).toMatchObject({ status: 3, stderr: canary });
-  refuses(() => closedFrameworkProofSync(run));
+  expect(refuses(() => closedFrameworkProofSync(run))).toMatchObject({ exitStatus: 3 });
+}, 15_000);
+
+it('drops nonnumeric, inherited and inaccessible child statuses without invoking getters', () => {
+  const getter = vi.fn(() => 42);
+  for (const failure of [
+    ...[-1, 256, 2.5, NaN, Infinity, Object(3), canary].map((status) => ({ status })),
+    Object.create({ status: 42 }),
+    Object.defineProperty({}, 'status', { get: getter }),
+    new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor() {
+          throw new Error(canary);
+        },
+      },
+    ),
+  ]) {
+    expect(
+      refuses(() =>
+        closedFrameworkProofSync(() => {
+          throw failure;
+        }),
+      ),
+    ).toMatchObject({ exitStatus: null });
+  }
+  expect(getter).not.toHaveBeenCalled();
 });
 
 it('keeps cancellation and cleanup failures closed while executing the original finally', () => {

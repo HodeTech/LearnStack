@@ -12,7 +12,7 @@ Lesson media and live classroom media are different problems with overlapping st
 | Source | Uploaded asset | Real-time participants |
 | Storage | Required; this document | Optional recording; this document, § Recordings |
 | CDN | Important | Not on the WebRTC path |
-| Provider | S3-compatible storage + optional managed transcoder | LiveKit OSS via `ILiveClassProvider` |
+| Provider | S3-compatible storage + optional managed transcoder | LiveKit Cloud initially via [`ILiveClassProvider`](07-in-app-live-classroom.md#provider-interface) |
 
 Both share the same object storage and tenant-scoped key layout described below. Live transport is in [07-in-app-live-classroom.md](07-in-app-live-classroom.md).
 
@@ -62,13 +62,13 @@ sequenceDiagram
     participant S3 as S3 / SeaweedFS
     participant W as Worker
 
-    UI->>API: POST /v1/media/upload-intent (filename, mime, size)
+    UI->>API: POST /api/v1/media/upload-intent (filename, mime, size)
     API->>API: validate quota, mime allowlist, size limit
     API->>S3: presigned PUT URL (15 min TTL, scoped to key)
     API-->>UI: { uploadUrl, mediaAssetId, key }
     UI->>S3: PUT bytes with signed URL
     S3-->>UI: 200
-    UI->>API: POST /v1/media/{id}/finalise
+    UI->>API: POST /api/v1/media/{id}/finalise
     API->>API: HEAD S3 to verify size + checksum
     API->>API: write MediaAsset row, status=processing
     API->>W: enqueue process job

@@ -508,8 +508,8 @@ public static class PersistenceCompositionExtensions
         var builder = new NpgsqlDataSourceBuilder(connectionString);
 
         builder.UsePhysicalConnectionInitializer(
-            connection => RequireBypassRole(connection, async: false).GetAwaiter().GetResult(),
-            connection => RequireBypassRole(connection, async: true));
+            connection => RequireBypassRole(connection, useAsync: false).GetAwaiter().GetResult(),
+            connection => RequireBypassRole(connection, useAsync: true));
 
         return builder.Build();
     }
@@ -591,7 +591,7 @@ public static class PersistenceCompositionExtensions
     /// Refusing it here is how that misconfiguration fails at startup rather than at the
     /// first incident.
     /// </remarks>
-    private static async Task RequireBypassRole(NpgsqlConnection connection, bool async)
+    private static async Task RequireBypassRole(NpgsqlConnection connection, bool useAsync)
     {
         await using var command = connection.CreateCommand();
         command.CommandText =
@@ -601,7 +601,7 @@ public static class PersistenceCompositionExtensions
                 WHERE r.rolname = current_user AND r.rolbypassrls AND NOT r.rolsuper)
             """;
 
-        var bypasses = async
+        var bypasses = useAsync
             ? await command.ExecuteScalarAsync()
             : command.ExecuteScalar();
 

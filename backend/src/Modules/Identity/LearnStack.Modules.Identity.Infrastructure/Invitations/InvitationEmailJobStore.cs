@@ -27,6 +27,11 @@ public sealed class InvitationEmailJobStore(IdentityDbContext db, IUnitOfWork un
         producer.RequireJobOrigin(origin, unit);
         return job;
     }
+    public Task<DateTimeOffset> DatabaseNowAsync(CancellationToken cancellationToken)
+    {
+        _ = RequireCurrentJob();
+        return InvitationDatabaseTime.ReadAsync(unit, cancellationToken);
+    }
     public async Task<Invitation?> FindLockedAsync(InvitationId invitationId, CancellationToken cancellationToken)
     {
         _ = RequireCurrentJob();
@@ -44,7 +49,13 @@ public sealed class InvitationEmailJobStore(IdentityDbContext db, IUnitOfWork un
                 && invitation.OrganizationId == tenant.OrganizationId, cancellationToken).ConfigureAwait(false);
             return _loaded;
         }
-        catch (NpgsqlException) { throw new InvalidOperationException("Invitation email storage unavailable."); }
+        catch (Exception failure) when (failure is NpgsqlException or TimeoutException
+            or InvalidOperationException { InnerException: NpgsqlException { IsTransient: true } or TimeoutException })
+        {
+            unit.MarkRollbackOnly();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InfrastructureException("Invitation email storage unavailable.");
+        }
     }
 
     public async Task<bool> IsPrepareAllowedAsync(Invitation invitation, CancellationToken cancellationToken)

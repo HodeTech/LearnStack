@@ -24,12 +24,9 @@ import { InvitationDetails, InvitationDirectory, InvitationPolicy } from './admi
 import { MemberDetails, MemberDirectory } from './admin-members';
 import { RoleDetails, RoleDirectory } from './admin-roles';
 import { CustomFieldDirectory, CustomFieldDetails } from './custom-fields';
-import {
-  MemberCustomFields,
-  OwnConsentHistory,
-  OwnConsentHistoryContinuation,
-} from './member-custom-fields';
+import { MemberCustomFields, OwnConsentHistory } from './member-custom-fields';
 import { SessionControls } from './session';
+import { formatSessionDeadline } from './session-deadline';
 
 type PageKind = PageView['kind'];
 function title(kind: PageKind, admin: AdminCopy, profile: ProfileCopy, copy: AuthCopy) {
@@ -122,7 +119,7 @@ function PageContents({
             </p>
           ) : view.canWrite && snapshot.capabilities?.canWriteOwnProfile ? (
             <form action="/api/account/profile" method="post">
-              <MutationFields snapshot={snapshot} index={0} version={value.version} />
+              <MutationFields snapshot={snapshot} form="profile" version={value.version} />
               <ProfileFields
                 snapshot={snapshot}
                 value={value}
@@ -149,15 +146,10 @@ function PageContents({
               copy={fieldCopy}
             />
           )}
-          {view.consentHistoryIncomplete && view.customFields && (
-            <OwnConsentHistoryContinuation
-              membershipId={view.customFields.membershipId}
-              copy={fieldCopy}
-            />
-          )}
-          {view.consents && (
+          {view.customFields && (view.consents || view.consentHistoryIncomplete) && (
             <OwnConsentHistory
               snapshot={snapshot}
+              membershipId={view.customFields.membershipId}
               history={view.consents}
               locale={locale}
               copy={fieldCopy}
@@ -222,6 +214,7 @@ export function PreparedAccountPage({
       <h1>{title(kind, admin, profile, copy)}</h1>
       <SessionControls
         initial={snapshot.session}
+        initialDeadline={formatSessionDeadline(locale, snapshot.session.expiresAt)}
         labels={labels}
         locale={locale}
         returnTo={snapshot.target}

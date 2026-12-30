@@ -38,8 +38,20 @@ public static class ProviderResilienceRegistration
             .GetSection($"Resilience:{portName}")
             .Get<ResilienceOptions>() ?? new ResilienceOptions();
 
-        services.AddSingleton<IProviderResilience<TPort>>(
-            _ => new ProviderResilience<TPort>(portName, options));
+        return services.AddProviderResilience<TPort>(options, portName);
+    }
+
+    /// <summary>Build from the exact settings admitted by the port's composition policy.</summary>
+    public static IServiceCollection AddProviderResilience<TPort>(
+        this IServiceCollection services, ResilienceOptions options, string portName)
+        where TPort : class
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(portName);
+        // Build once at composition, including Polly's strategy-specific
+        // validation. Invalid settings must fail startup before the first call.
+        services.AddSingleton<IProviderResilience<TPort>>(new ProviderResilience<TPort>(portName, options));
 
         return services;
     }

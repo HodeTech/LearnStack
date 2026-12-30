@@ -386,11 +386,27 @@ superseded for the named transitions. API 04, Testing 06, the served-contract ru
 the OpenAPI Git-snapshot gate carry the successor. Runtime behavior and final-source
 hosted A/B remain independently required.
 
+### Amendment 4 — Hub contract inventory (2026-12-29)
+
+The original inventories compared in [ADR-0034](0034-hub-contract-surface-invariant.md)
+already exceeded four endpoints. Its [endpoint set](0034-hub-contract-surface-invariant.md#the-endpoint-set)
+governs. The errata cover the ADR-0019 reference in
+[ADR-0024 Amendment 4](0024-api-versioning-policy.md#amendment-4--hub-contract-inventory-2026-12-29)
+and the Hub driver and Sub-decision 11 in
+[ADR-0032 Amendment 8](0032-exception-handling-logging-and-observability.md#amendment-8--hub-contract-inventory-2026-12-29).
+The Decision is unchanged.
+
 ## References
 
 - [Standards 04 § Versioning](../standards/04-api-design.md)
 - [ADR-0015 API Gateway with APISIX](0015-api-gateway-apisix.md) — APISIX routes on
   URL prefix; URL versioning is gateway-friendly.
+
+> **Erratum — 2026-12-29.** The four-endpoint count below was already
+> incorrect, as shown by the inventories in
+> [ADR-0034](0034-hub-contract-surface-invariant.md). Its endpoint set
+> governs. The Decision is unchanged. Recorded in Amendment 4.
+
 - [ADR-0019 LearnStack Hub](0019-learnstack-hub.md) — the four-endpoint internal
   `/api/internal/*` surface has its own versioning rules.
 - [ADR-0020 Triple Deployment + Hybrid License](0020-triple-deployment-hybrid-license.md)

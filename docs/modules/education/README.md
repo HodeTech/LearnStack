@@ -106,6 +106,10 @@ owns their storage conventions.
 
 ### Data model and invariants
 
+Under [ADR-0050](../../decisions/0050-publication-and-course-content-access.md),
+a published course can gain lessons. The new lesson has its own publication
+state. Its parent must still be live in storage.
+
 - Both roots derive from `AuditableEntity<TId>`, implement `IAggregateRoot<TId>` and
   `IOrganizationScoped`, and carry `[TenantOwned]` and `[OrganizationScoped]`.
   `CourseId` and `LessonId` use the existing Vogen identifier convention.
@@ -171,10 +175,16 @@ owns their storage conventions.
 
 ## State diagrams
 
-[ADR-0050](../../decisions/0050-publication-and-course-content-access.md#publication-lifecycle)
-retains the independent [publication](../../glossary.md#education--learning) lifecycle
-shipped under ADR-0048. Publication is separate from content-access policy. Neither
-satellite has a publication state separate from its parent.
+```mermaid
+stateDiagram-v2
+    [*] --> Draft : create
+    Draft --> Published : publish
+```
+
+Courses and lessons each start in Draft. Only an undeleted draft can become
+Published. A translation follows its parent. [Publication](../../glossary.md#education--learning)
+is independent of content-access policy under
+[ADR-0050](../../decisions/0050-publication-and-course-content-access.md#publication-lifecycle).
 
 ## Primary write sequence
 
@@ -344,7 +354,10 @@ fix the allowlist and protocol before v1 freezes; no internal/seed DTO is export
   non-object/non-string bodies or missing required fields produce whole bounded
   unavailable content. Ordered string fields alone enter the ready allowlist;
   unknown properties are omitted. No read-time JSON Schema evaluation.
-- Unavailable levels produce one count-only Warning per summary batch, including
+- A failed definition projection read logs Warning event 3
+  (`DefinitionReadFailed`) with only the error code. Pinned levels or
+  lesson content become unavailable for that read.
+- After a successful read, unavailable levels produce one count-only Warning per summary batch, including
   a full catalog page. Unpinned levels produce no warning; private keys, labels
   and payload values are not logged.
 - All public-prefix successes/errors are no-store, without response validators or

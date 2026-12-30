@@ -49,9 +49,10 @@ public sealed class PublicLocalLaunchTests(PublicReadFixture parent)
             Directory.CreateDirectory(Path.Combine(temporary, "user-secrets"));
             Directory.CreateDirectory(Path.Combine(temporary, "owned-profile"));
             File.WriteAllText(Path.Combine(temporary, "package.json"), "{\"type\":\"module\"}");
-            File.Copy(Path.Combine(repository, "scripts/public-local.mjs"), Path.Combine(temporary, "scripts/public-local.mjs"));
-            File.Copy(Path.Combine(repository, "scripts/public-runtime.mjs"), Path.Combine(temporary, "scripts/public-runtime.mjs"));
-            File.Copy(Path.Combine(repository, "scripts/demo-database.mjs"), Path.Combine(temporary, "scripts/demo-database.mjs"));
+            foreach (var scriptName in new[] { "public-local.mjs", "local-tool.mjs", "public-runtime.mjs", "demo-database.mjs" })
+            {
+                File.Copy(Path.Combine(repository, "scripts", scriptName), Path.Combine(temporary, "scripts", scriptName));
+            }
             if (!isolateProfile)
             {
                 // Deliberately remove only the profile boundary in the owned copy.

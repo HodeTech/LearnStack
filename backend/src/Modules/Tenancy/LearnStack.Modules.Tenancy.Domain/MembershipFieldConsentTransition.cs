@@ -2,7 +2,7 @@ using LearnStack.SharedKernel.Identifiers;
 
 namespace LearnStack.Modules.Tenancy.Domain;
 
-public enum MembershipFieldConsentTransitionDecision { Append, Unchanged, Stale, GrantCooldown, SequenceExhausted }
+public enum MembershipFieldConsentTransitionDecision { Append, Unchanged, Stale, SequenceExhausted }
 
 /// <summary>
 /// Evaluates a requested transition against rows freshly loaded on the exclusive tenant
@@ -11,12 +11,11 @@ public enum MembershipFieldConsentTransitionDecision { Append, Unchanged, Stale,
 public static class MembershipFieldConsentTransition
 {
     public const long MaximumSequence = 9007199254740991L;
-    public static readonly TimeSpan GrantCooldown = TimeSpan.FromSeconds(60);
 
     public static MembershipFieldConsentTransitionDecision Decide(
         MembershipFieldConsent? current, MembershipFieldConsent? latestGrant,
         long expectedSequence, MembershipFieldConsentId? expectedId,
-        MembershipFieldConsentState requestedState, DateTimeOffset now)
+        MembershipFieldConsentState requestedState)
     {
         if (!Enum.IsDefined(requestedState) || expectedSequence < 0 || expectedSequence > MaximumSequence
             || (expectedSequence == 0) != (expectedId is null)
@@ -35,9 +34,7 @@ public static class MembershipFieldConsentTransition
         if (latestGrant is not null && (current is null || latestGrant.State != MembershipFieldConsentState.Granted
             || latestGrant.Sequence > current.Sequence || !SameTuple(current, latestGrant)))
             throw new ArgumentException("The latest grant must belong to the current tuple.", nameof(latestGrant));
-        if (requestedState == MembershipFieldConsentState.Granted && latestGrant is not null
-            && now - latestGrant.CreatedAt < GrantCooldown)
-            return MembershipFieldConsentTransitionDecision.GrantCooldown;
+        // The storage trigger alone measures grant cooldown against the database clock (P0323).
         return MembershipFieldConsentTransitionDecision.Append;
     }
 

@@ -29,7 +29,7 @@ public sealed class ListMembershipsQueryHandler(IMembershipDirectoryReader reade
         var rows = fetched.Take(pagination.Limit).ToArray();
         var next = fetched.Count > pagination.Limit && rows.Length != 0
             ? MembershipDirectoryCursorCodec.Encode(scope, MembershipId.From(rows[^1].MembershipId)) : null;
-        return Result<Page<MembershipDirectoryItem>>.Ok(new(rows, new PageInfo(next, null, next is not null, false)));
+        return Result<Page<MembershipDirectoryItem>>.Ok(new(rows, PageInfo.Forward(next)));
     }
 
     private static Result<Page<MembershipDirectoryItem>> Invalid(string field) => Result<Page<MembershipDirectoryItem>>.Fail(

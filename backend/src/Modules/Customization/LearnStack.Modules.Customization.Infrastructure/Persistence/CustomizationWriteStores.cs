@@ -51,8 +51,10 @@ public sealed class TenantContentTypeStore(CustomizationDbContext db, Customizat
         var customKeys = db.TenantContentTypes
             .Where(row => row.DeletedAt == null && row.Key != BuiltInCustomizations.Card.Key)
             .Select(row => row.Key).Distinct();
-        return new(await customKeys.LongCountAsync(cancellationToken),
-            await customKeys.AnyAsync(existing => existing == key, cancellationToken));
+        var usage = await customKeys.GroupBy(_ => 1)
+            .Select(group => new ContentTypeQuotaUsage(group.LongCount(), group.Any(existing => existing == key)))
+            .SingleOrDefaultAsync(cancellationToken);
+        return usage ?? new ContentTypeQuotaUsage(0, false);
     }
 
     public Task LockConceptAsync(string key, CancellationToken cancellationToken = default) =>

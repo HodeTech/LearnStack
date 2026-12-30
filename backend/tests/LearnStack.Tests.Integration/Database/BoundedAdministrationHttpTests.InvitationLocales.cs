@@ -25,6 +25,7 @@ public sealed partial class BoundedAdministrationHttpTests
         await using var proof = await CreatePreparedAsync();
         var tenant = turkish ? SeedData.Yoga : SeedData.English;
         var actor = turkish ? YogaAdmin : EnglishAdmin;
+        await SetInvitationLabelAsync(proof, tenant, empty: turkish);
         if (onlyLocale)
             await proof.Database.ExecuteAsync(tenant, """
                 UPDATE tenant_locales SET is_default=false,is_enabled=false WHERE tenant_id=@tenant;
@@ -53,6 +54,12 @@ public sealed partial class BoundedAdministrationHttpTests
         await JsonAsync(reissued);
         await AssertRegionalInvitationMailAsync(proof, tenant, invitationId, locale, onlyLocale, turkish);
     }
+
+    private const string InvitationLabel = "کلاس\u200cهای هنر 👩\u200d🏫";
+
+    private static async Task SetInvitationLabelAsync(IdentityAuthorizationHttpProof proof, SeedTenant tenant, bool empty) =>
+        await proof.Database.ExecuteAsync(tenant, "UPDATE tenants SET display_name=@label WHERE id=@tenant",
+            new Dictionary<string, object> { ["label"] = empty ? "\u200b" : InvitationLabel + "\u202e" });
 
     private static async Task AssertRegionalInvitationMailAsync(IdentityAuthorizationHttpProof proof, SeedTenant tenant,
         Guid invitationId, string locale, bool onlyLocale, bool turkish)
@@ -95,8 +102,14 @@ public sealed partial class BoundedAdministrationHttpTests
         try
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(InvitationEmailFixtureConfiguration.Values).Build();
-            var message = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration)).Decrypt(binding, encrypted);
+            using var cipher = new InvitationEmailCipher(new ConfigurationSecretProvider(configuration));
+            var message = cipher.Decrypt(binding, encrypted);
             Assert.Equal(turkish ? "LearnStack daveti" : "LearnStack invitation", message.Subject);
+            var expectedLabel = turkish ? tenant.Host : InvitationLabel;
+            Assert.True(message.TextBody.StartsWith(expectedLabel + "\n", StringComparison.Ordinal),
+                "The plain label preserves join controls and falls back to the admitted host when empty.");
+            Assert.True(message.HtmlBody.StartsWith("<p>" + WebUtility.HtmlEncode(expectedLabel) + "</p>", StringComparison.Ordinal),
+                "The HTML label has the same text escaped for its medium.");
             var lead = turkish ? "Daveti inceleyin:" : "Review your invitation:";
             Assert.True(message.TextBody.Contains(lead, StringComparison.Ordinal), "Staged text uses the selected supported copy.");
             Assert.True(message.HtmlBody.Contains(lead, StringComparison.Ordinal), "Staged HTML uses the selected supported copy.");

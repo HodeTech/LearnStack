@@ -14,6 +14,7 @@ public sealed partial class TenantRealmApiTests
     [Fact]
     public async Task A_known_real_provider_subject_without_actor_evidence_uses_the_stored_application_actor()
     {
+        await fixture.EnsureLegacyAsync();
         var identity = SeedData.IdentityUsers[0];
         var completeTokens = await TokensAsync(identity);
         var complete = await KeycloakTokenVerifier.ValidateAsync(_provider, completeTokens.AccessToken, "learnstack-api");

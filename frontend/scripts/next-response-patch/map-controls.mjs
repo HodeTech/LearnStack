@@ -11,6 +11,17 @@ function equalAt(line, column, lines) {
   }
   return found;
 }
+function verifySegmentCounts(expected, updated) {
+  for (const [line, segments] of updated.entries()) {
+    for (const segment of segments) {
+      const key = JSON.stringify([line, ...segment]);
+      const count = expected.get(key);
+      assert.ok(count > 0, 'surplus segment ' + key);
+      expected.set(key, count - 1);
+    }
+  }
+  for (const [key, count] of expected) assert.equal(count, 0, 'lost segment ' + key);
+}
 function verify(code, map, edits) {
   const a = editMap({ code, map, edits }),
     b = editMap({ code, map, edits });
@@ -42,12 +53,6 @@ function verify(code, map, edits) {
       if (!ordered.has(key)) ordered.set(key, []);
       ordered.get(key).push(seg.slice(1));
     }
-  for (let l = 0; l < updated.length; l++)
-    for (const seg of updated[l]) {
-      let k = JSON.stringify([l, ...seg]);
-      if (expected.get(k) > 0) expected.set(k, expected.get(k) - 1);
-    }
-  for (const [k, count] of expected) assert.equal(count, 0, 'lost original segment ' + k);
   const seen = new Map();
   for (let l = 0; l < updated.length; l++)
     for (const seg of updated[l]) {
@@ -62,6 +67,7 @@ function verify(code, map, edits) {
   for (const e of a.edits) {
     assert.equal(a.map.sources[e.sourceIndex], e.source);
     assert.equal(a.map.sourcesContent[e.sourceIndex], e.text);
+    if (/^[\r\n]/.test(e.text)) add(JSON.stringify(position(ns, e.newStart)));
     let sl = 0,
       sc = 0;
     for (let i = 0; i < e.text.length; i++) {
@@ -78,6 +84,7 @@ function verify(code, map, edits) {
       let [l, c] = position(ns, e.newStart + i),
         got = equalAt(l, c, updated);
       assert.deepEqual(got, [c, e.sourceIndex, sl, sc]);
+      add(JSON.stringify([l, c, e.sourceIndex, sl, sc]));
       sc++;
     }
     // Right-context mapping is the old GLB from the original right edge, or unmapped.
@@ -87,11 +94,17 @@ function verify(code, map, edits) {
         old = equalAt(ol, oc, original),
         [nl, nc] = position(ns, e.newEnd),
         now = equalAt(nl, nc, updated);
-      assert.deepEqual(now, old ? [nc, ...old.slice(1)] : [nc]);
+      const restored = old ? [nc, ...old.slice(1)] : [nc];
+      assert.deepEqual(now, restored);
+      // A segment exactly on the right boundary was already counted above.
+      if (old?.[0] !== oc) add(JSON.stringify([nl, ...restored]));
     }
   }
+  verifySegmentCounts(expected, updated);
   return a;
 }
+assert.throws(() => verifySegmentCounts(new Map([['[0,0]', 2]]), [[[0]]]), /lost segment/);
+assert.throws(() => verifySegmentCounts(new Map([['[0,0]', 1]]), [[[0], [0]]]), /surplus segment/);
 const m = {
   version: 3,
   file: 'bundle.js',

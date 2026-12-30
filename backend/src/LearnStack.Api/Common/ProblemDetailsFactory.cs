@@ -50,12 +50,8 @@ public static class ProblemDetailsFactory
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        // Status MUST come from HttpStatusMap.For(Exception) so
-        // ProviderException(IsClientError = true) returns 400 instead of
-        // falling through to the carried Error.Code's 503 default. Code +
-        // messageKey still come from the carried Error so the wire shape
-        // stays consistent. Standards 09 § Provider Failures + ADR-0032
-        // § Sub-decision 7.
+        // The carried Error code determines the status for known exceptions.
+        // ProviderException.IsClientError classifies diagnostics only.
         var status = HttpStatusMap.For(exception);
 
         if (exception is LearnStackException known)
@@ -124,21 +120,8 @@ public static class ProblemDetailsFactory
             ? code[..^"_failed".Length]
             : code;
 
-    private static string? ResolveCorrelationId(HttpContext? context)
-    {
-        // Activity.Current.Id is the full W3C traceparent
-        // (00-trace-span-flags) — matches the ITenantContext.CorrelationId
-        // contract and what the L1 handler tags Sentry / LocalFile captures
-        // with, so the Problem Details body and the captured error share one
-        // handle. TraceId alone is only the 32-hex trace component.
-        var traceParent = Activity.Current?.Id;
-        if (!string.IsNullOrWhiteSpace(traceParent))
-        {
-            return traceParent;
-        }
-
-        return context?.TraceIdentifier;
-    }
+    private static string? ResolveCorrelationId(HttpContext? context) =>
+        context is null ? Activity.Current?.Id : CorrelationHeaderMiddleware.Resolve(context);
 
     private static Dictionary<string, IReadOnlyList<object>> ProjectDetails(
         IReadOnlyDictionary<string, IReadOnlyList<LocalizedMessage>> details)

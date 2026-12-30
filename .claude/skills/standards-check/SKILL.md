@@ -92,7 +92,8 @@ Walk every item in [CLAUDE.md § Hard rules](../../../CLAUDE.md) and
 - [ ] **Tenant + organization isolation defense-in-depth from day one** —
   marker + filter + RLS + arch test wherever a tenant-owned entity lands.
 - [ ] **Self-hosted infrastructure preferred** (Keycloak with two realms,
-  LiveKit OSS, SeaweedFS, Meilisearch, Kafka, Vault).
+  SeaweedFS, Meilisearch, Kafka, Vault). Apply the
+  [LiveKit Cloud exception and migration trigger](../../../docs/roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when).
 - [ ] **No domain-specific code in any module.** Domain shape = tenant data
   per ADR-0018.
 - [ ] **Irreversible now, additive on demand — the one-way-door test**
@@ -109,38 +110,15 @@ Walk every item in [CLAUDE.md § Hard rules](../../../CLAUDE.md) and
   `IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync`. Nothing else
   holds a Hub client; nothing resolves a host by calling the Hub. Adding an
   endpoint still needs an ADR — it is a cross-repository contract.
-- [ ] **Three deployment modes, one binary.** Module code never branches on
-  `DeploymentMode`.
+- [ ] **One binary.** Only the composition root selects implementations by
+  `DeploymentMode`. Modules never branch on it.
 
-Things to never do (forbidden — block the change if any tripped):
-
-- [ ] Edit an Accepted ADR's body outside
-  [13-documentation.md § Correcting and Amending ADRs](../../../docs/standards/13-documentation.md):
-  an inline erratum by default, in-place replacement only for a canonical artifact
-  for reuse, both only for a statement false when it entered the record, and both
-  owing a dated Amendment **in every Accepted ADR the diff changes**. A changed
-  decision is a superseding ADR.
-- [ ] Introduce a 5th cross-module communication mechanism.
-- [ ] Add domain-specific code (CEFR, exam, English placement, kyu/dan,
-  asana, code-challenge, …) to any module.
-- [ ] Add a 5th Hub HTTPS endpoint without an ADR.
-- [ ] Call Hub endpoints outside the dedicated adapters
-  (`IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync`).
-- [ ] Inject `IConnectionMultiplexer` / `IDistributedCache` /
-  `KafkaProducer` / `VaultClient` directly.
-- [ ] Read `DeploymentMode` from inside a module.
-- [ ] Write `audit_log` / `platform_entitlement_cache` / `outbox_messages`
-  directly.
-- [ ] Accept `learnstack-hub` realm tokens on tenant-facing endpoints; accept
-  `learnstack` realm tokens on `/api/internal/*`.
-- [ ] Reuse an ADR number.
-- [ ] Add an architecture / standard doc that duplicates ownership.
-- [ ] Mention a feature as "deferred to a later phase" without naming the
-  owning phase.
-- [ ] Reference `docs/analysis/` from a committed file.
-
-A single ❌ on the forbidden list is a Blocker — stop and surface to the user
-before continuing the rest of the walk.
+Use [the complete prohibitions](../../../CLAUDE.md#things-to-never-do)
+as the checklist. Include every applicable item, especially transaction and
+audit ownership, the reserved tenant, cross-module writes and diagnostic
+privacy. For ADR corrections, check the evidence, unchanged decision and
+every affected carrier under [Standard 13](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
+Any violation is a Blocker.
 
 ### Step 3 — Standards corpus walk
 
@@ -148,7 +126,7 @@ For each applicable standard, run the listed checks. Skip standards whose
 domain the diff doesn't touch.
 
 #### `00-principles.md`
-- [ ] Change does not violate any of the 15 principles. Particularly:
+- [ ] Check the [engineering principles](../../../docs/standards/00-principles.md), especially
   Core Stays Generic (1), Tenant Isolation Is a Boundary Condition (2),
   Modules Talk Through Contracts (3), Providers Are Adapters (4), Explicit
   Over Implicit (5), Single Source of Truth (14).
@@ -182,7 +160,8 @@ domain the diff doesn't touch.
 - [ ] Hooks called at the top level, conditional hooks absent.
 
 #### `04-api-design.md`
-- [ ] URL versioning `/v1/...`.
+- [ ] Check `/api/v1/` and [versioning exceptions](../../../docs/standards/04-api-design.md#versioning)
+  for platform operators and internal routes.
 - [ ] Problem Details (RFC 7807) for errors.
 - [ ] Cursor pagination for list endpoints.
 - [ ] Idempotency-Key header on write endpoints with external side effects.
@@ -192,16 +171,13 @@ domain the diff doesn't touch.
 #### `05-database.md`
 - [ ] Naming conventions (snake_case, plural tables, `ix_` / `ux_` / `ck_` /
   `tg_` / `fn_` prefixes).
-- [ ] Every `[TenantOwned]` table has `tenant_id` + index, `ENABLE` **and**
-  `FORCE ROW LEVEL SECURITY`, and **exactly one** policy whose `USING` predicate
-  `AND`-s the tenant term with the organization term, plus an explicit `WITH CHECK`.
-  **Two policies is a defect, not a style choice** — both are `PERMISSIVE`, PostgreSQL
-  `OR`-s them, and the intended `AND` becomes an `OR` that exposes every tenant-wide
-  row across tenants
+- [ ] Check the [table class](../../../docs/standards/05-database.md#table-classes)
+  before reviewing keys, indexes and policies. Tenant-owned tables require
+  `ENABLE` and `FORCE`, one permissive policy and explicit `WITH CHECK`.
+  A self-keyed tenant uses its primary key. For organization scope combine
+  both predicates in the permissive policy and verify the two additional
+  restrictive write guards. Two permissive policies would combine with OR
   ([ADR-0003 Amendment 3](../../../docs/decisions/0003-tenant-isolation-defense-in-depth.md)).
-- [ ] Every `[OrganizationScoped]` table additionally has nullable
-  `organization_id` + index, and its organization term is **inside** that same policy —
-  not in a second one.
 - [ ] `current_setting` is always called with the missing-OK second argument **and**
   wrapped in `NULLIF(…, '')` — `NULLIF(current_setting('app.tenant_id', true), '')`.
   The two cover different failure paths and both are required: missing-OK handles a
@@ -276,8 +252,9 @@ domain the diff doesn't touch.
   integration-event consumption.
 
 #### `11-security.md`
-- [ ] 4-step auth order on every write (Authn → Tenant membership →
-  Role/permission → Resource scope).
+- [ ] Check protected tenant acts in order (Authn → Tenant membership →
+  Role/permission → Resource scope). Apply each declared admission policy
+  to operator, self-service and trusted-source operations.
 - [ ] Tenant id from the resolved context, never from request body — the host lookup of
   the effective host, or validated claims plus live membership on a platform host, per
   [ADR-0036](../../../docs/decisions/0036-tenant-resolution-trusted-inputs.md);
@@ -288,28 +265,26 @@ domain the diff doesn't touch.
   it. Follow [Security 11](../../../docs/standards/11-security.md#native-scope-and-global-self-admission)
   and distinguish Accepted extension from qualified runtime.
 - [ ] Secrets via `ISecretProvider`; no plaintext in source / `appsettings`.
-- [ ] Secure headers set (HSTS, CSP, COOP, CORP). **Not enforced yet:** nothing sets
-  them today, and the
-  [standards index](../../../docs/standards/README.md#honest-status-today) row for
-  Security Standards carves § Transport and § HTTP Headers out to
-  [Phase 11](../../../docs/roadmap/phase-11-production-hardening.md#security), so a
-  missing header is not a failure until that phase sets them.
+- [ ] Check transport and response headers against [Security Standards](../../../docs/standards/11-security.md)
+  and the [enforcement status](../../../docs/standards/README.md#honest-status-today)
+  for the surface under review. Distinguish API responses from web documents.
 - [ ] File-upload validation (MIME sniff, size, EXIF strip, scoped key).
 - [ ] Two-realm separation enforced.
 
 #### `12-infrastructure.md`
 - [ ] Container hygiene (pinned base image, non-root, read-only FS where
   feasible, dropped caps).
-- [ ] Deployment-mode composition correct (Development / SaaS / Dedicated /
-  SelfHosted).
+- [ ] Check composition for `Development`, `SaaS`, `Dedicated`, `SelfHostedOnline`
+  and `SelfHostedAirGapped` against [current support](../../../docs/architecture/25-deployment-models.md#supported-today-versus-prepared-seam).
 - [ ] Migrations run as a separate job before app start.
 
 #### `13-documentation.md`
-- [ ] ADR template followed (Decision Drivers + Considered Options).
-- [ ] Standards have `Derives from:` header.
+- [ ] ADR template followed (Decision Drivers + Considered Options). For a
+  lifecycle transition, verify the [status and disclosure rules](../../../docs/standards/13-documentation.md#correcting-and-amending-adrs).
+- [ ] Standards 01–21 have a `Derives from:` header. Principles (00) is exempt.
 - [ ] Diagrams in Mermaid with text fallback.
 - [ ] Glossary updated for new project-specific terms.
-- [ ] **No `docs/analysis/` references in committed files.**
+- [ ] **No references to private research in committed files.**
 
 #### `14-git-workflow.md`
 - [ ] `type(scope): subject` commit format; subject imperative ≤ 72 chars.
@@ -368,8 +343,8 @@ domain the diff doesn't touch.
   in the closed set (`read` / `write` / `delete` / `admin`).
 - [ ] Scope (Platform / Tenant / Organization) declared at registration.
 - [ ] Module's `docs/modules/<m>/permissions.md` matrix updated.
-- [ ] Endpoint has `[Authorize(Policy = "...")]` matching the registered
-  key.
+- [ ] Endpoint metadata selects the correct operation policy. Verify its scoped
+  permission checks against [Standard 19](../../../docs/standards/19-permissions.md#http-endpoints).
 - [ ] Denied test present per registered key.
 
 #### `20-infrastructure-stack.md`
@@ -474,5 +449,5 @@ For `pass` mode, return a one-line verdict and the gap count by severity.
 - **Domain-flavoured names slipping through.** Easy to miss; grep the diff
   for `english`, `cefr`, `yoga`, `asana`, `kyu`, `dan`, `code_challenge`
   if you have any doubt.
-- **`docs/analysis/` residual references.** Common slip in copy-paste from
+- **Private research references.** Common slip in copy-paste from
   research notes. Re-scan before declaring pass.

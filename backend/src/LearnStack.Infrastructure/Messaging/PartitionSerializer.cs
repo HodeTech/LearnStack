@@ -26,6 +26,9 @@ public sealed class PartitionSerializer : IPartitionSerializer
 {
     private readonly ConcurrentDictionary<string, Task> _tails = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private long _observedFaults;
+
+    internal long ObservedFaults => Interlocked.Read(ref _observedFaults);
 
     /// <summary>
     /// The key whose work the current execution flow is inside, if any.
@@ -117,7 +120,12 @@ public sealed class PartitionSerializer : IPartitionSerializer
             // observes the fault — TaskScheduler.UnobservedTaskException fires,
             // with no request and no correlation id attached to it.
             observer = queued.ContinueWith(
-                static completed => { _ = completed.Exception; },
+                static (completed, state) =>
+                {
+                    if (completed.Exception is not null)
+                        Interlocked.Increment(ref ((PartitionSerializer)state!)._observedFaults);
+                },
+                this,
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);

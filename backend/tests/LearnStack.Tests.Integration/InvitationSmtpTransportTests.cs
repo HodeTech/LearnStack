@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Text;
 using FluentAssertions;
 using LearnStack.Infrastructure.Email.Smtp;
@@ -74,11 +73,7 @@ public sealed class InvitationSmtpTransportTests
             client.IsConnected.Should().BeTrue("the deliberate disposal failure occurs before actual socket cleanup");
             server.ClientClosed.Task.IsCompleted.Should().BeFalse();
             sentMessage.Should().NotBeNull("the real SDK observed the peer's final 250 before disposal failed");
-            var field = typeof(SmtpEmailProvider).GetField("_retainedCleanup", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var retained = (List<(SmtpClient? Client, MimeMessage? Message)>)field.GetValue(provider)!;
-            retained.Should().ContainSingle();
-            retained[0].Client.Should().BeSameAs(client);
-            retained[0].Message.Should().BeSameAs(sentMessage);
+            provider.RetainsCleanup(client, sentMessage!).Should().BeTrue();
 
             var later = await provider.SubmitAsync(Message());
 

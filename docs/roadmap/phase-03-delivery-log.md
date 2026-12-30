@@ -558,7 +558,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-10 Frontend trace witness and public admission diagnostics (2026-12-12)](#p03-10-frontend-trace-witness-and-public-admission-diagnostics-2026-12-12) — 16 lines
   - [P03-10 PR 48 review corrections (2026-12-12)](#p03-10-pr-48-review-corrections-2026-12-12) — 20 lines
   - [P03-10 merge and delivery closeout (2026-12-12)](#p03-10-merge-and-delivery-closeout-2026-12-12) — 54 lines
-- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 888 lines
+- [P03-11 — Phase exit enforcement](#p03-11--phase-exit-enforcement) — 920 lines
   - [P03-11 proposed G17 and G18 decision package (2026-12-12)](#p03-11-proposed-g17-and-g18-decision-package-2026-12-12) — 162 lines
   - [P03-11 maintainer review and acceptance (2026-12-12)](#p03-11-maintainer-review-and-acceptance-2026-12-12) — 27 lines
   - [P03-11 Step 1 — Inactive gateway and compiler errors (2026-12-12)](#p03-11-step-1--inactive-gateway-and-compiler-errors-2026-12-12) — 24 lines
@@ -584,6 +584,7 @@ not acceptance of implementation choices. Navigate by the generated index below.
   - [P03-11 PR 49 — Storage and migration controls (2026-12-12)](#p03-11-pr-49--storage-and-migration-controls-2026-12-12) — 26 lines
   - [P03-11 PR 49 — Cold seeder observation and migration diagnostics (2026-12-12)](#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12) — 38 lines
   - [P03-11 PR 49 — Integrated qualification (2026-12-12)](#p03-11-pr-49--integrated-qualification-2026-12-12) — 31 lines
+  - [P03-11 merge and phase closeout (2026-12-12)](#p03-11-merge-and-phase-closeout-2026-12-12) — 32 lines
 
 <!-- END GENERATED INDEX -->
 
@@ -27787,3 +27788,35 @@ The evidence-only commit after `bd84e340` updates exactly
 `docs/roadmap/phase-03-delivery-log.md` (this record and generated index).
 The source pair stays on `bd84e340`. The PR records the independent
 workflow for this documentation commit.
+
+### P03-11 merge and phase closeout (2026-12-12)
+
+The maintainer merged [PR #49](https://github.com/HodeTech/LearnStack/pull/49)
+from `development` into `main` at `2026-12-12T19:58:24Z`. The squash commit
+[`a4fdb97f`](https://github.com/HodeTech/LearnStack/commit/a4fdb97f64ab715d9e46a08e20535139e7fadc02)
+has parent `be82bf19`. The final PR head `c628af49`, CI checkout `f94f5a8f`
+and squash commit share tree `3ab56659ff2daba6b6a1d0873b5e8b6ce3fd66b9`.
+GitHub lists no inline review threads or separate database-owner approval.
+This entry records the maintainer's merge and completion instruction.
+
+All six steps and two review rounds per step are complete. The
+[exit evidence](phase-03-exit-evidence.md#phase-exit-conditions) covers D01–D16,
+C01–C21, the nine exit conditions and the 76 P03-10 dispositions.
+The [Brave review](phase-03-exit-evidence.md#human-accessibility-record) and
+[hosted qualification](phase-03-exit-evidence.md#hosted-qualification) satisfy
+G17 on the integrated source. At closeout all 75 retained archives from the
+two qualification attempts and final PR run passed verification against
+the recorded GitHub digests and entry CRCs. The
+[push workflow](https://github.com/HodeTech/LearnStack/actions/runs/49019357674)
+is independent of the PR evidence. Historical gaps and the
+[unconfirmed Outbox failure](#p03-11-pr-49--cold-seeder-observation-and-migration-diagnostics-2026-12-12)
+retain their original attribution.
+
+P03-11 and Phase 03 are complete. The [execution order](README.md#execution-order-after-phase-03)
+puts marketplace feasibility first. No pilot or CMS decision is accepted here.
+[G20](phase-03-identity-admin.md#the-decision-register) stays with Phase 03
+until the first affected packet obtains a maintainer decision, whichever
+track reaches it first. Deployment still requires the
+[database bootstrap](../../infra/compose/README.md#audit-export-bootstrap),
+[independent witness key](../runbooks/data-export.md#provision-the-audit-witness-key)
+and a maintenance window for the Audit migration.

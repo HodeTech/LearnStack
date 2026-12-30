@@ -7,6 +7,7 @@ namespace LearnStack.Tests.Unit.Analyzers;
 /// Exercises the actual production props and compiler-visible LS0001 scope in disposable
 /// builds. Every probe is a new project with no handwritten analyzer reference.
 /// </summary>
+[Trait("Category", "Build")]
 public sealed class AnalyzerBuildTests
 {
     private static readonly (string Layer, bool DomainDiagnostic)[] Layers =

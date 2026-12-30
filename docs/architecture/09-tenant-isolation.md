@@ -96,7 +96,7 @@ its own policy, without widening any public or AccountSite read.
 | Files (SeaweedFS) | Object key prefix `tenants/{tenant_id}/...` | `tenants/{tenant_id}/organizations/{org_id}/...` for org-scoped assets |
 | Search | `tenant_id` as a mandatory filter composed **inside** `ITenantSearch` — callers pass criteria, never filter strings. Until Meilisearch's demand gate fires ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md)), search runs on PostgreSQL full-text over tenant-owned tables and inherits Row Level Security; the engine-enforced per-request tenant token arrives with the Meilisearch adapter in [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md) | `organization_id = X OR organization_id IS NULL` clause when org context |
 | Jobs (ADR-0047) | Trusted submission stamps the authoritative row; `JobExecutor` restores its validated `TenantId` | The row carries nullable `OrganizationId`; opaque Hangfire hints supply no scope |
-| Audit (ADR-0016) | `audit_log.tenant_id` mandatory | `audit_log.organization_id` nullable |
+| Audit (ADR-0044) | `audit_log.tenant_id` mandatory | `audit_log.organization_id` nullable |
 | Logs (Serilog) | Every log scope carries `TenantId` | `OrganizationId` when context set |
 | Architecture tests | `Every_TenantOwned_Entity_HasFilterAndRlsPolicy` | `Every_OrgScoped_Entity_HasOrgIdAndFilter` |
 
@@ -338,7 +338,7 @@ Org filter:       organization_id = Y OR organization_id IS NULL
 Locale filter:    locale = "tr" (or per-locale index)
 ```
 
-### Audit (ADR-0016)
+### Audit (ADR-0044)
 
 ```
 audit_log.tenant_id NOT NULL
@@ -359,10 +359,7 @@ LogContext.PushProperty("CorrelationId", correlationId);
 - ADR-0017 — Tenant + Organization Hierarchy.
 - ADR-0038 — Cross-Cutting Port and Event Contracts (all cache adapters validate
   tenant- and organization-qualified keys).
-- ADR-0016 — Audit Log Subsystem (audit rows carry tenant + organization).
+- [ADR-0044](../decisions/0044-audit-write-path.md) — tenant and organization attribution.
 - [28-platform-tenant-organization.md](28-platform-tenant-organization.md) — conceptual
   model.
 - [31-audit-subsystem.md](31-audit-subsystem.md) — audit detail.
-- Nexora reference: `Nexora/docs/architecture/multi-tenancy.md`,
-  `Nexora/docs/decisions/0002-schema-per-tenant.md`,
-  `Nexora/docs/decisions/0012-tenant-management.md`.

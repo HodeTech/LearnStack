@@ -7,27 +7,31 @@ import { expect, test } from 'vitest';
 
 import { closedFrameworkProofSync } from './framework-proof-closed-boundary';
 
-test('copied transport source and observation controls pass every causal case', () =>
-  closedFrameworkProofSync(() => {
-    const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
-    const script = join(frontend, 'scripts/framework-transport-proof.test.mjs');
-    const output = execFileSync(process.execPath, ['--test', script], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10_000,
-      maxBuffer: 65536,
-      env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
-    });
-    for (const [field, count] of [
-      ['tests', 11],
-      ['pass', 11],
-      ['fail', 0],
-      ['cancelled', 0],
-      ['skipped', 0],
-      ['todo', 0],
-    ] as const)
-      expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
-  }));
+test(
+  'copied transport source and observation controls pass every causal case',
+  () =>
+    closedFrameworkProofSync(() => {
+      const frontend = fileURLToPath(new URL('../../../../', import.meta.url));
+      const script = join(frontend, 'scripts/framework-transport-proof.test.mjs');
+      const output = execFileSync(process.execPath, ['--test', script], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 10_000,
+        maxBuffer: 65536,
+        env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' },
+      });
+      for (const [field, count] of [
+        ['tests', 11],
+        ['pass', 11],
+        ['fail', 0],
+        ['cancelled', 0],
+        ['skipped', 0],
+        ['todo', 0],
+      ] as const)
+        expect(output).toMatch(new RegExp(`^# ${field} ${count}$`, 'm'));
+    }),
+  15_000,
+);
 
 test(
   'actual copied UI joins conditional gzip and deflate refusals before family release',

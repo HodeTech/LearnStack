@@ -389,39 +389,24 @@ public sealed class TenantIsolationFixture : ComponentApiFactory, IAsyncLifetime
         {
             await using var connection = await PostgresFixture.OpenAsync(
                 _postgres.AppConnectionString);
-            await using var command = new NpgsqlCommand(
-                $"""
-                 BEGIN;
-                 SELECT set_config('app.tenant_id', '{tenant.TenantId.Value}', true);
-                 SELECT set_config('app.organization_id', '', true);
-                 INSERT INTO tenant_settings
-                     (id, tenant_id, organization_id, key, value,
-                      created_at, created_by, row_version)
-                 VALUES (uuidv7(), '{tenant.TenantId.Value}', NULL,
-                         'tz', '"{tenant.Slug}"', now(), '{Actor}', 0);
+            await SchemaQueries.AssertApplicationRoleAsync(connection);
+            await using var transaction = await connection.BeginTransactionAsync();
+            await SchemaQueries.SetTenantAsync(connection, transaction, tenant.TenantId.Value);
+            await InsertSettingAsync(null, "tz", tenant.Slug.ToString());
+            await InsertSettingAsync(tenant.DefaultOrganization.OrganizationId.Value, "theme", tenant.DefaultOrganization.Slug.ToString());
+            await InsertSettingAsync(tenant.SecondOrganization.OrganizationId.Value, "theme", tenant.SecondOrganization.Slug.ToString());
+            await transaction.CommitAsync();
 
-                 SELECT set_config('app.organization_id',
-                     '{tenant.DefaultOrganization.OrganizationId.Value}', true);
-                 INSERT INTO tenant_settings
-                     (id, tenant_id, organization_id, key, value,
-                      created_at, created_by, row_version)
-                 VALUES (uuidv7(), '{tenant.TenantId.Value}',
-                         '{tenant.DefaultOrganization.OrganizationId.Value}',
-                         'theme', '"{tenant.DefaultOrganization.Slug}"', now(), '{Actor}', 0);
-
-                 SELECT set_config('app.organization_id',
-                     '{tenant.SecondOrganization.OrganizationId.Value}', true);
-                 INSERT INTO tenant_settings
-                     (id, tenant_id, organization_id, key, value,
-                      created_at, created_by, row_version)
-                 VALUES (uuidv7(), '{tenant.TenantId.Value}',
-                         '{tenant.SecondOrganization.OrganizationId.Value}',
-                         'theme', '"{tenant.SecondOrganization.Slug}"', now(), '{Actor}', 0);
-                 COMMIT;
-                 """,
-                (NpgsqlConnection)connection);
-
-            await command.ExecuteNonQueryAsync();
+            async Task InsertSettingAsync(Guid? organization, string key, string value)
+            {
+                await SchemaQueries.SetSettingAsync(connection, transaction,
+                    "app.organization_id", organization?.ToString() ?? string.Empty);
+                await SchemaQueries.ExecuteAsync(connection, transaction, """
+                    INSERT INTO tenant_settings (id,tenant_id,organization_id,key,value,created_at,created_by,row_version)
+                    VALUES (uuidv7(), @tenant, @organization, @key, to_jsonb(@value::text), now(), @actor, 0)
+                    """, ("tenant", tenant.TenantId.Value), ("organization", (object?)organization ?? DBNull.Value),
+                    ("key", key), ("value", value), ("actor", Actor));
+            }
         }
     }
 

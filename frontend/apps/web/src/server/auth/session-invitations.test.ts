@@ -169,7 +169,7 @@ describe('owned invitation continuation', () => {
         });
       }
       await f.store.invitation(binding, bffSource, { kind: 'inspect', csrf: opened.csrfToken });
-      const organizationId = '10000000-0000-4000-8000-000000000002';
+      const organizationId = '10000000-0000-7000-8000-000000000002';
       f.api.accept.mockResolvedValueOnce({ ...receipt, organizationId });
       f.account.mockResolvedValueOnce({
         actorId: '019a154b-0000-7000-8000-000000000011',

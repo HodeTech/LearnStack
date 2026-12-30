@@ -49,13 +49,13 @@ eight, and where a gap in any of them stops being theoretical.
 | Aggregate | Delivered by | What the English tenant puts in it |
 |---|---|---|
 | `TenantContentType` | [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) | `vocabulary-card` (word + part of speech + definition + examples + audio reference), `grammar-topic` (title + summary + examples + level reference), `speaking-prompt` (prompt + difficulty + sample answers), `lesson-package` (composite referencing courses + supplementary content) |
-| `TenantLevelTaxonomy` | [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) | CEFR levels A1 … C2. The taxonomy declares the vocabulary; the `Level` table holds items keyed by `(tenant_id, taxonomy_key, key)` |
-| `TenantCustomFieldDef` | [Phase 03](phase-03-identity-admin.md) | `Membership.preferredAccent` (BrE / AmE / AusE / other) |
+| `TenantLevelTaxonomy` | [Phase 02a Packet 8](phase-02a-kernel-tenancy.md) | CEFR display names A1 … C2 with keys `a1` … `c2`. [Phase 05](phase-05-education-learning-content.md) preserves each referenced revision and band. |
+| `TenantCustomFieldDef` | [Phase 03](phase-03-identity-admin.md) | Membership field `preferred-accent` (BrE / AmE / AusE / other) |
 | `TenantPageBlock` | [Phase 04](phase-04-cms-media-pages.md) | `vocabulary-list`, `level-card`, `placement-test-entry`, `instructor-grid` — each pointing at a built-in `content-list` / `card-grid` / `default-card` composite renderer |
-| `TenantLessonItemType` | [Phase 05](phase-05-education-learning-content.md) | `SpeakingPracticeItem` (prompts + live-session reference), `VocabularyDrillItem` (deck reference + drill mode), `GrammarExerciseItem` (exercise reference + scoring config) |
+| `TenantLessonItemType` | [Phase 05](phase-05-education-learning-content.md) | `speaking-practice` (prompts + live-session reference), `vocabulary-drill` (deck reference + drill mode), `grammar-exercise` (exercise reference + scoring config) |
 | `TenantScoringRule` | [Phase 05](phase-05-education-learning-content.md) | Placement test → CEFR level recommendation. Takes an attempt's answer map, returns a level key from the tenant's own taxonomy |
 | `TenantCompletionRule` | [Phase 05](phase-05-education-learning-content.md) | Lesson-package completion: all lessons done **and** speaking session attended **and** vocabulary drill score above the tenant's threshold |
-| `TenantTemplateLibrary` | [Phase 08a](phase-08a-assessment-notifications.md) | English-locale templates for invitation, enrollment, placement-test result, speaking-session reminder, password reset |
+| `TenantTemplateLibrary` | [Phase 08a](phase-08a-assessment-notifications.md) | English-locale templates for invitation, enrollment, placement-test result and speaking-session reminder. Keycloak owns password reset. |
 
 ### The genericity boundary applies to the data set
 
@@ -74,9 +74,8 @@ tenant data. Two things are not, and the showcase must not need either:
   from an audio clip, needs a sandbox, a runtime, a resource budget and a security
   boundary. A rule DSL evaluates; it does not execute programs.
 
-`SpeakingPracticeItem` sits on the correct side of that line: it declares a shape that
-*references* the live-classroom capability [Phase 08c](phase-08c-classroom.md) already
-ships. It does not invoke anything the platform cannot already do.
+The `speaking-practice` item references the live-classroom capability
+[Phase 08c](phase-08c-classroom.md) already ships.
 
 **Why the coding bootcamp is not the showcase.** An earlier draft of this phase offered
 a coding bootcamp as a candidate second tenant. It was dropped for exactly this reason:
@@ -106,8 +105,9 @@ Composed entirely from customization data:
 - Courses page — `Course` data rendered through the tenant's `level-card` block.
 - Level detail pages — driven by `TenantLevelTaxonomy` items.
 - Placement-test landing page — renders the `placement-test-entry` block.
-- Instructor page — renders `instructor-grid` over `InstructorProfile`s carrying the
-  tenant's custom fields.
+- Instructor page — renders `instructor-grid` with the fields approved for
+  publication under the [Phase 05 catalog](phase-05-education-learning-content.md).
+  Verify that private Membership values stay out of public profiles.
 - Pricing / packages page.
 - Blog / resources page.
 - Contact / lead-capture page.
@@ -132,8 +132,10 @@ Composed entirely from customization data:
 The English tenant uses the classroom capability from
 [Phase 08c](phase-08c-classroom.md) unchanged — one-on-one sessions, small-group
 readiness, instructor and learner join from their own portals, a session material panel
-sourcing content through `TenantContentType` references, attendance, session notes, and
+sourcing content through `TenantContentType` references, attendance and
 recording metadata with recording itself tenant-configurable and off by default.
+If the showcase needs stored session notes, first establish ownership, access,
+retention and learner rights in the delivery phase that introduces them.
 
 Not built here, and no phase owns them: AI pronunciation scoring, live transcription,
 automatic speaking feedback, breakout rooms, and advanced whiteboard sit in the post-MVP
@@ -143,8 +145,9 @@ when they are built.
 
 ### Instructor experience
 
-Instructor profile, availability management, session list, join-classroom action,
-and attendance marking. The showcase uses the supported Membership custom-field
+Instructor profile, availability management, session list, join-classroom action
+and review of the [attendance result](phase-08c-classroom.md#attendance).
+The showcase uses the supported Membership custom-field
 target. Any additional target needs its owning capability before the related screen.
 
 ### Admin experience
@@ -155,19 +158,30 @@ target. Any additional target needs its owning capability before the related scr
 - Manage placement-test attempt history and scoring-rule versions.
 - View leads and enrollments.
 - View the speaking-session schedule.
-- **Manage every customization aggregate** in the Studio editor shipped in
-  [Phase 06](phase-06-renderer-admin-studio.md). This phase is the first time that editor
-  is driven across its full surface by someone building a product rather than a fixture.
+- Manage every customization aggregate through the editors in the
+  [Studio ownership table](phase-06-renderer-admin-studio.md#admin-studio--screen-ownership),
+  including Phase 08a's template and scoring editors.
 
 ### Commercial flow
 
 Manual enrollment and lead-form follow-up suffice for the institution workflow in
 this showcase. When the showcase selects paid storefront commerce, use the manual
 approval or online payment path delivered by
-[Phase 09](phase-09-billing-integrations-analytics.md). The tenant's own LearnStack
-subscription is Hub-side
-([Phase 09b](phase-09b-hub-billing.md)) and appears read-only in Studio; the showcase
-also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstrations.
+[Phase 09](phase-09-billing-integrations-analytics.md). When software billing
+is enabled, [Phase 09b](phase-09b-hub-billing.md) owns the tenant's LearnStack
+subscription and Studio displays it read-only. The showcase also runs on
+`NullEntitlementProvider` without the Hub for non-SaaS demonstrations.
+
+### Optional marketplace participation
+
+First run the school journey with no marketplace participation. When both
+channels are available, publish one approved speaking offer with the same
+instructor through [Phase 09a](phase-09a-course-marketplace-pilot.md#publication-and-moderation).
+Compare the experience of a direct course learner and a standalone buyer.
+Verify shared availability, correct seller and support details, separate
+learning records and channel-specific notices. Withdraw the listing and repeat
+the direct journey. Record this as a cross-channel regression when applicable.
+The marketplace pilot can use a smaller fixture independently of this showcase.
 
 ## Deliverables
 
@@ -197,10 +211,11 @@ also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstra
   through `TenantScoringRule` evaluation against the tenant's own taxonomy, with no
   English-specific code involved.
 - A tenant admin enrolls that visitor in the recommended course.
-- A learner opens a course, completes a lesson, and completion resolves through
-  `TenantCompletionRule` including its speaking-session condition.
-- A learner books and joins a speaking session; the instructor joins from the instructor
-  portal.
+- A learner opens a course and finishes the study materials. The portal shows
+  the remaining speaking requirement. The learner books and joins the course
+  session and the instructor joins from the instructor portal. After attendance
+  resolves, the learner sees the result from `TenantCompletionRule` and the
+  next activity. A separate marketplace lesson cannot satisfy that requirement.
 - **All eight customization aggregates hold real English-tenant rows** and each one is
   reachable and editable from the Studio editor.
 - The gap list is written and every entry is resolved — an extension shipped, a platform
@@ -220,7 +235,8 @@ also runs on `NullEntitlementProvider` with no Hub at all for non-SaaS demonstra
 - **An English-specific module "just for now".** Rejected. The answer is always an
   aggregate extension, and an extension that cannot express the need is a genuine
   finding for the gap list rather than a reason to write a module.
-- **Smuggling a platform feature in as tenant data.** Session credit packs are the likely
+- **Smuggling a platform feature in as tenant data.** Session
+  credit packs are the likely
   candidate — they look like a custom field and behave like a ledger. If it holds a
   balance or calls out of the process, it is not customization data
   ([ADR-0018](../decisions/0018-tenant-driven-customization-model.md)).
@@ -244,4 +260,5 @@ An unresolved customization gap blocking the school's operation keeps this showc
 open. [Phase 11's marketplace pilot
 readiness](phase-11-production-hardening.md#marketplace-pilot-production-readiness)
 can proceed independently for the selected standalone offer. Any production launch of
-the school uses the operational qualification applicable to its own product and deployment.
+the school uses the operational qualification applicable to its own
+product and deployment.

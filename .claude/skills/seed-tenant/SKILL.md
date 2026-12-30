@@ -39,7 +39,10 @@ stateful entitlement and external capabilities remain the
 - Request-level isolation tests using the shipped data declaration.
 - A new data-only showcase whose required aggregates already exist.
 
-Production provisioning is a Hub operator action; licensing belongs to the Hub.
+## When not to use
+
+Follow the [operator runbook](../../../docs/runbooks/tenant-onboarding.md) for
+production onboarding. Licensing belongs to the Hub.
 This skill never resets or reseeds production, creates a platform administrator,
 or supplies enrollment, learner identity, commerce or live-session data.
 
@@ -82,8 +85,8 @@ This target starts the selected stack and waits for PostgreSQL before migration.
 `scripts/seed.mjs` then checks full Compose health and both realm issuers before
 running the fresh Release Seeder DLL and then the shared development-only realm
 reconciler. Both combined entries reject an incomplete selected private realm
-source before infrastructure work; older files must explicitly add the BFF
-secret key. The [realm guide](../../../infra/keycloak/README.md) owns the exact
+source before infrastructure work. Check existing files for every required
+credential, including both demo passwords and the API client secret. The [realm guide](../../../infra/keycloak/README.md) owns the exact
 contract and delivery status. `scripts/compose.mjs` shares project/files/env
 selection with the demo lifecycle; inherited Compose profiles cannot widen its
 default set.
@@ -249,7 +252,7 @@ capacity or complete the packet; the Phase 03 Status block owns that state.
 
 The existing names remain under `*.learnstack.local`. P02d-5/G32 accepts manual
 hosts aliases and local HTTPS; Step 1 supplies the native launcher and private
-shared-source configuration. Follow [README Quickstart](../../../README.md#3-prepare-local-https-and-start-the-applications)
+shared-source configuration. Follow [local HTTPS setup](../../../README.md#2-set-up-local-https)
 for explicit CA trust/leaf creation and `make public-api` / `make public-web`.
 Repository scripts never edit hosts or system trust. P02d-5 delivers live-host
 bootstrap and locale entry; P02d-6 supplies pages. `make demo` now owns the
@@ -272,7 +275,7 @@ make seed
 Never run the destructive reset without the user's authorization. Tests drop only
 the database they created, preserving append-only audit controls in the shared stack.
 
-## What later phases add
+## Phase ownership
 
 | Data / surface | Owner |
 |---|---|
@@ -303,3 +306,16 @@ entries after application seed convergence. Its
 [Step 4 record](../../../docs/roadmap/phase-02b-delivery-log.md#p02b-6-step-4--real-identity-qualification-and-closeout-2026-10-21)
 owns real account/API qualification and the completed independent reviews.
 Direct .NET seeding creates no provider account or application membership.
+
+## Validation
+
+- Verify the declared inventory and unchanged rerun with the Step 5 tests.
+- Check the command exits successfully and the expected tenant and scope match
+  `SeedData`. Use Step 6 for any browser claim.
+
+## Common pitfalls
+
+- A successful direct Seeder run covers application data only. Use `make seed`
+  for development realm reconciliation as well.
+- On a mismatch, inspect the failed postcondition in Step 4. Avoid overwriting
+  records or resetting volumes to make the check pass.

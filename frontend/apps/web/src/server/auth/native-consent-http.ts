@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
+import { isPlatformId } from '@learnstack/sdk/administration-server';
 import type { ConsentHistory, ConsentScopes } from '@learnstack/sdk/administration-server';
 
 import type { IngressContext } from '../ingress.js';
@@ -32,8 +33,6 @@ const escape = (value: string) =>
   );
 const hidden = (name: string, value: string) =>
   '<input type="hidden" name="' + name + '" value="' + escape(value) + '">';
-const uuid = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 export function nativeConsentTarget(target: string): boolean {
   const path = target.split('?', 1)[0];
   return (
@@ -283,7 +282,7 @@ export function createNativeConsentHandler(
           return;
         }
       }
-      if (membershipId !== null && !uuid(membershipId)) throw new BffInputError();
+      if (membershipId !== null && !isPlatformId(membershipId)) throw new BffInputError();
       for (const value of [cursor, scopeCursor])
         if (value !== null && (value.length > 1024 || !value || !/^[A-Za-z0-9_-]+$/.test(value)))
           throw new BffInputError();

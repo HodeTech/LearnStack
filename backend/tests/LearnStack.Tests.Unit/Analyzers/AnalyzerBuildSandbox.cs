@@ -164,7 +164,25 @@ internal sealed class AnalyzerBuildSandbox : IDisposable
         }
         """);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        // A timed-out build can leave a child holding a file briefly. Cleanup
+        // must not mask the original diagnostic or disclose temporary paths.
+        for (var attempt = 0; attempt <= 5; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException) { return; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 5) Thread.Sleep(TimeSpan.FromMilliseconds(50 << attempt));
+            }
+        }
+        Trace.TraceWarning("Unable to remove the disposable analyzer build directory.");
+    }
 
     private void CopyFile(string repository, string relative)
     {

@@ -198,7 +198,7 @@ production MFA enforcement for the realm stays
 [Phase 11](../../docs/roadmap/phase-11-production-hardening.md). A realm import into
 production never includes the demo user.
 
-Three properties of the shared realm file that an operator of it should know:
+Operator realm settings apply to both clients.
 
 - **`browser-loa` is realm-wide.** It is the realm's browser flow, so the Hub portal's
   login (`learnstack-hub-web`) goes through it too; the portal asks for no `acr`, so it
@@ -217,9 +217,13 @@ Three properties of the shared realm file that an operator of it should know:
   recovered by the realm administrator. The LearnStack scheme does not rely on this
   alone: it accepts a token only when its `acr` is one the deployment lists, whatever
   flow produced it.
-- **An existing Keycloak volume keeps its old realm.** The import runs on an empty realm
-  only. A developer with a volume from before this change removes the volume (or the
-  realm) and starts again to get the flow, the client and the pinned demo subject.
+- **Only `CONFIGURE_TOTP` is declared.** The explicit list deliberately replaces
+  stock required actions for the closed operator realm. The pre-verified demo
+  operator must enrol a second factor. Registration, invitation verification
+  and self-service password recovery are outside this flow.
+- **Existing realm state is retained.** Review required policy changes with
+  the realm administrator. Check a fresh import using isolated storage before
+  applying any change to a populated realm.
 
 `learnstack-hub-web` keeps `fullScopeAllowed: true` as a development posture, because
 the Hub operator portal maps the `hub-*` realm roles from its token. Narrowing it needs
@@ -238,8 +242,13 @@ against it, including the host's default organization where applicable.
   accounts and passwords are preserved on upgrade.
 - `demo-admin@tenant-b.test`, `demo-learner@tenant-b.test`: the second tenant's
   default organization is included in its identity claims.
-- Fresh development accounts use `demo-dev-secret`. Existing passwords, provider
-  account IDs, MFA, required actions and unrelated attributes are not reset.
+- Read the initial tenant and operator passwords from `KEYCLOAK_DEMO_PASSWORD`
+  and `KEYCLOAK_HUB_DEMO_PASSWORD` in the selected private file. First setup
+  generates independent values for both passwords and `KEYCLOAK_API_CLIENT_SECRET`.
+  Both fresh realm imports check rapid retries within one second.
+  Existing passwords, provider IDs, MFA, required actions and unrelated
+  attributes survive reruns. Keep the previously installed operator password
+  on an older volume.
 - The four personas hold only their inert realm roles. The account-console
   self-service capability the
   [earlier adjustment](../../docs/roadmap/phase-02b-delivery-log.md#account-console-self-service-capability--proposal-2026-10-21)
@@ -253,7 +262,13 @@ against it, including the host's default organization where applicable.
 ## Local access and private sources
 
 - Admin console: <http://localhost:8080/admin/>; local master defaults are
-  `admin` / `admin-dev-secret`.
+  `admin` / `admin-dev-secret`. Compose maps `KEYCLOAK_ADMIN` and
+  `KEYCLOAK_ADMIN_PASSWORD` to the provider's `KC_BOOTSTRAP_ADMIN_USERNAME`
+  and `KC_BOOTSTRAP_ADMIN_PASSWORD`. The running container must match the
+  selected configuration. Retain distinct admin, client and demo credentials.
+- `KEYCLOAK_API_CLIENT_SECRET` supplies the legacy service account at import.
+  The reconciler preserves the installed value. Only a newly created persona
+  receives the selected tenant demo password during reconciliation.
 - Tenant discovery:
   <http://localhost:8080/realms/learnstack/.well-known/openid-configuration>.
 - Operator discovery:
@@ -275,11 +290,40 @@ against it, including the host's default organization where applicable.
   fallback. See
   [secret continuity and recovery](#secret-continuity-and-recovery).
 
+Before starting the stack or running migrations, `make seed-config`, `make seed`
+and `make demo` check both the federation and account-removal client secrets.
+Use one exact `NAME=value` assignment per credential, with optional enclosing
+quotes and no trailing comment, extra whitespace or `export` prefix. Each API
+counterpart, when present, must match its Keycloak secret. This includes
+process settings and, for the default root file, the optional private
+`frontend/apps/web/.env.local` projection. These other sources cannot supply
+a missing Keycloak secret. A fresh setup checks the generated candidate before
+writing it and checks the actual file again if another process created it first.
+
+Every launch requires the two demo passwords and the legacy API client
+secret in the selected private file. Keep the values used at import.
+Generating new values does not rotate an existing realm. Fresh imports
+require three distinct values, each separate from other credentials. See
+[upgrading a shared demo password](#upgrading-a-shared-demo-password) if the
+original realm exports supplied the same initial password in both realms.
+The managed Compose launcher checks this separation even for direct
+`make dev`, `make dev-gated` and `make e2e-up`. Use literal values in the
+private file. Single-quote a password containing a literal `$NAME` or `$$`
+so Compose cannot interpolate it.
+Seed and demo check the resolved Compose environment before startup.
+Reconciliation repeats the private-source checks and verifies the bootstrap
+credentials, three import values and three confidential clients against both
+the resolved model and the running Keycloak container before authentication.
+
 Compose and the reconciler read the selected file through one no-follow handle
 and verify that it is a regular file owned by the current user, has one hard link
-and has no group/other permission bits. A new Makefile-created `.env` is private;
-existing files are never repaired silently. This prerequisite also applies to
-lifecycle commands: an older `0644` file is refused before Docker. After verifying
+and has no group/other permission bits. A new Makefile-created `.env` is private.
+After an interruption during first setup, retry `make .env`. If a completed
+`0600` file still has its second name in the owner's private
+`.env.setup-XXXXXX` directory, setup removes only that staging link and the
+empty directory. It preserves the file, its contents and permissions.
+Other hard links still fail the private-file check. This prerequisite also
+applies to lifecycle commands. An older `0644` file is refused before Docker. After verifying
 an older path is your own regular, nonsymlink, single-link file, explicitly run
 `chmod 600 .env` (or the selected private path). Do not print its contents or copy
 it to a report.
@@ -287,8 +331,10 @@ Compose, seed and reconciliation report these file-property refusals as
 `preflight/private_file`, with the same fixed ownership/permission instruction.
 
 Recognized `down`, `logs`, `ps`, `stop` and `config --services` invocations can
-parse an older private file without the web key by using a process-only nonsecret
-placeholder. This does not write the private file or install a provider secret.
+parse an older private file missing any of the demo and Hub passwords, API client
+secret or web, federation and account-removal client secrets. The wrapper supplies
+nonsecret placeholders only to the process. It never writes them to the private
+file or installs them in the provider.
 Container-creating commands, full configuration output and unknown argument forms
 retain the required-secret check. The private-file prerequisite still applies.
 
@@ -296,6 +342,48 @@ These credentials are development-only. Production provisioning and rotation
 belong to Phase 11 and [Infrastructure Standards](../../docs/standards/12-infrastructure.md#secrets-management).
 Do not reuse local secrets in production or put them in command arguments,
 URLs, logs or public configuration.
+
+### Upgrading a shared demo password
+
+This exception is for a local development project whose PostgreSQL volume
+already contains **both** realms. Confirm the project and volume and read
+[the pin upgrade precautions](#fresh-import-and-warm-upgrade) before starting
+the new image. Keep the volume. Use `make down` to stop the stack if needed.
+`make clean` deletes the data.
+
+1. In the selected private file (mode `0600`), restore `KEYCLOAK_DEMO_PASSWORD` and
+   `KEYCLOAK_HUB_DEMO_PASSWORD` to the shared initial password. Restore the
+   separate `KEYCLOAK_API_CLIENT_SECRET` too. Use the private installation
+   record. For an unmodified older import, the matching release's
+   `infra/keycloak/realms/` JSON exports carry the initial passwords under
+   the demo users' credentials and the secret on the `learnstack-api` client.
+   Keep the values out of terminal output and reports.
+2. Add exactly one unquoted line to that private file. The default project uses
+   `LEARNSTACK_RETAIN_IMPORTED_REALMS=learnstack-dev`. For a custom project
+   use its exact name and set `LEARNSTACK_COMPOSE_PROJECT` to that same name
+   for every Make invocation. Local `make demo` uses only `learnstack-dev`.
+   A shell variable cannot enable this exception.
+3. Run `make seed-config`, then `make seed` twice. Check that the existing
+   tenant and operator accounts still sign in with their installed passwords
+   and second factors. A password changed after import remains in effect.
+   Only a missing tenant persona gets the selected initial password on
+   creation. An absent realm requires restoring the correct project and
+   volume before proceeding.
+
+The managed launcher selects [the retained realm overlay](../compose/retained-realms.yml)
+for that development project only. It disables startup import, so an empty
+database cannot create realms with a shared password. Seed and demo verify the
+startup command in both the Compose model and the running container. The
+exception never applies to end-to-end stacks or to a client or admin secret.
+
+Historical defaults are public. Retire the exception promptly after the
+upgrade. Pause launches and use the Keycloak Admin Console
+to set separate, independent tenant and operator demo passwords. Update the
+four tenant personas and the Hub operator in their own realms, preserving
+their user IDs and authenticators. Update both password assignments in the
+private file to match, remove `LEARNSTACK_RETAIN_IMPORTED_REALMS` and run
+`make seed-config` and `make seed`. Verify sign-in in each realm before
+resuming use. Keep the API client secret unchanged.
 
 ## Invitation email and recipient verification
 
@@ -305,8 +393,9 @@ keeps two senders separate. LearnStack queues the invitation through its own
 Keycloak sends account-verification email using the tenant realm's SMTP
 configuration. Configuring one sender does not configure or qualify the other.
 
-The local tenant export uses `mailpit:1025` from inside the Compose network;
-the Mailpit UI is the separate development capture service. This plaintext
+The local tenant export uses `mailpit:1025` from inside the Compose network.
+The local API submits to the same Mailpit on `127.0.0.1:1025` from the host.
+The inbox is at <http://localhost:8025>. This plaintext
 configuration is local-only. Production provider SMTP/TLS configuration belongs
 to Phase 11. Do not copy captured messages, action links or invitation codes into
 logs, screenshots, reports or tickets.
@@ -633,9 +722,23 @@ its access token, but after ADR-0099 no persona and no registration default hold
 `manage-account` or `manage-account-links`, and both account clients are disabled,
 so such a token authorizes no owner self-service. P02b-7 owns server-side BFF token
 custody.
-The tenant export enables open registration with email as username, password
-reset and remember-me, while email verification is disabled. It declares no
-password policy. ADR-0070 enables the selected development identity-event types
+Both fresh imports enforce a minimum of 12 characters and a five-password
+history. Keycloak uses five failures, a 600-second failure reset interval
+and a 900-second temporary lock. This counter resets after inactivity and
+does not implement a sliding window. The local image has no HIBP integration.
+The reconciler does not change password or lockout policies in existing realms.
+Review these settings explicitly on retained volumes.
+
+The tenant export permits registration with email as username, reset and
+remember-me. Realm-wide verification stays off **only for the loopback demo**
+to exercise [unverified invitation refusal and explicit verification](#invitation-email-and-recipient-verification).
+Anyone with local access can reserve an unverified address or read the Mailpit
+inbox. Never expose these fixtures to a shared environment. Outside the demo,
+disable open registration or require verified email, supply a real verification
+sender and enforce [Security § Authentication](../../docs/standards/11-security.md#authentication),
+including breach screening.
+
+ADR-0070 enables the selected development identity-event types
 and a default seven-day retention while preserving qualified prior policy; this
 is not production event capacity, retention or application-audit durability.
 These are local development settings; production provisioning owns its own
@@ -655,8 +758,10 @@ restoring an intended reserved login; never repair a conflict by changing actor 
 
 ## Fresh import and warm upgrade
 
-Keycloak starts with `start-dev --import-realm`, reading both committed exports
-only when their realms do not already exist. Restarting a populated database
+Normally Keycloak starts with `start-dev --import-realm`, reading each committed
+export only when its realm does not already exist. The
+[shared password upgrade](#upgrading-a-shared-demo-password) starts Keycloak
+without import. Restarting a populated database
 does not apply export changes. Dropping the database or replaying a whole import
 is not an upgrade procedure.
 
@@ -965,8 +1070,11 @@ rotation and leak response.
 - **Secret.** The export carries only the placeholder
   `${KEYCLOAK_ACCOUNT_REMOVAL_SECRET}`. Compose requires the variable (`:?`), and the
   selected private environment must declare `KEYCLOAK_ACCOUNT_REMOVAL_SECRET` exactly
-  once: 16 to 1,024 bytes, not the provider's mask literal `**********`, not beginning
-  `${`, and distinct from the web, admin, event-reader and federation admin secrets.
+  once. Local preflight requires at least 16 characters and at most 256 UTF-8
+  bytes across seed, reconciliation and managed API launchers. It rejects
+  control characters, the provider's mask literal `**********` and the `${` prefix.
+  Seed, demo and reconciliation also reject reuse of web, admin, event-reader
+  or federation admin secrets.
   Reconciliation refuses with `missing_account_removal_secret` when it is absent.
   An existing private `.env` must add it before `make dev` will start: compose's `:?`
   guard stops the provider without it. It should also add the same value as
@@ -976,9 +1084,12 @@ rotation and leak response.
 - **API.** The API reads the same value as `AccountRemoval__ClientSecret`. When the
   private file declares both, they must be identical. Without the API value the port
   keeps its fail-closed default and refuses every call; nothing reaches the provider.
-  The managed launcher behind `make public-api` and `make demo` hands the API a closed
-  inventory that carries no `AccountRemoval__*`, so under it no closure can begin;
-  the real-provider proof runs against the test fixtures.
+  The managed launcher behind `make public-api` and `make demo` passes
+  `AccountRemoval__ClientSecret` only to the API. Nonempty values from the root
+  file, web projection and process environment must agree. The launcher rejects
+  values over 256 UTF-8 bytes. Demo preflight checks this limit before local
+  preparation, which also checks the open root file before writing it.
+  The real-provider proof runs against the test fixtures.
 - **Continuity.** Reconciliation creates the client on a realm that lacks it and
   verifies an existing one exactly. An existing secret that differs refuses with
   `secret_conflict`; an extra role, scope, mapper or flow refuses too. Nothing is

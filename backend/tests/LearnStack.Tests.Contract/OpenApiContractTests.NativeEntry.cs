@@ -82,7 +82,10 @@ public sealed partial class OpenApiContractTests
             if (operation["responses"] is not JsonObject responses) { errors.Add("native-responses"); continue; }
             var expected = bootstrap ? Statuses.Concat(["201", "403"]) : Statuses;
             if (!responses.Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal).SetEquals(expected)) errors.Add("native-responses");
-            if (responses["503"]?["headers"]?["Retry-After"] is not null) errors.Add("native-retry");
+            var retry = responses["503"]?["headers"]?["Retry-After"];
+            if (retry?["schema"]?["type"]?.GetValue<string>() != "integer"
+                || retry["schema"]?["minimum"]?.GetValue<int>() != 0
+                || retry["required"]?.GetValue<bool>() == true) errors.Add("native-retry");
             foreach (var (status, response) in responses)
             {
                 if (response?["headers"]?["Cache-Control"]?["schema"]?["enum"]?[0]?.GetValue<string>() != "no-store") errors.Add("native-no-store");

@@ -83,10 +83,7 @@ public sealed class TenantSetting
                 nameof(id));
         }
 
-        if (!tenantId.IsInitialized() || tenantId.Value == Guid.Empty)
-        {
-            throw new ArgumentException("A setting belongs to a tenant.", nameof(tenantId));
-        }
+        TenantOwnership.EnsureRealTenant(tenantId, "A setting belongs to a tenant.", nameof(tenantId));
 
         // The nullable says "tenant-wide or organization-scoped". It does not say
         // "an uninitialized id is fine": an unset Vogen wrapper inside the

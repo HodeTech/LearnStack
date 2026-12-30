@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Threading.RateLimiting;
 
 namespace LearnStack.Api.Authentication;
@@ -25,18 +26,21 @@ internal sealed class TenantSubjectRateLimiter : IDisposable, IAsyncDisposable
     private Retirement? _retirement;
     private bool _closed;
 
-    public TenantSubjectRateLimiter()
-        : this(() => CreateBudget(), Window, TimeProvider.System) { }
+    internal TenantSubjectAdmissionMetrics Metrics { get; }
+
+    public TenantSubjectRateLimiter(IMeterFactory? meters = null)
+        : this(() => CreateBudget(), Window, TimeProvider.System, meters: meters) { }
 
     /// <summary>The factory owns replenishment; the injected clock controls only retirement.</summary>
     internal TenantSubjectRateLimiter(
         Func<RateLimiter> createPartition, TimeSpan window, TimeProvider timeProvider,
-        int maximumPartitions = MaximumPartitions)
+        int maximumPartitions = MaximumPartitions, IMeterFactory? meters = null)
     {
         ArgumentNullException.ThrowIfNull(createPartition);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maximumPartitions, 0);
+        Metrics = new TenantSubjectAdmissionMetrics(meters);
         _createPartition = createPartition;
         _window = window;
         _maximumPartitions = maximumPartitions;
@@ -193,7 +197,7 @@ internal sealed class TenantSubjectRateLimiter : IDisposable, IAsyncDisposable
         }
         if (first)
         {
-            try { TenantSubjectAdmissionMetrics.RecordCleanupFailure(); }
+            try { Metrics.RecordCleanupFailure(); }
             catch (Exception diagnosticFailure)
             {
                 // An in-process listener is application code. Its exception
@@ -254,6 +258,7 @@ internal sealed class TenantSubjectRateLimiter : IDisposable, IAsyncDisposable
             }
             catch (Exception error) { RecordCleanupFailure(entry.Limiter, error); }
         }
+        Metrics.Dispose();
         Exception[] failures;
         lock (_gate) failures = _cleanupFailures.ToArray();
         if (failures.Length == 0) _shutdown.SetResult();

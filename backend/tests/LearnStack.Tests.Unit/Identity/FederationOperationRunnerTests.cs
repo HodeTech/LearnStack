@@ -214,7 +214,66 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
         Assert.Null(detail.Value.Connection.Pending);
         Assert.False(harness.Provider.Find(harness.Connection.Alias)!.State.Enabled);
+        Assert.Equal(FederationProviderObservation.Matches, detail.Value.Provider);
         Assert.Contains("complete:Applied", harness.Log);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Expiry_does_not_hide_new_drift_corrected_by_the_same_detail_load(bool passed)
+    {
+        using var harness = new FederationHarness();
+        await harness.Runner().ConfigureAsync(OidcInput(), null, CancellationToken.None);
+        var started = await harness.Runner().StartTestAsync(harness.Connection!.Version, CancellationToken.None);
+        if (passed)
+            await harness.Runner().RecordTestResultAsync(harness.Connection.Version, started.Value!.TestAttemptId!.Value,
+                true, CancellationToken.None);
+        Assert.Equal(passed ? FederationConnectionState.TestPassed : FederationConnectionState.TestOpen, harness.Connection.State);
+        var alias = harness.Connection.Alias;
+        var broker = harness.Provider.Find(alias)!;
+        harness.Provider.Put(alias, broker with { State = broker.State with { DisplayName = "Tampered" } });
+        harness.Clock.Advance(passed ? FederationConnection.ActivationWindow : FederationConnection.TestWindow);
+
+        var detail = await harness.Runner().ReadAsync(CancellationToken.None);
+
+        Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
+        Assert.Equal(broker.State with { Enabled = false }, harness.Provider.Find(alias)!.State);
+        harness.Log.Clear();
+        var settled = await harness.Runner().ReadAsync(CancellationToken.None);
+        Assert.Equal(FederationProviderObservation.Matches, settled.Value!.Provider);
+        Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read"], harness.Log);
+    }
+
+    [Theory]
+    [InlineData(false, FederationProviderObservation.Drift)]
+    [InlineData(true, FederationProviderObservation.Unavailable)]
+    public async Task An_expired_test_never_reports_the_pre_correction_match_when_disable_fails(
+        bool unavailable, FederationProviderObservation expected)
+    {
+        using var harness = new FederationHarness();
+        await harness.Runner().ConfigureAsync(OidcInput(), null, CancellationToken.None);
+        await harness.Runner().StartTestAsync(harness.Connection!.Version, CancellationToken.None);
+        harness.Clock.Advance(FederationConnection.TestWindow);
+        var reads = 0;
+        if (unavailable)
+            harness.Provider.OnRead = (_, _) => Task.FromResult(++reads == 2 ? FederationBrokerReadback.Unavailable : null);
+        else
+            harness.Provider.OnApply = (_, _) => Task.FromResult<FederationProviderResult?>(FederationProviderResult.Refused);
+
+        var detail = await harness.Runner().ReadAsync(CancellationToken.None);
+
+        Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
+        Assert.Null(detail.Value.Connection.Pending);
+        Assert.True(harness.Provider.Find(harness.Connection.Alias)!.State.Enabled);
+        Assert.Equal(expected, detail.Value.Provider);
+
+        harness.Provider.OnApply = null;
+        harness.Provider.OnRead = null;
+        var retry = await harness.Runner().ReadAsync(CancellationToken.None);
+        Assert.Equal(FederationProviderObservation.Matches, retry.Value!.Provider);
+        Assert.False(harness.Provider.Find(harness.Connection.Alias)!.State.Enabled);
     }
 
     [Fact]
@@ -427,10 +486,19 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read", "begin:ReconcileFederationConnectionCommand", "provider:read",
             "provider:apply", "provider:read", "complete:Applied", "begin:GetFederationConnectionQuery"], harness.Log);
         AssertDisabledKeepingConfiguration(harness, held);
+        Assert.Equal("client-2", detail.Value.Connection.ClientId);
+        Assert.NotEqual(FederationDigest.Configuration(held.Configuration), detail.Value.Connection.ConfigurationDigest);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
         harness.Log.Clear();
         var again = await harness.Runner().ReadAsync(CancellationToken.None);
-        Assert.Equal(FederationProviderObservation.Matches, again.Value!.Provider);
+        Assert.Equal(FederationProviderObservation.Drift, again.Value!.Provider);
         Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read"], harness.Log);
+        // A successful resubmission brings the stored and provider configurations back into line.
+        var resubmitted = await harness.Runner().ConfigureAsync(OidcInput() with { ClientId = "client-2" },
+            harness.Connection.Version, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Applied, resubmitted.Value!.Receipt.Outcome);
+        var settled = await harness.Runner().ReadAsync(CancellationToken.None);
+        Assert.Equal(FederationProviderObservation.Matches, settled.Value!.Provider);
     }
 
     [Fact]
@@ -454,6 +522,7 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
         Assert.Null(detail.Value.Connection.Pending);
         AssertDisabledKeepingConfiguration(harness, held);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
     }
 
     [Fact]
@@ -499,7 +568,8 @@ public sealed class FederationOperationRunnerTests
         Assert.Equal(FederationEgressStatus.Unavailable, (await egress.FetchOidcDiscoveryAsync(InMemoryFederationEgressFetcher.Discovery)).Status);
         Assert.Equal(FederationEgressStatus.Unavailable, (await egress.CheckEndpointAsync(InMemoryFederationEgressFetcher.Discovery)).Status);
         using var harness = new FederationHarness();
-        var runner = new FederationOperationRunner(harness.Sender, provider, egress, harness.Features, harness.RunnerContext, new FederationHarness.Ids(), harness.Clock,
+        var runner = new FederationOperationRunner(harness.Sender, provider, egress,
+            new FederationOperationPolicy(harness.Features, harness.RunnerContext, harness.Clock), new FederationHarness.Ids(),
             FederationOperationBudgets.Default);
         var run = await runner.ConfigureAsync(OidcInput(), null, CancellationToken.None);
         Assert.Equal("dependency_unavailable", run.Error!.Code);

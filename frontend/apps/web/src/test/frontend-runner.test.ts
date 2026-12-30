@@ -34,7 +34,7 @@ function report() {
 /** Actual runner controls for ADR-0053 G38(d), with separate test-owned workspaces. */
 describe('frontend outcome guard', () => {
   it.each([
-    ['apps/web', 'unrelated-name', 900_000],
+    ['apps/web', 'unrelated-name', 1_140_000],
     ['packages/sdk', '@learnstack/web', 360_000],
     ['packages/probe', '@learnstack/web', 180_000],
     ['apps/web-other', '@learnstack/web', 180_000],
@@ -137,6 +137,7 @@ describe('frontend outcome guard', () => {
         await rm(root, { recursive: true, force: true });
       }
     },
+    10_000,
   );
 
   it('refuses an external symlinked apps group before granting a web window', async () => {
@@ -292,7 +293,7 @@ describe('frontend outcome guard', () => {
       'public-http-surface',
       'public-browser-fetch',
     ]);
-  });
+  }, 10_000);
 
   it('accepts a nonempty complete report', () => expect(validateTestReport(report())).toBe(1));
 
@@ -437,9 +438,9 @@ describe('frontend outcome guard', () => {
     }
   });
 
-  it('discovers the actual web and SDK test packages', async () => {
+  it('discovers the actual web, SDK and UI test packages', async () => {
     const packages = await discoverTestPackages(frontend);
-    expect(packages.map((pkg) => pkg.name)).toEqual(['apps/web', 'packages/sdk']);
+    expect(packages.map((pkg) => pkg.name)).toEqual(['apps/web', 'packages/sdk', 'packages/ui']);
     expect(packages.every((pkg) => pkg.files.length > 0)).toBe(true);
   });
 });

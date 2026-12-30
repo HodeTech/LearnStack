@@ -35,6 +35,44 @@ public sealed class InMemoryIdempotencyStoreTests
     private const string Key = "01HXIDEMPOTENT0001";
     private const string Fingerprint = "fingerprint-a";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Original_token_cannot_overwrite_or_abandon_a_terminal_claim(bool replayable)
+    {
+        var (store, _) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        (await store.CompleteAsync(Tenant, Key, claim.Token, replayable ? Response(201) : null, default)).Should().BeTrue();
+
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+
+        var replay = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        replay.Outcome.Should().Be(replayable ? IdempotencyClaim.Completed : IdempotencyClaim.Unreplayable);
+        (replay.Stored?.StatusCode).Should().Be(replayable ? 201 : null);
+    }
+
+    [Fact]
+    public async Task Invalid_envelopes_cannot_consume_a_live_claim()
+    {
+        var (store, _) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        var valid = Response(200);
+        foreach (var invalid in new[]
+        {
+            valid with { Body = null! },
+            valid with { Headers = null! },
+            valid with { Headers = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+                { ["X-Probe"] = ["one"], ["x-probe"] = ["two"] } },
+            valid with { Headers = new Dictionary<string, IReadOnlyList<string>> { ["X-Probe"] = [null!] } },
+        })
+        {
+            var complete = () => store.CompleteAsync(Tenant, Key, claim.Token, invalid, default);
+            await complete.Should().ThrowAsync<ArgumentException>();
+        }
+        (await store.CompleteAsync(Tenant, Key, claim.Token, valid, default)).Should().BeTrue();
+    }
+
     [Fact]
     public async Task Completed_lookup_is_detached_and_does_not_extend_retention_or_create_a_claim()
     {
@@ -87,24 +125,39 @@ public sealed class InMemoryIdempotencyStoreTests
     {
         var (store, _) = NewStore();
         var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
-        await store.CompleteAsync(Tenant, Key, claim.Token, Response(201), default);
+        string[] values = ["created"];
+        var original = Response(201) with { Headers = new Dictionary<string, IReadOnlyList<string>> { ["Location"] = values } };
+        await store.CompleteAsync(Tenant, Key, claim.Token, original, default);
+        original.Body[0] = 99;
+        values[0] = "changed";
 
         var replay = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
 
         replay.Outcome.Should().Be(IdempotencyClaim.Completed);
         replay.Stored!.StatusCode.Should().Be(201);
+        replay.Stored.Body[0].Should().Be(1);
+        replay.Stored.Headers["Location"].Should().Equal("created");
+        replay.Stored.Body[0] = 42;
+        var again = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        again.Stored!.Body[0].Should().Be(1);
+        again.Stored.Headers["Location"].Should().NotBeSameAs(replay.Stored.Headers["Location"]);
     }
 
     [Fact]
-    public async Task An_Abandoned_Key_Is_Free_Again()
+    public async Task An_Abandoned_Key_Is_Immediately_Free_For_The_Same_Request_Only()
     {
         var (store, _) = NewStore();
         var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
 
-        await store.AbandonAsync(Tenant, Key, claim.Token, default);
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeTrue();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.TryClaimAsync(Tenant, Key, "fingerprint-b", default))
+            .Outcome.Should().Be(IdempotencyClaim.Mismatched);
 
-        (await store.TryClaimAsync(Tenant, Key, Fingerprint, default))
-            .Outcome.Should().Be(IdempotencyClaim.Acquired);
+        var retry = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        retry.Outcome.Should().Be(IdempotencyClaim.Acquired);
+        retry.Token.Should().NotBe(claim.Token);
     }
 
     [Fact]
@@ -179,6 +232,39 @@ public sealed class InMemoryIdempotencyStoreTests
     }
 
     // ---- expiry ------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Retained_expired_entries_reject_another_request_before_reclaim(bool completed)
+    {
+        var (store, clock) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        if (completed)
+            (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeTrue();
+        clock.Advance(completed ? InMemoryIdempotencyStore.Retention : InMemoryIdempotencyStore.ClaimTimeout);
+
+        var mismatch = await store.TryClaimAsync(Tenant, Key, "fingerprint-b", default);
+
+        mismatch.Outcome.Should().Be(IdempotencyClaim.Mismatched);
+        mismatch.Token.Should().BeEmpty();
+        mismatch.Stored.Should().BeNull();
+        var retry = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        retry.Outcome.Should().Be(IdempotencyClaim.Acquired);
+        retry.Token.Should().NotBe(claim.Token);
+    }
+
+    [Fact]
+    public async Task Expiry_ends_ownership_even_without_a_successor()
+    {
+        var (store, clock) = NewStore();
+        var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        clock.Advance(InMemoryIdempotencyStore.ClaimTimeout);
+
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+        (await store.TryClaimAsync(Tenant, Key, Fingerprint, default)).Outcome.Should().Be(IdempotencyClaim.Acquired);
+    }
 
     [Fact]
     public async Task A_Claim_Past_The_Timeout_Is_Taken_Over()
@@ -526,19 +612,4 @@ public sealed class InMemoryIdempotencyStoreTests
 
     private static IdempotentResponse Response(int status) =>
         new(status, "application/json", new Dictionary<string, IReadOnlyList<string>>(), [1, 2, 3]);
-
-    /// <summary>
-    /// A clock the race test can advance from one thread while others read it.
-    /// <see cref="FixedClock"/> stores a <see cref="DateTimeOffset"/> in a plain
-    /// field, and reads of one are not atomic — a torn value would make the test
-    /// fail for a reason that has nothing to do with the store.
-    /// </summary>
-    private sealed class AtomicClock(DateTimeOffset origin) : IClock
-    {
-        private long _ticks = origin.UtcTicks;
-
-        public DateTimeOffset UtcNow => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-
-        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
-    }
 }

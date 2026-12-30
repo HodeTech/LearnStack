@@ -7,6 +7,8 @@ using LearnStack.Modules.Customization.Domain;
 using LearnStack.Modules.Customization.Infrastructure.Persistence;
 using LearnStack.Modules.Tenancy.Domain;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
+using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +16,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Xunit;
 
 namespace LearnStack.Tests.Architecture;
@@ -51,6 +55,72 @@ namespace LearnStack.Tests.Architecture;
 /// </remarks>
 public sealed class TenantScopingTests
 {
+    /// <summary>
+    /// ADR-0044 § 1. Every tenant-owned domain factory accepting an explicit TenantId
+    /// must reach the shared guard, including through a base constructor or a local factory.
+    /// This checks call presence, not data flow. The unit tests exercise the refused values.
+    /// </summary>
+    [Fact]
+    public void Tenant_Owned_Factories_Guard_Real_Tenant_Identifiers()
+    {
+        foreach (var (domain, _) in Modules.Scoped)
+        {
+            using var image = AssemblyDefinition.ReadAssembly(domain.Location);
+            var factories = image.MainModule.GetTypes()
+                .Where(type => type.CustomAttributes.Any(marker => marker.AttributeType.FullName == typeof(TenantOwnedAttribute).FullName))
+                .SelectMany(type => type.Methods)
+                .Where(method => method.HasBody && HasTenantInput(method)
+                    && (method.IsConstructor && !method.IsPrivate || method.IsStatic && ReturnsEntity(method)))
+                .ToArray();
+            factories.Should().NotBeEmpty("every current scoped domain has a tenant-taking factory in {0}", domain.GetName().Name);
+            foreach (var factory in factories)
+                HasGuard(factory, []).Should().BeTrue("Fix: {0} must check TenantOwnership before accepting a tenant id", factory.FullName);
+        }
+
+        // A production factory may check more than once. Test both outcomes on a known
+        // compiled graph so a second valid guard cannot invalidate the negative control.
+        using var fixtures = AssemblyDefinition.ReadAssembly(typeof(TenantScopingTests).Assembly.Location);
+        var methods = fixtures.MainModule.GetType(typeof(TenantScopingTests).FullName).Methods;
+        HasGuard(methods.Single(method => method.Name == nameof(UncheckedFactory)), []).Should().BeFalse();
+        HasGuard(methods.Single(method => method.Name == nameof(GuardedFactory)), []).Should().BeTrue();
+
+        static bool HasTenantInput(MethodReference method) =>
+            method.Parameters.Any(parameter => parameter.ParameterType.FullName == typeof(TenantId).FullName);
+
+        static bool ReturnsEntity(MethodDefinition method) =>
+            method.ReturnType.FullName == method.DeclaringType.FullName ||
+            method.ReturnType is GenericInstanceType result &&
+            result.GenericArguments.Any(argument => argument.FullName == method.DeclaringType.FullName);
+
+        static bool HasGuard(MethodDefinition method, HashSet<MethodDefinition> visited)
+        {
+            if (!visited.Add(method)) return false;
+            foreach (var site in method.Body.Instructions)
+            {
+                if (site.OpCode.Code is not (Code.Call or Code.Newobj) ||
+                    site.Operand is not MethodReference target || !HasTenantInput(target)) continue;
+                if (target.DeclaringType.Scope.Name == typeof(TenantOwnership).Assembly.GetName().Name &&
+                    target.DeclaringType.FullName == typeof(TenantOwnership).FullName &&
+                    target.Name is nameof(TenantOwnership.EnsureRealTenant) or nameof(TenantOwnership.IsRealTenant)) return true;
+                var owner = target.DeclaringType.GetElementType();
+                var callsBase = method.IsConstructor && target.Name == ".ctor" &&
+                    owner == method.DeclaringType.BaseType?.GetElementType();
+                if (owner.Scope != method.Module || (owner != method.DeclaringType && !callsBase)) continue;
+                if (target.Resolve() is { HasBody: true } local && HasGuard(local, visited)) return true;
+            }
+            return false;
+        }
+    }
+
+    private static TenantId UncheckedFactory(TenantId tenant) => tenant;
+
+    private static TenantId GuardedFactory(TenantId tenant, bool strict)
+    {
+        if (strict) TenantOwnership.EnsureRealTenant(tenant, "Tenant required.", nameof(tenant));
+        else if (!TenantOwnership.IsRealTenant(tenant)) throw new ArgumentException("Tenant required.", nameof(tenant));
+        return tenant;
+    }
+
     [Fact]
     public void Every_TenantOwned_Entity_HasFilterAndRlsPolicy()
     {

@@ -10,13 +10,12 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
 import { getCACertificates } from 'node:tls';
 import { setTimeout as pause } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { composeProcessEnvironment, composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
-import { developmentEnvironment } from './development-env.mjs';
+import { developmentEnvironment, publishDevelopmentEnvironment, recoverDevelopmentEnvironment } from './development-env.mjs';
 import { developmentBackchannelConfiguration, initializeKeycloakTrust, keycloakTrustDigestVariable } from './development-backchannel.mjs';
 import {
   DemoCommandError,
@@ -27,12 +26,12 @@ import {
 } from './demo-process.mjs';
 import { demoRequest, vacant } from './demo-http.mjs';
 import { defaultServices, waitCompose } from './wait-compose.mjs';
-import { publicDemoApiEnvironment, publicWebEnvironment } from './public-runtime.mjs';
+import { publicDemoApiEnvironment, publicWebEnvironment, validAccountRemovalSecret } from './public-runtime.mjs';
 import { apiCompletionObserver } from './demo-observation.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, validateDemoDatabaseConfiguration, auditWitnessEnvironment } from './demo-database.mjs';
 import { demoSource } from './demo-source.mjs';
 import { RealmError, realmFailureNotice } from './development-realm-errors.mjs';
-import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { seedAdministrationOriginTenantIds, adoptSeedAdministrationOrigins } from './seed-admin-origins.mjs';
 import { resolveQualifiedPnpm } from '../frontend/scripts/framework-installation.mjs';
@@ -46,8 +45,16 @@ const seederDll = join(
 
 // The compiled ingress parser is unavailable until after restore and build.
 // Check the private root and optional web projection before either can be changed.
-function preflightAuditWitness(source) {
-  auditWitnessEnvironment(source, parseEnv(source), process.env, readLocalWebProjection('.env'));
+function preflightLocalCredentials(source) {
+  const webSource = readLocalWebProjection('.env');
+  realmCredentials(source, process.env, webSource);
+  const values = parseEnv(source);
+  const key = 'AccountRemoval__ClientSecret';
+  // realmCredentials already checked that all present counterparts agree.
+  const accountRemoval = values[key] ?? parseEnv(webSource)[key] ?? process.env[key];
+  if (accountRemoval !== undefined && !validAccountRemovalSecret(accountRemoval))
+    throw new RealmError('preflight', 'configuration');
+  auditWitnessEnvironment(source, values, process.env, webSource, { api: true });
 }
 
 class DemoSetupCancellation extends Error {
@@ -124,6 +131,9 @@ export function demoFailureMessage(error) {
     ? error.message
     : 'demo: startup/proof failed; inspect prerequisites, TLS, configuration and selected stack';
 }
+
+/** The winner of a concurrent local setup owns the file. Always re-read and validate it afterwards. */
+export { publishDevelopmentEnvironment as createLocalDemoEnvironment };
 
 /** Start the same seeded, production-built topology for foreground use and CI proof. */
 export async function startDemo(mode) {
@@ -298,14 +308,13 @@ export async function startDemo(mode) {
     let pendingLocalEnvironment;
     if (mode === 'local') {
       // Check the exact candidate before creating the lock or running any setup command.
+      recoverDevelopmentEnvironment(rootEnv);
       if (!existsSync(rootEnv))
         pendingLocalEnvironment = developmentEnvironment(
           readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
         );
       const source = pendingLocalEnvironment ?? (await readRealmEnvironmentFile(rootEnv));
-      realmEnvironment(source);
-      eventReaderEnvironment(source);
-      preflightAuditWitness(source);
+      preflightLocalCredentials(source);
       await developmentBackchannelConfiguration({ source });
     }
     mkdirSync(join(repositoryRoot, '.data'), { recursive: true });
@@ -381,7 +390,7 @@ export async function startDemo(mode) {
       const exampleSource = developmentEnvironment(
         readFileSync(join(repositoryRoot, '.env.example'), 'utf8'),
       );
-      eventReaderEnvironment(exampleSource);
+      realmCredentials(exampleSource);
       const values = parseLocalEnvironment(exampleSource);
       for (const [name, suffix] of [
         ['LEARNSTACK_MIGRATION_PW', 'Migration'],
@@ -417,14 +426,14 @@ export async function startDemo(mode) {
       values.LEARNSTACK_PUBLIC_HOP_SECRET = randomBytes(32).toString('base64url');
       values.LEARNSTACK_PUBLIC_TLS_CERT = join(privateRoot, 'leaf.pem');
       values.LEARNSTACK_PUBLIC_TLS_KEY = join(privateRoot, 'leaf-key.pem');
-      ownedEnvironment =
+      const candidate =
         Object.entries(values)
           .map(([key, value]) => `${key}=${value}`)
           .join('\n') + '\n';
-      auditWitnessEnvironment(ownedEnvironment, values);
-      writeFileSync(rootEnv, ownedEnvironment, { flag: 'wx', mode: 0o600 });
-      realmEnvironment(ownedEnvironment);
-      eventReaderEnvironment(ownedEnvironment);
+      auditWitnessEnvironment(candidate, values);
+      realmCredentials(candidate);
+      writeFileSync(rootEnv, candidate, { flag: 'wx', mode: 0o600 });
+      ownedEnvironment = candidate;
       await run(
         'openssl',
         [
@@ -442,25 +451,21 @@ export async function startDemo(mode) {
           '-subj',
           '/CN=LearnStack temporary demo',
           '-addext',
-          `subjectAltName=DNS:localhost,${hosts.map((host) => `DNS:${host}`).join(',')}`,
+          'subjectAltName=DNS:localhost,' + hosts.map((host) => `DNS:${host}`).join(','),
         ],
         'Disposable CI TLS',
         { timeout: 15000 },
       );
     } else {
-      // If a competing setup created the file after preflight, leave it untouched.
       if (pendingLocalEnvironment !== undefined)
-        writeFileSync(rootEnv, pendingLocalEnvironment, { flag: 'wx', mode: 0o600 });
+        publishDevelopmentEnvironment(rootEnv, pendingLocalEnvironment);
       const source = await readRealmEnvironmentFile(rootEnv);
-      realmEnvironment(source);
-      eventReaderEnvironment(source);
-      preflightAuditWitness(source);
+      preflightLocalCredentials(source);
       await developmentBackchannelConfiguration({ source });
       await run('node', ['scripts/public-local.mjs', 'prepare'], 'Private local preparation');
     }
     const privateSource = await readRealmEnvironmentFile(rootEnv);
-    realmEnvironment(privateSource);
-    eventReaderEnvironment(privateSource);
+    const realm = realmCredentials(privateSource, process.env, readLocalWebProjection(rootEnv));
     const backchannel = await developmentBackchannelConfiguration({ source: privateSource });
     const identityEnvironment = seedAuthorityEnvironment(privateSource);
     const rawValues = parseLocalEnvironment(privateSource);
@@ -468,7 +473,7 @@ export async function startDemo(mode) {
       if (process.env[key] !== undefined && process.env[key] !== value)
         throw new Error('Environment disagrees with private root configuration');
     const values = loadLocalEnvironment(repositoryRoot, process.env, { apiAuthentication: true });
-    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues, values);
+    const witnessEnvironment = auditWitnessEnvironment(privateSource, rawValues, values, '', { api: true });
     const configuration = publicServerConfiguration(values, repositoryRoot);
     await vacant(Number(new URL(configuration.apiOrigin).port || '80'));
     validateDemoDatabaseConfiguration(rawValues);
@@ -519,6 +524,7 @@ export async function startDemo(mode) {
         timeout: 15000,
       }),
     );
+    validateRealmModel(composeModel, realm.values);
     const existingRows = (
       await compose(['ps', '--status', 'running', '--format', '{{.Service}}'], {
         capture: true,
@@ -680,7 +686,7 @@ export async function startDemo(mode) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   let runtime;
   try {
     if (process.argv.length > 3) throw new Error('Use make demo DEMO_MODE=local or ci');

@@ -147,16 +147,17 @@ test answers.
 
 ## Implementation status
 
-Every row below carries a status:
+A rule has one of the following statuses.
 
 | Status | Meaning |
 |---|---|
-| **Implemented** | The test exists, runs in CI, and can fail. The row names the file. |
+| **Implemented** | The named checks run in CI and can fail for the stated assertion. |
+| **Partial** | The cited checks exercise part of the assertion. Name the missing proof and its owner. Exclude this rule from the Implemented totals. |
 | **Registered** | The name is reserved and the assertion is agreed; no code yet. The row names the owning phase or packet. A registered test is a commitment, not a claim. |
 | **Awaiting backfill** | Decided and reserved like *Registered*, but blocked on something that does not exist yet rather than on someone writing it — usually the first code that could violate it. The row names what it waits for. |
 | **Retired** | Moved to § Retired with the reason and the replacement. |
 
-Each row also carries a **Kind**:
+A full rule entry also identifies the **Kind** of check.
 
 | Kind | Asserts |
 |---|---|
@@ -177,7 +178,7 @@ not implemented is the failure mode this column exists to prevent.
 
 ### Implemented today
 
-**427 test methods run in
+**431 test methods run in
 [`backend/tests/LearnStack.Tests.Architecture`](../../backend/tests/LearnStack.Tests.Architecture),**
 shipped by [Phase 01](../roadmap/phase-01-repository-tooling.md),
 [Phase 02a Packets 2–3](../roadmap/phase-02a-kernel-tenancy.md), Packet 4, Packet 6,
@@ -217,7 +218,7 @@ two fifths of its subject is the defect this section is about. It also refuses a
 test class that exists nowhere, because otherwise a renamed or deleted file drops its entries
 out of the subject instead of failing.
 
-**313 rules in this catalogue are Implemented, and 192 of them are in that assembly.**
+**314 rules in this catalogue are Implemented, and 193 of them are in that assembly.**
 The other 121 are no less binding, and most could not live there. The table says where
 and why, and deliberately carries no per-row count: those are the numbers nothing
 recomputes, and the first version of this table claimed "three rules" for a suite
@@ -242,12 +243,54 @@ assembly declares reaches NetArchTest's list at all. If either half ever passes 
 sense, every other NetArchTest-based row in this catalogue is vacuously green. Keep it in
 perpetuity.
 
-Every rule in this document carries its own **Status** line, and that line is the authority.
+Read the **Status** line on a full entry. The demand-gated and awaiting-backfill
+tables share **Awaiting backfill** status for all their rows. The Retired
+section records the disposition and replacement in prose. A cross-reference
+or extension to a rule inherits the owning entry's status unless explicitly
+qualified.
+
+[`catalogue-references.py`](../../scripts/catalogue-references.py) checks
+Implemented and Partial entries against named xUnit test declarations in
+the backend source tree or a cited frontend or script test file. It also
+checks backticked rule identifiers in ADRs, standards and architecture
+documents against the catalogue. Historical spellings are allowed only
+in ADRs. This includes lowercase words and numeric suffixes. All-uppercase
+constants and the four host and JWT symbols from ADR-0036 are outside the
+rule grammar. Source checks catch reference drift. The architecture suite's compiled check and the required CI
+test runs establish discovery and execution.
+
+The integration methods named directly in related decisions and standards
+are companion evidence. The source check requires the declaration as well
+as this reference.
+
+- `TrustedVisitorHttpTests.Physical_peer_ceiling_bounds_rotating_trusted_visitors_before_lookup`
+  and `TrustedVisitorHttpTests.Known_visitor_refusals_preserve_all_remaining_peer_permits_before_lookup`
+  exercise the two independent bounds in ADR-0054.
+- `TenantAuthenticationHttpTests.Discovery_failure_on_actual_public_and_account_routes_is_401_and_never_anonymous`
+  covers the route populations in ADR-0071.
+- `SeedAdministrationOriginTests.Origin_adoption_refuses_a_retained_Tenant_without_a_completed_v1_installation`
+  covers ADR-0081's origin check.
+- `PublicEducationHttpTests.Course_draft_branch_foreign_and_unknown_are_uniformly_hidden`
+  and `PublicEducationHttpTests.Organization_host_never_serves_a_sibling_organization`
+  exercise the public reads cited in Standard 06.
 
 ## Canonical names and superseded spellings
 
 One rule, one identifier. When a document, skill, or comment uses a superseded spelling,
 the fix is to replace it with the canonical name — not to add a row here.
+
+### Historical ADR spellings
+
+| Superseded spelling | Canonical name |
+|---|---|
+| `Cross_Aggregate_Writes_Are_Confined_To_Tenant_Provisioning` | `Cross_Aggregate_Writes_Are_Confined_To_Named_Exceptions` |
+| `Forwarded_Host_Header_Is_Never_Read_Directly` | `Forwarded_Headers_Are_Not_Wired` |
+| `BackgroundJob_Runtime_Has_No_Production_Definitions_Or_Dashboard` | `BackgroundJob_Runtime_Has_Only_Approved_Production_Definitions_And_No_Dashboard` |
+
+| Superseded companion method in an ADR | Current companion method |
+|---|---|
+| `Visitor_refusals_charge_the_peer_once_and_preserve_its_remaining_allowance` | `Known_visitor_refusals_preserve_all_remaining_peer_permits_before_lookup` |
+| `Discovery_failure_on_an_actual_public_route_is_401_and_never_anonymous` | `Discovery_failure_on_actual_public_and_account_routes_is_401_and_never_anonymous` |
 
 ### Terminal audit witness rules
 
@@ -351,14 +394,20 @@ When a new test or analyzer lands:
    in the type name.
 2. Check § Canonical names and superseded spellings first. If the rule already has a
    canonical identifier, use it rather than minting a near-synonym.
-3. Add a row to the right section table below, with **Status**, **Kind**, and **Phase**.
+3. Add a level-three or level-four heading with the identifier in backticks.
+   Include **Asserts**, **Source**, **Type**, **Kind**, **Status** and **Phase**.
+   On the Status line or its continuation, name the test class when the method
+   matches the heading. For checks with several methods, cite a concrete
+   `ClassTests.Method` for the rule. For a script-only rule, cite a test file
+   by repository-relative path. Use a separate entry for a pending assertion
+   or mark an inseparable incomplete assertion **Partial**.
 4. Cite the catalogue entry from the originating doc:
    `[name](../standards/21-architecture-tests-catalogue.md#name_lowercased)` — GitHub
    lowercases the heading and keeps its underscores, so `Every_Module_Has_An_AuditCoverage_Matrix`
    is `#every_module_has_an_auditcoverage_matrix`.
 
 When a rule is agreed but not yet written, register it with **Status: Registered** and
-the owning packet. Registering costs one row and makes the gap legible; the alternative
+the owning packet. Registration makes the gap legible. The alternative
 is a rule that lives only in an ADR's implementation notes.
 
 A rule may ship before its first subject exists only with a companion that plants the
@@ -413,8 +462,10 @@ otherwise).
   legacy `app.UseExceptionHandler(lambda)` and inline `app.Use((ctx, next)
   => {...})` patterns are absent.
 - **Source:** ADR-0032 § Sub-decision 1.
-- **Type:** xUnit + service-collection inspection. **Kind:** structural.
-- **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`.
+- **Type:** xUnit, service inspection and the production middleware source census.
+  **Kind:** structural.
+- **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`,
+  `CrossCuttingFoundationHttpTests.cs` and `TenantAuthenticationPipelineProof.cs`.
 - **Phase:** 02a (Packet 3).
 
 #### `MediatR_Pipeline_Order_Matches_Canonical_Sequence`
@@ -447,7 +498,9 @@ otherwise).
   `CrossCuttingTestController.validate` endpoint). The integration
   variant lights up the full controller → MediatR pipeline → Problem
   Details body shape so a regression at any layer surfaces. **Kind:** behavioural.
-- **Status:** **Implemented** — both variants, outside the Architecture assembly.
+- **Status:** **Implemented** —
+  `ValidationBehaviorTests.Never_Throws_ValidationException` and
+  `CrossCuttingFoundationHttpTests.ValidationBehavior_Returns_400_ProblemDetails_For_Invalid_Command`.
 - **Phase:** 02a (Packet 3).
 
 #### `Domain_Methods_Do_Not_Throw_For_Expected_Cases`
@@ -476,7 +529,7 @@ otherwise).
   throws, exact-site suppressions, an unsuppressed void throw and a
   Release-only suppression. The test permits only the justified invariant
   guard and checks branch selection in both configurations.
-- **Phase:** 02a (Packet 10); P03-11 promotes the diagnostic to Error.
+- **Phase:** 02a (Packet 10). P03-11 promoted LS0001 to Error in local and CI builds.
 
 #### `LearnStackException-DomainExceptionThrow` (Roslyn analyzer)
 
@@ -504,7 +557,8 @@ otherwise).
 - **Source:** ADR-0032 § Sub-decision 4 + Amendment 1;
   [09-error-handling.md § Domain Exceptions](09-error-handling.md).
 - **Kind:** compile-time.
-- **Status:** **Implemented** — analyzer + unit tests.
+- **Status:** **Implemented** — analyzer with
+  `DomainExceptionThrowAnalyzerTests.Reports_LS0001_On_Throw_New_DomainException`.
 - **Phase:** 02a (Packet 3).
 
 #### `LearnStackException-SensitiveExceptionMessage` (Roslyn analyzer)
@@ -525,7 +579,8 @@ otherwise).
   JavaScript/TypeScript coverage is claimed.
 - **Source:** [ADR-0032 Amendment 6](../decisions/0032-exception-handling-logging-and-observability.md#amendment-6--sensitive-exception-message-diagnostic-2026-10-25).
 - **Kind:** compile-time.
-- **Status:** **Implemented** — analyzer, `SensitiveExceptionMessageAnalyzerTests`
+- **Status:** **Implemented** — analyzer,
+  `SensitiveExceptionMessageAnalyzerTests.Reports_One_Fixed_Error_At_The_Thrown_Creation`
   and `AnalyzerBuildTests` in `LearnStack.Tests.Unit`.
 - **Supporting architecture proofs:**
   `SensitiveExceptionMessageTests` runs
@@ -593,12 +648,13 @@ otherwise).
 
 - **Asserts:** provider SDK exception types (`LiveKit.NET.LiveKitException`,
   `Stripe.StripeException`, `Meilisearch.MeilisearchApiError`,
-  `SeaweedFS.S3Exception`, …) appear only inside
+  MailKit and MimeKit, …) appear only inside
   `LearnStack.Infrastructure.<Adapter>` namespaces. They never escape into
-  `Application`, `Domain`, or another adapter's namespace.
+  `Application`, `Domain`, or another adapter's namespace. Only the SMTP
+  namespace in Infrastructure owns MailKit and MimeKit.
 - **Source:** ADR-0032 § Sub-decision 5;
   [09-error-handling.md § Provider Failures](09-error-handling.md).
-- **Type:** xUnit + NetArchTest. **Kind:** structural.
+- **Type:** xUnit + Mono.Cecil. **Kind:** structural.
 - **Status:** **Implemented** — `CrossCuttingFoundationTests.cs`.
 - **Phase:** 02a (Packet 3).
 
@@ -643,7 +699,8 @@ otherwise).
   Public descriptors are projected only after P02d-4 content eligibility.
 - **Source:** [ADR-0051](../decisions/0051-ordered-text-card-presentation.md).
 - **Type:** frontend component and public-boundary tests. **Kind:** behavioural.
-- **Status:** **Implemented** — P02d-6 Step 3, `PublicServerRenderingTests`,
+- **Status:** **Implemented** — P02d-6 Step 3,
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API`,
   `frontend/apps/web/src/components/public/lesson.test.tsx` and the unchanged
   product-route presentation checks in `scripts/verify-public-rendering.mjs`.
   P02d-4 supplies eligible descriptors; Step 3 proves ordered escaped text,
@@ -716,7 +773,8 @@ otherwise).
   any scope populated the accessor).
 - **Source:** ADR-0032 § Sub-decision 10.
 - **Type:** xUnit unit test (`LearnStack.Tests.Unit`). **Kind:** behavioural.
-- **Status:** **Implemented** — outside the Architecture assembly.
+- **Status:** **Implemented** —
+  `TenantContextSpanProcessorTests.OnStart_DoesNotThrow_When_Accessor_Current_Is_Null`.
 - **Phase:** 02a (Packet 3).
 
 #### `IErrorTrackingProvider_Is_Singleton`
@@ -957,8 +1015,8 @@ otherwise).
   `frontend-runner.test.ts` prove skip/todo, missing-script/report and omission
   refusals; CLI success alone cannot close the rule. Frontend completeness is
   equality of discovered/reported files and consistency/pass of reported cases;
-  there is no generic independent expected-scenario-ID census. ADR-0088–0092's
-  selected test settings follow [Testing 06](06-testing.md#frontend-guarded-execution).
+  there is no generic independent expected-scenario-ID census. ADR-0088 through ADR-0092
+  and [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md) govern the settings in [Testing 06](06-testing.md#frontend-guarded-execution).
   Controlled timers prove stop invocation/refusal, not retirement of every
   independently detached family. Acceptance alone establishes no executable or
   hosted qualification.
@@ -1015,8 +1073,8 @@ otherwise).
 
 - **Asserts:** the frontend `PRIMITIVE_KEYS` array and the backend's
   `PrimitiveRendererKey.All` each contain exactly the documented closed set of generic
-  primitives. A new primitive is a LearnStack release guarded by CODEOWNERS, not a tenant
-  action — tenant-specific blocks are `TenantPageBlock` rows pointing at a composite
+  primitives. A new primitive requires a reviewed LearnStack release.
+  Tenant-specific blocks are `TenantPageBlock` rows pointing at a composite
   renderer key. Equality in both copies, where the composite rule below is containment:
   an `x-renderer` resolves against the backend's copy **on save**
   ([§ 8.1](../architecture/32-tenant-customization-model.md)), so a key only the frontend
@@ -1733,7 +1791,7 @@ catalogue as the carrier of their status — so all three are Packet 10's.
   held by nothing but two comments drifts, and it drifts silently in both directions: a
   converter that stopped lowercasing writes rows every `INSERT` rejects with `23514`, on
   the write path whose whole job is that the record survives; a parse that stopped being
-  case-insensitive throws on **every** row the Phase 03 read API materialises; and an enum
+  case-insensitive throws on **every** row the planned Phase 06 read API materialises; and an enum
   member added without its `CHECK` is a value the code can produce and the column cannot
   hold.
 - **Source:** [ADR-0033 § 3](../decisions/0033-audit-durability-model.md);
@@ -1820,7 +1878,8 @@ catalogue as the carrier of their status — so all three are Packet 10's.
 
 - **Asserts:** every test file in `LearnStack.Tests.Integration` that declares a test and
   needs a container — one under `Database/`, or one anywhere that names `SchemaFixture`,
-  `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture` or the `SharedSchema` /
+  `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture`, `SharedRealmFixture`
+  or the `SharedSchema` /
   `SharedKeycloakRealm` / `TenantRealmApiTestGroup` collections — carries
   `[Trait(RequiresDocker.Key, RequiresDocker.Value)]`.
   ADR-0062's shared native trait belongs to exactly the two complete native proof
@@ -1856,17 +1915,12 @@ catalogue as the carrier of their status — so all three are Packet 10's.
   satisfying `If-Match` on the row it deleted.
 - **Source:** ADR-0039 § Why `MarkUpdated` and not an interceptor.
 - **Type:** xUnit (`LearnStack.Tests.Unit`, `AuditableEntityTests`). **Kind:** behavioural.
-- **Status:** **Implemented** (Packet 6 step 2). Mutation-checked: routing
+- **Status:** **Implemented** (`AuditableEntityTests`, Packet 6 step 2). Mutation-checked: routing
   `SoftDelete` back to stamping the fields itself fails this case and only this
   case.
 - **Phase:** 02a (Packet 6).
 
 #### `Module_DbContexts_Enlist_In_The_Ambient_UnitOfWork`
-
-> Widened to **six** files, keyed by directory, in Packet 8 step 3, and to **seven**
-> in Packet 9 step 3: a design-time factory lands with every migration chain, so
-> Customization's joined the allow-list and then Audit's.
-> P02d-1 step 2 adds Education's factory as the eighth connection site.
 
 - **Asserts:** two halves. The composition root's persistence registration is run,
   and every `DbContext` service in it is one `AddModuleDbContext` registered —
@@ -1899,11 +1953,9 @@ catalogue as the carrier of their status — so all three are Packet 10's.
 - **Source:** ADR-0040; ADR-0046's confined dispatcher; ADR-0072's deployment
   authority installer; [05-database.md § Forbidden](05-database.md).
 - **Type:** xUnit + DI registration inspection, compiled caller census and source guards. **Kind:** structural.
-- **Status:** **Implemented** (Packet 6 step 6; the allow-list widened to five and
-  keyed by directory in Packet 7 step 10, to six in Packet 8 step 3 and to seven in
-  Packet 9 step 3, eight in P02d-1 step 2 and eleven with the ADR-0046/0072
-  construction sites, and thirteen with the independent authorization/evidence
-  sources; `LearnStack.Tests.Architecture`, `PersistenceConventionTests`).
+- **Status:** **Implemented** in
+  [`PersistenceConventionTests`](../../backend/tests/LearnStack.Tests.Architecture/PersistenceConventionTests.cs).
+  The exact file set above is checked in both directions.
 - **Phase:** 02a (Packet 6).
 
 #### `The_registration_marker_does_not_vouch_across_containers`
@@ -2146,7 +2198,8 @@ diagnostic above row security, not the boundary, as its own note says.
   whole of what that leg proves. Since Packet 10 the policy leg also reads the clauses, not only
   their presence: each of
   `USING` and `WITH CHECK` compares the key column — `tenant_id`, or `id` on the self-keyed
-  table — to `NULLIF(current_setting('app.tenant_id', true), '')::uuid`, and its companion,
+  table — to the [canonical tenant predicate](05-database.md#tenant-owned-and-organization-scoped-tables).
+  Its companion,
   `The_Tenant_Term_Check_Can_Actually_Fail`, breaks each clause in turn.
 - **Phase:** 02a (Packet 7 introduces, Packet 8 widens).
 - **Note:** a marker-gated rule cannot catch a **missing** marker — it iterates what it
@@ -2163,6 +2216,20 @@ diagnostic above row security, not the boundary, as its own note says.
   [Database Standards § Table classes](05-database.md);
   [Architecture Standards § Tenant-Scoped Code](01-architecture-standards.md) was
   corrected to match in the same pass.
+
+#### `Tenant_Owned_Factories_Guard_Real_Tenant_Identifiers`
+
+- **Asserts:** tenant-owned domain factories accepting `TenantId`, including
+  those returning a result, and exposed constructors reach
+  `TenantOwnership.EnsureRealTenant` or `IsRealTenant`. A local factory or
+  base constructor may supply the guard. Compiled controls exercise a factory
+  with no guard and one with two guarded branches. This checks presence.
+  Domain tests exercise nil and reserved identifiers.
+- **Source:** [ADR-0003](../decisions/0003-tenant-isolation-defense-in-depth.md)
+  and [ADR-0044 § 1](../decisions/0044-audit-write-path.md).
+- **Type:** xUnit + compiled IL. **Kind:** structural.
+- **Status:** **Implemented** — `TenantScopingTests.cs`.
+- **Phase:** 02a (tenant isolation).
 
 #### `Every_Module_With_A_Schema_Is_Swept`
 
@@ -2336,9 +2403,10 @@ diagnostic above row security, not the boundary, as its own note says.
 - **Source:** ADR-0003 Amendment 3 § Test requirement.
 - **Type:** **integration** test (Testcontainers + PostgreSQL), not an architecture
   test. **Kind:** behavioural.
-- **Status:** **Implemented**, twice. The schema-level case is Packet 6 step 4
-  (`TenancySchemaTests`); the request-level one is Packet 7 step 11
-  (`TenantIsolationHttpTests`), which drives it through
+- **Status:** **Implemented**, twice. Packet 6 step 4 covers the schema in
+  `TenancySchemaTests.TenantWide_Row_Of_TenantB_Is_Invisible_To_TenantA`.
+  Packet 7 step 11 covers the request in
+  `TenantIsolationHttpTests.TenantWide_Row_Of_TenantB_Is_Invisible_To_TenantA`, through
   `HostClassificationMiddleware`, `TenantResolverMiddleware`, the announcement and the
   EF query filters, with the host header as the only input and no stubbed
   `ITenantContext`. The schema-level case moved forward because that class's own
@@ -2353,18 +2421,19 @@ diagnostic above row security, not the boundary, as its own note says.
 #### `Write_With_Foreign_TenantId_Is_Rejected_By_WithCheck`
 
 - **Asserts:** an `INSERT` or `UPDATE` carrying a `tenant_id` other than the caller's is
-  rejected by the policy's `WITH CHECK` clause. Without an explicit `WITH CHECK`, a
-  `USING`-only policy constrains reads and leaves writes unconstrained — a read-side
-  test cannot observe that.
+  rejected by the policy's `WITH CHECK` clause. Read-side tests alone cannot
+  establish the result of a write or the presence of the explicit check.
 - **Runs as `learnstack_app`.**
 - **Source:** ADR-0003 Amendment 3 § Test requirement;
   [05-database.md](05-database.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented**, twice. Packet 6 step 4 (`TenancySchemaTests`): a
+- **Status:** **Implemented**, twice. Packet 6 step 4 uses
+  `TenancySchemaTests.Write_With_Foreign_TenantId_Is_Rejected_By_WithCheck`, a
   `[Theory]` over every table carrying a `WITH CHECK` for the `INSERT` half, and
-  `Reassigning_An_Owned_Row_To_Another_Tenant_Is_Rejected` for the `UPDATE` half, because
+  `TenancySchemaTests.Reassigning_An_Owned_Row_To_Another_Tenant_Is_Rejected` for the `UPDATE` half, because
   `WITH CHECK` guards both and a rule covering one leaves the other open. Packet 7 step 11
-  (`TenantIsolationHttpTests`) issues the write through a request: raw SQL on
+  uses `TenantIsolationHttpTests.Write_With_Foreign_TenantId_Is_Rejected_By_WithCheck`
+  to issue the write through a request using raw SQL on
   the ambient connection, so no query filter is in front of it and only `WITH CHECK` can
   refuse. The first version of that case asserted merely that an anonymous POST failed,
   and passed against a **deleted endpoint** and against a database with every policy
@@ -2592,7 +2661,11 @@ because the filters hold, and removing both turns all five red.
 - **Source:** [11-security.md § The out-of-band setters](11-security.md);
   [05-database.md § Connection Management](05-database.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented** (`TenantContextGuardTests`, Packet 7 step 8).
+- **Status:** **Implemented** in `TenantContextGuardTests`, including
+  `TenantContextGuardTests.An_Announced_Transaction_Is_Let_Through`,
+  `TenantContextGuardTests.A_Second_Transaction_Does_Not_Inherit_The_First_Ones_Announcement`,
+  `TenantContextGuardTests.An_Unannounced_Read_Throws_Instead_Of_Returning_Nothing`
+  and `TenantContextGuardTests.An_Unannounced_Raw_Sql_Write_Throws_Too`.
 - **Phase:** 02a (Packet 7).
 - **Note:** the marker is a flag on `NpgsqlUnitOfWork`, read through the seam member
   ADR-0040 Amendment 5 adds. The MediatR transaction owner and P02b-3's transport
@@ -2649,7 +2722,8 @@ because the filters hold, and removing both turns all five red.
 - **Kind:** behavioral with an exact route and limit census.
 - **Status:** **Implemented** (Integration and web). The
   [native entry journey](../../backend/tests/LearnStack.Tests.Integration/TenancyIdentity/TenantBffSessionTests.Continuation.cs)
-  in `TenantBffSessionTests` proves the difference between available
+  in
+  `TenantBffSessionTests.Real_entry_pagination_keeps_subject_and_authority_out_of_JSON_HTML_and_browser_history` proves the difference between available
   provider SSO and fresh authentication, including refusal of a different
   person and a repeated callback. [Continuation cases](../../frontend/apps/web/src/server/auth/retained-continuation.test.ts)
   and [transport cases](../../frontend/apps/web/src/server/auth/native-data-request-client.test.ts)
@@ -2704,8 +2778,8 @@ Implemented requires nonempty production subjects and dirty/clean controls.
   missing/reset/malformed/foreign authority refuses. EF filters, applied
   policies/grants/functions, owner DELETE/TRUNCATE refusal and pooled cleanup
   match the sole [Database contract](05-database.md#identity-storage-contract),
-  with positive and planted-widening controls. The current applied schema has
-  55 tables, six chains and five Identity definer functions.
+  with positive and planted-widening controls. Check the
+  [current census](05-database.md#applied-census-and-qualification).
 - **Source:** [ADR-0072](../decisions/0072-application-owned-identity-bootstrap.md);
   [Database Standards](05-database.md#identity-storage-contract).
 - **Type:** PostgreSQL catalogue, app-role isolation and owner controls.
@@ -2779,9 +2853,11 @@ Implemented requires nonempty production subjects and dirty/clean controls.
 - **Status:** **Implemented** in `OutboxDispatchConventionTests`
   [eligibility census](../../backend/tests/LearnStack.Tests.Architecture/BackgroundJobClosureEligibilityBoundaryTests.cs).
   `GlobalIdentitySchemaTests` inspects the installed owners, grants and bodies.
-  `AccountClosureStorageTests.Eligibility` checks the exact group and job facts.
-  `InvitationSmtpRuntimeTests.Closure` and `DataExportExecutionTests.Closure`
-  exercise both orders against the real Begin transaction.
+  `AccountClosureStorageTests.Closure_job_projections_require_the_current_scoped_row_and_plain_job_transaction`
+  checks the exact group and job facts.
+  `InvitationSmtpRuntimeTests.Prepare_waits_for_Begin_and_only_a_rollback_leaves_the_inviter_eligible`
+  and `DataExportExecutionTests.Publication_waiting_for_Begin_observes_its_commit_or_rollback`
+  cover races with the real Begin transaction alongside their reverse-order cases.
 - **Phase:** 03.
 
 #### `The_Closure_Fences_Are_Taken_By_One_Platform_Acquirer_User_First_Then_Each_Tenant_Ascending_For_The_Transaction`
@@ -3081,7 +3157,7 @@ own current qualification and review state.
 | [`Migrate_Target_Covers_Every_Migration_Chain`](#migrate_target_covers_every_migration_chain), [`Every_Module_With_A_Schema_Is_Swept`](#every_module_with_a_schema_is_swept), [`Every_TenantOwned_Entity_HasFilterAndRlsPolicy`](#every_tenantowned_entity_hasfilterandrlspolicy) | Steps 3/4: sixth Identity chain/Audit prerequisite and complete seven-class population, retaining tenant predicates. |
 | [`Every_TenantOwned_Foreign_Key_Includes_TenantId`](#every_tenantowned_foreign_key_includes_tenantid), [`Unique_Indexes_On_Soft_Deletable_Tables_Exclude_Deleted_Rows`](#unique_indexes_on_soft_deletable_tables_exclude_deleted_rows) | Steps 3/4: exact Membership-to-global-User FK and permanent binding index. Other tenant references retain composite/self-keyed shape. |
 | [`Every_Organization_Mirroring_Child_Has_A_Parent_Scope_Guard`](#every_organization_mirroring_child_has_a_parent_scope_guard) | Contextual Identity: both contained Membership children join the independent EF/applied relation census and real guard/FK mutation controls; the invoker guard preserves canonical parent-scope refusal and the same fixed adapter descriptor. |
-| [`AllowsUnresolvedTenantContext_Only_On_Provisioning_Commands`](#allowsunresolvedtenantcontext_only_on_provisioning_commands), [`Tenant_Context_Guard_Fires_Only_On_An_Unmarked_Transaction`](#tenant_context_guard_fires_only_on_an_unmarked_transaction) | Step 3: closed global authority mode and crossover refusal; provisioning marker/current four context writers do not grow. P03-2 separately implements the accepted ninth candidate setter. |
+| [`AllowsUnresolvedTenantContext_Only_On_Provisioning_Commands`](#allowsunresolvedtenantcontext_only_on_provisioning_commands), [`Tenant_Context_Guard_Fires_Only_On_An_Unmarked_Transaction`](#tenant_context_guard_fires_only_on_an_unmarked_transaction) | Step 3: closed global authority mode and crossover refusal; no extra provisioning marker or context writer. P03-2 adds the [candidate setter](11-security.md#the-out-of-band-setters). |
 | [`AuditEntry_Is_AppendOnly`](#auditentry_is_appendonly), [`MustClass_Audit_Writes_Share_The_Business_Transaction`](#mustclass_audit_writes_share_the_business_transaction) | Step 3: ordinary pending sentinel/global-owner refusal, typed global composition and two new central seams with independent failure/uncertainty/duplicate proof. Six ordinary seams and two confined global seams are implemented. |
 | [`Tenant_Authentication_Profile_Is_Closed`](#tenant_authentication_profile_is_closed), [`Keycloak_Roles_Are_Not_Application_Authority`](#keycloak_roles_are_not_application_authority), [`Authenticated_Rate_Limits_Use_Validated_Subject`](#authenticated_rate_limits_use_validated_subject), [`Authentication_Middleware_Order_Is_Enforced`](#authentication_middleware_order_is_enforced) | Step 5: verified subject before quota/binding SQL, optional actor evidence, normalized existing binding, uniform 401 and immutable feature/caller census. Numeric quota/fault/once-per-request semantics remain. |
 | [`Authenticated_Http_Surface_Is_Enumerated_And_ReadOnly`](#authenticated_http_surface_is_enumerated_and_readonly) | Step 5: existing-binding read, unchanged endpoint/SDK union, AccountSite404/405 and native publication. No POST or tenantless completion in this foundation slice; P03-3 transport activation follows the [native admission contract](11-security.md#native-scope-and-global-self-admission), with qualification and packet status owned by [Phase 03](../roadmap/phase-03-identity-admin.md). |
@@ -3101,7 +3177,7 @@ owns delivery state, and later HTTP/native/browser consumers retain their own pr
 |---|---|
 | `Global_Identity_Storage_Is_Subject_Confined` and `Global_Identity_Creation_Uses_The_Common_Audit_Owner` | Extend the exact applied function/body/ACL/caller census from five to eight; qualify actual attempt/capacity/discovery owners, no counter reset or general User projection. Existing central success/reconciliation seams remain sole writers. |
 | `Identity_Seed_Uses_Finite_Adopted_Manifests` | `IdentitySeederTests` and Tenancy seed controls: pristine-prefix versions, edited completed-state preservation, terminal/tombstone refusal, no individual grant restoration, per-write fence/version recheck and real held-seed locale/profile/grant competitors. Fixed origin adoption's qualified marker-2 transitions, warm preservation, legacy upgrade and zero-dispatch repeat belong to [the separate completion rule](#fixed_seed_origin_adoption_requires_completed_foundation). ADR-0080's [temporary read](#fixed_seed_prerequisites_use_a_closed_temporary_read_scope) and [complete writer census](#tenant_bound_seed_writes_recheck_under_ordered_fences) retain separate authority and proof populations; their own rows record status. |
-| `Tenant_Scope_Widening_Is_Never_Set_From_Request_Input`, `Permission_Scope_Matches_Resource_Scope`, `Out_Of_Band_Setters_Open_Read_Only_Transactions`, `Protected_Operations_Require_Explicit_Live_Policies` and `Module_DbContexts_Enlist_In_The_Ambient_UnitOfWork` | Existing human witness, scope-carrier and source/attachment owners gain the exact separate fixed-seed producers and reader populations under [the eight-consumer prerequisite rule](#fixed_seed_prerequisites_use_a_closed_temporary_read_scope) and [one-consumer completion rule](#fixed_seed_origin_adoption_requires_completed_foundation). Their private typed transition shares the same two scope-only enable/clear SQL sites. Preserve Protected-human minters, current owner/source enrollment, ten Tenant setters and four context writers; no new physical owner or READ ONLY claim. Their separate rule rows record qualification under the named owners. |
+| `Tenant_Scope_Widening_Is_Never_Set_From_Request_Input`, `Permission_Scope_Matches_Resource_Scope`, `Out_Of_Band_Setters_Open_Read_Only_Transactions`, `Protected_Operations_Require_Explicit_Live_Policies` and `Module_DbContexts_Enlist_In_The_Ambient_UnitOfWork` | Existing human witness, scope-carrier and source/attachment owners gain the exact separate fixed-seed producers and reader populations under [the eight-consumer prerequisite rule](#fixed_seed_prerequisites_use_a_closed_temporary_read_scope) and [one-consumer completion rule](#fixed_seed_origin_adoption_requires_completed_foundation). Their private typed transition shares the same two scope-only enable/clear SQL sites. Preserve Protected-human minters, current owner/source enrollment and the [setter and writer boundaries](05-database.md#applied-census-and-qualification); no new physical owner or READ ONLY claim. Their separate rule rows record qualification under the named owners. |
 | `Permission_Definitions_DeclareScope` and `Permission_Registry_Has_DeniedTest` | `OperationPermissionConventionTests` and actual command controls: exact v1 five Identity pairs plus v2 three Tenant Tenancy pairs; finite Any/All alternatives, disabled default, explicit additive adoption and independent denied coverage. No blanket key/scope implication. |
 | `Identity_Membership_Invariants_Use_Fresh_Ordered_Locks` | Actual internal member profile/status/assignment commands, retained Role-root grant locks and fresh post-wait delegation; no extra User fence for profile/removal. `MembershipAdministrationProfileTests`, `MembershipAdministrationAssignmentTests` and `MembershipAdministrationRaceTests` own their app-role proof. Existing deferred/MUST rollback and last-admin guarantees remain; later HTTP/native consumers retain separate qualification. |
 | `Authenticated_Http_Surface_Is_Enumerated_And_ReadOnly` and `Authentication_Middleware_Order_Is_Enforced` | Exact protected write/global-self descriptors supplement the historical read-only union. Source admission follows verified-subject quota, separate native evidence never rewrites provider facts, and both HTTP/direct application entry retain independent policy checks. Wrong-method/masking, legacy/public and OpenAPI/SDK caller controls cover the complete union. |
@@ -3268,7 +3344,7 @@ owns delivery state, and later HTTP/native/browser consumers retain their own pr
 - **Asserts:** only the exact three subject/quota/native-host descriptors branch
   before ordinary resolution. Genuine absence differs from terminal/conflicting
   binding. Own discovery derives actor from subject and leaks no foreign cursor,
-  profile, Role or cross-module SQL data. The tenth captured-scope setter uses
+  profile, Role or cross-module SQL data. The captured-scope setter uses
   sequential physically READ ONLY owners and retains cleanup. Real PostgreSQL
   concurrent creation, failed/unknown commit, restart, UTC regression, selected
   attempt/permanent bounds and seed-inclusive counters preserve central atomic
@@ -3357,7 +3433,7 @@ owns delivery state, and later HTTP/native/browser consumers retain their own pr
   an unrelated member of the selected tenant. The fixture confirms all three
   profiles exist. Same-tenant organization and administrator scope have
   separate [C17 controls](../roadmap/phase-03-exit-evidence.md#data-rights-audit-and-phase-exit).
-- **Status:** **Implemented** (P03-11).
+- **Status:** **Implemented** (`DataRequestHttpTests`, P03-11).
 - **Phase:** 03.
 
 ### Audit
@@ -3456,14 +3532,17 @@ which decides identity, multiplicity, capture and classification;
 - **Source:** ADR-0033 § Decision and Amendment 2;
   [ADR-0044 § 5](../decisions/0044-audit-write-path.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented** in part — `AuditPipelineTests.cs`, Packet 9: the seed's
-  second run is refused, and the refusal is on the record beside the first run's untouched
-  rows. That is not the rollback clause: nothing yet rolls back a command that declared
-  two intents and counts zero business rows and one `failed` row per intent. Packet 10
-  adds that case. The fresh-instant half is asserted against the real table by
+- **Status:** **Implemented**. `AuditPipelineTests.Audit_Survives_Transaction_Rollback`
+  observes both inserted business rows inside the application-role transaction,
+  returns `Result.Fail` and checks that no business rows survive while exactly
+  one failed row remains per MUST intent.
+  `AuditPipelineTests.Repeated_seed_commands_record_each_refusal_without_changing_committed_rows`
+  also checks repeated refusals against existing data. The commit-uncertainty checks run in
   `AuditStoreTests.The_indeterminate_pair_is_two_rows_under_one_id` and
-  `A_duplicate_on_the_standalone_re_write_is_positive_evidence_and_is_swallowed`, which
-  also holds the `23505`-is-evidence rule and its counter.
+  `AuditStoreTests.A_duplicate_on_the_standalone_re_write_is_positive_evidence_and_is_swallowed`.
+  `TransactionBehaviorTests.A_faulted_commit_leaves_the_audit_state_indeterminate`
+  checks the pipeline state, while the standalone store tests construct
+  the reconciliation pairs explicitly.
 - **Phase:** 02a (Packet 9).
 
 #### `Audit_Classification_Does_Not_Read_The_Database_On_The_Request_Path`
@@ -3482,7 +3561,9 @@ which decides identity, multiplicity, capture and classification;
 - **Source:** ADR-0033 § Decision;
   [31-audit-subsystem.md § 5](../architecture/31-audit-subsystem.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
-- **Status:** **Implemented** — `AuditPipelineTests` (integration), Packet 10. With
+- **Status:** **Implemented** —
+  `AuditPipelineTests.Audit_Classification_Does_Not_Read_The_Database_On_The_Request_Path`
+  (integration), Packet 10. With
   `SELECT` on `audit_config` **revoked** from `learnstack_app`, the seed's MUST commands still
   complete and still write their rows. Then the property itself, which is **not** about the
   answer: a failed read and a read that never happened return the same tier, because
@@ -3525,19 +3606,19 @@ which decides identity, multiplicity, capture and classification;
   [31-audit-subsystem.md § 7](../architecture/31-audit-subsystem.md).
 - **Type:** **integration** test (Testcontainers + PostgreSQL). **Kind:** behavioural.
 - **Status:** **Implemented** (Packet 9 step 3, `LearnStack.Tests.Integration`,
-  `AuditSchemaTests`). Six cases carry it, one per clause rather than one per rule,
+  `AuditSchemaTests.ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant`). Six cases carry it, one per clause rather than one per rule,
   because the three layers fail with three different errors and a single case asserting
-  "refused" would not tell them apart: `TheRuntimeRoleCannotMutateTheLog` (the absent
-  privilege, three statements), `ARedactingUpdateByThePlatformRoleSucceeds` and
-  `ThePlatformRoleCannotUpdateAnythingElse` (the column GRANT, in both directions —
+  "refused" would not tell them apart: `AuditSchemaTests.TheRuntimeRoleCannotMutateTheLog` (the absent
+  privilege, three statements), `AuditSchemaTests.ARedactingUpdateByThePlatformRoleSucceeds` and
+  `AuditSchemaTests.ThePlatformRoleCannotUpdateAnythingElse` (the column GRANT, in both directions —
   including the mixed `UPDATE` naming one redactable column and one other, which is
-  refused whole rather than applied in part), `TheRetentionDeleteByThePlatformRoleSucceeds`,
-  `TheOwnerIsStoppedOnlyByTheTrigger` (which asserts the trigger's message, so a case
+  refused whole rather than applied in part), `AuditSchemaTests.TheRetentionDeleteByThePlatformRoleSucceeds`,
+  `AuditSchemaTests.TheOwnerIsStoppedOnlyByTheTrigger` (which asserts the trigger's message, so a case
   passing on a policy refusal would fail), and
-  `ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant` — the last because
+  `AuditSchemaTests.ThePlatformRoleHoldsExactlyTheSixColumnUpdateGrant` — the last because
   `information_schema.role_table_grants` reports table privileges only, so the column
   list is invisible to the GRANT-matrix assertion in `TenancySchemaTests`.
-  `TruncateIsRefusedEvenForTheOwner` carries the second trigger, which no clause of this
+  `AuditSchemaTests.TruncateIsRefusedEvenForTheOwner` carries the second trigger, which no clause of this
   rule named because a row trigger cannot see `TRUNCATE`.
 - **Phase:** 02a (Packet 9).
 
@@ -3760,11 +3841,11 @@ which decides identity, multiplicity, capture and classification;
 - **Source:** [18-audit-coverage.md](18-audit-coverage.md);
   [13-documentation.md § Per-Module Specifications](13-documentation.md).
 - **Type:** xUnit + file scan. **Kind:** structural.
-- **Status:** **Implemented** (`AuditConventionTests`, Packet 9 step 8). It also pins the
-  set of spec directories to exactly `tenancy`, `customization` and `audit`, so a fourth
-  module spec fails it until the list names it — with or without an `audit.md`. Its
-  companion, `The_Matrix_Sweep_Can_Actually_Fail`, exercises the predicate against a
-  directory genuinely lacking the file: every module has one today, so the rule alone passes whether its check works or is defeated — measured, a tautology left it green.
+- **Status:** **Implemented**. [`AuditConventionTests`](../../backend/tests/LearnStack.Tests.Architecture/AuditConventionTests.cs)
+  pins the [module spec directories](18-audit-coverage.md#classification-matrix-template)
+  by name. An added, removed or substituted directory requires a corresponding
+  change to the test. `The_Matrix_Sweep_Can_Actually_Fail` supplies a directory
+  genuinely missing its matrix.
 - **Phase:** 02a (Packet 9).
 
 #### `Every_Module_With_An_Aggregate_Or_A_Request_Has_A_Matrix`
@@ -3859,7 +3940,7 @@ which decides identity, multiplicity, capture and classification;
 - **Status:** **Implemented** — `AuditConventionTests.cs`, Packet 10, in three legs. The
   entity: across every production assembly, the types that name `AuditEntry` are a closed
   list — the entity, its EF configuration and `AuditDbContext` — so a change-tracker write
-  or delete outside it fails, and the Phase 03 read API joins the list by an edit. The
+  or delete outside it fails, and the planned Phase 06 read API joins the list by an edit. The
   context's exemption is for the **mapping**: the only member of it that may name the entity is
   its `DbSet`'s getter, or a write placed inside the context would be invisible to a leg whose
   callers name only the context; the member scan reads an `async` member's state machine as part
@@ -4046,9 +4127,7 @@ Source: [ADR-0034 Hub Contract Surface Invariant](../decisions/0034-hub-contract
 
 #### `Host_Resolution_Makes_No_Outbound_Calls`
 
-- **Asserts:** host resolution succeeds with the Hub client registered as a throwing stub
-  ([27-custom-domain-tls.md § 10](../architecture/27-custom-domain-tls.md)). Until a Hub
-  client exists to register, the structural half stands in for it: the one
+- **Asserts:** the only resolver,
   `IHostToTenantResolver`, `CachedHostToTenantResolver`, takes and holds no `HttpClient`,
   `IHttpClientFactory`, gRPC channel or Hub client — only its caches, its options and the
   application data source.
@@ -4058,9 +4137,8 @@ Source: [ADR-0034 Hub Contract Surface Invariant](../decisions/0034-hub-contract
   network and no tenant context is `Host_Resolves_With_No_Tenant_Context_Under_Rls`; this
   is the half a new constructor parameter would break without any test noticing.
 - **Source:** ADR-0034; [20-infrastructure-stack.md](20-infrastructure-stack.md).
-- **Type:** xUnit + reflection over the resolver; an integration test for the stub leg.
-  **Kind:** structural (the resolver's dependencies) + behavioural (the stub).
-- **Status:** **Implemented** for the structural half — `TenancyConventionTests.cs`,
+- **Type:** xUnit, reflection and IL inspection. **Kind:** structural.
+- **Status:** **Implemented** — `TenancyConventionTests.cs`,
   Packet 10. It asserts its premise, that `CachedHostToTenantResolver` is the only
   `IHostToTenantResolver`, then walks the resolver's constructor parameters and its fields —
   instance and static, declared and inherited — and those of every LearnStack class it depends
@@ -4073,9 +4151,20 @@ Source: [ADR-0034 Hub Contract Surface Invariant](../decisions/0034-hub-contract
   `The_Outbound_Dependency_Scan_Can_Actually_Fail`, requires each hiding place to be found: a
   constructor parameter, a handler one LearnStack type down, a
   `private static readonly HttpClient`, an inherited field, a service provider, and a client
-  built inside a method body. The stub leg is Registered.
-- **Phase:** 02a (Packet 10) for the structural half; the stub leg with the first Hub
-  client, in [Phase 02c](../roadmap/phase-02c-hub-foundation.md).
+  built inside a method body. The cache companion
+  `InMemoryCacheServiceTests.An_Explicitly_Stored_Null_Reads_Back_As_A_Miss`
+  exercises the negative answer used by the [host resolver](../architecture/27-custom-domain-tls.md).
+- **Phase:** 02a (Packet 10).
+
+#### `Host_Resolution_Succeeds_When_The_Hub_Client_Throws`
+
+- **Asserts:** host resolution succeeds with the Hub client registered as a
+  throwing stub and never invokes the client.
+- **Source:** [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md#host-resolution-never-calls-the-hub).
+- **Type:** integration. **Kind:** behavioural.
+- **Status:** **Registered**. The [structural check](#host_resolution_makes_no_outbound_calls)
+  remains mandatory.
+- **Phase:** [02c](../roadmap/phase-02c-hub-foundation.md), with the first Hub client.
 
 #### `Hub_Client_Referenced_Only_By_Named_Adapters`
 
@@ -4225,7 +4314,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
   [ADR-0057](../decisions/0057-transactional-event-production-and-completion.md);
   [ADR-0006](../decisions/0006-events-and-outbox.md) Amendment 1.
 - **Type:** integration test (Testcontainers). **Kind:** behavioural.
-- **Status:** **Implemented** (`OutboxProducerTests`, `TenantCreatedProducerTests`);
+- **Status:** **Implemented** in
+  `OutboxProducerTests.An_HTTP_request_commits_the_enqueuing_trace_announced_scope_and_exact_partition`, `TenantCreatedProducerTests`;
   actual stored values and unresolved provisioning run as `learnstack_app`.
 - **Phase:** 02b, P02b-1.
 
@@ -4435,7 +4525,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
 - **Source:** [15-event-and-outbox.md § Architecture tests](../architecture/15-event-and-outbox.md);
   Phase 02b deliverable.
 - **Type:** **integration** test (Testcontainers). **Kind:** behavioural.
-- **Status:** **Implemented** (`OutboxProcessorTests`, `OutboxPublishAttemptTests`):
+- **Status:** **Implemented** in
+  `OutboxProcessorTests.A_poison_first_row_terminalizes_with_MUST_audit_and_following_acceptance_progresses`, `OutboxPublishAttemptTests`:
   actual hosted ordinary-failure, retained-scope/cleanup, partition hold, four-task
   saturation and finite-shutdown proofs; hostile synchronous construction and
   cancellation callbacks retain ownership through completion. A real PostgreSQL
@@ -4454,7 +4545,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
   [15-event-and-outbox.md](../architecture/15-event-and-outbox.md).
 - **Type:** **integration** test (Testcontainers, two independent instances).
   **Kind:** behavioural.
-- **Status:** **Implemented** (`OutboxProcessorTests`, `OutboxDispatchStoreTests`):
+- **Status:** **Implemented** in
+  `OutboxProcessorTests.Two_independent_actual_processors_cannot_publish_or_claim_one_live_lease_twice`, `OutboxDispatchStoreTests`:
   two actual API workers contend while a live publication is held; committed
   leases, repeat reads, expiry/reclaim and stale transitions have real-role
   controls. Removing live-lease admission makes the hosted contention proof fail.
@@ -4489,7 +4581,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
 - **Type:** integration tests (Testcontainers), including physical COMMIT-response
   loss and real-role grant controls.
   **Kind:** behavioural.
-- **Status:** **Implemented** (`OutboxDispatchStoreTests`,
+- **Status:** **Implemented** (
+  `OutboxDispatchStoreTests.Refused_audit_rolls_back_the_terminal_update_and_retains_the_request_for_audited_retry`,
   `OutboxDispatchMigrationTests`), with these proofs:
   [OutboxDispatchStoreTests.Refused_audit_rolls_back_the_terminal_update_and_retains_the_request_for_audited_retry](../../backend/tests/LearnStack.Tests.Integration/Database/OutboxDispatchStoreTests.cs),
   [OutboxDispatchStoreTests.Expiry_alone_refuses_every_transition_without_changing_state](../../backend/tests/LearnStack.Tests.Integration/Database/OutboxDispatchStoreTests.cs),
@@ -4548,7 +4641,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
 - **Type:** integration tests (Testcontainers) and unit tests of production
   composition and manifest refusal.
   **Kind:** startup + behavioural.
-- **Status:** **Implemented** (`OutboxProcessorTests`, `OutboxDispatchStoreTests`,
+- **Status:** **Implemented** (
+  `OutboxProcessorTests.Real_provisioning_rows_remain_Pending_across_hosted_polls_without_construction_or_mutation`, `OutboxDispatchStoreTests`,
   `OutboxProductionCompositionTests`, `OutboxEventRegistryTests`), with these proofs:
   [OutboxProcessorTests.Real_provisioning_rows_remain_Pending_across_hosted_polls_without_construction_or_mutation](../../backend/tests/LearnStack.Tests.Integration/Database/OutboxProcessorTests.cs),
   [OutboxDispatchStoreTests.Real_TenantCreated_contracts_and_aliases_are_held_before_any_payload_validation](../../backend/tests/LearnStack.Tests.Integration/Database/OutboxDispatchStoreTests.cs),
@@ -4620,7 +4714,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
   and the [P02b-3 package](../roadmap/phase-02b-delivery-log.md#p02b-3-decision-package-2026-10-13).
 - **Type:** real PostgreSQL worker/owner integration, controlled cancellation,
   lost-COMMIT and state-transition mutants. **Kind:** behavioural.
-- **Status:** **Implemented** (`DeliveryDispatchStoreTests`, `DeliveryProcessorTests`,
+- **Status:** **Implemented** (
+  `DeliveryDispatchStoreTests.Replay_preserves_other_terminal_rows_differing_in_each_tuple_component`, `DeliveryProcessorTests`,
   `DeliveryExecutionTests`, P02b-3 Step 4). Real-role tests cover independent
   retries, final-claim recovery, exact-tuple replay with terminal sibling controls,
   unchanged-row lock expiry, lost COMMIT and postcommit cleanup ownership.
@@ -4674,7 +4769,8 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
   and the [P02b-3 package](../roadmap/phase-02b-delivery-log.md#p02b-3-decision-package-2026-10-13).
 - **Type:** actual consumer integration, lifecycle/race/atomic-audit controls.
   **Kind:** behavioural.
-- **Status:** **Implemented** — `CustomizationDefaultInitializationTests`,
+- **Status:** **Implemented** —
+  `CustomizationDefaultInitializationTests.Any_concept_history_preserves_every_field_and_generation_and_classifies_a_no_change_attempt`,
   `CustomizationDefaultDeliveryTests` (P02b-3 Step 5): app-role lifecycle,
   ordinary-registration races, backlog/fresh delivery and atomic audit proofs.
 - **Phase:** 02b, P02b-3.
@@ -4691,7 +4787,7 @@ Introduced by [Phase 02b](../roadmap/phase-02b-events-auth.md).
 - **Type:** actual Seeder/module/worker integration with warm-ID and race controls.
   **Kind:** behavioural.
 - **Status:** **Implemented** — `SeederTests`,
-  `CustomizationDefaultDeliveryTests` (P02b-3 Step 5): generated/warm identity,
+  `CustomizationDefaultDeliveryTests.Real_Seeder_and_real_subscriber_serialize_on_the_Tenant_fence_before_each_builtin_concept` (P02b-3 Step 5): generated/warm identity,
   exact-shape/lifecycle refusal, neutral reruns and both Seeder/delivery race orders.
 - **Phase:** 02b, P02b-3.
 
@@ -4870,7 +4966,8 @@ implements it.
 #### `Every_Endpoint_Is_Under_Versioned_Route`
 
 - **Asserts:** every route in the production host's `EndpointDataSource` is
-  under `/api/v{N}/`, except the unversioned infrastructure endpoints
+  under `/api/v{N}/`, except the separately routed `/api/platform/` prefix
+  (operator endpoints use `/api/platform/v1/`), the infrastructure endpoints
   (`/healthz`, `/readyz`), the OpenAPI document and its UI, and the
   `/api/internal/*` Hub surface, which versions itself per ADR-0019. Paired
   with `The_Endpoint_Set_Is_Not_Empty` and
@@ -4883,15 +4980,9 @@ implements it.
 - **Status:** **Implemented** (`VersionedRouteEnforcementTests`, in
   `LearnStack.Tests.Integration`).
 - **Phase:** 02a (Packet 4).
-- **Note:** with no production controller yet, this assertion runs over the
-  host's infrastructure routes only — mutating `VersionedRouteConvention` or
-  removing `app.MapControllers()` leaves it green, which was measured. What
-  carries the rule today is the four startup guards below, each of which fails
-  a real host. This entry becomes load-bearing the moment the first controller
-  ships, which is why it is written against the endpoint set rather than
-  against a controller list. It was also **first written as a reflection scan
-  and was wrong twice over**, which is worth recording because both mistakes look like working
-  tests. It scanned `Assembly.GetReferencedAssemblies()` — the emitted
+- **Note:** the production host now supplies real controller routes. The
+  startup probes below independently exercise invalid declarations. The
+  original reflection scan missed two cases. It scanned `Assembly.GetReferencedAssemblies()` — the emitted
   AssemblyRef table, not the project's references, and the compiler elides a
   reference whose types the IL never touches — so it reached four assemblies
   and no module, while MVC discovers controllers from the runtime dependency
@@ -5155,10 +5246,10 @@ implements it.
 - **Source:** [ADR-0037](../decisions/0037-idempotency-key-contract.md).
 - **Type:** xUnit over the host's real `EndpointDataSource`. **Kind:**
   structural.
-- **Status:** **Implemented** (`IdempotentEndpointConventionTests`). The
-  current production surface has no keyed endpoint; ADR-0079 selects the
-  protected administration activation tracked by the
-  [phase Status block](../roadmap/phase-03-identity-admin.md). A companion test
+- **Status:** **Implemented** in
+  `IdempotentEndpointConventionTests.No_Endpoint_Marks_A_Safe_Method_Idempotent`. See the
+  [protected replay rule](#protected_idempotent_replay_reauthorizes_original_target)
+  for production administration. A companion test
   drives the same predicate over a probe host that *does* violate it, which
   distinguishes the guard from an empty assertion.
 - **Phase:** 02a (Packet 4).
@@ -5248,7 +5339,8 @@ structural test proves — and what it does not.
 - **Asserts:** `EffectiveHost.Normalize` returns a value or `null` for every input and never throws — including the `xn--` forms that make `HostString.FromUriComponent` raise, which an anonymous remote client could otherwise use to drive unhandled exceptions into the error tracker. Covers the two corrections in [ADR-0036 Amendment 1](../decisions/0036-tenant-resolution-trusted-inputs.md): the port is stripped **before** the IPv4 test, so `1.2.3.4:443` is refused, and the result passes a letters-digits-hyphen-dot whitelist, so `IdnMapping`'s compatibility mapping cannot smuggle `/`, `@` or `%` past the input scan. And [Amendment 4](../decisions/0036-tenant-resolution-trusted-inputs.md)'s correction, which generalizes the same argument to the remaining input-side check: the IPv4 refusal re-runs on the value being returned, so a trailing dot cannot carry `1.2.3.4.` past it — nor can the fullwidth and ideographic dots `GetAscii` folds into `.` after the early check has already run. Paired with `Anything_Normalize_Accepts_Is_A_Host_The_Cache_Key_Accepts`, which is a **separate invariant**: `EffectiveHost.Normalize` and `CacheKey.ForHostMapping` are two spellings of "what counts as a host", written in different assemblies, and every input the first accepts the second must accept too. Checking either alone is how they drifted — the accepted-then-throwing literal above was a `500` and an unsampled error-tracker capture per request, from an unauthenticated caller, where a bodyless `404` was specified.
 - **Source:** ADR-0036 § Normalization, Amendment 1, Amendment 4.
 - **Type:** xUnit. **Kind:** behavioural.
-- **Status:** **Implemented** (`EffectiveHostTests`).
+- **Status:** **Implemented** in
+  `EffectiveHostTests.Nothing_Throws_For_Any_Input`.
 - **Phase:** 02a (Packet 4; the Amendment 4 correction and the pairing property, Packet 7 step 4).
 
 #### `Tenant_Assertions_Are_Compared_Not_Resolved`
@@ -5278,7 +5370,8 @@ structural test proves — and what it does not.
   Integration `TenantAssertionAuditAdmissionTests.cs` owns at least 601 concurrent
   calls through actual registered scoped recorders sharing the singleton and one
   observable fake store; exactly 600 store attempts prove cross-scope accounting.
-- **Status:** **Implemented** (`TenantAssertionHttpTests`,
+- **Status:** **Implemented** (
+  `TenantAssertionHttpTests.An_Assertion_Never_Selects_A_Tenant`,
   `TenantAssertionAuditAdmissionTests`, `TenantAssertionAuditBudgetTests` and
   `AuditingTenantAssertionRecorderTests`). The 2026-10-20 remediation implements
   ADR-0065's allowance and proves scope sharing against a scoped-budget mutant;
@@ -5294,7 +5387,8 @@ structural test proves — and what it does not.
   round trip on a pre-auth surface.
 - **Source:** Standards 04 § Request and Response Limits; ADR-0036.
 - **Type:** xUnit + HTTP. **Kind:** behavioural.
-- **Status:** **Implemented** (`RateLimitingHttpTests`, two cases: the budget and
+- **Status:** **Implemented** (
+  `RateLimitingHttpTests.The_Anonymous_Budget_Is_Enforced_And_Answers_In_The_One_Error_Shape`, two cases: the budget and
   its error shape, and that a rotating `X-Forwarded-For` buys nothing). The
   partition key is guarded from the other side by
   `Ambient_Forwarded_Headers_Refuse_To_Start` — measured, with
@@ -5369,7 +5463,8 @@ structural test proves — and what it does not.
 - **Asserts:** the trusted-hop predicate is false unless **both** the socket peer is inside `Tenancy:TrustedHop:Networks` **and** a fixed-time secret comparison succeeds. Neither condition alone admits the hop. Also covers what an untrusted request does with the host header — ignored entirely, so a scanner learns nothing — and that a repeated header is ignored even over the hop.
 - **Source:** ADR-0036 § Effective host and the trusted hop.
 - **Type:** xUnit behavioural matrix. **Kind:** behavioural.
-- **Status:** **Implemented** (`EffectiveHostAccessorTests`). Verified by mutation: dropping the network half leaves eleven of thirteen cases green, and the two that fail are the two that exist for it.
+- **Status:** **Implemented** in
+  `EffectiveHostAccessorTests.The_Right_Peer_With_The_Right_Secret_Is_The_Hop`. Verified by mutation: dropping the network half leaves eleven of thirteen cases green, and the two that fail are the two that exist for it.
 - **Phase:** 02a (Packet 4).
 
 #### `Trusted_Hop_Reads_The_Socket_Peer`
@@ -5471,7 +5566,8 @@ structural test proves — and what it does not.
 - **Test owner:** `TenantRealmIssuanceTests`, `TenantRealmProfileProtectionTests`
   and `TenantRealmApiTests` in
   `backend/tests/LearnStack.Tests.Integration`.
-- **Status:** **Implemented** — `TenantRealmIssuanceTests`,
+- **Status:** **Implemented** —
+  `TenantRealmIssuanceTests.Actual_signed_tokens_detect_live_mapper_scope_audience_scalar_and_lifespan_mutants`,
   `TenantRealmProfileProtectionTests` and `TenantRealmApiTests`; P02b-6 Step 4.
   Actual provider/API controls run in ordinary Docker CI; local and hosted
   receipts and independent review closure live in the Step 4 record.
@@ -5532,7 +5628,8 @@ structural test proves — and what it does not.
   evidence. `frontend/apps/web/src/test/demo-realm-lifecycle.test.ts` owns the
   seed/demo caller's awaited handoff, selection, confinement and cancellation
   cleanup controls; its reconciler stub does not prove Admin REST convergence.
-- **Status:** **Implemented** — `TenantRealmReconciliationTests` and
+- **Status:** **Implemented** —
+  `TenantRealmReconciliationTests.Legacy_upgrade_resumes_durable_partial_writes_and_preserves_accounts_and_unrelated_state` and
   `TenantRealmSelfServiceTests`, with offline Node controls in meta; P02b-6
   Steps 2–4. Actual warm-provider, lifecycle and cancellation receipts and
   independent review closure live in the Step 4 record.
@@ -5857,7 +5954,10 @@ structural test proves — and what it does not.
 - **Asserts:** host classification runs for `/api/v1/*` and for no other prefix. `/healthz`, `/readyz`, `/openapi/*`, `/admin/hangfire*` and `/api/internal/*` are asserted as a **prefix list**, not as endpoint literals — a closed allow-list written as literals 404s the entire Hub contract surface. The list's **contents** are pinned as well as its shape: an emptied or shortened list would otherwise start classifying the Hub surface with every case still green.
 - **Source:** ADR-0036 § The reconciliation matrix.
 - **Type:** xUnit over `HostClassificationMiddleware.ClassifiesPath`. **Kind:** behavioural.
-- **Status:** **Implemented** (Packet 7 step 4, `HostClassificationScopeTests`).
+- **Status:** **Implemented** (Packet 7 step 4,
+  `HostClassificationScopeTests.Classification_Applies_To_The_Tenant_Facing_Surface`).
+  `AuthorityCeilingHttpTests.A_Disallowed_Method_Discloses_Only_That_The_Host_Is_Publicly_Live`
+  covers the 404/405 boundary.
 - **Phase:** 02a (Packet 7).
 - **Note:** driven against `HostClassificationMiddleware.ClassifiesPath` rather than
   through the middleware. The rule is about paths, and routing a request to observe it
@@ -5932,33 +6032,20 @@ structural test proves — and what it does not.
 
 #### `PublicSurface_Marker_Set_Is_Enumerated`
 
-- **Asserts:** every `[PublicSurface]` request type appears in the enumerated set in [Standards 04 § Public surface](04-api-design.md) with its permitted methods; the default is `GET`/`HEAD` and a mutating entry states why. No `[PublicSurface]` type performs a tenant-owned write.
-- **Source:** ADR-0036 § The reconciliation matrix;
-  [Standards 04 § Public surface](04-api-design.md).
-- **Type:** xUnit + reflection. **Kind:** structural.
-- **Status:** **Implemented** for the enumeration legs (`RequestSurfaceTests`, Packet 7
-  step 6): every marked request type is a row of the table, every row names a marked
-  type, and the attribute keeps the shape `TenantContextBehavior` reads it with. The
-  table parser reads only the **Request type** cell; it does not parse each row's
-  **Permitted methods** cell. P02d-4's implemented
-  `PublicSurface_Endpoints_Dispatch_Through_The_Pipeline` independently checks the
-  literal endpoint census and exact `GET`/`HEAD` methods. Implemented controller
-  persistence guards and `PublicSurface_Transactions_Refuse_Writes` cover the
-  tenant-owned-write boundary. Per-row method-cell agreement remains manual.
-- **Phase:** 02a (Packet 7) for enumeration; P02d-4 Steps 1–3 for the implemented
-  endpoint/dispatch and physical `READ ONLY` proofs under
-  [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md).
-- **Note:** the two directions are not equally vacuous, and the existing note above covers
-  only one of them. **Marked set → table** is vacuous while no type carries the marker.
-  **Table → marked set** is live from the day it ships: the table may not name a type that
-  carries no attribute, because an entry there reads as a reviewed decision and one with
-  nothing behind it is a decision the pipeline never enforces. The table ships empty, so that
-  leg asserts emptiness — and becomes an assertion about something the moment Phase 02d
-  writes its first row.
-- **Note:** the set ships **empty** in Packet 7, which registers no `[PublicSurface]`
-  request type, and takes its first rows in
-  [Phase 02d](../roadmap/phase-02d-walking-skeleton.md). The rule is vacuously green
-  until then.
+- **Asserts:** the marked request types match the **Request type** column of
+  [Public surface](04-api-design.md#public-surface) in both directions.
+  The attribute retains the shape read by `TenantContextBehavior`.
+- **Source:** ADR-0036 § The reconciliation matrix.
+- **Type:** xUnit and reflection. **Kind:** structural.
+- **Status:** **Implemented** in `RequestSurfaceTests`. The separate
+  `PublicSurface_Endpoints_Dispatch_Through_The_Pipeline` check verifies exact
+  GET/HEAD methods. Controller persistence guards and
+  `PublicSurface_Transactions_Refuse_Writes` enforce the no-write boundary.
+- **Method coverage:** the table parser checks every **Permitted methods**
+  cell against GET and HEAD and rejects duplicate entries. A new method needs
+  a rationale and corresponding changes to the endpoint and transaction proofs.
+- **Phase:** 02a (Packet 7). [Phase 02d](../roadmap/phase-02d-walking-skeleton.md)
+  adds the public request types and their endpoint checks.
 
 #### `PublicSurface_Requests_Are_Never_ReadSensitive`
 
@@ -6060,7 +6147,10 @@ structural test proves — and what it does not.
 #### `The_Platform_Scope_Writes_No_Tenant_Context_And_Sets_No_Session_Variable`
 
 - **Asserts:** `PlatformAdminScope.cs` contains none of `set_config(`, `SetTenantContextAsync` or `IUnitOfWork`, with comments and whitespace stripped first.
-- **Why it matters:** it pins the complement of two closed sets, and getting either wrong reopens a set an ADR closed. `PlatformAdminScope` is **not** a fifth writer of `ITenantContextAccessor.Current` — [ADR-0036 § Rules](../decisions/0036-tenant-resolution-trusted-inputs.md) names it as explicitly not one, and `SetTenant_Callers_Are_The_Enumerated_Four` covers that globally. It is **not** a ninth out-of-band setter of `app.tenant_id` either: the role bypasses policies, so there is nothing to announce to, and [ADR-0040 Amendments 3 and 7](../decisions/0040-ambient-unit-of-work.md) close that set at eight on the property that every one of them connects as `learnstack_app`. And it must not enlist on the ambient unit of work, which would put the bypass on the request's own connection and leave it there.
+- **Why it matters:** `PlatformAdminScope` cannot write the context accessor,
+  announce a tenant or enlist the bypass role in the ambient unit of work.
+  Check the [writer boundary](#settenant_callers_are_the_enumerated_four)
+  and [setter table](11-security.md#the-out-of-band-setters) separately.
 - **Source:** ADR-0003; ADR-0036 § Rules; ADR-0040 Amendments 3 and 7.
 - **Type:** xUnit + source scan. **Kind:** structural.
 - **Status:** **Implemented** (`PlatformAdminScopeConventionTests`, Packet 7 step 7).
@@ -6536,7 +6626,8 @@ verification pass; the delivery record owns execution evidence.
   plants direct Client Component imports of each bundle; ordinary public JSON
   remains admissible. Arbitrary eval,
   runtime reassignment, external package bodies and native MJS are outside the
-  source scan; production socket/TLS and `PublicServerRenderingTests` prove the
+  source scan; production socket/TLS and
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` prove the
   runtime boundary, actual client-import rejection and private-value containment.
 - **Phase:** 02d (P02d-5).
 
@@ -6560,7 +6651,7 @@ verification pass; the delivery record owns execution evidence.
   keys, eager loads, rejection retries and exposed/additional collections fail.
   Its unit controls distinguish overlapping equal-header requests and subsequent
   requests; separate P6 modes below supply actual product-page proof.
-  `PublicServerRenderingTests` proves cold/interleaved same-path HTML/RSC host
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` proves cold/interleaved same-path HTML/RSC host
   isolation and next-request publication freshness as `learnstack_app`. It owns
   disposable routes in transport mode and actual P6 product routes in separate
   modes; P7 browser delivery remains outside this fixture.
@@ -6591,7 +6682,7 @@ owns execution, review and manual evidence.
   actual request-configuration callbacks in `frontend/apps/web/src/i18n/request.test.ts`
   and typed translator argument forwarding in
   `frontend/apps/web/src/server/public-ui.test.ts`;
-  `PublicServerRenderingTests` production build, P02d-6. The ADR-0070 extension
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` production build, P02d-6. The ADR-0070 extension
   executes `frontend/apps/web/src/i18n/auth-catalogues.test.ts` and the same
   checked helpers, P02b-7 Step 4.
 - **Phase:** 02d (P02d-6); 02b (P02b-7 extension).
@@ -6605,7 +6696,8 @@ owns execution, review and manual evidence.
   the real configuration without another authority carrier or bootstrap call.
 - **Source:** ADR-0027; Accepted P02d-6 G39 and G38(b,c).
 - **Type:** frontend mapping + actual production rendering. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicServerRenderingTests` actual foundation/
+- **Status:** **Implemented** —
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` actual foundation/
   product-isolation modes, `frontend/apps/web/src/i18n/locale.test.ts` and
   `frontend/apps/web/src/server/public-request.test.ts`, P02d-6.
 - **Phase:** 02d (P02d-6).
@@ -6618,7 +6710,8 @@ owns execution, review and manual evidence.
   Effective attribution alone controls the platform label, independently of theme.
 - **Source:** Accepted P02d-6 G16(g)/G42; Standards 07 § Tenant Branding.
 - **Type:** frontend pure mapping + rendered document. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicServerRenderingTests` foundation/
+- **Status:** **Implemented** —
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` foundation/
   product-isolation modes and
   `frontend/apps/web/src/components/public/foundation.test.tsx`, P02d-6.
   `frontend/apps/web/src/test/public-rendering-assertions.test.ts` supplies
@@ -6634,7 +6727,8 @@ owns execution, review and manual evidence.
   tests observe actual status, visible HTML, call counts, freshness and no leaks.
 - **Source:** Accepted P02d-6 G40/G38(b,c); ADR-0053/0054.
 - **Type:** actual production Next/API/PostgreSQL. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicServerRenderingTests` foundation/pagination/
+- **Status:** **Implemented** —
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` foundation/pagination/
   presentation/product-freshness modes and
   `frontend/apps/web/src/server/public-resource.test.ts`, P02d-6.
   `frontend/apps/web/src/test/public-rendering-assertions.test.ts` exercises the
@@ -6652,7 +6746,8 @@ owns execution, review and manual evidence.
   320 CSS px reflow, contrast and screen-reader evidence; they do not replace it.
 - **Source:** Accepted P02d-6 G43; Standards 16 § Testing.
 - **Type:** frontend lint/DOM + actual production HTML. **Kind:** structural.
-- **Status:** **Implemented** — `PublicServerRenderingTests` product-page HTML
+- **Status:** **Implemented** —
+  `PublicServerRenderingTests.Production_rendering_is_host_isolated_fresh_and_private_through_the_real_public_API` product-page HTML
   assertions, `frontend/apps/web/src/test/accessibility-lint.test.ts` and
   `frontend/apps/web/src/components/public/lesson.test.tsx`, P02d-6. Manual
   keyboard/focus/reflow/contrast and maintainer VoiceOver evidence remain separate
@@ -6686,7 +6781,8 @@ test-only instrumentation stays in the disposable copied app.
   exercise both facade admission and actual framework propagation.
 - **Source:** ADR-0055; accepted P02d-6 G40 supersession.
 - **Type:** frontend runtime + actual production Next/API. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicAdmissionRenderingTests` proves actual
+- **Status:** **Implemented** —
+  `PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback` proves actual
   context propagation and missing/mismatched/duplicate-context refusal with
   `verify-public-admission.mjs`. Unit controls live in
   `frontend/apps/web/src/server/public-admission-runtime.test.ts`,
@@ -6705,7 +6801,8 @@ test-only instrumentation stays in the disposable copied app.
   controls must fail beside positive controls.
 - **Source:** ADR-0055; ADR-0054 Amendment 8.
 - **Type:** frontend mapping + actual production HTTP. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicAdmissionRenderingTests` and
+- **Status:** **Implemented** —
+  `PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback` and
   `verify-public-admission.mjs` prove first-wire refusals and a wrong-status mutant;
   `frontend/apps/web/src/server/configured-public-client.test.ts` proves success
   and Problem Details media-type admission. Mapping and lifetime units live in
@@ -6725,7 +6822,8 @@ test-only instrumentation stays in the disposable copied app.
   counts, while content 200/noindex and missing 307-to-404 remain unchanged.
 - **Source:** ADR-0055; accepted P02d-6 G40 supersession.
 - **Type:** frontend snapshot/memo + production rendering. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicAdmissionRenderingTests` and
+- **Status:** **Implemented** —
+  `PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback` and
   `verify-public-admission.mjs` prove overlapping HTML/RSC/prefetch stores, exact
   calls and keep-alive freshness; original product modes retain live-state proof.
   `frontend/apps/web/src/test/admission-browser.test.ts` supplies clean/planted
@@ -6746,7 +6844,8 @@ test-only instrumentation stays in the disposable copied app.
   zero; this does not claim all React work or captured local references ended.
 - **Source:** ADR-0055.
 - **Type:** runtime lifecycle + native production fixture. **Kind:** behavioural.
-- **Status:** **Implemented** — `PublicAdmissionRenderingTests` and
+- **Status:** **Implemented** —
+  `PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback` and
   `verify-public-admission.mjs` prove abort, shutdown, valid HEAD late refusal and
   zero retained stores/snapshots. `frontend/apps/web/scripts/admission-completion.mjs`
   waits for native finish/close independently of runtime counts;
@@ -6777,7 +6876,8 @@ test-only instrumentation stays in the disposable copied app.
 - **Source:** ADR-0055; ADR-0052/0053/0054.
 - **Type:** source/build + actual production Next/API/PostgreSQL. **Kind:**
   structural + behavioural.
-- **Status:** **Implemented** — `PublicAdmissionRenderingTests` and
+- **Status:** **Implemented** —
+  `PublicAdmissionRenderingTests.Native_admission_preserves_wire_failures_request_lifetimes_and_browser_fallback` and
   `verify-public-admission.mjs` prove stock-browser fallback, development HMR,
   no build bootstrap and private-value containment. Browser/HMR assertion controls
   live in `frontend/apps/web/src/test/admission-browser.test.ts` and
@@ -6823,7 +6923,7 @@ C# architecture-test methods or a full WCAG/production-performance claim.
 - **Type:** Node browser proof with wrong-page/error-page controls.
   **Kind:** behavioural.
 - **Status:** **Implemented** — `verify-public-demo.mjs` browser mode and
-  `public-demo.test.ts` actual-page controls, executed by the jobs above.
+  `frontend/apps/web/src/test/public-demo.test.ts` actual-page controls.
 - **Phase:** 02d (P02d-7 Step 3).
 
 ### `Public_Lighthouse_Reports_Enforce_Budgets`
@@ -6837,7 +6937,8 @@ C# architecture-test methods or a full WCAG/production-performance claim.
 - **Scope:** pinned Lighthouse/Chromium; every seed lane/URL/run.
 - **Type:** Node report validation and real audits, with stale/missing/error and
   budget-offender controls. **Kind:** behavioural.
-- **Status:** **Implemented** — named Node proof and planted controls above.
+- **Status:** **Implemented** — named Node proof and planted controls in
+  `frontend/apps/web/src/test/public-demo.test.ts`.
 - **Phase:** 02d (P02d-7 Step 3).
 
 ### `Public_Initial_JavaScript_Gzip_Budget_Is_Measured`
@@ -6848,7 +6949,8 @@ C# architecture-test methods or a full WCAG/production-performance claim.
 - **Scope:** the ADR's collection window, origin coverage and exclusions.
 - **Type:** Node source accounting, with omitted/empty/malformed/over-budget and
   clean-source controls. **Kind:** behavioural.
-- **Status:** **Implemented** — named Node proof and planted controls above.
+- **Status:** **Implemented** — named Node proof and planted controls in
+  `frontend/apps/web/src/test/public-demo.test.ts`.
 - **Phase:** 02d (P02d-7 Step 3).
 
 ### `Public_Demo_Preserves_Admission_And_Cleanup`
@@ -6868,7 +6970,8 @@ C# architecture-test methods or a full WCAG/production-performance claim.
 - **Scope:** the shared demo lifecycle and full-stack CI job.
 - **Type:** Node lifecycle/proof controls and real production navigation.
   **Kind:** behavioural.
-- **Status:** **Implemented** — named Node proof and planted controls above.
+- **Status:** **Implemented** — named Node proof and planted controls in
+  `frontend/apps/web/src/test/public-demo.test.ts`.
   ADR-0085's additional outer-window controls are implemented in the actual
   workflow-shell tests with both fresh review rounds complete. Complete hosted
   qualification remains separate; this status claims no new fit.
@@ -6953,7 +7056,7 @@ the phase Status block owns packet state and qualification.
   `packages/sdk/src/data-request-server.test.ts` and
   `packages/sdk/src/data-request-administration-server.test.ts`.
 - **Status:** **Implemented** — frontend boundary, native protocol/canary and
-  fixture-output controls named above.
+  fixture-output controls including `frontend/apps/web/src/test/bff-boundaries.test.ts`.
 - **Phase:** P02b-7 Steps 1/3–5; P03-3 Steps 8–9 extend native entry and prepared views;
   P03-10 Step 4 adds the person's data-request document and its download relay.
 
@@ -7028,7 +7131,7 @@ the phase Status block owns packet state and qualification.
   milestone, not a current cleanup acknowledgement. Closed browser/CI parsers
   reject unknown fields and expose no request, person or credential values.
 - **Status:** **Implemented** — actual owner/route controls above and
-  `TenantBffSessionTests` real refresh/maximum and shutdown/failure controls.
+  `TenantBffSessionTests.Reconciled_warm_realm_serves_both_native_hosts_with_real_refresh_logout_and_persisted_events` real refresh/maximum and shutdown/failure controls.
   The ADR-0083 framework extension remains **Registered** under the rule below.
 - **Phase:** P02b-7 Steps 2–5; P03-3 Steps 8–9 extend entry, operation and snapshot ownership.
 
@@ -7061,7 +7164,8 @@ the phase Status block owns packet state and qualification.
   including the distinct public-admission commands, completion barrier and reply
   counts. Owner-loss recovery requires unchanged records and complete family
   evidence. SDK aggregate/cold-prefix/frontend job settings follow
-  [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md) and
+  [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
+  [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md) and
   [Testing 06](06-testing.md#frontend-guarded-execution).
   Cold SDK typechecking produces no unowned incremental output; the
   real compiler dirty twin retains that output and reaches `output_unowned`.
@@ -7175,7 +7279,8 @@ the phase Status block owns packet state and qualification.
   `src/server/auth/data-request-html.test.ts` (the person) and
   `src/server/auth/data-request-administration.test.ts` (the administrator).
 - **Status:** **Implemented** — native input/route controls above and the actual browser
-  form/Origin and no-network startup cases in `TenantBffSessionTests`.
+  form/Origin and no-network startup cases in
+  `TenantBffSessionTests.Native_https_browser_stores_host_cookies_and_revalidates_logout_history_with_a_live_counter_control`.
 - **Phase:** P02b-7 Steps 3–5; P03-3 Steps 8–9 extend native forms and finite page
   preparation; P03-10 Step 4 adds the data-request forms and documents.
 
@@ -7213,7 +7318,8 @@ the phase Status block owns packet state and qualification.
   `src/server/auth/data-request-html.test.ts`,
   `src/server/auth/native-data-request-http.test.ts` and the observation of
   `scripts/test-data-request-proof-view.mjs`.
-- **Status:** **Implemented** — `TenantBffSessionTests`, its real-chain/browser scripts
+- **Status:** **Implemented** —
+  `TenantBffSessionTests.Native_https_browser_stores_host_cookies_and_revalidates_logout_history_with_a_live_counter_control`, its real-chain/browser scripts
   and the stopped-provider public-demo lifecycle.
 - **Phase:** P02b-7 Step 5; P03-3 Step 9 extends selected views, no-script and history
   controls; P03-10 Step 4 adds the data-request document's guard. Phase 06 retains
@@ -7242,8 +7348,9 @@ complete assertion. The
 retains the original local enforcement scope; the
 [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-4-merge-and-closeout-2026-10-19)
 records final packet/review and PR-source CI/job-budget qualification.
-Production business/recurrence registries remain empty; real framework subjects
-and fixture definitions make the implemented controls non-vacuous.
+At Step 9 the registries were empty. Framework subjects and fixtures
+exercised the controls. The [production manifest rule](#backgroundjob_runtime_has_only_approved_production_definitions_and_no_dashboard)
+covers the current definitions and recurrences.
 
 ### `BackgroundJob_Submission_Is_Transactional_And_Stamped`
 
@@ -7342,11 +7449,15 @@ and fixture definitions make the implemented controls non-vacuous.
 - **Status:** **Implemented** — P02b-4 Step 9; `LearnStack.Tests.Architecture`,
   `OutboxDispatchConventionTests` ([canonical owner](../../backend/tests/LearnStack.Tests.Architecture/HangfireCredentialBoundaryTests.cs)).
 
-### `BackgroundJob_Runtime_Has_No_Production_Definitions_Or_Dashboard`
+<a id="backgroundjob_runtime_has_no_production_definitions_or_dashboard"></a>
 
-- **Asserts:** production business and recurrence manifests are independently
-  empty and no dashboard/recovery route exists; nonempty real runtime subjects
-  and dirty controls prevent an absent registration or undiscovered module passing.
+### `BackgroundJob_Runtime_Has_Only_Approved_Production_Definitions_And_No_Dashboard`
+
+- **Asserts:** production composition admits only the approved definitions,
+  recurrences and exact route set. No Hangfire dashboard is exposed in any
+  deployment mode. Missing, extra or duplicate registrations must fail.
+- **Source:** [ADR-0047](../decisions/0047-transactional-background-job-runtime.md)
+  and the [current manifest](../../backend/tests/LearnStack.Tests.Integration/BackgroundJobProductionManifestTests.cs).
 - **Type:** production composition/route/registry census with planted controls.
   **Kind:** structural + startup + behavioural.
 - **Status:** **Implemented** — P02b-4 Step 9; `LearnStack.Tests.Integration`,
@@ -7589,7 +7700,8 @@ and fixture definitions make the implemented controls non-vacuous.
   [ADR-0091](../decisions/0091-native-inventory-phase-allocations.md).
 - **Type:** actual Python plan/owner subprocess controls and workflow/API/hosted
   result proofs. **Kind:** structural + behavioural.
-- **Status:** **Implemented** — `scripts/ci-test-shards.py`,
+- **Status:** **Implemented** — `scripts/test-ci-test-shards.py` and
+  `scripts/test-ci-test-shard-results.py` exercise `scripts/ci-test-shards.py`,
   `scripts/ci-test-shard-results.py`, `scripts/ci-native-tests.py` and the two
   workflow aggregates; actual-owner planted controls in
   `scripts/test-ci-test-shards.py` and `scripts/test-ci-test-shard-results.py`
@@ -7643,18 +7755,18 @@ and fixture definitions make the implemented controls non-vacuous.
 #### `Invitation_Entry_Is_Offer_And_Subject_Confined`
 
 - **Asserts:** only the exact native authenticated inspection/accept/result
-  consumers may use HostAndInvitationOffer and InvitationEntryScope. The delivered
-  invitation slice has eleven logical setters/four physical context writers and
-  eleven confined definers; ADR-0095 separately registers its twelfth logical
-  setter/definer without changing the four writers. The delivered invitation census
-  and new registered extension remain distinct; mode/host/subject/operation reuse, arbitrary scope selectors,
+  consumers may use HostAndInvitationOffer and InvitationEntryScope. The
+  [current census](05-database.md#applied-census-and-qualification) also includes
+  the independent consent scope. Mode, host, subject or operation reuse,
+  arbitrary scope selectors,
   raw-code SQL parameters and generic external DB access refuse.
 - **Source:** [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md),
   [Security](11-security.md#verified-invitation-admission),
   [Database](05-database.md#invitation-entry-and-consumption).
 - **Type:** compiled/source/body/ACL/caller checks and real PostgreSQL/native
   wrong-purpose, lifetime, isolation and cleanup controls. **Kind:** both.
-- **Status:** **Implemented** — `BoundedAdministrationHttpTests`,
+- **Status:** **Implemented** —
+  `BoundedAdministrationHttpTests.Actual_invitation_entry_masks_foreign_host_and_wrong_verifier_but_preserves_invalid_bearer_401`,
   `InvitationStorageTests` and `GlobalIdentitySchemaTests` enforce the actual
   request, owner, applied function/ACL and isolation boundaries.
 - **Structural companions:** `InvitationEntryConventionTests`,
@@ -7680,7 +7792,8 @@ and fixture definitions make the implemented controls non-vacuous.
   competing transitions, audit/commit failure and lost-HTTP-response reconciliation,
   with shared-owner indeterminate-COMMIT controls.
   **Kind:** both.
-- **Status:** **Implemented** — `BoundedAdministrationHttpTests` and its
+- **Status:** **Implemented** —
+  `BoundedAdministrationHttpTests.Actual_invitation_entry_accepts_atomic_roots_and_converges_without_provider_or_new_audit` and its
   invitation companions enforce actual ordered admission, competing transitions,
   plural MUST rollback, unchanged-member evidence and original-result identity.
   `TransactionBehaviorTests`, `AuditLogBehaviorTests` and
@@ -7748,7 +7861,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   including contradictory optional/nested/enum witnesses, multibyte/escaped
   limits, safe edges/unsafe neighbors and actual serializer round trips.
   **Kind:** both.
-- **Status:** **Implemented** (`CustomFieldDefinitionCommandTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `CustomFieldDefinitionCommandTests.Publication_atomically_retires_the_expected_incumbent_and_audits_the_designated_successor`.
 - **Test owners:**
   [CustomFieldDefinitionConventionTests.cs](../../backend/tests/LearnStack.Tests.Architecture/CustomFieldDefinitionConventionTests.cs),
   [CustomFieldFormProfileTests.cs](../../backend/tests/LearnStack.Tests.Unit/Customization/CustomFieldFormProfileTests.cs),
@@ -7767,7 +7881,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
 - **Type:** source/caller checks and real PostgreSQL competing value/publication/
   retirement/withdrawal, cancellation, failed MUST and commit controls.
   **Kind:** both.
-- **Status:** **Implemented** (`MembershipCustomFieldFenceTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `MembershipCustomFieldFenceTests.Actual_retirement_winning_exclusive_fence_forces_waiting_writer_to_refuse_a_new_pin`.
 - **Test owners:**
   [MembershipCustomFieldFenceTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/MembershipCustomFieldFenceTests.cs),
   [CustomFieldDefinitionCapacityCommandTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/CustomFieldDefinitionCapacityCommandTests.cs).
@@ -7787,7 +7902,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
 - **Type:** applied schema/RLS/grant/body/PII/audit checks and real app-role
   tenant/two-org/NULL-org/foreign-ID, owner mutation, race and rollback controls.
   **Kind:** both.
-- **Status:** **Implemented** (`MembershipFieldConsentStorageTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `MembershipFieldConsentStorageTests.Definer_scope_is_subject_and_host_capped_with_a_closed_bounded_interface`.
 - **Test owners:**
   [MembershipFieldConsentStorageTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/MembershipFieldConsentStorageTests.cs),
   [ConsentSubjectPipelineAuditTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/ConsentSubjectPipelineAuditTests.cs).
@@ -7799,8 +7915,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   use OwnConsentEntry/HostAndConsentSubject/ConsentSubjectScope. The one new
   definer reads only `membership_field_consents`; normalized actor, independent
   host ceiling, single-use immutable witness, physical mode and actual owner
-  cannot be substituted. ADR-0097 extends the surrounding census to fifteen confined definers/thirteen
-  logical setters/four physical writers; the three global-self descriptors and
+  cannot be substituted. The [current census](05-database.md#applied-census-and-qualification)
+  includes subsequent extensions. The three global-self descriptors and
   this consent function's own authority remain unchanged.
   No Active Membership, ordinary native session, AccountSite/public snapshot,
   value disclosure, Identity table body or `app.scope` is required/granted.
@@ -7811,7 +7927,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   native lifecycle-loss, failed-save/no-value/retired-definition, wrong subject/
   host/org/mode, witness reuse, closure, late-publication and cleanup controls.
   **Kind:** both.
-- **Status:** **Implemented** (`ConsentSubjectCapturedOwnerTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `ConsentSubjectCapturedOwnerTests.Captured_scope_survives_lifecycle_loss_and_each_actual_owner_stays_bounded`.
 - **Test owners:**
   [ConsentSubjectConventionTests.cs](../../backend/tests/LearnStack.Tests.Architecture/ConsentSubjectConventionTests.cs),
   [ConsentSubjectCapturedOwnerTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/ConsentSubjectCapturedOwnerTests.cs),
@@ -7833,7 +7950,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
 - **Type:** direct application/API/native behavior and real database/audit
   tests for self/admin/other-org targets, historical downgrade, stale consent,
   mixed set/remove, 32 KiB retained slots and rollback. **Kind:** both.
-- **Status:** **Implemented** (`MembershipCustomFieldCommandTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `MembershipCustomFieldCommandTests.Retired_pins_keep_exact_interpretation_until_explicit_replacement_and_stale_removal_refuses`.
 - **Test owners:**
   [MembershipCustomFieldCommandTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/MembershipCustomFieldCommandTests.cs),
   [MembershipCustomFieldDiagnosticSinkTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/MembershipCustomFieldDiagnosticSinkTests.cs).
@@ -7856,7 +7974,9 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   changed body/precondition, same-key original-target reauthorization, stale
   different-key predecessor, rotation/key loss and no raw/unkeyed copies.
   **Kind:** both.
-- **Status:** **Implemented** (`PostgresIdempotencyStoreTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** —
+  `CustomFieldFingerprintServiceTests.Keyed_format_matches_the_independent_length_framed_hmac`
+  and `PostgresIdempotencyStoreTests` with the companion owners below.
 - **Test owners:**
   [CustomFieldFingerprintServiceTests.cs](../../backend/tests/LearnStack.Tests.Unit/Api/Authentication/CustomFieldFingerprintServiceTests.cs),
   [PostgresIdempotencyStoreTests.CustomFields.cs](../../backend/tests/LearnStack.Tests.Integration/Database/PostgresIdempotencyStoreTests.CustomFields.cs).
@@ -7873,7 +7993,9 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   [ADR-0095](../decisions/0095-revision-pinned-membership-custom-fields.md).
 - **Type:** compiled/SQL artifact equivalence and real adoption/seed/grant/MUST
   rollback controls with removed-grant positive cases. **Kind:** both.
-- **Status:** **Implemented** (`RoleGrantCommandIntegrationTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** —
+  `RoleReleaseV3Tests.V3_adds_one_Tenant_pair_retains_historical_fingerprints_and_does_not_expand_new_seed_Roles`
+  and `RoleGrantCommandIntegrationTests` with the companion owners below.
 - **Test owners:**
   [RoleReleaseV3Tests.cs](../../backend/tests/LearnStack.Tests.Unit/Identity/RoleReleaseV3Tests.cs),
   [RoleGrantCommandIntegrationTests.Registry.cs](../../backend/tests/LearnStack.Tests.Integration/Database/RoleGrantCommandIntegrationTests.Registry.cs).
@@ -7900,7 +8022,8 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   [definition/notice sink canaries](../../backend/tests/LearnStack.Tests.Integration/Database/CustomFieldDefinitionDiagnosticSinkTests.cs),
   [None/Sensitive value sink canaries](../../backend/tests/LearnStack.Tests.Integration/Database/MembershipCustomFieldDiagnosticSinkTests.cs)
   and [capture-bound nested privacy](../../backend/tests/LearnStack.Tests.Unit/Audit/ConfidentialAuditDiagnosticsTests.cs).
-- **Status:** **Implemented** (`MembershipCustomFieldDiagnosticSinkTests`); companion owners below, source-bound proof separate.
+- **Status:** **Implemented** in
+  `MembershipCustomFieldDiagnosticSinkTests.None_and_sensitive_values_stay_out_of_real_sinks_for_immediate_and_deferred_faults`.
 - **Test owners:**
   [AuthenticatedHttpSurfaceTests.ConsentAndCustomFields.cs](../../backend/tests/LearnStack.Tests.Architecture/AuthenticatedHttpSurfaceTests.ConsentAndCustomFields.cs),
   [OpenApiContractTests.CustomFields.cs](../../backend/tests/LearnStack.Tests.Contract/OpenApiContractTests.CustomFields.cs),
@@ -7913,7 +8036,9 @@ The [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns packet/proof s
   requests, minimized receipts/problems, fair recovery and least-privilege
   fifth database role cannot become a business directory. Three exact definers,
   two retained machine checkouts, same-database qualification and one immutable
-  claim minter/ordinary UoW binding constrain scope. No raw provider data is retained.
+  claim minter/ordinary UoW binding constrain scope. Only the mirror's
+  `ExecuteAsync` calls its private `ProduceSliceAsync`, the sole caller of
+  `ProviderEventIntakeSource.ClaimAsync`. No raw provider data is retained.
 - **Source:** [ADR-0097](../decisions/0097-retained-provider-events-and-tenant-audit-mirror.md),
   [Database](05-database.md#provider-event-intake-storage).
 - **Type:** compiled owner/caller/ACL/function census, dirty controls and real
@@ -8348,7 +8473,7 @@ names for the package's obligations are assigned with the step that introduces t
   its own read-only owner. Its two owner arms admit only the function's own entry state
   and stay shut to every session and every other role. The `OwnDataRequestEntry` kind is
   admitted only by a live `OwnDataRequestScopeWitness` under the
-  `HostAndOwnDataRequestScope` origin, which the fifteenth logical tenant setter
+  `HostAndOwnDataRequestScope` origin, which `OwnDataRequestScope`
   consumes on a fresh owner announcing exactly the witness's group; the `OwnDataRequest`
   kind requires the actor's Active Membership in exactly the announced group. The native
   retained-entry operations include the exact scope label and the batch read.
@@ -8372,7 +8497,8 @@ names for the package's obligations are assigned with the step that introduces t
   retained entry's syntax-confined authority exceptions with substituted values, its
   request-feature binding with planted replacements, its closed paths and strict input,
   and its HTTP behaviour end to end. **Kind:** both.
-- **Status:** **Implemented** (`OwnDataRequestScopeTests`); companion owners below.
+- **Status:** **Implemented** in
+  `OwnDataRequestScopeTests.The_subject_sees_exactly_their_own_groups_in_the_host_and_nothing_else`.
 - **Test owners:**
   [OwnDataRequestScopeTests.cs](../../backend/tests/LearnStack.Tests.Integration/Database/OwnDataRequestScopeTests.cs),
   [OwnDataRequestScopeConventionTests.cs](../../backend/tests/LearnStack.Tests.Architecture/OwnDataRequestScopeConventionTests.cs),

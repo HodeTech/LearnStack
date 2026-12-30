@@ -1,13 +1,14 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using LearnStack.SharedKernel.Jobs;
 
 namespace LearnStack.Infrastructure.Jobs;
 
 /// <summary>Required process telemetry. Collection reads only the once-bound concrete memory owners.</summary>
 public sealed partial class BackgroundJobObservation : IDisposable
 {
-    public const string InstrumentationName = "learnstack.jobs";
+    public const string InstrumentationName = BackgroundJobTraceNames.Source;
     private readonly Meter _meter = new(InstrumentationName);
     private readonly ActivitySource _activities = new(InstrumentationName);
     private readonly FrozenSet<string> _pools;

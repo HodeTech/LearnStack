@@ -897,3 +897,30 @@ for (const stage of ['apply', 'readback']) {
     assert.equal(fixture.writes.length, 2);
   });
 }
+
+test('only an absent persona receives its selected password after resolving the import placeholder', async () => {
+  const fixture = provider();
+  const missing = fixture.state.users.pop();
+  const retained = fixture.state.users.map(user => structuredClone(user.credentials));
+  const recording = providerTransport(fixture);
+  const template = JSON.parse(await readFile(new URL('../infra/keycloak/realms/learnstack.json', import.meta.url), 'utf8'));
+  const input = { ...memoryInput(recording.transport), desired: template };
+  await assert.rejects(reconcileRealm(input), refusal('plan', 'unsupported'));
+  assert.deepEqual(fixture.writes, []);
+  const password = 'selected-synthetic-create-only';
+  const original = fixture.admin.post;
+  let delivered = false;
+  fixture.admin.post = (path, body) => {
+    if (path === 'partialImport') {
+      assert.equal(body.users[0].username, missing.username);
+      assert.ok(body.users[0].credentials[0].value === password);
+      delivered = true;
+    }
+    return original(path, body);
+  };
+  await reconcileRealm({ ...input, demoPassword: password });
+  assert.ok(delivered);
+  assert.equal(template.users[0].credentials[0].value, '${KEYCLOAK_DEMO_PASSWORD}');
+  assert.deepEqual(fixture.state.users.slice(0, retained.length).map(user => user.credentials), retained);
+  assert.equal((await reconcileRealm({ ...input, demoPassword: 'new-create-only-value' })).mutations, 0);
+});

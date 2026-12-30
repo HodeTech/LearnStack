@@ -2748,6 +2748,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2867,6 +2869,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3001,6 +3005,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3138,6 +3144,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3255,6 +3263,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3394,6 +3404,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3407,7 +3419,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/scope/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
+                /** @description Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
                 limit?: number;
             };
             header?: never;
@@ -3514,6 +3526,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3651,6 +3665,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3770,6 +3786,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3910,6 +3928,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4050,6 +4070,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4169,6 +4191,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4301,6 +4325,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5447,10 +5473,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5565,10 +5593,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5687,10 +5717,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5826,10 +5858,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5965,10 +5999,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6104,10 +6140,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6245,10 +6283,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6386,10 +6426,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6518,10 +6560,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6640,10 +6684,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6762,10 +6808,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6900,10 +6948,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7038,10 +7088,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7176,10 +7228,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7193,7 +7247,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/group/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page. */
+                /** @description Canonical positive ASCII decimal, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page. */
                 limit?: number;
             };
             header?: never;
@@ -7296,10 +7350,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7416,10 +7472,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7557,10 +7615,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7698,10 +7758,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7830,10 +7892,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7952,10 +8016,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8074,10 +8140,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8212,10 +8280,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8350,10 +8420,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8367,7 +8439,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/group/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page. */
+                /** @description Canonical positive ASCII decimal, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design § Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page. */
                 limit?: number;
             };
             header?: never;
@@ -8470,10 +8542,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8590,10 +8664,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8731,10 +8807,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8872,10 +8950,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header). */
+            /** @description dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant's identity fence behind another person's running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds. */
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8993,6 +9073,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9125,6 +9207,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9257,6 +9341,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9389,6 +9475,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9521,6 +9609,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9653,6 +9743,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9785,6 +9877,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9917,6 +10011,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10049,6 +10145,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10181,6 +10279,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10313,6 +10413,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10443,6 +10545,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10576,6 +10680,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10706,6 +10812,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10719,7 +10827,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/scope/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
+                /** @description Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
                 limit?: number;
             };
             header?: never;
@@ -10826,6 +10934,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10963,6 +11073,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11082,6 +11194,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11222,6 +11336,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11362,6 +11478,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11477,6 +11595,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11595,6 +11715,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11731,6 +11853,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11847,6 +11971,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11981,6 +12107,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11994,7 +12122,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical continuation bound to the actor, tenant, organization and operation; obtain it from pageInfo.nextCursor. Every page reauthorizes. */
                 cursor?: string;
-                /** @description Positive page size, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused. */
+                /** @description Positive decimal page size without leading zeros, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused. */
                 limit?: number;
             };
             header?: never;
@@ -12222,6 +12350,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12340,6 +12470,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12480,6 +12612,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12620,6 +12754,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12760,6 +12896,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12874,6 +13012,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12887,7 +13027,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/scope/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
+                /** @description Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
                 limit?: number;
             };
             header?: never;
@@ -12994,6 +13134,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13110,6 +13252,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13247,6 +13391,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13260,7 +13406,7 @@ export interface operations {
             query?: {
                 /** @description Opaque canonical current-actor/scope/operation-bound cursor. Unknown, repeated, blank and oversized values refuse. */
                 cursor?: string;
-                /** @description Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
+                /** @description Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse. */
                 limit?: number;
             };
             header?: never;
@@ -13367,6 +13513,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13482,6 +13630,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13600,6 +13750,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13715,6 +13867,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13834,6 +13988,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13974,6 +14130,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14114,6 +14272,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14232,6 +14392,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14366,6 +14528,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14484,6 +14648,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14620,6 +14786,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14739,6 +14907,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14875,6 +15045,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15011,6 +15183,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15147,6 +15321,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15359,6 +15535,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15489,6 +15667,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15599,6 +15779,8 @@ export interface operations {
             503: {
                 headers: {
                     "Cache-Control": "no-store";
+                    /** @description Suggested dependency retry delay in seconds; not a recovery guarantee. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

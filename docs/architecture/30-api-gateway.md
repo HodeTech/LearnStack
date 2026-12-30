@@ -39,8 +39,9 @@ not a prerequisite or delivery claim for the walking skeleton.
 
 The API validates one canonical tenant-realm issuer and retrieves discovery/JWKS
 only from descendant paths at that exact origin. Private or split-horizon DNS
-must preserve that identity. Startup checks configuration syntax, not DNS, TLS or
-issuer availability; a separate metadata origin is not authorized.
+must preserve that identity and TLS trust. Startup validates syntax without
+testing DNS, TLS or reachability. There is no separate
+`Authentication:Tenant:MetadataAddress` for an internal discovery origin.
 
 A cold cache or unavailable required signing key refuses authentication. A warm
 current configuration can still validate a known key during refresh failure;
@@ -54,15 +55,19 @@ Current Information outcomes distinguish fixed credential/profile/validation
 stages and accepted/rejected results. They are not an operational failure
 taxonomy. Provider event-3 adapter injection tests the stock exception/log path,
 not a natural metadata-outage occurrence. Authentication also precedes tenant
-resolution, so early correlation/tenant attribution can be absent. Row 10's
-membership refusal has no audit row and only Debug visibility today.
+resolution, so early correlation and tenant attribution can be absent. A
+[tenantless refusal](../glossary.md#multi-tenancy) increments a counter and
+records a diagnostic without an audit row. `/healthz` only reports liveness.
+There is no mapped authentication readiness probe or dedicated authentication
+outcome counter.
 
 [Phase 11's activation gate](../roadmap/phase-11-production-hardening.md#tenant-authentication-production-activation)
 owns reachable issuer/DNS/TLS drills, operational failure signals, rotation,
-readiness, alerts and exercised runbooks before production exposure. P02b-6 owns
-real realm issuance; P02b-7 owns session custody and recovery. These are separate
-from P02b-5's
-[merged API boundary](../roadmap/phase-02b-delivery-log.md#p02b-5-merge-and-closeout-2026-10-20).
+readiness, alerts and exercised runbooks before production exposure.
+The [API boundary](../roadmap/phase-02b-delivery-log.md#p02b-5-merge-and-closeout-2026-10-20),
+[real realm issuance and development convergence](../roadmap/phase-02b-delivery-log.md#p02b-6-step-4--real-identity-qualification-and-closeout-2026-10-21)
+and [browser sessions](../decisions/0070-owned-tenant-bff-sessions.md)
+have separate qualification evidence.
 
 ## 1. Topology
 
@@ -431,28 +436,7 @@ Development permits loopback HTTP; other deployment modes require explicit HTTPS
 Metadata is fetched from that configured issuer, never a URL selected by claims.
 No API client secret, live membership or BFF session is introduced here.
 
-### Current issuer topology and activation limits
-
-The API must resolve and reach the configured issuer itself, with the required TLS
-trust. Private HTTPS addresses and internal DNS names are supported; there is no
-separate `Authentication:Tenant:MetadataAddress` setting for an internal discovery
-origin paired with a different public issuer. Startup validates the URL without
-network I/O, so successful startup does not establish issuer reachability. Deployment
-DNS, proxy and certificate configuration must preserve the issuer's exact identity
-and the discovery/JWKS containment boundary.
-
-The current API maps `/healthz` liveness only. It has neither mapped authentication
-readiness nor a dedicated authentication outcome counter. Its stock manager caches
-current metadata; disabling last-known-good fallback does not promise either an
-outage grace period or immediate refusal of every warm-cache request. The
-[Phase 11 authentication activation gate](../roadmap/phase-11-production-hardening.md#tenant-authentication-production-activation)
-owns topology, cold/warm-cache and key-rotation drills, diagnostic/readiness decisions
-and operational runbooks before production use. P02b-6 delivers actual realm
-issuance and safe development convergence; its
-[Step 4 record](../roadmap/phase-02b-delivery-log.md#p02b-6-step-4--real-identity-qualification-and-closeout-2026-10-21)
-owns qualification. P02b-7 supplies native browser-session custody under
-[ADR-0070](../decisions/0070-owned-tenant-bff-sessions.md); production gateway and
-proxy activation remain Phase 11's separate qualification.
+See [issuer topology and activation limits](#current-issuer-topology-and-activation-limits).
 
 ## 6. Rate limit policy
 
@@ -491,24 +475,22 @@ catch-all's 100, the browser's preflight succeeds; the subsequent actual request
 its `Authorization` header and a non-OPTIONS method, falls through to the authenticated
 route.
 
-Nexora pattern verbatim (see `Nexora/docs/decisions/0003-deployment-strategy.md` and
-`Nexora/docs/operations/HELM_INSTALLATION.md`).
-
 ## 8. Correlation ID
 
-APISIX `request-id` plugin injects `X-Correlation-Id` on every request (or echoes the
-client's value if present and validated as UUID-shaped). The same header propagates
-through:
+Treat a gateway request ID as a gateway log lookup key. Even if APISIX
+forwards it in `X-Correlation-Id`, the API ignores that input. The API's
+[correlation middleware](../../backend/src/LearnStack.Api/Common/CorrelationHeaderMiddleware.cs)
+captures the current request activity's full W3C traceparent once, generating
+a new handle when the activity ID is absent or invalid. It returns this handle
+in the response's `X-Correlation-Id`. Problem Details and the request's
+[audit context](../decisions/0044-audit-write-path.md) use that same value.
 
-- The backend's `Activity.Current?.TraceId` (via `ASP.NET Core RequestId middleware`).
-- The audit log entry's `correlation_id` column (ADR-0016).
-- Every emitted log line (via Serilog `LogContext`).
-- Every outbound HTTP call (via `HttpClient` interceptor).
-- Every Dapr pub/sub event (`metadata.correlationId`).
-- Every Hangfire job parameter.
-
-End-to-end observability: a `correlation_id` traces a request from browser through
-gateway, backend, Dapr, Kafka topic, consumer module, Hangfire job, audit log row.
+For example, a gateway entry may have request ID `edge-42`. Given an API response
+handle `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`, look up
+the **whole handle** as `correlation_id` in application records. Search traces
+by the 32-digit `trace_id` `4bf92f3577b34da6a3ce929d0e0e4736`. A child span
+has its own span ID. A message or job needs its own explicit propagation
+contract. See [the observability standard](../standards/10-observability.md).
 
 ## 9. TLS
 
@@ -589,6 +571,3 @@ Phase 11 deliverables:
 - [13-identity-and-auth.md](13-identity-and-auth.md) — Keycloak realm
   topology.
 - [29-dapr-integration.md](29-dapr-integration.md) — pub/sub and state transports.
-- Nexora reference: `Nexora/docs/decisions/0003-deployment-strategy.md`,
-  `Nexora/docs/operations/HELM_INSTALLATION.md`,
-  `Nexora/docs/auth/IDENTITY.md`.

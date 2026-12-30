@@ -7,7 +7,10 @@ export const customFieldTextMode = (value: string): CustomFieldTextMode =>
 export function encodeCustomFieldText(value: string, mode: CustomFieldTextMode): string {
   return mode === 'plain'
     ? value
-    : value.replace(/\\/g, '\\\\').replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+    : value
+        .replaceAll('\\', String.raw`\\`)
+        .replaceAll('\r', String.raw`\r`)
+        .replaceAll('\n', String.raw`\n`);
 }
 export function decodeCustomFieldText(source: string, mode: string): string {
   const text = normalizeCustomFieldEditorLines(source);
@@ -31,11 +34,12 @@ export function decodeCustomFieldText(source: string, mode: string): string {
 export function customFieldChoiceToken(index: number): string {
   if (!Number.isSafeInteger(index) || index < 0 || index >= 20)
     throw new Error('Choice is invalid');
-  return 'choice-' + index;
+  // Opaque, canonical and at most three bytes even in a 500-select native form.
+  return 'c' + index;
 }
 export function decodeCustomFieldChoice(token: string, choices: readonly string[]): string {
-  const match = /^choice-(0|[1-9][0-9]*)$/.exec(token);
-  if (!match || match[0] !== token) throw new Error('Choice is invalid');
+  const match = /^c(\d|1\d)$/.exec(token);
+  if (match?.[0] !== token) throw new Error('Choice is invalid');
   const index = Number(match[1]);
   const value = choices[index];
   if (index >= 20 || value === undefined) throw new Error('Choice is invalid');

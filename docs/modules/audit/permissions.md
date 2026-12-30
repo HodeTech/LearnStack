@@ -6,8 +6,8 @@ Part of the [module spec](README.md).
 **No permission keys are enforced yet.** The matrix below is a forward declaration in
 the `{module}.{resource}.{action}` form with the closed action set of
 [Permission Standards](../../standards/19-permissions.md). These Audit keys await
-their own admitted operation decisions and protected query API in
-[Phase 03](../../roadmap/phase-03-identity-admin.md). The implemented
+their own operation decisions. [Phase 06](../../roadmap/phase-06-renderer-admin-studio.md)
+owns the protected read API for Studio. The implemented
 [live contract](../../standards/19-permissions.md#live-permission-enforcement-contract)
 does not activate these forward declarations or introduce an `IModule` interface.
 
@@ -75,7 +75,7 @@ baseline audit coverage.
 **Scope.** The proposed `event_export` and `config` capabilities are Tenant-scope.
 The planned audit reader must distinguish tenant-wide investigation from an
 Org Admin's own-organization view. Its owning
-[Phase 03](../../roadmap/phase-03-identity-admin.md) operation decision must approve
+[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md) operation decision must approve
 the exact scoped definitions, finite registrations and admission rules before the
 protected query API ships. Under
 [Permission Standards § Scope](../../standards/19-permissions.md#scope-platform--tenant--organization),

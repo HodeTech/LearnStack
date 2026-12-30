@@ -986,45 +986,14 @@ Key invariants enforced by the shared lifecycle:
 
 ## 6. Pipeline order
 
-MediatR pipeline behaviors are registered in this order by
-`LearnStack.Application.Pipeline.MediatRPipelineRegistration`, which feeds the list below
-to MediatR one `AddBehavior` at a time and which
-`MediatR_Pipeline_Order_Matches_Canonical_Sequence` reflects on:
+[Cross-Cutting Concerns](33-cross-cutting-concerns.md#2-mediatr-pipeline-order)
+describes the full order.
+`MediatR_Pipeline_Order_Matches_Canonical_Sequence` verifies the registration.
 
-```csharp
-public static IReadOnlyList<Type> CanonicalBehaviorOrder { get; } =
-[
-    typeof(ValidationBehavior<,>),
-    typeof(LoggingBehavior<,>),
-    typeof(AuditLogBehavior<,>),
-    typeof(TenantContextBehavior<,>),
-    typeof(AuthorizationBehavior<,>),
-    typeof(TransactionBehavior<,>),
-    typeof(OutboxFlushBehavior<,>),
-    // Step 8 (the handler) is resolved by MediatR itself.
-];
-```
-
-Effective execution order (outer → inner):
-
-```
-Request
-  → Validation        (reject before any work; FluentValidation)
-  → Logging           (request scope; correlation id)
-  → AuditLog          (classifies; rejects an unclassified operation)
-  → TenantContext     (assert tenant_id resolved)
-  → Authorization     (resource-scoped checks beyond endpoint-level [Authorize])
-  → Transaction       (begin transaction; SET LOCAL app.tenant_id; commit/rollback)
-  → OutboxFlush       (producer enrollment/invariant guard; P02b-1 Step 2)
-  → Handler           (business logic)
-```
-
-**The order did not change, and does not need to.** `AuditLogBehavior` still sits outside
-`TransactionBehavior`, which is exactly why its *own* write cannot be the durable one. The
-durable MUST-class row is written by its `TransactionExecutionCoordinator` on the
-owning frame, from intents declared by `AuditExecutionCoordinator`. The decision
-travels inward
-through the pipeline; the commit outcome travels back out.
+`AuditLogBehavior` wraps `TransactionBehavior`. The outer
+`AuditExecutionCoordinator` declares intents. On the owning frame,
+`TransactionExecutionCoordinator` writes the MUST-class rows before commit.
+The commit outcome returns to the outer behavior for reconciliation.
 
 The current request adapter selects the existing public-read mode and delegates
 entry/completion to the common coordinator:
@@ -1164,7 +1133,7 @@ public sealed class AuditEntry            // NOT AuditableEntity — append-only
     // mapping it into every module's DbContext would need SharedKernel to reference the
     // Audit module (ADR-0033 § Implementation Notes). What the type is for is the model —
     // the query filter, the isolation sweep and the migration — and the read side the
-    // Phase 03 admin API projects from.
+    // planned Phase 06 Studio API projects from.
     private AuditEntry() { }
 }
 ```
@@ -1356,15 +1325,10 @@ CREATE INDEX ix_audit_log_tenant_id_tenant_level_person_reference
 **Nine secondary indexes.** The seven baseline indexes above are joined by the
 [two partial subject export indexes](../modules/audit/README.md#subject-data-export). The canonical template carries
 `ix_<table>_tenant_id_organization_id` so the organization arm of the policy has an
-index to read. This table does not take it. Every read the admin API issues is
-tenant-scope — `audit.event.read` is a Tenant-scope permission
-([§ 11](#11-querying-audit-log)) — so the arm that fires is
-`current_setting('app.scope') = 'tenant'`, which no index serves, and the indexes above
-all lead with a column those queries filter on. Such an index on a high-volume
-append-only table is a write cost paid on every row for a predicate arm the shipped
-readers do not take. Phase 03's admin API is the place to revisit it, against a measured
-plan rather than this paragraph. The three P03-10 indexes serve the subject data-request
-statements, measured in the
+index to read. This table omits that index to avoid an extra write per row.
+Revisit the decision in Phase 06 with measured plans for tenant-wide and
+organization-scoped [Studio queries](#11-querying-audit-log). P03-10's
+data-request query plans are measured in the
 [Audit module's performance budget](../modules/audit/README.md#performance-budget). The
 person-reference indexes order the keyed rows rather than index the person: under the
 row policy PostgreSQL applies a non-leakproof qual, and every JSON operator is one, only
@@ -1681,21 +1645,11 @@ of service; see [§ 5](#5-the-mediatr-behavior), which is the authority.
 
 ## 8. Per-module coverage matrix (baseline)
 
-Standard 18 defines the MUST / SHOULD / MAY matrix per module. Excerpt for Tier-1 core
-modules:
-
-| Module | create | update | delete | read-sensitive | security-event |
-|--------|:------:|:------:|:------:|:-------------:|:--------------:|
-| Identity | MUST | MUST | MUST | MUST (export users) | MUST (login, logout, MFA, permission change, role change, impersonation) |
-| Tenancy | MUST | MUST | MUST | MUST (export tenant settings) | MUST (tenant create/suspend/terminate, custom-domain change) |
-| Organization | MUST | MUST | MUST | SHOULD (export members) | MUST (org admin role assignment) |
-| Content | SHOULD | SHOULD | SHOULD | MAY | MAY |
-| Catalog | MUST | MUST | MUST | SHOULD (bulk export) | MUST (publish, unpublish) |
-| Enrollment | MUST | MUST | MUST | MUST (export enrollments / progress) | MUST (manual override of progress) |
-| Classroom | MUST | MUST | MUST | SHOULD (recording download) | MUST (recording start/stop, consent change, instructor change) |
-| Notifications | SHOULD | SHOULD | SHOULD | MAY | MUST (template change affecting recipients) |
-| Audit | n/a | n/a | n/a | MUST (any read of audit log) | MUST (retention purge, admin query) |
-| Media | SHOULD | SHOULD | MUST (especially recordings) | SHOULD (download of restricted asset) | MAY |
+[Standard 18](../standards/18-audit-coverage.md) owns the baseline
+classifications and the index of module matrices. Use the
+[Audit matrix](../modules/audit/audit.md) for ordinary tenant views,
+sensitive reads, exports and privileged operations. Phase 06 must settle
+the read boundaries before exposing the protected API.
 
 Hub-side modules audit to **Hub's own audit stream**, separate from LearnStack's; same
 shape, different table.
@@ -1773,7 +1727,10 @@ each declared path has a canary that proves the executor redacts it.
 
 ## 11. Querying audit log
 
-The Audit module's admin API exposes:
+[Phase 06](../roadmap/phase-06-renderer-admin-studio.md) owns the protected
+Studio reader. These are candidate routes. Administrative export has a
+separate activation decision and differs from the delivered
+[subject data export](../modules/audit/README.md#subject-data-export).
 
 ```
 GET    /api/v1/audit/events                        — paged list with filters
@@ -1805,10 +1762,9 @@ the module's own matrix rather than here: `audit.config.read`, `audit.config.wri
 [Phase 06](../roadmap/phase-06-renderer-admin-studio.md)'s Studio editor needs and which
 narrow a SHOULD or a MAY without ever removing a MUST.
 
-The registry that makes all of these enforceable lands with the Identity module in
-[Phase 03](../roadmap/phase-03-identity-admin.md); Packet 9 forward-declares them in
-[docs/modules/audit/permissions.md](../modules/audit/permissions.md), which is the
-module's authoritative matrix.
+The [Audit permission matrix](../modules/audit/permissions.md) records these
+forward declarations. Phase 03 supplies the registry infrastructure. Phase 06
+must approve scope, registration and admission before exposing an operation.
 
 ## 12. Hub-side audit stream
 
@@ -1946,8 +1902,8 @@ for MUST-class would lock in exactly the defect ADR-0033 removes.
 | P02b-1 Steps 1–3 | Common audit/transaction coordinators, capture-owned audit frames, producer ancestry/receipts and no-listener trace groundwork; Steps 2–3 deliver immediate outbox enqueue, successful-save collection/promotion and owner-only domain drain. Hosted dispatch is implemented in P02b-2 Step 3; P02b-3 implements consumer delivery/inbox. |
 | P02b-2 Steps 1–4 | Schema/grants and confined producer transitions with MUST audit through the row-bound fifth seam; real-role atomicity/identity proofs. Steps 1–2 completed both review rounds. Step 3 implements hosted dispatch and observation, with both independent review rounds complete; Step 4 enforcement and local closeout are complete; all four steps completed both independent review rounds. The [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-2-merge-and-closeout-2026-10-13) owns CI/merge status. |
 | P02b-3 Steps 1–6 | Shared transport-owned inbox and retained delivery envelopes, durable acceptance, per-subscription audit frames and fenced business completion; independent scheduling/replay and Tenancy-owned subscriber terminal audit through the row-bound fifth seam. Ordinary executor refuses privileged subscriptions. Both real default subscriptions are Active with nested initializer MUST audits and semantic Seeder handoff; Step 6 extends classification to each concrete integration handler, with actual API/Seeder catalogue and missing-Off controls. P02b-3 is complete and merged through PR #31; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-3-merge-and-closeout-2026-10-15) owns final verification. |
-| [03](../roadmap/phase-03-identity-admin.md) | Admin API endpoints over the audit stream; the privileged redaction executor behind `IAuditRedactor` and per-module `IUserReferenceLocator` declarations ([ADR-0108](../decisions/0108-privileged-audit-redaction.md)). |
-| [06](../roadmap/phase-06-renderer-admin-studio.md) | Admin Studio audit UI: timeline view, filters, diff viewer, CSV / JSON export. |
+| [03](../roadmap/phase-03-identity-admin.md) | The privileged redaction executor behind `IAuditRedactor` and per-module `IUserReferenceLocator` declarations ([ADR-0108](../decisions/0108-privileged-audit-redaction.md)). |
+| [06](../roadmap/phase-06-renderer-admin-studio.md) | Protected audit API and Studio timeline, filters and diffs. Settle read classification before exposure. Export requires a separate decision including retention. |
 | [09](../roadmap/phase-09-billing-integrations-analytics.md) | Hub-side `hub_audit_log` + cross-stream correlation query. |
 | [11](../roadmap/phase-11-production-hardening.md) | **Scale, not correctness**, and nothing in [ADR-0028](../decisions/0028-audit-log-partition-management.md) is executed by the Packet 9 migration ([its 2026-09-07 amendment](../decisions/0028-audit-log-partition-management.md)): `PARTITION BY RANGE (timestamp)` plus monthly partitions, the daily partition-management job, the daily retention purge, off-archive policy for partitions older than a year, per-tenant retention enforcement under plan limits. Trigger: measured `audit_log` growth ([ADR-0035](../decisions/0035-demand-gated-infrastructure.md)). |
 

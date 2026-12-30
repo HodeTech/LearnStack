@@ -1,3 +1,4 @@
+using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Results;
 using MediatR;
@@ -26,7 +27,7 @@ namespace LearnStack.Modules.Tenancy.Application.Contracts.Tenant;
 public sealed record CreateOrganizationCommand(
     OrganizationId OrganizationId,
     string Slug,
-    string DisplayName) : IRequest<Result<OrganizationDto>>;
+    string DisplayName) : IRequest<Result<OrganizationDto>>, IFixedSeedPrerequisiteRequest;
 
 /// <summary>What the caller now has.</summary>
 public sealed record OrganizationDto(

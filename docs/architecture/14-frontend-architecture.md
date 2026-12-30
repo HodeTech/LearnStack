@@ -368,14 +368,17 @@ live session or on the retained entry, the administrator's Studio data-request p
 and the first BFF binary relay: the export download, which streams the API's chunks
 as one attachment and keeps its ticket inside the relay. The
 [Frontend contract](../standards/07-frontend-architecture.md#subject-data-requests)
-owns the routes, the closed forms and the relay;
+owns the routes, the closed forms and the relay.
+[ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md) limits live receipt pages separately from retained snapshots.
 [Security](../standards/11-security.md#retained-consent-subject-admission) owns the
 owners and the ticket's confinement.
 
 ## Page-Block Resolver
 
-The CMS stores pages as ordered lists of blocks. The renderer resolves each block to a
-component using a two-tier registry:
+[Phase 04](../roadmap/phase-04-cms-media-pages.md#rendering-boundary-with-phase-06)
+owns the first page renderer. [Phase 06](../roadmap/phase-06-renderer-admin-studio.md#public-site-renderer)
+owns the complete registry. The following sketch shows how the planned
+renderer resolves ordered blocks into components.
 
 ```ts
 type BlockResolver = {
@@ -404,64 +407,51 @@ Different tenants get different blocks **without code changes** — this is the 
 counterpart to [Page Builder](17-page-builder.md) and the
 [Tenant Customization Model](32-tenant-customization-model.md).
 
-Unknown keys render a placeholder (a small "block unavailable" notice in studio
-preview, an empty fragment in production). Schema-version mismatches between a
-block's stored data and its current `TenantPageBlock` schema fall back to the placeholder
-plus a console warning in studio.
+The planned resolver contains a failure to one block. Use the
+[ADR-0013](../decisions/0013-page-block-schema-versioning.md) placeholders
+for unknown keys or versions. The current public product pages use
+[the bounded default-card subset](../roadmap/phase-02d-delivery-log.md#p02d-6-accepted-answers).
 
 Server Components are preferred for blocks; Client Components are used only for blocks
 with interactivity (forms, video players, the live classroom panel).
 
 ## Entitlement-Aware UI
 
-The frontend reads the tenant's **effective** flags and limits through a thin API endpoint
-backed by **`IFeatureFlags`** — the one module-facing read, which composes the plan
-projection with the tenant's own flags and lays the platform killswitches over both
-([ADR-0045 § 2](../decisions/0045-entitlement-and-feature-flag-socket.md)). The plan
-projection alone answers neither: a feature a killswitch has turned off still reads as
-granted there, and a tenant flag is not in it at all. Nothing reads
-`platform_entitlement_cache` either — its storage belongs to the provider that owns it. The
-raw `IEntitlementProvider` projection is for a surface that shows the plan itself — what
-was bought rather than what is on — and never for gating. Two hooks expose the gating
-data:
+[Phase 06](../roadmap/phase-06-renderer-admin-studio.md) owns this UI.
+The current [SDK](../../frontend/packages/sdk/package.json) exports no
+feature or limit hooks. Design a bounded read of the tenant's effective
+answer from `IFeatureFlags`. The backend combines the plan projection,
+tenant flags and descriptor-selected killswitches under
+[ADR-0045](../decisions/0045-entitlement-and-feature-flag-socket.md).
+Leave `platform_entitlement_cache` to the provider. A plan view may show
+the purchased entitlement, but only the effective result can guide a gate.
 
-```ts
-const recordingEnabled = useFeatureFlag(FeatureKeys.ClassroomRecording);
-const { current, limit, soft } = useLimit(LimitKeys.ConcurrentLiveSessions);
-```
+The planned UI uses three patterns.
 
-Three UI patterns flow from these:
+1. **Feature gating.** Hide unavailable tabs, actions and navigation.
+   Check permissions separately. The API enforces the operation.
+2. **Limit visualization.** Show current usage against a positive
+   allowance. Include text alongside warning and danger colors at 80%
+   and 95%. Respect [the limit semantics](21-feature-flags.md).
+   Use translated guidance selected by the response code for a hard refusal.
+3. **Upgrade guidance.** Link authorized operators to plan management
+   in the Hub or to an approved Self-Hosted support channel. Keep
+   subscription changes outside the tenant application.
 
-1. **Feature gating.** Tabs / nav items / buttons whose feature key is not in the
-   entitlement projection are hidden, not greyed out. Example: the *Custom Domain* tab
-   in Studio is absent for tenants whose plan doesn't include `FeatureKeys.CustomDomain`.
-2. **Limit visualization.** Studio shows `current / limit` for limit keys
-   (`100/500 users`, `12,000/50,000 classroom minutes`) with a colour ramp at 80% / 95%.
-   Limits projected as `soft` show a banner but allow the action; `hard` block at the
-   API layer (the frontend re-renders the blocking error from RFC 7807).
-3. **Upgrade nudges.** A blocked action surfaces a link to the tenant's plan management
-   page in the **Hub** (or, on Self-Hosted, a `mailto:` to the LearnStack vendor) —
-   never an in-app "upgrade now" form, because the storefront and billing for the
-   tenant's *own* LearnStack subscription live on Hub-side, not in `apps/web`.
-
-The entitlement projection is invalidated eagerly on the
-`learnstack.hub.entitlement` Dapr pub/sub event (15-min TTL is the upper bound, not the
-typical refresh window).
+The [Hub cache policy](24-learnstack-hub.md#cache-ttl)
+governs backend freshness. Phase 11 adds cross-instance invalidation when
+[ADR-0035](../decisions/0035-demand-gated-infrastructure.md) triggers the adapters.
 
 ## Custom Domains
 
-Custom-domain registration, DNS validation, and TLS issuance are **Hub-owned admin
-actions**. The tenant-facing surface in `apps/web` is read-only:
-
-- Studio shows the current custom-domain status (`pending-dns`, `pending-tls`,
-  `active`, `failed`) by reading the entitlement projection (which mirrors Hub's
-  `CustomDomain` aggregate).
-- Studio renders a banner with the DNS records the tenant must add and a "Recheck now"
-  button that **proxies to a Hub admin endpoint** through the internal API.
-- Registering a *new* custom domain happens in the **operator portal**
-  (`operator-portal`), not in `apps/web`. Tenant admins request a domain via a form
-  in Studio that creates a support ticket / Hub-side request — the actual create is an
-  operator action.
+Hub owns the domain lifecycle, DNS verification and TLS issuance.
+[Phase 06](../roadmap/phase-06-renderer-admin-studio.md) plans a read-only
+status view. [Phase 04 G22](../roadmap/phase-04-cms-media-pages.md#the-decision-register)
+settles ownership of the submission surface. Any tenant-side submission
+follows the `IHubTenantSync` boundary. The entitlement projection carries
+plan capabilities. Domain status needs a separate approved read, and
+[ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) confines
+verified host mappings to the dedicated contract.
 
 Full flow: [27-custom-domain-tls.md](27-custom-domain-tls.md). Auth-cookie scoping for
 custom domains uses Secure/HttpOnly/SameSite-Lax `__Host-` cookies, Path=/ and
@@ -564,7 +554,6 @@ mechanical.
   have stored content against the older shape. The renderer's placeholder path keeps
   this safe; the customization editor surfaces the drift at save time and offers a
   migration hint.
-- **Entitlement projection staleness** — the 15-min TTL is a fallback; eager
-  invalidation via the Dapr event is the typical path. A tenant whose plan was just
-  upgraded but whose UI hasn't refreshed sees the new features within seconds of the
-  Hub publishing the event, not 15 minutes.
+- **Entitlement projection staleness.** After a plan change the UI can lag
+  behind the provider. Recheck the effective capability on the server for
+  each gated action under the [cache policy](24-learnstack-hub.md#cache-ttl).

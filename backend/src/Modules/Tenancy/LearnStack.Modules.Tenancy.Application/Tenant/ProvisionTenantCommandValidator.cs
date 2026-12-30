@@ -2,6 +2,7 @@ using FluentValidation;
 using LearnStack.Modules.Tenancy.Application.Contracts.Tenant;
 using LearnStack.Modules.Tenancy.Domain;
 using LearnStack.SharedKernel.Domain;
+using LearnStack.SharedKernel.Identifiers;
 
 namespace LearnStack.Modules.Tenancy.Application.Tenant;
 
@@ -27,14 +28,8 @@ namespace LearnStack.Modules.Tenancy.Application.Tenant;
 /// place to drift; a shared constant is neither.
 /// </para>
 /// <para>
-/// <b>Every rule carries an explicit error code, and that is the whole of what a caller
-/// receives.</b> <c>ValidationBehavior</c> builds the response from
-/// <c>failure.ErrorCode ?? failure.ErrorMessage</c>, and FluentValidation always
-/// populates <c>ErrorCode</c> with the validator's own name — so a rule left to its
-/// defaults reaches the caller as <c>lockey_predicatevalidator</c>, and anything passed
-/// to <c>WithMessage</c> is never read at all. Without the codes below, a malformed slug
-/// and a tenant sharing its organization's id were byte-identical on the wire. Hardcoded
-/// English would have been worse than useless here: it would have been invisible.
+/// Each rule supplies an explicit localized key. ValidationBehavior selects a valid key
+/// from the error code, then the message, falling back to the generic validation key.
 /// </para>
 /// <para>
 /// The pipeline runs this at step 1, so a refusal costs no transaction and no
@@ -50,8 +45,10 @@ internal sealed class ProvisionTenantCommandValidator : AbstractValidator<Provis
         // reading Value on an uninitialized Vogen id raises from inside the id type — so
         // without these a client's malformed id is a 500 raised inside the validator, not
         // a refusal.
-        RuleFor(command => command.TenantId).MustBeAssigned();
-        RuleFor(command => command.DefaultOrganizationId).MustBeAssigned();
+        RuleFor(command => command.TenantId).Cascade(CascadeMode.Stop).MustBeAssigned()
+            .Must(id => id.IsInitialized() && UuidV7.IsResourceId(id.Value)).WithErrorCode("lockey_identifier_required");
+        RuleFor(command => command.DefaultOrganizationId).Cascade(CascadeMode.Stop).MustBeAssigned()
+            .Must(id => id.IsInitialized() && UuidV7.IsResourceId(id.Value)).WithErrorCode("lockey_identifier_required");
 
         // Cascade(Stop), because the rules are not independent of the first: the shape
         // predicate runs a regex, and a regex against a null slug throws

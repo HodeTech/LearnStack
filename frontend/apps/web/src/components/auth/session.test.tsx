@@ -4,10 +4,14 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CustomFieldNativeForm } from './custom-field-native-form';
+import { envelopeSchema } from './custom-field-schema';
 import { SessionControls } from './session';
 import { extendBffSession } from '../../client/bff-session';
+import enAdmin from '../../i18n/messages/en/admin.json';
 import en from '../../i18n/messages/en/auth.json';
 import tr from '../../i18n/messages/tr/auth.json';
+import { isNativeReturnPath } from '../../server/auth/session-path';
 
 vi.mock('../../client/bff-session', () => ({ extendBffSession: vi.fn() }));
 const initial = () => ({
@@ -56,6 +60,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
   );
   const page = (value = initial(), children = fields(), labels = en.session) => (
     <SessionControls
+      initialDeadline="Server deadline"
       initial={value}
       labels={labels}
       locale="en"
@@ -99,7 +104,7 @@ describe('DOM-local unsaved edit navigation guard', () => {
       expect(extendBffSession).not.toHaveBeenCalled();
     },
   );
-  it('tracks select change events and clears only the form that actually submits', () => {
+  it('exempts a submitted select edit only for its own navigation attempt', () => {
     render(page());
     fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
       target: { value: 'tr' },
@@ -107,8 +112,65 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     fireEvent.submit(screen.getByRole('form', { name: 'Profile' }));
     expect(leaving()).toBe(false);
-    expect(screen.queryByText(en.session.unsaved)).toBeNull();
+    expect(leaving()).toBe(true);
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
   });
+  it.each(['text', 'locale', 'radio', 'checkbox', 'pristine'] as const)(
+    'checks %s submitted defaults once when native controls hydrate',
+    async (kind) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const value = initial();
+      const children = (
+        <>
+          {fields()}
+          <form aria-label="Settings">
+            <input type="radio" name="method" value="basic" />
+            <input type="radio" name="method" value="post" />
+            <input type="checkbox" name="notify" defaultChecked />
+            <select name="implicit">
+              <option disabled>Choose</option>
+              <option>First</option>
+            </select>
+          </form>
+        </>
+      );
+      const host = document.createElement('div');
+      document.body.append(host);
+      const element = page(value, children);
+      host.innerHTML = renderToString(element);
+      const find = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
+      if (kind === 'text') find('input[name=displayName]').value = 'My draft';
+      if (kind === 'locale') find('[name=preferredLocale]').value = 'tr';
+      if (kind === 'radio') find('[value=post]').checked = true;
+      if (kind === 'checkbox') find('[name=notify]').checked = false;
+      for (const input of host.querySelectorAll<HTMLInputElement>(
+        'input[disabled], input[readonly]',
+      ))
+        input.value = 'Ignored';
+      let root!: ReturnType<typeof hydrateRoot>;
+      try {
+        await act(async () => {
+          root = hydrateRoot(host, element);
+        });
+        expect(leaving()).toBe(kind !== 'pristine');
+        if (kind !== 'pristine') {
+          expect(screen.getByText(en.session.unsaved)).toBeVisible();
+          fireEvent.submit(screen.getByRole('form', { name: 'Other edit' }));
+          expect(leaving()).toBe(true);
+          fireEvent.click(screen.getByRole('button', { name: en.session.extend }));
+          expect(confirm).toHaveBeenCalledExactlyOnceWith(en.session.extend_unsaved);
+          await act(async () =>
+            root.render(page({ ...value, csrfToken: 'B'.repeat(43) }, children)),
+          );
+          expect(leaving()).toBe(false);
+        }
+        expect(screen.queryByText(en.session.unsaved)).toBeNull();
+      } finally {
+        act(() => root?.unmount());
+        host.remove();
+      }
+    },
+  );
   it('retains the warning across signout and unrelated form submissions', () => {
     render(page());
     editName();
@@ -123,7 +185,71 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     expect(screen.getByText(en.session.unsaved)).toBeInTheDocument();
     fireEvent.submit(screen.getByRole('form', { name: 'Other edit' }));
+    expect(leaving()).toBe(true);
+    expect(leaving()).toBe(true);
+  });
+  it.each(['button', 'form', 'link', 'reload'] as const)(
+    'matches a GET attempt to its %s navigation source',
+    (source) => {
+      const navigation = new EventTarget();
+      vi.stubGlobal('navigation', navigation);
+      try {
+        const { unmount } = render(page());
+        editName();
+        const form = screen.getByRole('form', { name: 'Profile' });
+        form.setAttribute('method', 'get');
+        const button = screen.getByRole('button', { name: 'Save profile' });
+        fireEvent(
+          form,
+          new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }),
+        );
+        navigation.dispatchEvent(
+          Object.assign(new Event('navigate'), {
+            formData: null,
+            sourceElement:
+              source === 'button'
+                ? button
+                : source === 'form'
+                  ? form
+                  : source === 'link'
+                    ? screen.getByRole('link', { name: 'Members' })
+                    : null,
+          }),
+        );
+        expect(leaving()).toBe(source === 'link' || source === 'reload');
+        expect(leaving()).toBe(true);
+        unmount();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it('allows revalidation of a veiled history entry after departure is confirmed', () => {
+    render(page());
+    editName();
+    fireEvent.submit(screen.getByRole('form', { name: 'Profile' }));
     expect(leaving()).toBe(false);
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(leaving()).toBe(false);
+    expect(screen.queryByText(en.session.unsaved)).toBeNull();
+  });
+  it('drops a pending exemption on another action or when no navigation starts', () => {
+    vi.useFakeTimers();
+    render(page());
+    editName();
+    const form = screen.getByRole('form', { name: 'Profile' });
+    fireEvent.submit(form);
+    fireEvent.keyDown(form, { key: 'Escape' });
+    expect(leaving()).toBe(true);
+    fireEvent.submit(form);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(leaving()).toBe(true);
+    form.setAttribute('target', '_blank');
+    fireEvent.submit(form);
+    expect(leaving()).toBe(true);
   });
   it('does not drop a dirty marker for a cancelled submission', () => {
     render(page());
@@ -134,6 +260,47 @@ describe('DOM-local unsaved edit navigation guard', () => {
     expect(leaving()).toBe(true);
     fireEvent.submit(form);
     expect(leaving()).toBe(false);
+  });
+  it('retains unsaved answers until React validation allows a native submission', () => {
+    render(
+      page(
+        initial(),
+        <CustomFieldNativeForm
+          action="/api/account/custom-fields"
+          patch={{
+            set: [
+              {
+                conceptKey: 'count',
+                definitionId: '019a154b-0000-7000-8000-000000000099',
+                schemaVersion: 1,
+                consentEvidenceId: null,
+                envelope: { value: null },
+              },
+            ],
+            remove: [],
+          }}
+          schemata={[envelopeSchema({ type: 'integer', minimum: 0, maximum: 10 })]}
+          complex={false}
+          copy={enAdmin.custom_fields}
+        >
+          <label>
+            Count
+            <input name="answer_0" defaultValue="1" />
+          </label>
+        </CustomFieldNativeForm>,
+      ),
+    );
+    const answer = screen.getByRole<HTMLInputElement>('textbox', { name: 'Count' });
+    fireEvent.input(answer, { target: { value: '17' } });
+    expect(fireEvent.submit(answer.form!)).toBe(false);
+    expect(screen.getByRole('alert')).toHaveTextContent(enAdmin.custom_fields.answer_integer);
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
+    expect(leaving()).toBe(true);
+    fireEvent.input(answer, { target: { value: '7' } });
+    expect(fireEvent.submit(answer.form!)).toBe(true);
+    expect(screen.getByText(en.session.unsaved)).toBeVisible();
+    expect(leaving()).toBe(false);
+    expect(leaving()).toBe(true);
   });
   it('ignores proof, readonly and disabled controls', () => {
     render(page());
@@ -231,6 +398,7 @@ afterEach(() => {
 const view = (value = initial()) =>
   render(
     <SessionControls
+      initialDeadline="Server deadline"
       initial={value}
       labels={en.session}
       locale="en"
@@ -247,9 +415,16 @@ const view = (value = initial()) =>
 describe('session warning, truthful extension and safe expiry', () => {
   it('keeps an exact nested member destination through failed extension and explicit sign-in recovery', async () => {
     vi.mocked(extendBffSession).mockRejectedValue(new Error('private-provider-canary'));
-    const returnTo = '/studio/members/019a154b-0000-7000-8000-000000000011' as const;
+    const returnTo = '/studio/members/019a154b-0000-7000-8000-000000000011';
+    if (!isNativeReturnPath(returnTo)) throw new Error('Invalid test screen');
     render(
-      <SessionControls initial={initial()} labels={en.session} locale="en" returnTo={returnTo}>
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={initial()}
+        labels={en.session}
+        locale="en"
+        returnTo={returnTo}
+      >
         <p>Member page</p>
       </SessionControls>,
     );
@@ -264,6 +439,31 @@ describe('session warning, truthful extension and safe expiry', () => {
     expect(document.body.textContent).not.toContain('private-provider-canary');
     expect(extendBffSession).toHaveBeenCalledExactlyOnceWith('A'.repeat(43));
   });
+  it('schedules only the warning and expiry and catches up when a suspended tab returns', () => {
+    vi.useFakeTimers();
+    const value = initial();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const page = view(value);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 30_000);
+    const count = timers.mock.calls.length;
+    act(() => vi.advanceTimersByTime(29_999));
+    expect(timers.mock.calls).toHaveLength(count);
+    expect(screen.queryByText(en.session.warning)).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 120_000);
+    expect(screen.getByText(en.session.warning)).toBeInTheDocument();
+    vi.setSystemTime(value.expiresAt + 1);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByRole('alert')).toHaveTextContent(en.session.expired);
+    vi.setSystemTime(value.expiresAt - 1);
+    fireEvent(window, new Event('pageshow'));
+    expect(screen.queryByText('Admitted account view')).toBeNull();
+    page.unmount();
+    const scheduled = timers.mock.calls.length;
+    fireEvent(window, new Event('focus'));
+    expect(timers.mock.calls).toHaveLength(scheduled);
+  });
+
   it('warns without stealing focus, then hides protected content at expiry without a polling touch', () => {
     vi.useFakeTimers();
     view();
@@ -388,7 +588,13 @@ describe('session warning, truthful extension and safe expiry', () => {
     fireEvent.click(screen.getByRole('button', { name: en.session.extend }));
     const fresh = { ...first, expiresAt: first.expiresAt + 120_000 };
     rerender(
-      <SessionControls initial={fresh} labels={en.session} locale="en" returnTo="/studio">
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={fresh}
+        labels={en.session}
+        locale="en"
+        returnTo="/studio"
+      >
         <p>Fresh account view</p>
       </SessionControls>,
     );
@@ -463,7 +669,13 @@ describe('session warning, truthful extension and safe expiry', () => {
     vi.useFakeTimers();
     vi.setSystemTime(2_000_000_000_000);
     const element = (
-      <SessionControls initial={initial()} labels={en.session} locale="en" returnTo="/studio">
+      <SessionControls
+        initialDeadline="Server deadline"
+        initial={initial()}
+        labels={en.session}
+        locale="en"
+        returnTo="/studio"
+      >
         <p>Admitted account view</p>
       </SessionControls>
     );
@@ -478,6 +690,7 @@ describe('session warning, truthful extension and safe expiry', () => {
         root = hydrateRoot(container, element, { onRecoverableError: recoverable });
       });
       expect(recoverable).not.toHaveBeenCalled();
+      expect(container.querySelector('time')?.textContent).toBe('Server deadline');
       expect(container.textContent).toContain(en.session.expired);
       expect(container.textContent).not.toContain('Admitted account view');
     } finally {
@@ -506,6 +719,7 @@ describe('session warning, truthful extension and safe expiry', () => {
   it('renders a truthful non-JavaScript fallback without an inert extension button', () => {
     const html = renderToStaticMarkup(
       <SessionControls
+        initialDeadline="Server deadline"
         initial={initial()}
         labels={en.session}
         locale="en"

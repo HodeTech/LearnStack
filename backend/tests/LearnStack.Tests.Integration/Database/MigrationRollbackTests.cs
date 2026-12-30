@@ -50,9 +50,9 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
 
         // Applied state first, so a rollback that reversed nothing because nothing
         // was there cannot pass.
-        (await CountAsync(connection, TablesQuery)).Should().Be(56L,
-            "nine tenancy tables, twenty-three platform tables, four customization tables, "
-            + "two audit tables, four Education tables, eight Identity tables including creation capacity, and six history tables");
+        // The reversible heads are frozen before the later retained-evidence tables.
+        const int reversibleDataTables = 9 + 23 + 4 + 2 + 4 + 8; // Tenancy, Platform, Customization, Audit, Education, Identity
+        (await CountAsync(connection, TablesQuery)).Should().Be(reversibleDataTables + MigrationChains.HistoryTables.Length);
         (await CountAsync(connection, "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname='tenant_custom_field_defs'"))
             .Should().Be(0, "the historical Customization prefix predates retained definitions");
         (await CountAsync(connection, "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname='membership_field_consents'"))
@@ -77,7 +77,7 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
 
         // The history tables survive: `database update 0` empties them, it does not
         // drop them. Everything the six chains created is gone.
-        (await CountAsync(connection, TablesQuery)).Should().Be(6L);
+        (await CountAsync(connection, TablesQuery)).Should().Be(MigrationChains.HistoryTables.Length);
         (await CountAsync(connection, FunctionQuery)).Should().Be(0L);
 
         // The audit triggers went with their table; the FUNCTIONS did not, and a
@@ -95,8 +95,8 @@ public sealed class MigrationRollbackTests : IClassFixture<MigrationRollbackFixt
 
         // Reinstall the complete current chains, including forward-only retained-evidence heads.
         await MigrationChains.ApplyAllAsync(_fixture.Postgres.MigrationConnectionString);
-        (await CountAsync(connection, TablesQuery)).Should().Be(71L,
-            "the current chains add the four data-request tables and the closure finalization receipt");
+        (await CountAsync(connection, TablesQuery)).Should().Be(
+            SchemaTableClasses.Data.Length + MigrationChains.HistoryTables.Length);
         (await CountAsync(connection, "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND relname IN ('tenant_custom_field_defs','membership_field_consents')"))
             .Should().Be(2, "both current custom-field tables were restored");
         await SchemaTableClasses.AssertCompleteAsync(connection);
@@ -176,20 +176,28 @@ public sealed class MigrationRollbackFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await Postgres.InitializeAsync();
+        try
+        {
+            await Postgres.InitializeAsync();
 
-        // Explicit historical prefixes are the reversal subjects. Applying latest
-        // here would ask retained-evidence migrations to erase their authority.
-        await using (var tenancy = CreateTenancy())
-            await tenancy.GetService<IMigrator>().MigrateAsync(TenancyReversibleHead);
-        await using (var platform = CreatePlatform())
-            await platform.GetService<IMigrator>().MigrateAsync(PlatformReversibleHead);
-        await using (var audit = CreateAudit()) await audit.Database.MigrateAsync();
-        await using (var identity = CreateIdentity())
-            await identity.GetService<IMigrator>().MigrateAsync(IdentityReversibleHead);
-        await using (var customization = CreateCustomization())
-            await customization.GetService<IMigrator>().MigrateAsync(CustomizationReversibleHead);
-        await using (var education = CreateEducation()) await education.Database.MigrateAsync();
+            // Explicit historical prefixes are the reversal subjects. Applying latest
+            // here would ask retained-evidence migrations to erase their authority.
+            await using (var tenancy = CreateTenancy())
+                await tenancy.GetService<IMigrator>().MigrateAsync(TenancyReversibleHead);
+            await using (var platform = CreatePlatform())
+                await platform.GetService<IMigrator>().MigrateAsync(PlatformReversibleHead);
+            await using (var audit = CreateAudit()) await audit.Database.MigrateAsync();
+            await using (var identity = CreateIdentity())
+                await identity.GetService<IMigrator>().MigrateAsync(IdentityReversibleHead);
+            await using (var customization = CreateCustomization())
+                await customization.GetService<IMigrator>().MigrateAsync(CustomizationReversibleHead);
+            await using (var education = CreateEducation()) await education.Database.MigrateAsync();
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync() => await Postgres.DisposeAsync();

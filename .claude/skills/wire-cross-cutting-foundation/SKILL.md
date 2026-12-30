@@ -78,40 +78,18 @@ You should be able to recite, before you write a line of code:
 - The Serilog + OTLP wiring rule (no `AddOpenTelemetry().WithLogging()` alongside).
 - The composition-root branching for `IErrorTrackingProvider`.
 
-### Step 2: Add the foundation NuGet packages
+### Step 2: Check the foundation NuGet packages
 
-Add these to `Directory.Packages.props`:
+Use [Directory.Packages.props](../../../backend/Directory.Packages.props)
+for the Serilog, OpenTelemetry, resilience and Sentry versions. Keep the
+`Sentry` package in `LearnStack.Infrastructure.ErrorTracking`.
+`Modules_Do_Not_Reference_Sentry_SDK_Directly` checks module dependencies.
 
-```xml
-<PackageVersion Include="Serilog.AspNetCore" Version="..." />
-<PackageVersion Include="Serilog.Sinks.OpenTelemetry" Version="..." />
-<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="..." />
-<PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="..." />
-<PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="..." />
-<PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="..." />
-<PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="..." />
-<PackageVersion Include="Microsoft.Extensions.Resilience" Version="..." />
-<PackageVersion Include="Sentry.AspNetCore" Version="..." />        <!-- referenced only from Infrastructure.ErrorTracking -->
-```
+### Step 3: Wire Serilog as the primary logger
 
-Architecture test `Modules_Do_Not_Reference_Sentry_SDK_Directly` enforces
-the `Sentry.AspNetCore` reference being restricted to
-`LearnStack.Infrastructure.ErrorTracking`.
-
-### Step 3: Wire Serilog (logger primary)
-
-```csharp
-builder.Host.UseSerilog((ctx, services, cfg) => cfg
-    .ReadFrom.Configuration(ctx.Configuration)
-    .Enrich.With(services.GetRequiredService<CorrelationContextEnricher>())
-    .Enrich.With<RedactSensitiveFieldsEnricher>()       // strips tokens, passwords, PII
-    .WriteTo.Console(new RenderedCompactJsonFormatter())
-    .WriteTo.OpenTelemetry(o =>
-    {
-        o.Endpoint = ctx.Configuration["Telemetry:OtlpEndpoint"];
-        o.Protocol = OtlpProtocol.Grpc;
-    }));
-```
+Use `WireSerilog` in the [API foundation](../../../backend/src/LearnStack.Api/Composition/CrossCuttingFoundationExtensions.cs).
+Resolve the correlation and redaction enrichers from DI. Preserve compact
+console output and the mode and endpoint checks on the OTLP sink.
 
 **Do not** also register `AddOpenTelemetry().WithLogging()` —
 [ADR-0032 § Sub-decision 8](../../../docs/decisions/0032-exception-handling-logging-and-observability.md)
@@ -127,70 +105,41 @@ Register the singleton accessor *before* the OTel pipeline so
 `TenantContextSpanProcessor` can resolve it:
 
 ```csharp
-services.AddSingleton<ITenantContextAccessor, TenantContextAccessor>();
+builder.Services.AddLearnStackObservabilityServices();
 ```
 
-`TenantContextAccessor` carries an `AsyncLocal<ITenantContext?>` field. The
-following sites populate it at scope start: `TenantResolverMiddleware`
-(HTTP), `HubCorrelationMiddleware` (`/api/internal/*`), `JobExecutor` from its
-validated durable row (background jobs), and the integration-event delivery
-owner. Modules never write to the accessor. The job authority is defined by
-[ADR-0047](../../../docs/decisions/0047-transactional-background-job-runtime.md).
+[ObservabilityRegistration](../../../backend/src/LearnStack.Infrastructure.Observability/ObservabilityRegistration.cs)
+owns the singleton accessor. Its `AsyncLocal` context is set and restored by
+`TenantResolverMiddleware` for HTTP, `JobExecutor` for validated durable jobs
+and `InProcessEventBus` and `DeliveryExecutor` for integration events.
+`PlatformOperatorActExecutor` owns the operator act scope. Modules never write it.
+`HubCorrelationMiddleware` for `/api/internal/*` is a
+[Phase 02c](../../../docs/roadmap/phase-02c-hub-foundation.md) target.
 
-### Step 5: Wire OpenTelemetry tracing + metrics
+### Step 5: Wire OpenTelemetry tracing and metrics
+
+Follow `WireOpenTelemetry` in the [API foundation](../../../backend/src/LearnStack.Api/Composition/CrossCuttingFoundationExtensions.cs).
+Use the configured resource identity.
 
 ```csharp
-services
-    .AddOpenTelemetry()
-    .ConfigureResource(r => r.AddService(
-        serviceName: "learnstack-api",
-        serviceVersion: GitSha.Current))
-    .WithTracing(t => t
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddEntityFrameworkCoreInstrumentation()
-        .AddSource("LearnStack.*")                    // every module's manual ActivitySource
-        .AddProcessor<TenantContextSpanProcessor>()   // singleton; reads ITenantContextAccessor
-        .AddOtlpExporter(o =>
-        {
-            o.Endpoint = new Uri(builder.Configuration["Telemetry:OtlpEndpoint"]!);
-            o.Protocol = OtlpExportProtocol.Grpc;
-        }))
-    .WithMetrics(m => m
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddMeter("learnstack.*")
-        .AddOtlpExporter(o =>
-        {
-            o.Endpoint = new Uri(builder.Configuration["Telemetry:OtlpEndpoint"]!);
-            o.Protocol = OtlpExportProtocol.Grpc;
-        }));
+var serviceName = builder.Configuration["Telemetry:Service:Name"] ?? "learnstack-api";
+var serviceVersion = builder.Configuration["Telemetry:Service:Version"] ?? "0.0.0-dev";
 ```
 
-For `DeploymentMode.SelfHostedAirGapped`, swap `AddOtlpExporter` for the
-file exporter pointing at `/var/learnstack/otel/`.
+Keep the `learnstack.*` source and meter filters, tenant and Identity span
+processors, metric views and exemplar restrictions. Export over OTLP only
+with a configured endpoint and a mode permitting network export.
+`SelfHostedAirGapped` retains traces and metrics in process. Phase 11 owns the
+file exporter.
 
 ### Step 6: Register `IErrorTrackingProvider`
 
-In `LearnStack.Infrastructure.ErrorTracking` add the three implementations
-and the composition-root extension:
+Reuse [AddLearnStackErrorTracking](../../../backend/src/LearnStack.Infrastructure.ErrorTracking/ErrorTrackingRegistration.cs)
+with the same secret provider and mode selected at the composition root.
 
 ```csharp
-public static IServiceCollection AddErrorTracking(
-    this IServiceCollection services, DeploymentMode mode, IConfiguration config)
-{
-    services.AddSingleton<IErrorTrackingProvider>(sp => mode switch
-    {
-        DeploymentMode.Development           => new NoOpErrorTracker(),
-        DeploymentMode.SaaS                  => CreateSentry(sp, config),
-        DeploymentMode.Dedicated             => CreateSentry(sp, config),
-        DeploymentMode.SelfHostedOnline      => CreateSentryOrNoOp(sp, config),
-        DeploymentMode.SelfHostedAirGapped   => new LocalFileErrorTracker(
-            config["ErrorTracking:LocalFile:Directory"]!),
-        _ => throw new System.Diagnostics.UnreachableException($"DeploymentMode {mode}")
-    });
-    return services;
-}
+builder.Services.AddLearnStackErrorTracking(
+    secretProvider, builder.Configuration, deploymentMode, builder.Environment.EnvironmentName);
 ```
 
 Modules never reference `Sentry.SentrySdk`. The architecture test
@@ -345,11 +294,14 @@ one `AddModuleDbContext<T>()` line in `Composition/PersistenceCompositionExtensi
 - Architecture tests pass:
   - `IExceptionHandler_Registered_AtStartup`
   - `MediatR_Pipeline_Order_Matches_Canonical_Sequence`
-  - `ValidationBehavior_DoesNotThrow_ValidationException`
   - `OTel_Pipeline_Includes_TenantContextSpanProcessor`
   - `Logging_Goes_Through_Microsoft_Extensions_Logging`
   - `Modules_Do_Not_Reference_Sentry_SDK_Directly`
-  - `TenantContextSpanProcessor_DoesNotThrow_When_Context_Missing`
+- Check `ValidationBehavior_DoesNotThrow_ValidationException` in the unit suite's
+  `ValidationBehaviorTests` and its HTTP companion
+  `CrossCuttingFoundationHttpTests` in the integration suite.
+- Check `TenantContextSpanProcessor_DoesNotThrow_When_Context_Missing` in
+  the unit suite's `TenantContextSpanProcessorTests`.
 - Manual smoke: hit a known-bad endpoint, confirm Problem Details body
   carries the correct `code`, `correlationId`, and HTTP status; confirm the
   OTel span shows `SetStatus(Error)`; confirm Sentry receives the event in

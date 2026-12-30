@@ -517,3 +517,13 @@ status reads add no column grants. The exact inspection, update and
 reporting limits in ADR-0111 replace broader descriptions in this record.
 The operator receives the act's totals, the ordinary reader receives
 group counts, and the administrator can observe only the local fan-out.
+
+### Amendment 4 — Closure refusal grant in § 8 (2026-12-29)
+
+[ADR-0111](0111-closure-job-eligibility-and-erasure-receipts.md)
+§ Existing job and storage contracts governs the grant inventory in § 8.
+The platform UPDATE includes `data_subject_requests.last_refusal` for
+closure refusal, as granted by `AccountClosureStorageDdl` and constrained
+by the [storage contract](../standards/05-database.md#account-closure-storage).
+The earlier list predates the grant. This disclosure changes neither the
+Decision nor any privilege.

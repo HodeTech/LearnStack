@@ -257,6 +257,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -538,6 +545,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -853,6 +867,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -1182,6 +1203,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -1442,6 +1470,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -1778,6 +1813,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -1818,12 +1860,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
+            "description": "Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -2053,6 +2093,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -2375,6 +2422,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -2648,6 +2702,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -2984,6 +3045,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -3323,6 +3391,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -3606,6 +3681,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -3910,6 +3992,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -6422,7 +6511,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -6431,6 +6520,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -6689,7 +6785,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -6698,6 +6794,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -6978,7 +7081,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -6987,6 +7090,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -7307,7 +7417,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -7316,6 +7426,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -7636,7 +7753,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -7645,6 +7762,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -7965,7 +8089,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -7974,6 +8098,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -8306,7 +8437,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -8315,6 +8446,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -8647,7 +8785,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -8656,6 +8794,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -8924,7 +9069,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -8933,6 +9078,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -9222,7 +9374,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -9231,6 +9383,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -9499,7 +9658,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -9508,6 +9667,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -9824,7 +9990,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -9833,6 +9999,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -10148,7 +10321,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -10157,6 +10330,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -10472,7 +10652,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -10481,6 +10661,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -10522,12 +10709,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design \u00A7 Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
+            "description": "Canonical positive ASCII decimal, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design \u00A7 Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -10748,7 +10933,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -10757,6 +10942,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -11023,7 +11215,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11032,6 +11224,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -11362,7 +11561,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11371,6 +11570,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -11701,7 +11907,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11710,6 +11916,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -11976,7 +12189,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -11985,6 +12198,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -12272,7 +12492,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -12281,6 +12501,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -12547,7 +12774,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -12556,6 +12783,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -12871,7 +13105,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -12880,6 +13114,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -13195,7 +13436,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -13204,6 +13445,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -13245,12 +13493,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design \u00A7 Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
+            "description": "Canonical positive ASCII decimal, default 20; a page holds at most 100 items and a larger value is clamped to 100 (API Design \u00A7 Pagination), unlike the retained entry, whose page size is 1 through 20. Signs, leading zeros and repeats refuse. Paging is forward only: follow pageInfo.nextCursor; there is no previous page.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -13471,7 +13717,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -13480,6 +13726,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -13746,7 +13999,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -13755,6 +14008,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -14085,7 +14345,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -14094,6 +14354,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -14424,7 +14691,7 @@
             }
           },
           "503": {
-            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds (the runtime sends Retry-After: 30 although this contract does not declare the header).",
+            "description": "dependency_unavailable or audit_unavailable; nothing is disclosed or confirmed without its committed MUST audit row. A write that waits for the tenant\u0027s identity fence behind another person\u0027s running erasure gives up after two seconds with dependency_unavailable: back off at least 30 seconds.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -14433,6 +14700,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -14694,6 +14968,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -14969,6 +15250,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -15267,6 +15555,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -15563,6 +15858,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -15861,6 +16163,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -16157,6 +16466,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -16455,6 +16771,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -16751,6 +17074,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -17049,6 +17379,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -17345,6 +17682,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -17643,6 +17987,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -17935,6 +18286,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -18243,6 +18601,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -18537,6 +18902,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -18599,12 +18971,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
+            "description": "Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -18834,6 +19204,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -19156,6 +19533,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -19429,6 +19813,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -19768,6 +20159,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -20106,6 +20504,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -20357,6 +20762,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -20627,6 +21039,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -20955,6 +21374,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -21212,6 +21638,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -21530,6 +21963,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -21570,12 +22010,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Positive page size, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
+            "description": "Positive decimal page size without leading zeros, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -22088,6 +22526,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -22352,6 +22797,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -22691,6 +23143,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -23028,6 +23487,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -23367,6 +23833,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -23631,6 +24104,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -23672,12 +24152,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
+            "description": "Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -23907,6 +24385,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -24168,6 +24653,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -24494,6 +24986,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -24534,12 +25033,10 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Canonical positive ASCII decimal Int32, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
+            "description": "Canonical positive ASCII decimal, default 20, accepted values above 100 clamp to 100. Signs, leading zeros and repeats refuse.",
             "schema": {
-              "maximum": 2147483647,
               "minimum": 1,
               "type": "integer",
-              "format": "int32",
               "default": 20
             }
           }
@@ -24769,6 +25266,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -25021,6 +25525,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -25286,6 +25797,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -25537,6 +26055,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -25811,6 +26336,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -26150,6 +26682,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -26488,6 +27027,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -26761,6 +27307,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -27077,6 +27630,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -27346,6 +27906,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -27674,6 +28241,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -27945,6 +28519,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -28275,6 +28856,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -28604,6 +29192,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -28932,6 +29527,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -29382,6 +29984,13 @@
                   ],
                   "type": "string"
                 }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -29625,6 +30234,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },
@@ -29932,6 +30548,13 @@
                     "no-store"
                   ],
                   "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Suggested dependency retry delay in seconds; not a recovery guarantee.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
                 }
               }
             },

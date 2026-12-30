@@ -2,6 +2,8 @@ using FluentAssertions;
 using LearnStack.Infrastructure.Resilience;
 using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Resilience;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Polly.Timeout;
 using Xunit;
 
@@ -17,6 +19,43 @@ public sealed class ProviderResilienceTests
 {
     private interface ITestPort
     {
+    }
+
+    [Theory]
+    [InlineData("Retry:MaxRetryAttempts", "-1")]
+    [InlineData("Retry:DelaySeconds", "NaN")]
+    [InlineData("Retry:DelaySeconds", "1e12")]
+    [InlineData("Timeout:TotalSeconds", "0")]
+    [InlineData("Timeout:TotalSeconds", "5e-324")]
+    [InlineData("Timeout:TotalSeconds", "1e12")]
+    [InlineData("CircuitBreaker:SamplingDurationSeconds", "0.499")]
+    [InlineData("CircuitBreaker:SamplingDurationSeconds", "1e12")]
+    [InlineData("CircuitBreaker:BreakDurationSeconds", "5e-324")]
+    [InlineData("CircuitBreaker:BreakDurationSeconds", "86401")]
+    [InlineData("CircuitBreaker:FailureRatio", "1.1")]
+    [InlineData("CircuitBreaker:MinimumThroughput", "1")]
+    [InlineData("Bulkhead:MaxConcurrency", "0")]
+    [InlineData("Bulkhead:QueueLength", "-1")]
+    public void AddProviderResilience_InvalidPolicy_RefusesAtRegistration(string setting, string value)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Resilience:test:" + setting] = value }).Build();
+        var register = () => new ServiceCollection().AddProviderResilience<ITestPort>(config, "test");
+        register.Should().Throw<ArgumentException>().WithParameterName("options");
+    }
+
+    [Theory]
+    [InlineData(0, 0.01, 0.5)]
+    [InlineData(86400, 86400, 86400)]
+    public void Pipeline_accepts_the_inclusive_duration_bounds(double delay, double timeout, double breaker)
+    {
+        var policy = new ResilienceOptions
+        {
+            Retry = new RetryOptions { DelaySeconds = delay },
+            Timeout = new TimeoutOptions { TotalSeconds = timeout },
+            CircuitBreaker = new CircuitBreakerOptions { SamplingDurationSeconds = breaker, BreakDurationSeconds = breaker },
+        };
+        new ProviderResilience<ITestPort>("test", policy).Pipeline.Should().NotBeNull();
     }
 
     [Fact]

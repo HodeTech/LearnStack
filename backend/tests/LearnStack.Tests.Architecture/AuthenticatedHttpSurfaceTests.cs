@@ -151,7 +151,7 @@ public sealed partial class AuthenticatedHttpSurfaceTests
             typeof(LearnStack.Api.Identity.MembershipDetailResponse), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.membership.read", typeof(LearnStack.Modules.Identity.Domain.Membership))),
         new("LearnStack.Api.Identity.MembershipsController", "ReadErasureTarget", "GET", "identity/memberships", "{id}/erasure-target",
             "ReadRevokedMembershipForErasure", typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.ReadRevokedMembershipForErasureQuery), "LearnStackOperation:identity.membership.read_erasure_target",
-            typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.RevokedMembershipErasureTarget), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.membership.read_erasure_target", typeof(LearnStack.Modules.Identity.Domain.Membership))),
+            typeof(LearnStack.Api.Identity.RevokedMembershipErasureTarget), 200, null, new(OperationClass.Must, OperationType.ReadSensitive, "identity.membership.read_erasure_target", typeof(LearnStack.Modules.Identity.Domain.Membership))),
         new("LearnStack.Api.Identity.MembershipsController", "SetProfile", "PUT", "identity/memberships", "{id}/profile",
             "SetMembershipProfile", typeof(LearnStack.Modules.Identity.Application.Contracts.Memberships.SetMembershipProfileCommand), "LearnStackOperation:identity.membership_profile.write",
             typeof(LearnStack.Api.Identity.AdministrationVersionReceipt), 200, 1, new(OperationClass.Must, OperationType.Update, "identity.membership_profile.write", typeof(LearnStack.Modules.Identity.Domain.Membership))),
@@ -211,7 +211,7 @@ public sealed partial class AuthenticatedHttpSurfaceTests
             typeof(LearnStack.Api.Identity.AdministrationVersionReceipt), 200, 10, new(OperationClass.Must, OperationType.Update, "tenancy.organization.select_default", typeof(LearnStack.Modules.Tenancy.Domain.Tenant))),
         new("LearnStack.Api.Identity.NativeSessionAdmissionController", "Admit", "POST", "identity/session-scope/admissions", null,
             "AdmitNativeSessionScope", typeof(LearnStack.Modules.Identity.Application.Contracts.Entry.AdmitNativeSessionScopeCommand), "LearnStackOperation:identity.membership.admit_session_scope",
-            typeof(LearnStack.Modules.Identity.Application.Contracts.Entry.NativeSessionScopeAdmission), 200, null, new(OperationClass.Must, OperationType.SecurityEvent, "identity.membership.admit_session_scope", typeof(LearnStack.Modules.Identity.Domain.Membership))),
+            typeof(LearnStack.Api.Identity.NativeSessionScopeAdmission), 200, null, new(OperationClass.Must, OperationType.SecurityEvent, "identity.membership.admit_session_scope", typeof(LearnStack.Modules.Identity.Domain.Membership))),
         new("LearnStack.Api.Tenancy.ConsentSubjectController", "Scopes", "GET", "tenancy/membership-field-consents", "own/scopes",
             "ListOwnFieldConsentScopes", typeof(ListOwnFieldConsentScopesQuery), "LearnStackOperation:tenancy.membership_field_consent.scopes",
             typeof(LearnStack.Api.Tenancy.ConsentScopePageResponse), 200, null, new()),
@@ -848,65 +848,68 @@ public sealed partial class AuthenticatedHttpSurfaceTests
         sites.Select(site => MappingName(site.Owner, site.Target)).Except(InfrastructureMappings, StringComparer.Ordinal)
             .Select(mapping => "Unapproved endpoint mapping: " + mapping);
 
+    private readonly record struct DispatchEdge(TypeDefinition Helper, bool Expand, TypeDefinition? GeneratedUnder);
+
     private static IEnumerable<string> NestedDispatchOffenders(TypeDefinition[] roots, Dictionary<string, TypeDefinition> map)
     {
+        // Only outgoing edges and local capability are root-independent. A new
+        // invocation (including after mutation or restoration) rebuilds both.
         var rootKeys = roots.Select(Key).ToHashSet(StringComparer.Ordinal);
-        var visited = new HashSet<(string Root, string Type)>();
-        var referencesByType = new Dictionary<string, TypeReference[]>(StringComparer.Ordinal);
-        var implementationsByType = new Dictionary<string, TypeDefinition[]>(StringComparer.Ordinal);
-        var capabilities = new Dictionary<string, bool>(StringComparer.Ordinal);
-        var acquisitions = new Dictionary<(string Owner, string Dependency), bool>();
-        var expanded = new HashSet<(string Root, string Type)>();
-        // A metadata-only visit must not suppress later explicit acquisition of
-        // the same abstract collaborator. Keep both states, in first-seen order.
-        var scheduled = roots.Select(root => (Key(root), Key(root), true)).ToHashSet();
-        var queue = new Queue<(TypeDefinition Root, TypeDefinition Type, bool ExpandImplementations, string Path)>(
+        var graph = new Dictionary<TypeDefinition, (bool Forbidden, DispatchEdge[] Edges)>();
+        ILookup<string, TypeDefinition>? implementations = null;
+        var visited = new HashSet<(TypeDefinition Root, TypeDefinition Type)>();
+        var scheduled = roots.Select(root => (root, root, true)).ToHashSet();
+        var queue = new Queue<(TypeDefinition Root, TypeDefinition Type, bool Expand, string Path)>(
             roots.Select(root => (root, root, true, root.FullName)));
         while (queue.TryDequeue(out var current))
         {
-            var (root, type, expandImplementations, path) = current;
-            var typeKey = Key(type);
-            if (typeKey != Key(root) && rootKeys.Contains(typeKey))
+            var (root, type, expand, path) = current;
+            if (type != root && rootKeys.Contains(Key(type)))
             {
                 yield return "Nested HTTP dispatch/helper handler: " + path;
                 continue;
             }
-            if (expandImplementations && (type.IsInterface || type.IsAbstract) && expanded.Add((Key(root), typeKey)))
-            {
-                if (!implementationsByType.TryGetValue(typeKey, out var implementations))
-                    implementationsByType[typeKey] = implementations = map.Values.Where(candidate => !candidate.IsInterface
-                        && PublicSurfaceTests.Implements(candidate, typeKey, map, [])).ToArray();
-                foreach (var implementation in implementations)
-                    if (scheduled.Add((Key(root), Key(implementation), true)))
+            // Scheduling distinguishes metadata from acquisition. An acquired
+            // abstract helper expands exactly once, even after a metadata visit.
+            if (expand && (type.IsInterface || type.IsAbstract))
+                foreach (var implementation in (implementations ??= PublicSurfaceTests.Implementations(map))[Key(type)])
+                    if (scheduled.Add((root, implementation, true)))
                         queue.Enqueue((root, implementation, true, path + " -> " + implementation.FullName));
+            if (!visited.Add((root, type))) continue;
+            if (!graph.TryGetValue(type, out var node))
+            {
+                var references = HandlerReferences(type, map);
+                var forbidden = references.Any(reference => reference.FullName is "MediatR.ISender" or "MediatR.IMediator" or "MediatR.Mediator" or "MediatR.IPublisher")
+                    || HasHandlerCapability(type, map)
+                    || (!rootKeys.Contains(Key(type)) && type.Interfaces.Any(contract => contract.InterfaceType.GetElementType().FullName == "MediatR.IRequestHandler`2"));
+                graph[type] = node = (forbidden, DispatchEdges(type, references, map).ToArray());
             }
-            if (!visited.Add((Key(root), typeKey))) continue;
-            if (!referencesByType.TryGetValue(typeKey, out var references))
-                referencesByType[typeKey] = references = HandlerReferences(type, map);
-            if (!capabilities.TryGetValue(typeKey, out var capability))
-                capabilities[typeKey] = capability = HasHandlerCapability(type, map);
-            if (references.Any(reference => reference.FullName is "MediatR.ISender" or "MediatR.IMediator" or "MediatR.Mediator" or "MediatR.IPublisher")
-                || capability
-                || (!rootKeys.Contains(typeKey) && type.Interfaces.Any(contract => contract.InterfaceType.GetElementType().FullName == "MediatR.IRequestHandler`2")))
-                yield return "Nested HTTP dispatch/helper handler: " + path;
-            foreach (var reference in references)
-                if (map.TryGetValue(Key(reference), out var helper)
-                    && !(helper.IsNested && visited.Contains((Key(root), Key(helper.DeclaringType)))
-                        && helper.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute"))
-                    && !(type.IsValueType && reference.GetElementType().FullName == "LearnStack.SharedKernel.Identifiers.IStronglyTypedId`1"
-                        && type.Interfaces.Any(contract => Key(contract.InterfaceType) == Key(reference))))
-                {
-                    // Inherited members and a base's own calls/captures do not
-                    // acquire every sibling handler. An explicit collaborator
-                    // of that same abstract type still expands implementations.
-                    var ownOrInherited = typeKey == Key(reference) || type.BaseType is { } parent && Key(parent) == Key(reference)
-                        || type.Interfaces.Any(contract => Key(contract.InterfaceType) == Key(reference));
-                    var expand = !ownOrInherited || !(helper.IsInterface || helper.IsAbstract);
-                    if (!expand && !acquisitions.TryGetValue((typeKey, Key(reference)), out expand))
-                        acquisitions[(typeKey, Key(reference))] = expand = AcquiresHandlerCollaborator(type, Key(reference));
-                    if (scheduled.Add((Key(root), Key(helper), expand)))
-                        queue.Enqueue((root, helper, expand, path + " -> " + helper.FullName));
-                }
+            if (node.Forbidden) yield return "Nested HTTP dispatch/helper handler: " + path;
+            foreach (var edge in node.Edges)
+            {
+                if (edge.GeneratedUnder is { } parent && visited.Contains((root, parent))) continue;
+                if (scheduled.Add((root, edge.Helper, edge.Expand)))
+                    queue.Enqueue((root, edge.Helper, edge.Expand, path + " -> " + edge.Helper.FullName));
+            }
+        }
+    }
+
+    private static IEnumerable<DispatchEdge> DispatchEdges(TypeDefinition type, TypeReference[] references,
+        Dictionary<string, TypeDefinition> map)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reference in references)
+        {
+            var key = Key(reference);
+            if (!map.TryGetValue(key, out var helper) || !seen.Add(key)) continue;
+            var implemented = type.Interfaces.Any(contract => Key(contract.InterfaceType) == key);
+            if (type.IsValueType && reference.GetElementType().FullName == "LearnStack.SharedKernel.Identifiers.IStronglyTypedId`1"
+                && implemented) continue;
+            // A declaration alone does not acquire all sibling implementations.
+            var inherited = Key(type) == key || type.BaseType is { } parent && Key(parent) == key || implemented;
+            var expand = !inherited || !(helper.IsInterface || helper.IsAbstract) || AcquiresHandlerCollaborator(type, key);
+            var generated = helper.IsNested && helper.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute");
+            yield return new(helper, expand, generated ? helper.DeclaringType : null);
         }
     }
 
@@ -981,6 +984,20 @@ public sealed partial class AuthenticatedHttpSurfaceTests
                 }
                 finally { inherited.Fields.Remove(ownSender); }
             }
+
+        var cycle = Type("Cycle");
+        var ancestor = Type("Ancestor", abstractType: true);
+        var contract = Type("Contract", abstractType: true);
+        contract.IsInterface = true;
+        contract.BaseType = null;
+        cycle.BaseType = ancestor;
+        ancestor.BaseType = cycle;
+        ancestor.Interfaces.Add(new InterfaceImplementation(contract));
+        cycle.Interfaces.Add(new InterfaceImplementation(contract));
+        var index = PublicSurfaceTests.Implementations(map);
+        foreach (var key in map.Keys)
+            index[key].Should().Equal(map.Values.Where(candidate => !candidate.IsInterface
+                && PublicSurfaceTests.Implements(candidate, key, map, [])), "the reverse closure preserves order and duplicates no witnesses");
 
         var firstRoot = Type("FirstRoot");
         var secondRoot = Type("SecondRoot");

@@ -1,3 +1,4 @@
+export function validAccountRemovalSecret(value: unknown): boolean;
 export function publicApiEnvironment(
   values: Record<string, string>,
   configuration: { apiOrigin: string; secret: string },

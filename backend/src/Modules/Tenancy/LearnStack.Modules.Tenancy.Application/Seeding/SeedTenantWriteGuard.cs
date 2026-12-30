@@ -67,7 +67,8 @@ public sealed class SeedTenantWriteGuard(ISeedTenantContinuationSource declarati
                 return TenantWriteFailures.Code<None>("lockey_concurrency_conflict");
             }
             if (RequireCurrent(admission, request) is { IsFailure: true } before) return before;
-            if (!await prerequisites.VerifyAsync(request, admission.Plan, cancellationToken)) return Refused<None>();
+            if (request is not IFixedSeedPrerequisiteRequest writer
+                || !await prerequisites.VerifyAsync(writer, admission.Plan, cancellationToken)) return Refused<None>();
             return RequireCurrent(admission, request);
         }
         catch (IdentityMutationLockException)

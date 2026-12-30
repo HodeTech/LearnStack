@@ -95,7 +95,7 @@ export function InvitationDirectory({
         <p>{admin('invitations.create_hint')}</p>
         {snapshot.capabilities?.canManageMemberships && view.roles.length > 0 ? (
           <form action="/api/studio/invitation-create" method="post">
-            <FormIdentityFields snapshot={snapshot} index={0} />
+            <FormIdentityFields snapshot={snapshot} form="createInvitation" />
             <div className="auth-field">
               <label htmlFor="invitation-email">
                 {admin('invitations.recipient')} ({admin('invitations.required')})
@@ -205,7 +205,7 @@ export function InvitationDetails({
               <form action="/api/studio/invitation-reissue" method="post">
                 <MutationFields
                   snapshot={snapshot}
-                  index={0}
+                  form="reissueInvitation"
                   version={value.version}
                   target={target}
                 />
@@ -224,7 +224,7 @@ export function InvitationDetails({
               <form action="/api/studio/invitation-revoke" method="post">
                 <MutationFields
                   snapshot={snapshot}
-                  index={1}
+                  form="revokeInvitation"
                   version={value.version}
                   target={target}
                 />
@@ -258,7 +258,7 @@ export function InvitationPolicy({
       </p>
       {policy.canEdit && snapshot.scopeKind === 'tenant' ? (
         <form action="/api/studio/invitation-policy" method="post">
-          <FormIdentityFields snapshot={snapshot} index={0} />
+          <FormIdentityFields snapshot={snapshot} form="invitationPolicy" />
           <input type="hidden" name="presence" value={policy.present ? 'present' : 'absent'} />
           {policy.present && policy.version !== null && (
             <input type="hidden" name="version" value={policy.version} />

@@ -36,7 +36,7 @@
 > **Packet 5 — Live media ✅**
 > LiveKit OSS v1.8.0 + Coturn 4.6 in dev compose with the dev key/secret pair
 > the eventual `ILiveClassProvider` adapter (Phase 08c) will sign tokens with.
-> Configs at `infra/livekit/livekit.yaml` and `infra/coturn/turnserver.conf`.
+> [Current media configuration](../../infra/compose/README.md#live-media-phase-01-packet-5).
 >
 > **Packet 6 — Eventing + secrets + gateway ✅**
 > Kafka 7.8 in KRaft mode (no ZooKeeper) + kafka-ui, Vault 1.18 in `-dev` mode,
@@ -179,7 +179,11 @@
 
 ## Goal
 
-Create a development environment that is repeatable, maintainable, and ready to grow. This phase establishes the project structure, local infrastructure, CI, and engineering workflow. It does not focus on product features.
+Create a repeatable development environment for contributors. A new checkout
+should start the local infrastructure and serve an API health check and the
+web scaffold using the documented workflow. Establish CI and architecture
+tests before adding domain features. The Status block above records which
+parts of the original plan shipped.
 
 ## Scope
 
@@ -351,7 +355,9 @@ Two compose files:
 - Backend and frontend deployments can be independent.
 - EF Core migrations are part of the workflow from day one.
 - Testcontainers used for integration test PostgreSQL.
-- LiveKit OSS in compose is the same server used in production (self-hosted by default per [ADR 0005](../decisions/0005-live-classroom-media-stack.md)).
+- Compose includes LiveKit OSS for local development.
+  [Phase 08c](phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+  owns production target selection.
 - Keycloak in compose is the same identity provider used in production.
 
 ## Risks

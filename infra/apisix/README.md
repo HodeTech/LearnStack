@@ -15,6 +15,14 @@ hot-reloaded on file change. No etcd, no Admin API, no dashboard.
 | HTTPS gateway | `https://localhost:9443` | TLS-terminated routes (no cert in dev) |
 | Prometheus metrics | `http://localhost:9091` | Per-route + plugin metrics scraped by Prometheus (Phase 11) |
 
+### TLS termination
+
+Phase 11 must configure and test `Strict-Transport-Security` at the HTTPS
+terminating edge before enabling a production gateway. Verify success and
+error responses. The API sets HSTS on direct production HTTPS requests.
+It does not trust forwarded scheme headers on internal HTTP hops. Keep HSTS
+off the certificate-free local HTTP routes.
+
 ### Why no Admin API and no dashboard?
 
 APISIX 3.2+ moved file-driven standalone behind `deployment.role:
@@ -53,6 +61,10 @@ Hub internal traffic uses the separate backend mTLS listener under the
 The catch-all sends requests to the backend's JWT owner. Phase 11
 qualifies route-level OIDC against the `learnstack` Keycloak realm before
 activation. The scaffold contains no route-level OIDC configuration.
+
+The three routes share an explicit CORS allowlist for the local HTTPS web
+listener and the public and management demo origins. Credentialed CORS is
+disabled. Browser preflight is separate from backend authentication.
 
 ## Upstream addressing — `host.docker.internal:5080`
 

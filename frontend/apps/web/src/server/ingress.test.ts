@@ -15,6 +15,7 @@ import {
   admitIncomingRequest,
   canonicalAddress,
   INGRESS_HEADER,
+  MAX_REQUEST_HEADERS,
   loadLocalEnvironment,
   mintProvenance,
   normalizeHost,
@@ -43,6 +44,22 @@ const context = {
 } as const;
 
 describe('captured ingress provenance', () => {
+  it.each([MAX_REQUEST_HEADERS, MAX_REQUEST_HEADERS + 1])(
+    'admits only complete header sets (%i fields)',
+    (count) => {
+      const socket = new Socket();
+      Object.defineProperty(socket, 'remoteAddress', { value: context.peer });
+      const request = new IncomingMessage(socket);
+      request.method = context.method;
+      request.url = context.target;
+      request.headers = { host: context.host };
+      request.rawHeaders = ['Host', context.host];
+      while (request.rawHeaders.length < count * 2) request.rawHeaders.push('X-Test', '1');
+      expect(admitIncomingRequest(request, secret)).toBe(count === MAX_REQUEST_HEADERS);
+      if (count > MAX_REQUEST_HEADERS) expect(request.headers[INGRESS_HEADER]).toBeUndefined();
+    },
+  );
+
   it.each(['tenant.example', 'tenant.example:443', 'tenant.example:3001', 'tenant.example.:3000'])(
     'refuses unbound BFF authority %s while preserving anonymous public normalization',
     (host) => {
@@ -166,6 +183,16 @@ describe('captured ingress provenance', () => {
     ['tenant.example\\evil', null],
   ])('validates Host syntax without resolving tenancy: %s', (input, output) => {
     expect(normalizeHost(input ?? '')).toBe(output);
+  });
+
+  it('bounds a fully qualified hostname independently from its port (ADR-0036)', () => {
+    const name = ['a'.repeat(63), 'a'.repeat(63), 'a'.repeat(63), 'a'.repeat(61)].join('.');
+    expect(name).toHaveLength(253);
+    expect(normalizeHost(name)).toBe(name);
+    expect(normalizeHost(name + '.')).toBe(name);
+    expect(normalizeHost(name + 'a')).toBeNull();
+    expect(normalizeHost(name + '.:65535')).toBe(name + ':65535');
+    expect(normalizeHost(name + 'a.:65535')).toBeNull();
   });
 
   it.each([

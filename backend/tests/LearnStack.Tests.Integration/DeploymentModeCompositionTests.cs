@@ -132,6 +132,21 @@ public sealed class DeploymentModeCompositionTests
     /// ports. <c>UseSetting</c> writes into the host configuration the builder
     /// itself reads.
     /// </remarks>
+    [Theory]
+    [InlineData(null, "Staging")]
+    [InlineData("preview", "preview")]
+    public void Error_reporting_follows_the_host_unless_explicitly_configured(string? configured, string expected)
+    {
+        using var factory = For(nameof(DeploymentMode.Development)).WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Staging");
+            if (configured is not null) builder.UseSetting("ErrorTracking:Sentry:Environment", configured);
+        });
+        var settings = factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<
+            LearnStack.Infrastructure.ErrorTracking.ErrorTrackingOptions>>();
+        settings.Value.Sentry.Environment.Should().Be(expected);
+    }
+
     private static WebApplicationFactory<Program> For(string mode) =>
         new ConstructionOnlyApiFactory().WithWebHostBuilder(builder =>
         {

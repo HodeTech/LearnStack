@@ -2,28 +2,12 @@
 
 LearnStack starts as a modular monolith. Modules must be independently understandable, depend only on explicit contracts, and be extractable into separate services later without rewiring callers.
 
-> **2026-05-18 updates.** Three changes consolidated below:
->
-> 1. **`LearnStack.Modules.Audit`** added as a first-class platform module per
->    [ADR-0016](../decisions/0016-audit-log-subsystem.md). It owns the `AuditEntry`
->    aggregate, repository, retention job, admin API. The audit infrastructure
->    (interceptor + state capture + MediatR behavior + `audit_log` table) lives in
->    `LearnStack.Infrastructure.Audit` and is shared across modules. See
->    [31-audit-subsystem.md](31-audit-subsystem.md).
-> 2. **`Organization` aggregate** lives inside the **Tenancy** module per
->    [ADR-0017 Amendment 2 (2026-08-10)](../decisions/0017-tenant-organization-hierarchy.md).
->    Tenant-owned entities
->    that are org-scoped carry `OrganizationId`; the column is nullable
->    (tenant-wide rows leave it null).
-> 3. **LearnStack Hub** ([ADR-0019](../decisions/0019-learnstack-hub.md)) is **NOT a
->    LearnStack module** — it lives in the separate `learnstack-hub` repository.
->    Communication is HTTPS-only via mTLS-protected internal API. Hub is shown in
->    architecture diagrams as **external system**, not a module. Architecture test
->    `LearnStack_Modules_DoNotReference_Hub` enforces this.
->
-> The pre-2026-05-18 module map below adds two boxes: `Audit` under platform-kernel
-> tier, and an external "LearnStack Hub" cluster sitting outside the platform kernel
-> communicating to it via `/api/internal/*`.
+The [Audit module](../modules/audit/README.md) owns the central audit
+trail. [Audit subsystem](31-audit-subsystem.md) describes the current write
+path and the planned surfaces. Tenancy owns `Organization` under
+[ADR-0017](../decisions/0017-tenant-organization-hierarchy.md). The
+[LearnStack Hub](24-learnstack-hub.md) is a separate system reached
+through named adapters.
 
 ## Module Map
 
@@ -55,8 +39,7 @@ flowchart TB
   subgraph education["Education Layer"]
     catalog[Education Catalog]
     learning[Learning Content]
-    enrollment[Enrollment]
-    progress[Progress]
+    enrollment[Enrollment and progress]
     assessment[Assessment]
   end
 
@@ -67,10 +50,12 @@ flowchart TB
   end
 
   subgraph commerce["Commerce & Ops"]
-    analytics[Analytics]
-    reporting[Reporting]
+    billing[Billing]
+    analytics[Analytics and reporting]
     integrations[Integrations]
   end
+
+  adapters["Composition root<br/>IEntitlementProvider, IUsageReporter, IHubTenantSync"]
 
   subgraph external["External: LearnStack Hub (separate codebase)"]
     hubapi["Hub API<br/>tenant lifecycle,<br/>plans, entitlements,<br/>billing, custom domains,<br/>compliance caps"]
@@ -97,8 +82,7 @@ flowchart TB
   learning --> customization
   enrollment --> catalog
   enrollment --> identity
-  progress --> learning
-  progress --> enrollment
+  enrollment --> learning
   assessment --> tenancy
   assessment --> identity
   assessment --> customization
@@ -110,24 +94,26 @@ flowchart TB
   notifications --> customization
 
   analytics --> tenancy
-  reporting --> analytics
+  billing -. OrderPaidV1 .-> enrollment
   integrations --> tenancy
 
   enrollment -. integration event .-> notifications
   classroom -. integration event .-> analytics
   scheduling -. integration event .-> notifications
   cms -. read model .-> catalog
-  audit -. integration event consumer .-> identity
-  audit -. integration event consumer .-> enrollment
-  audit -. integration event consumer .-> classroom
+  identity -. provider observation integration event .-> audit
+  tenancy -. tenant created integration event .-> customization
 
-  hubapi -. "mTLS + signed JWT + HMAC<br/>POST /api/internal/*" .-> tenancy
-  identity -. "mTLS + JWT + HMAC<br/>POST /api/v1/internal/license/verify" .-> hubapi
+  hubapi -. internal HTTPS .-> adapters
+  adapters --> tenancy
+  adapters -. "IEntitlementProvider<br/>POST /api/v1/internal/license/verify" .-> hubapi
 ```
 
-The dashed arrows are **integration events** (through `IEventBus`; in-process today,
-Dapr pub/sub → Kafka after the Phase 11 trigger per ADR-0038), **read-model
-projections**, or **Hub HTTPS contracts** — not direct calls or shared tables.
+Enrollment tracks progress and consumes paid-order events from Billing.
+Analytics owns the reporting projections. The composition root selects
+the [Hub adapters](24-learnstack-hub.md#3-communication-contracts), including
+`IEntitlementProvider` for licence verification. Dashed arrows show events,
+read models or external HTTPS contracts.
 
 ## Backend Modules
 
@@ -213,22 +199,22 @@ custom lesson-item types resolve through Tenant Customization
 `TenantCompletionRule`.
 
 ### Enrollment
-Owns enrollments, entitlements (per-learner access grants — distinct from Hub-side
-plan-level `Entitlement`), cohorts. Consumes integration events from Billing and Hub
-(via the entitlement projection) to grant access.
-
-### Progress
-Owns lesson / module / course progress for an enrollment. Subscribes to learning events.
+Owns enrollments, [course access grants](../glossary.md#enrollment--access),
+cohorts and lesson, module and course progress.
+[Phase 07](../roadmap/phase-07-enrollment-learner-portal.md) keeps these in one
+module. A paid storefront order can supply evidence for a `CourseAccess` grant.
+Hub plan entitlements apply to tenants.
 
 ### Assessment
 Owns assessments, question banks, questions, attempts, answers, and result publication.
 Scoring rules resolve through Tenant Customization (`TenantScoringRule`).
 
 ### Scheduling
-Owns instructor availability, live sessions, bookings, attendance, session materials.
+Owns instructor availability, live sessions, bookings and session materials.
 
 ### Live Classroom
-Owns the runtime concepts (rooms, tokens, recordings, classroom events) and wraps `ILiveClassProvider`.
+Owns rooms, tokens, attendance, recordings and classroom events. Wraps the
+planned `ILiveClassProvider` port.
 
 ### Notifications
 Owns notification dispatch orchestration, delivery channels, and user preferences.
@@ -260,7 +246,7 @@ Owns external provider credentials, webhooks, API keys, LTI/xAPI readiness, inte
 | Publish an integration event by enqueueing it in the **outbox** through `IOutbox`, implemented by [P02b-1](../roadmap/phase-02b-delivery-log.md#p02b-1-step-2--immediate-outbox-production-2026-10-12). | Holding `IEventBus`: direct publication bypasses the transactional producer outbox (`Modules_Do_Not_Inject_IEventBus_Directly`). |
 | Provide an **adapter implementation** at the composition root. | Domain-specific names (`CEFR`, `Asana`, `Kyu`, …) anywhere in a core module — those belong to tenant customization data, not code. |
 | Ask **`IFeatureFlags`** for an entitlement and **`IHostToTenantResolver`** for a host — the two ports over the Hub-mirrored projections. | Reading `platform_entitlement_cache` or `platform_host_to_tenant` directly: the entitlement provider and the host resolver are their only readers — not `IFeatureFlags`, and not the Tenancy module that maps both tables (`Modules_Do_Not_Read_Entitlement_Cache_Directly`). Direct HTTPS calls to Hub from anywhere except the `IEntitlementProvider` / `IUsageReporter` / `IHubTenantSync` adapter implementations; resolving a host by calling the Hub at all — `IHostToTenantResolver` reads `platform_host_to_tenant` and nothing else ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)). |
-| Reference the `LearnStack.Modules.Audit` module via integration events (Audit subscribes to events from other modules). | Writing to `audit_log` directly from outside the Audit infrastructure pipeline. |
+| Use the shared pipeline for MUST mutation rows in the business transaction. Audit separately consumes [Identity provider observations](../modules/audit/README.md) through the outbox. | Writing to `audit_log` directly from outside the Audit infrastructure pipeline. |
 
 Architecture tests enforce these rules — each is a named rule in
 [the architecture-test catalogue](../standards/21-architecture-tests-catalogue.md), which
@@ -279,14 +265,17 @@ See [Cross-Module Contracts](10-cross-module-contracts.md) for concrete examples
 
 ## Suggested Backend Project Layout
 
+This layout includes planned modules. Check the [module specifications](../modules/)
+for current ownership and delivery.
+
 ```
 backend/
   src/
-    LearnStack.Api/                       # ASP.NET host (single deployment unit)
-    LearnStack.Application/               # composition root, MediatR pipeline
-    LearnStack.Domain/                    # shared kernel domain pieces
-    LearnStack.Infrastructure/            # EF, Valkey, SeaweedFS, OpenTelemetry, Dapr wiring
-    LearnStack.Infrastructure.Audit/      # audit interceptor + state capture + MediatR behavior
+    LearnStack.Api/                       # ASP.NET host and composition root
+    LearnStack.Application/               # MediatR pipeline including AuditLogBehavior
+    LearnStack.Domain/                    # assembly marker
+    LearnStack.Infrastructure/            # persistence and adapter implementations
+    LearnStack.Infrastructure.Audit/      # audit capture, classification and store
     LearnStack.SharedKernel/              # ids, audit fields, errors, paging, IEventBus,
                                           # ICacheService, ISecretProvider, IEntitlementProvider
 
@@ -313,7 +302,7 @@ backend/
         LearnStack.Modules.Audit.Application/
         LearnStack.Modules.Audit.Application.Contracts/
         LearnStack.Modules.Audit.Domain/                     # AuditEntry, AuditConfig
-        LearnStack.Modules.Audit.Infrastructure/             # IAuditStore, retention job
+        LearnStack.Modules.Audit.Infrastructure/             # AuditDbContext, migrations, data requests
       Content/
       Media/
       Education/        # catalog + learning content

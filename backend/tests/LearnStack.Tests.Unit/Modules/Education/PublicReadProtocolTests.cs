@@ -6,7 +6,12 @@ using LearnStack.Modules.Education.Application.Abstractions;
 using LearnStack.Modules.Education.Application.Contracts.PublicReads;
 using LearnStack.Modules.Education.Application.PublicReads;
 using LearnStack.Modules.Education.Domain;
+using LearnStack.Modules.Customization.Application.Contracts.Definitions;
+using LearnStack.Modules.Tenancy.Application.Contracts.PublicReads;
 using LearnStack.SharedKernel.Identifiers;
+using LearnStack.SharedKernel.Results;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using LearnStack.SharedKernel.Tenancy;
 using Xunit;
 
@@ -31,10 +36,19 @@ public sealed class PublicReadProtocolTests
         parsed.Should().Be(Anchor);
         var outlineScope = PublicCursorCodec.Scope(Tenant, Organization, Digest, "en", true);
         var outline = new OutlineContinuation(Course, int.MaxValue, Lesson);
-        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, out var child).Should().BeTrue();
+        PublicCursorCodec.TryOutline(PublicCursorCodec.EncodeOutline(outlineScope, outline), outlineScope, Course, out var child).Should().BeTrue();
         child.Should().Be(outline);
+        var other = CourseId.From(Guid.CreateVersion7());
+        // P02d-4 v1. The seven-component digest and the separately verified parent are wire commitments.
+        var frozen = Encode("""
+            {"v":1,"scope":"7aaee60b0224b201ef391e4ceed1d5b8ffa89a46c0eb911a294f58b860ece75e","parent":"01930000-0000-7000-8000-000000000e11","sort":2147483647,"id":"01930000-0000-7000-8000-000000000e21"}
+            """);
+        PublicCursorCodec.EncodeOutline(outlineScope, outline).Should().Be(frozen);
+        PublicCursorCodec.TryOutline(frozen, outlineScope, Course, out var original).Should().BeTrue();
+        original.Should().Be(outline);
+        PublicCursorCodec.TryOutline(frozen, outlineScope, other, out _).Should().BeFalse();
         PublicCursorCodec.TryCatalog(raw, outlineScope, out _).Should().BeFalse();
-        PublicCursorCodec.TryOutline(raw, Scope, out _).Should().BeFalse();
+        PublicCursorCodec.TryOutline(raw, Scope, Course, out _).Should().BeFalse();
         // Valid seek positions are not credentials and need not name a stored row.
         var altered = Anchor with { Id = CourseId.From(Guid.NewGuid()), CreatedAt = Anchor.CreatedAt.AddDays(1) };
         PublicCursorCodec.TryCatalog(PublicCursorCodec.EncodeCatalog(Scope, altered), Scope, out var arbitrary).Should().BeTrue();
@@ -97,7 +111,7 @@ public sealed class PublicReadProtocolTests
         var scope = PublicCursorCodec.Scope(Tenant, null, Digest, "en", true);
         var payload = Decode(PublicCursorCodec.EncodeOutline(scope, new OutlineContinuation(Course, 0, Lesson)));
         payload["sort"] = JsonNode.Parse(sort);
-        PublicCursorCodec.TryOutline(Encode(payload.ToJsonString()), scope, out _).Should().BeFalse();
+        PublicCursorCodec.TryOutline(Encode(payload.ToJsonString()), scope, Course, out _).Should().BeFalse();
     }
 
     [Fact]
@@ -125,8 +139,9 @@ public sealed class PublicReadProtocolTests
         {
             var payload = Decode(raw);
             var json = payload.ToJsonString();
+            var boundScope = payload["scope"]!.GetValue<string>();
             var invalidUtf8 = Encoding.UTF8.GetBytes(json);
-            invalidUtf8[json.IndexOf(Scope, StringComparison.Ordinal)] = 0xff;
+            invalidUtf8[json.IndexOf(boundScope, StringComparison.Ordinal)] = 0xff;
             var invalidName = Encoding.UTF8.GetBytes(json);
             invalidName[json.IndexOf("\"v\"", StringComparison.Ordinal) + 1] = 0xff;
             var invalid = new List<string> { Convert.ToBase64String(invalidUtf8).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
@@ -136,11 +151,11 @@ public sealed class PublicReadProtocolTests
                 invalid.Add(Encode(json.Replace($"\"{member.Key}\":{JsonSerializer.Serialize(member.Value!.GetValue<string>())}",
                     $"\"{member.Key}\":\"\\uD800\"", StringComparison.Ordinal)));
             foreach (var token in invalid)
-                if (isOutline) PublicCursorCodec.TryOutline(token, null, out _).Should().BeFalse();
+                if (isOutline) PublicCursorCodec.TryOutline(token, null, Course, out _).Should().BeFalse();
                 else PublicCursorCodec.TryCatalog(token, null, out _).Should().BeFalse();
-            var escapedFirst = "\\u" + ((int)Scope[0]).ToString("x4", System.Globalization.CultureInfo.InvariantCulture);
-            var validEscaping = Encode(json.Replace(Scope, escapedFirst + Scope[1..], StringComparison.Ordinal));
-            if (isOutline) PublicCursorCodec.TryOutline(validEscaping, Scope, out _).Should().BeTrue();
+            var escapedFirst = "\\u" + ((int)boundScope[0]).ToString("x4", System.Globalization.CultureInfo.InvariantCulture);
+            var validEscaping = Encode(json.Replace(boundScope, escapedFirst + boundScope[1..], StringComparison.Ordinal));
+            if (isOutline) PublicCursorCodec.TryOutline(validEscaping, Scope, Course, out _).Should().BeTrue();
             else PublicCursorCodec.TryCatalog(validEscaping, Scope, out _).Should().BeTrue();
         }
     }
@@ -179,6 +194,43 @@ public sealed class PublicReadProtocolTests
         var detail = new GetPublicCourseQueryValidator(context);
         foreach (var invalid in new[] { "UPPER", "-bad", "bad--slug", Course.Value.ToString("D"), Course.Value.ToString("N"), new string('a', 161) })
             detail.Validate(new GetPublicCourseQuery(invalid, input)).Errors.Should().Contain(error => error.PropertyName == "Slug");
+    }
+
+    [Fact]
+    public async Task Head_checks_the_bound_cursor_and_visibility_without_loading_catalog_rows_outlines_or_content()
+    {
+        var context = TenantContextFactory.Create(new TenantResolutionAttempt { HostTenantId = Tenant }).Value!;
+        var configuration = Substitute.For<IPublicTenantConfigurationReader>();
+        configuration.ReadAsync(default).Returns(Result.Ok(new PublicTenantConfiguration("Tenant", ["en"], "en")));
+        var store = Substitute.For<IPublicEducationReadStore>();
+        var projections = Substitute.For<ICustomizationDefinitionProjectionReader>();
+        var display = new PublicEducationDisplay(projections, NullLogger<PublicEducationDisplay>.Instance);
+        var input = new PublicReadInput("en", null, null, Digest, [], HeadOnly: true);
+        var catalog = new GetPublicCoursesQueryHandler(configuration, store, context, display);
+        (await catalog.Handle(new(input), default)).Value!.Items.Should().BeEmpty();
+        store.ReceivedCalls().Should().BeEmpty();
+
+        var outline = PublicCursorCodec.EncodeOutline(PublicCursorCodec.Scope(Tenant, null, Digest, "en", true),
+            new OutlineContinuation(Course, 1, Lesson));
+        var validator = new GetPublicCourseQueryValidator(context);
+        var query = new GetPublicCourseQuery("course", input with { Cursor = outline });
+        validator.Validate(query).IsValid.Should().BeTrue();
+        validator.Validate(query with { Input = input with { Cursor = PublicCursorCodec.EncodeCatalog(Scope, Anchor) } })
+            .Errors.Should().Contain(error => error.PropertyName == "lessonCursor");
+        var row = new PublicCourseReadRow(Course, Anchor.CreatedAt, "course", "Course", null, CourseContentAccess.Public, null, null, null);
+        store.ReadCourseAsync("course", "en", default).Returns(row);
+        var course = new GetPublicCourseQueryHandler(configuration, store, context, display);
+        (await course.Handle(query, default)).Value!.Lessons.Should().BeNull();
+        store.ReadCourseAsync("course", "en", default).Returns(row with { Id = CourseId.From(Guid.CreateVersion7()) });
+        (await course.Handle(query, default)).Error!.Code.Should().Be("validation_failed");
+        store.ReceivedCalls().Should().OnlyContain(call => call.GetMethodInfo().Name == nameof(IPublicEducationReadStore.ReadCourseAsync));
+
+        store.ReadLessonAsync("course", "lesson", "en", false, default).Returns(
+            new PublicLessonReadRow(Course, "course", "Course", Lesson, "lesson", "Lesson", "content", 1, ""));
+        var lesson = new GetPublicLessonQueryHandler(configuration, store, display);
+        (await lesson.Handle(new("course", "lesson", input), default)).IsSuccess.Should().BeTrue();
+        await store.Received(1).ReadLessonAsync("course", "lesson", "en", false, default);
+        projections.ReceivedCalls().Should().BeEmpty();
     }
 
     private static JsonObject Decode(string raw) => JsonNode.Parse(Convert.FromBase64String(raw.Replace('-', '+').Replace('_', '/') + new string('=', (4 - raw.Length % 4) % 4)))!.AsObject();

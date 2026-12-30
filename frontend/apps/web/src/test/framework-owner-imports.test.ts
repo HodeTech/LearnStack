@@ -16,6 +16,7 @@ const owner = 'frontend/apps/web/scripts/public-server.mjs';
 const child = 'frontend/apps/web/scripts/public-runtime-child.mjs';
 const build = 'frontend/apps/web/scripts/framework-build.mjs';
 const guard = 'frontend/scripts/framework-installation.mjs';
+const patchHash = 'frontend/scripts/next-response-patch/patch-hash.mjs';
 const generic = 'frontend/scripts/framework-process-family.mjs';
 const family = 'frontend/scripts/framework-runtime-family.mjs';
 const controller = 'frontend/scripts/framework-runtime-child-control.mjs';
@@ -27,7 +28,8 @@ const edges = new Map<string, readonly string[]>([
   [owner, [guard, generic, family, build]],
   [child, [controller, guard]],
   [build, [guard]],
-  [guard, [generic]],
+  [guard, [generic, patchHash]],
+  [patchHash, []],
   [generic, []],
   [family, [generic]],
   [controller, []],
@@ -453,6 +455,7 @@ describe('ADR-0084 builtins owner and private child import boundary', () => {
   });
   it.each([
     ['transitive Next', generic, "\nimport 'next';"],
+    ['transitive helper dependency', patchHash, "\nimport '@learnstack/sdk';"],
     ['transitive SDK', family, "\nimport '@learnstack/sdk';"],
     ['transitive application', controller, "\nimport '../apps/web/src/server/ingress.js';"],
     ['computed dynamic', build, '\nawait import(selected);'],
@@ -470,9 +473,9 @@ describe('ADR-0084 builtins owner and private child import boundary', () => {
     sources.set(path, sources.get(path)! + addition);
     expect(() => assertBoundary(sources)).toThrow('Unmodeled owner import boundary');
   });
-  it('refuses a missing expected helper', () => {
+  it.each([controller, patchHash])('refuses a missing expected helper %s', (path) => {
     const sources = readSources();
-    sources.delete(controller);
+    sources.delete(path);
     expect(() => assertBoundary(sources)).toThrow('Unmodeled owner import boundary');
   });
   it('refuses an extra local helper even when its source is present', () => {

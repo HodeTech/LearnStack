@@ -125,6 +125,41 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
         else row.Terminal.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_fatal_handler_fault_stops_the_loop_without_a_retry()
+    {
+        await using var fixture = await Fixture.CreateAsync(schema);
+        var fact = Fact();
+        fixture.Controls.For(fact).Fault = "fatal";
+        fixture.Start(observeTerminalFault: true);
+        var execution = fixture.Worker.ExecuteTask!;
+        await fixture.InsertAsync(fact);
+        Func<Task> loop = () => execution.WaitAsync(Deadline);
+        await loop.Should().ThrowAsync<OutOfMemoryException>();
+        (await fixture.RowAsync(fact)).Error.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_late_fatal_handler_fault_stops_the_loop_after_the_execution_wait_has_expired()
+    {
+        await using var fixture = await Fixture.CreateAsync(schema);
+        var fact = Fact();
+        var plan = fixture.Controls.For(fact);
+        plan.HoldHandler = true;
+        plan.Fault = "late-fatal";
+        fixture.Start(observeTerminalFault: true);
+        var execution = fixture.Worker.ExecuteTask!;
+        await fixture.InsertAsync(fact);
+        await plan.Entered.Task.WaitAsync(Deadline);
+        await UntilAsync(async () => (await fixture.RowAsync(fact)).Error is not null);
+        execution.IsCompleted.Should().BeFalse();
+        plan.ReleaseHandler.TrySetResult();
+        Func<Task> loop = () => execution.WaitAsync(Deadline);
+        await loop.Should().ThrowAsync<OutOfMemoryException>();
+        plan.Executions.Should().Be(1);
+        (await fixture.BusinessAsync(plan.EffectId)).Should().Be(0);
+    }
+
     [Theory]
     [InlineData("handler")]
     [InlineData("foreign-cancel")]
@@ -646,8 +681,13 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
             Interlocked.Increment(ref plan.Executions);
             var cleanup = _services.GetRequiredService<Cleanup>();
             cleanup.Plan = plan;
+            if (plan.Fault == "fatal") ThrowSyntheticMemoryFailure();
             return plan.Fault == "null-task" ? null! : WorkAsync(fact, plan, cleanup, cancellationToken);
         }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+            Justification = "Exercise the terminal delivery path without exhausting process memory.")]
+        private static void ThrowSyntheticMemoryFailure() => throw new OutOfMemoryException();
+
         private async Task WorkAsync(ProofEvent fact, Plan plan, Cleanup cleanup, CancellationToken cancellationToken)
         {
             await Task.Yield();
@@ -668,6 +708,7 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
                 });
             plan.Entered.TrySetResult();
             if (plan.HoldHandler) await plan.ReleaseHandler.Task;
+            if (plan.Fault == "late-fatal") ThrowSyntheticMemoryFailure();
             if (plan.Fault == "owned-cancel") await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             if (plan.Fault == "handler") throw new InvalidOperationException(Canary);
             if (plan.Fault == "foreign-cancel") throw new OperationCanceledException(Canary, new CancellationToken(true));
@@ -725,9 +766,9 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
             return fixture;
         }
         public void Start(bool removeWorker = false, TimeProvider? time = null, DeliveryDispatchOptions? bounds = null,
-            string? appConnection = null, bool unclassifiedFirst = false)
+            string? appConnection = null, bool unclassifiedFirst = false, bool observeTerminalFault = false)
         {
-            _host = new WorkerFactory(this, removeWorker, time, bounds, appConnection, unclassifiedFirst);
+            _host = new WorkerFactory(this, removeWorker, time, bounds, appConnection, unclassifiedFirst, observeTerminalFault);
             _ = Services;
         }
         public async Task InsertAsync(ProofEvent fact, string subscription = First)
@@ -856,7 +897,7 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
             await _database.DisposeAsync();
         }
         public sealed class WorkerFactory(Fixture fixture, bool removeWorker, TimeProvider? time,
-            DeliveryDispatchOptions? bounds, string? appConnection, bool unclassifiedFirst) : WebApplicationFactory<Program>
+            DeliveryDispatchOptions? bounds, string? appConnection, bool unclassifiedFirst, bool observeTerminalFault) : WebApplicationFactory<Program>
         {
             protected override void ConfigureWebHost(IWebHostBuilder builder)
             {
@@ -867,6 +908,9 @@ public sealed class DeliveryProcessorTests(SchemaFixture schema)
                 builder.UseSetting("ConnectionStrings:OutboxDispatcher", fixture._database.OutboxConnectionString);
                 builder.ConfigureTestServices(services =>
                 {
+                    // In the synthetic fatal case observe the task directly before test-host disposal.
+                    if (observeTerminalFault) services.Configure<HostOptions>(options =>
+                        options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
                     // This fixture owns the real delivery worker and its storage, but no Identity authority.
                     foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)
                                  && (descriptor.ImplementationType ?? descriptor.ImplementationFactory?.Method.ReturnType) is { } implementation

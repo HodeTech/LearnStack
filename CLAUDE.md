@@ -37,18 +37,21 @@ The companion **LearnStack Hub** control plane lives in a separate repository (s
 [ADR-0019](docs/decisions/0019-learnstack-hub.md)). On developer
 workstations the Hub repo is the sibling directory `../LearnStack-Hub`;
 GitHub: https://github.com/HodeTech/LearnStack-Hub. The Hub repository
-**owns its own roadmap** at `../LearnStack-Hub/docs/roadmap/`; this
+**owns its own [roadmap](https://github.com/HodeTech/LearnStack-Hub/tree/main/docs/roadmap)**. This
 repository holds only LearnStack's side of the boundary, in
 [Phase 02c](docs/roadmap/phase-02c-hub-foundation.md).
 
 ## What state this is in
 
-**Phase 01, Phase 02a, Phase 02d and Phase 02b are complete; Phase 03 is in progress.**
+**Phases [00](docs/roadmap/phase-00-product-architecture.md), 01, 02a, 02d, 02b and 03 are complete.** The
+[execution order](docs/roadmap/README.md#execution-order-after-phase-03)
+prioritizes the [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md)
+scope and feasibility decisions. The pilot remains Proposed.
 [Phase 02d](docs/roadmap/phase-02d-walking-skeleton.md) owns the two-tenant walking
 skeleton. [Phase 02b](docs/roadmap/phase-02b-events-auth.md) owns the delivered
 events, background jobs, API authentication and session baseline.
-[Phase 03](docs/roadmap/phase-03-identity-admin.md) owns identity, membership and authorization work; its Status block records
-current packet state. Acceptance of a contract does not complete its implementation.
+[Phase 03](docs/roadmap/phase-03-identity-admin.md) supplies the identity,
+membership, authorization and account administration baseline.
 [Phase 06](docs/roadmap/phase-06-renderer-admin-studio.md) owns the full
 renderer/Studio expansion.
 
@@ -83,11 +86,13 @@ For any task, read in this order:
 5. [docs/standards/00-principles.md](docs/standards/00-principles.md) — the beliefs every other standard descends from.
 6. [docs/glossary.md](docs/glossary.md) — terminology; the single source of truth for project-specific terms.
 
-Then read the current phase and the completed baselines it stands on:
+Then read the relevant plan and the completed baselines it stands on:
 
-- [docs/roadmap/phase-03-identity-admin.md](docs/roadmap/phase-03-identity-admin.md) —
-  **the current phase**. Read its identity,
-  membership, authorization and first-writer decisions before planning code.
+- [Phase 09a](docs/roadmap/phase-09a-course-marketplace-pilot.md) — pilot scope and
+  decision register under [ADR-0049](docs/decisions/0049-institution-sites-and-course-marketplace.md).
+- [Phase 04](docs/roadmap/phase-04-cms-media-pages.md) — CMS and media entry conditions.
+- [Phase 03](docs/roadmap/phase-03-identity-admin.md) — identity and authorization.
+  Read G20 before changing assignable permissions or grant unions.
 - [docs/roadmap/phase-02b-events-auth.md](docs/roadmap/phase-02b-events-auth.md) —
   complete. Its Status block owns packet state; its decision register owns
   gate state and links each Accepted decision package in the delivery log, which is
@@ -122,10 +127,10 @@ let the entry point pick it.
 | Directory | Purpose | Mutability |
 |-----------|---------|------------|
 | `docs/architecture/` | Conceptual descriptions of what we are building. Numbered `NN-topic.md` linearly. | Editable as the system evolves. |
-| `docs/decisions/` | ADRs — one-time decisions with status, context, decision, consequences. Redirect / superseded ADRs live under `_redirects/`. | Accepted ADRs are immutable except for dated Amendments and the two bounded corrections in [Documentation Standards § Correcting and Amending ADRs](docs/standards/13-documentation.md) ([ADR-0041](docs/decisions/0041-correcting-false-statements-in-accepted-adrs.md)). |
+| `docs/decisions/` | ADRs — one-time decisions with status, context, decision, consequences. Superseded records stay in place. Only legacy draft pointers live under `_redirects/` ([ADR-0112](docs/decisions/0112-decision-record-lifecycle.md)). | Accepted ADRs are immutable except for dated Amendments and the two bounded corrections in [Documentation Standards § Correcting and Amending ADRs](docs/standards/13-documentation.md) ([ADR-0041](docs/decisions/0041-correcting-false-statements-in-accepted-adrs.md)). |
 | `docs/standards/` | Engineering rules (`NN-topic.md`, 00 – 21). Each anchored standard carries a `**Derives from:** ADR-NNNN` header. | Editable as the team learns; standard changes cite an ADR. |
-| `docs/roadmap/` | Phased plan (`phase-NN-topic.md`, 00 – 12 with 02a/02b/02c/**02d**, 08a/08b/08c, and 09/09b splits). Every phase doc carries the same six sections — Goal, Scope, Deliverables, Completion Criteria, Risks, Phase Exit Decision — with three declared exceptions listed in [the roadmap index](docs/roadmap/README.md): Phase 09b and Phase 12 are pointer documents into the Hub repository, and Phase 01 predates the convention. A phase with packets keeps its dated records — decision packages, step records, reviews, closeouts — in a sibling `phase-NN-delivery-log.md` ([ADR-0069](docs/decisions/0069-phase-documents-and-delivery-logs.md)); Phase 02a keeps its legacy single-file shape. | Phase doc editable per phase, its Status block holding packet state only. The delivery log is append-only: a shipped packet's records are not rewritten, and an Accepted decision package there is normative. |
-| `docs/modules/` | Per-module specifications (`<module>/README.md` + `permissions.md` + `audit.md`), one directory per module, created with the first spec — [Tenancy](docs/modules/tenancy/README.md), Phase 02a Packet 6, [Customization](docs/modules/customization/README.md), Packet 8, and [Audit](docs/modules/audit/README.md), Packet 9. The ten sections are fixed by [Documentation Standards](docs/standards/13-documentation.md). | Editable with the module. |
+| `docs/roadmap/` | Phased plan (`phase-NN-topic.md`, 00 – 12 with 02a/02b/02c/**02d**, 08a/08b/08c, and 09/09a/09b splits). Every phase doc carries the same six sections — Goal, Scope, Deliverables, Completion Criteria, Risks, Phase Exit Decision — with three declared exceptions listed in [the roadmap index](docs/roadmap/README.md): Phase 09b and Phase 12 are pointer documents into the Hub repository, and Phase 01 predates the convention. A phase with packets keeps its dated records — decision packages, step records, reviews, closeouts — in a sibling `phase-NN-delivery-log.md` ([ADR-0069](docs/decisions/0069-phase-documents-and-delivery-logs.md)); Phase 02a keeps its legacy single-file shape. | Phase doc editable per phase, its Status block holding packet state only. The delivery log is append-only: a shipped packet's records are not rewritten, and an Accepted decision package there is normative. |
+| [Module specifications](docs/modules/) | One directory per module, including its README, permissions and audit matrix. [Documentation Standards](docs/standards/13-documentation.md#per-module-specifications) defines the required sections. | Editable with the module. |
 | `docs/glossary.md` | Terminology source of truth. | Editable; new term goes here first, then used. |
 
 > `docs/analysis/` exists locally but is **gitignored** — it is a private scratchpad
@@ -138,12 +143,12 @@ let the entry point pick it.
 - **English** is the documentation language ([ADR-0007](docs/decisions/0007-documentation-language-and-conventions.md)). The Turkish-facing UI of any tenant is separate.
 - **Mermaid** for diagrams in fenced ` ```mermaid ` blocks. Diagrams must remain readable in text form (titles + bullet fallbacks) for renderers that don't support Mermaid.
 - **Single source of truth.** Each piece of knowledge lives in exactly one place. The glossary holds terms. ADRs hold decisions. Standards hold ongoing rules. Architecture docs hold conceptual descriptions. Roadmap holds phases. Do not duplicate.
-- **ADR numbers are sequential and never reused.** Superseded ADRs become redirect stubs under `decisions/_redirects/`. Adding a new ADR uses the next free number.
+- **ADR numbers are sequential and never reused.** Superseded ADRs retain their numbered paths. Adding a new ADR uses the next free number.
 - **Standards changes cite an ADR.** A new standard rule or a change to an existing one is paired with an ADR when the rule is non-trivial.
 - **Modular monolith with four cross-module mechanisms** ([ADR-0010](docs/decisions/0010-cross-module-communication.md)): application contract, intra-module domain event, integration event via outbox (dispatched through `IEventBus` — `InProcessEventBus` today, the Dapr/Kafka adapter on its trigger), read-model projection. No fifth.
 - **Tenant + organization isolation is defense-in-depth from day one** ([ADR-0003 Amendment 1](docs/decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0017](docs/decisions/0017-tenant-organization-hierarchy.md)): tenant + organization context + EF query filters + PostgreSQL RLS + architecture tests.
 - **One canonical RLS template, in one file.** The corrected policy shape — one `AND`-ed policy per table, `ENABLE` **and** `FORCE ROW LEVEL SECURITY`, an explicit `WITH CHECK`, and the four-role model (`learnstack_migration` owns, `learnstack_app` connects with `NOBYPASSRLS`, `learnstack_platform` and `learnstack_outbox_admin` hold audited bypasses) — is decided in [ADR-0003 Amendment 3](docs/decisions/0003-tenant-isolation-defense-in-depth.md) and written as SQL in exactly one document: [Database Standards](docs/standards/05-database.md). Every other document links there. The superseded template lived in four documents and was wrong in all four — two *permissive* policies, which PostgreSQL combines with `OR`, so every tenant-wide row was visible across tenants.
-- **Self-hosted infrastructure preferred** for Keycloak (auth, with two realms — `learnstack` + `learnstack-hub`), LiveKit OSS (live classroom), SeaweedFS (object storage), Meilisearch (search), Kafka (pub/sub backend), Vault (secrets). See ADRs 0004, 0005 and 0038 (which superseded 0014). **What** LearnStack uses is settled; **when** each arrives is [ADR-0035](docs/decisions/0035-demand-gated-infrastructure.md)'s trigger table.
+- **Self-hosted infrastructure preferred** for Keycloak (auth, with two realms — `learnstack` + `learnstack-hub`), SeaweedFS (object storage), Meilisearch (search), Kafka (pub/sub backend), Vault (secrets). The [Phase 08c classroom plan](docs/roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when) starts on LiveKit Cloud and defines the self-hosting trigger. See ADRs 0004, 0005 and 0038 (which superseded 0014). **What** LearnStack uses is settled; **when** each arrives is [ADR-0035](docs/decisions/0035-demand-gated-infrastructure.md)'s trigger table.
 - **The core platform stays domain-generic.** Domain-specific shapes (CEFR levels, English placement-test scoring, kyu/dan ranks, yoga asana catalogs, …) live as **tenant customization data** ([ADR-0018](docs/decisions/0018-tenant-driven-customization-model.md)), never as code in any module. There is no `Verticals/` folder. ADR-0011 is superseded. The boundary of that claim is in [Platform Vision § Genericity boundary](docs/architecture/01-platform-vision.md).
 - **Irreversible now, additive on demand — the one-way-door test** ([ADR-0035](docs/decisions/0035-demand-gated-infrastructure.md)): *if I add this six months from now, will I have to touch code that is already written?*
   - **Yes → ship it now.** Tenant + organization isolation, the corrected RLS policies, the `outbox_messages` table and its ownership, strongly-typed identifiers, the localization schema, MUST-class audit durability, module boundaries and their architecture tests. These touch every query, every migration, and every job payload.
@@ -166,9 +171,9 @@ let the entry point pick it.
 - **TODO comments** include a date and an owner: `// TODO(YYYY-MM-DD, @owner): refactor when X lands`.
 - **Don't redefine glossary terms in other docs**; link to them.
 
-## Conventions when editing code (future)
+## Conventions when editing code
 
-Once application code lands, the engineering standards under
+The engineering standards under
 `docs/standards/` are the authority for every PR. The most load-bearing
 rules:
 

@@ -100,7 +100,7 @@ named phase when a written trigger fires.
 | `audit_log` partitioning + retention | schema-internal | Single unpartitioned table | [Phase 11](../roadmap/phase-11-production-hardening.md) | Measured `audit_log` growth justifies partition maintenance |
 | Durable idempotency store | `IIdempotencyStore` | `PostgresIdempotencyStore`; memory is an explicit component-test adapter | [P03-3](../roadmap/phase-03-identity-admin.md) owns protected-route qualification; the table shipped in Phase 02a Packet 6 | First `[Idempotent]` endpoint, selected by Accepted [ADR-0079](../decisions/0079-bounded-identity-administration.md); multi-instance deployment remains the alternative trigger |
 | Meilisearch | `ITenantSearch` | PostgreSQL full-text search ([Phase 04](../roadmap/phase-04-cms-media-pages.md)) | [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md) | Search quality or scale exceeds PostgreSQL FTS |
-| LiveKit | `ILiveClassProvider` | none — scheduled, not gated; see the exception below | [Phase 08c](../roadmap/phase-08c-classroom.md) | Live classes become a product requirement |
+| LiveKit | `ILiveClassProvider` | none before the feature ships ([ADR-0035 exception](../decisions/0035-demand-gated-infrastructure.md#the-gated-set)) | [Phase 08c](../roadmap/phase-08c-classroom.md) | Live classes become a product requirement |
 | Managed video transcoding | `IVideoTranscoder` | ffmpeg-backed worker ([Phase 04](../roadmap/phase-04-cms-media-pages.md)) | [Phase 11](../roadmap/phase-11-production-hardening.md) | In-house transcode backlog or per-minute cost exceeds the managed alternative |
 
 Rules that follow from this:
@@ -119,7 +119,9 @@ Rules that follow from this:
   defaults with semantic Seeder handoff under [ADR-0046](../decisions/0046-durable-event-delivery-and-recovery.md#subscriber-acceptance-and-inbox-ownership).
   Phase 11's adapter must preserve that consumer contract.
 - **A demand-gated block is not "deferred".** It qualifies only with all four of: a
-  port, a working default implementation, an owning phase, and a written trigger. If a
+  port, a working default implementation, an owning phase, and a written trigger.
+  Apply only the [documented exceptions](../decisions/0035-demand-gated-infrastructure.md#the-gated-set)
+  for partitioning and the scheduled live classroom. If a
   trigger fires earlier than its phase, the item moves to the phase where it fired and
   ADR-0035's table is amended.
 - **Support claims follow the wiring.** `DeploymentMode` keeps all five values and the
@@ -535,20 +537,29 @@ rotation and leak response.
 
 ## APISIX Gateway
 
-- APISIX runs in **standalone mode** (YAML hot-reload, no etcd) per ADR-0015.
-- The gateway is the **only** ingress for tenant-facing traffic. Direct ingress to
-  `LearnStack.Api` pods is blocked at the network level.
-- Plugin chain order, per route:
-  1. `cors` (preflight separated from authenticated cross-origin)
-  2. Phase 11 `openid-connect` validation (the API verifies independently)
-  3. `limit-req` / `limit-count` (rate limit, per-tenant)
-  4. `proxy-rewrite` / `request-id` (correlation id injection)
-  5. `prometheus` (metrics export)
-- Hub-facing internal routes (`/api/internal/*`) use the separate backend mTLS
-  listener and independent checks under
-  [Security Standards](11-security.md#hub-contract-surface).
-- Gateway config lives in `infra/apisix/` as version-controlled YAML. Hot-reload via
-  `apisix reload` after a config change; no in-place edit of running configs.
+The [gateway trigger](#demand-gated-building-blocks) governs production activation.
+Until then ASP.NET middleware handles tenant requests. The
+[local gateway scaffold](../../infra/apisix/README.md) is optional.
+
+On activation under [ADR-0015](../decisions/0015-api-gateway-apisix.md),
+APISIX in standalone mode is the only tenant-facing ingress. Block direct
+ingress to API pods by network policy. Use versioned YAML in `infra/apisix/`
+without etcd or live edits. APISIX watches `apisix.yaml` for route changes.
+
+Follow [the gateway request order](../../infra/apisix/README.md).
+
+1. `real-ip` resolves the client address through the trusted hop before
+   per-client limits. Reject untrusted forwarding information.
+2. `cors` handles preflight and the environment's allowed origins.
+3. [Phase 11](../roadmap/phase-11-production-hardening.md) qualifies
+   `openid-connect` for protected requests. Preserve anonymous public reads
+   and preflight. The API also verifies tokens.
+4. `limit-req` and `limit-count` enforce [edge limits](11-security.md#rate-limiting).
+5. `request-id` assigns correlation before `proxy-rewrite` forwards the request.
+
+The `prometheus` plugin exports metrics.
+
+[Hub traffic](#hub-https-contract-surface) uses its own internal listener.
 
 ## Outbox and Inbox
 
@@ -674,17 +685,19 @@ are the Hub's public API, governed by the Hub repository.
 
 ### Rules
 
-- **Every** endpoint above carries the full auth chain: **mTLS** + **signed JWT (RS256,
-  `aud=learnstack-internal`, `exp ≤ 5 min`, replay-protected `jti`)** + **HMAC body
-  signature**. All three must validate — but they fail at **two different layers**, and
-  the distinction is not cosmetic. `/api/internal/*` is bound to its own mTLS listener
+- Both directions require **mTLS** with a LearnStack-internal CA-signed client
+  certificate, a signed **RS256 JWT** (`iss`, `aud=learnstack-internal`,
+  `exp ≤ 5 min`, replay-protected `jti` via a short-TTL inbox), and
+  **HMAC-SHA256** of the raw body in `X-Signature` with a per-deployment
+  shared secret. All three checks must pass on every endpoint.
+  `/api/internal/*` is bound to its own mTLS listener
   and is **never proxied by APISIX**
   ([30-api-gateway.md § Topology](../architecture/30-api-gateway.md)), so a missing,
   expired or untrusted client certificate is rejected **during the TLS handshake**:
   there is no HTTP request, therefore no status code and no response body. Only the JWT
   and HMAC checks can return `401`, and they do so with no detail leak. A document
   promising `401` for an mTLS failure is describing a listener that does not exist.
-  See [11-security.md § Hub Contract Surface](11-security.md).
+  Apply [Security’s rotation policy](11-security.md#secrets-and-configuration).
 - **TLS certificates and private keys never travel in the entitlement payload.** That
   payload is cached in `platform_entitlement_cache`, logged, audited and mirrored — every
   property you do not want a private key to have. Certificate material moves between the
@@ -697,8 +710,9 @@ are the Hub's public API, governed by the Hub repository.
 - The Hub URL is read once at startup via `ISecretProvider` and bound to an
   `IOptions<HubOptions>` instance. Inject `IOptionsMonitor<HubOptions>` where dynamic
   refresh is needed.
-- The projection's wire shape is pinned by a checked-in `entitlement-v1.schema.json` and
-  a snapshot test in **both** repositories. A shape change that lands in one repository
+- [Phase 02c](../roadmap/phase-02c-hub-foundation.md) must pin the projection's
+  wire shape with `entitlement-v1.schema.json` and a snapshot test in **both**
+  repositories. A shape change that lands in one repository
   and not the other is a contract break, and the snapshot tests are what catch it.
 - The Hub-backed adapters themselves are demand-gated: `NullEntitlementProvider` is the
   registered implementation in **every** deployment mode until a tenant must be billed or
@@ -800,33 +814,11 @@ are the Hub's public API, governed by the Hub repository.
 - A command/query/event becomes audited by the **catalog** (MUST/SHOULD/MAY
   classification per [18-audit-coverage.md](18-audit-coverage.md)) and the MediatR
   `AuditLogBehavior`; there is no per-module audit code.
-- `IAuditStore` is the only sanctioned write path; the architecture test
-  `Modules_Do_Not_Write_AuditLog_Directly` is the rule that enforces it. The
-  original four write methods retain their contracts, with no update method:
-  `WritePendingAsync` on the ambient transaction, the two
-  standalone writers (`WriteStandaloneAsync`, `WriteBestEffortAsync`), and
-  `WritePlatformScopeAsync`, whose only caller is `EnterPlatformAdminScope(reason)` —
-  it writes its security-event row on its own platform-role connection before the
-  operation runs, and commits it there rather than on the scope's transaction, so an
-  operation that later fails is still recorded
-  ([ADR-0044 § 10](../decisions/0044-audit-write-path.md),
-  [05-database.md § How `EnterPlatformAdminScope(reason)` reaches `learnstack_platform`](05-database.md)).
-
-Accepted ADR-0046 adds the confined fifth method
-`WriteEventTerminalAsync(AuditEntryDraft, EventTerminalTransition, DbConnection,
-DbTransaction, CancellationToken)`, implemented in P02b-2 Step 2 with both
-independent review rounds complete. P02b-4 Step 5 adds ADR-0047's separate sixth
-`WriteJobTerminalAsync` method
-with its actual job-row witness; its delivery record owns qualification/reviews.
-Its restricted witness comes only from the actual successful fenced terminal UPDATE.
-The store validates declared operation/class/type, row identity and live caller
-transaction, then INSERTs without opening/committing a transaction. Existing four
-writes retain their contracts. The terminal UPDATE and audit commit together, or
-both roll back. Tenancy owns producer terminal audit in P02b-2 and
-`platform.delivery.dead_letter` in P02b-3 Step 4. The subscriber witness uses only
-actual routing/terminal identity and a validated attempt trace; it adds no
-causal-envelope or payload read to the bypass scheduler. See
-[Audit Coverage](18-audit-coverage.md#required-behaviours).
+- Use [Audit Coverage § Required Behaviours](18-audit-coverage.md#required-behaviours)
+  for the `IAuditStore` methods, transaction ownership and witness requirements,
+  including event and job terminal writes. Check the
+  [storage controls](18-audit-coverage.md#storage) and
+  [`Modules_Do_Not_Write_AuditLog_Directly`](21-architecture-tests-catalogue.md#modules_do_not_write_auditlog_directly).
 
 The dispatcher's two stores have a second writer, the operator recovery owner of
 [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md): a fenced
@@ -838,6 +830,11 @@ is the only port the two acts hold. The inspection that precedes a reset runs in
 platform scope on column grants through `IDeliveryInspection` and writes no change.
 
 ## Background Jobs and Hangfire
+
+Run `python3 scripts/probe-hangfire-lifecycle.py` from the repository root
+to reproduce the isolated Hangfire Core lifecycle experiments for ADR-0059.
+The probe restores the pinned packages and builds in a temporary directory.
+It requires no database. The integration suite covers the production owner.
 
 Accepted [ADR-0047](../decisions/0047-transactional-background-job-runtime.md)
 owns H1: stock Hangfire transports opaque wakeups; LearnStack records own business

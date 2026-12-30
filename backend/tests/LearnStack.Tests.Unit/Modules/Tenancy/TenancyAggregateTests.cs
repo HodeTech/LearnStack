@@ -398,6 +398,15 @@ public sealed class TenancyAggregateTests
     }
 
     [Fact]
+    public void Repeating_current_status_preserves_stamp_and_version()
+    {
+        var tenant = NewTenant();
+        var before = (tenant.Version, tenant.UpdatedAt, tenant.UpdatedBy);
+        tenant.ChangeStatus(tenant.Status, Clock, Actor);
+        (tenant.Version, tenant.UpdatedAt, tenant.UpdatedBy).Should().Be(before);
+    }
+
+    [Fact]
     public void An_archived_tenant_is_terminal()
     {
         var tenant = NewTenant();
@@ -487,6 +496,10 @@ public sealed class TenancyAggregateTests
         // so removing the arm there is already caught one layer down — but what is not
         // caught is this factory being re-inlined with the two older arms and not the
         // third, which is exactly how the nil-uuid case above came to exist.
+        var setting = () => TenantSetting.Create(TenantSettingId.From(Guid.CreateVersion7()),
+            TenantId.PlatformSentinel, null, "k", "true", Clock, Actor);
+        setting.Should().Throw<ArgumentException>().WithParameterName("tenantId");
+
         var create = () => TenancyDomain.Tenant.Create(
             TenantId.PlatformSentinel, "platform", "Platform", Clock, Actor);
 

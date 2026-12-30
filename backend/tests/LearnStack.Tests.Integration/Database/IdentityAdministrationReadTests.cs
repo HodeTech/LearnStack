@@ -39,7 +39,7 @@ public sealed class IdentityAdministrationReadTests(TenancyAdministrationFixture
         var result = await fixture.SendAsync(query, "erasure-target-revoked", organization: SchemaFixture.OrgA1);
         Assert.True(result.IsSuccess);
         Assert.Equal(target.Membership, result.Value.MembershipId);
-        Assert.Equal("Revoked", result.Value.Status);
+        Assert.Equal(ManagedMembershipStatus.Revoked, result.Value.Status);
         Assert.NotEqual(default, result.Value.RevokedAt);
         using var row = JsonDocument.Parse(Assert.Single(await fixture.Membership.AuditAsync("erasure-target-revoked",
             IdentityOperationPolicySource.RevokedMembershipErasureTargetOperation, SchemaFixture.OrgA1)));

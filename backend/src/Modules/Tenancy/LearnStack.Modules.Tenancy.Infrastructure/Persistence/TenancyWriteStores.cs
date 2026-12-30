@@ -94,10 +94,14 @@ public sealed class TenantWriteStore(TenancyDbContext db, IUnitOfWork? unit = nu
         try
         {
             EnsureTracked(db, aggregate);
-            var retained = aggregate.Locales.ToHashSet();
+            var retainedLocales = aggregate.Locales.ToHashSet();
             foreach (var locale in db.ChangeTracker.Entries<TenantLocale>()
-                .Where(entry => entry.Entity.TenantId == aggregate.Id && !retained.Contains(entry.Entity)).ToArray())
+                .Where(entry => entry.Entity.TenantId == aggregate.Id && !retainedLocales.Contains(entry.Entity)).ToArray())
                 locale.State = EntityState.Deleted;
+            var retainedFlags = aggregate.FeatureFlags.ToHashSet();
+            foreach (var flag in db.ChangeTracker.Entries<TenantFeatureFlag>()
+                .Where(entry => entry.Entity.TenantId == aggregate.Id && !retainedFlags.Contains(entry.Entity)).ToArray())
+                flag.State = EntityState.Deleted;
         }
         finally { db.ChangeTracker.AutoDetectChangesEnabled = detectChanges; }
         try

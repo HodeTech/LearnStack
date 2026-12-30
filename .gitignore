@@ -3,6 +3,8 @@
 Thumbs.db
 
 # Editors
+.vs/
+.claude/worktrees/
 .idea/
 .vscode/*
 # Shared workspace recommendations + cross-language editor settings are
@@ -32,8 +34,9 @@ coverage/
 __pycache__/
 *.pyc
 
-# Local test and browser proof artifacts
+# Local test, browser proof and staged scanner artifacts
 /artifacts/
+/results.sarif
 
 # Environment — track only the explicitly-listed *.example templates,
 # never real envs. `!*.example` would un-ignore every future `foo.example`

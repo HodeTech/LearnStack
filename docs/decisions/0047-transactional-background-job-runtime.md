@@ -1043,3 +1043,11 @@ and to every write.
 
 The Decision, Status, Date and prior amendments of this record are unchanged. Acceptance
 of the linked records is not proof that anything they decide is implemented.
+
+### Amendment 8 — Inspection grant authority (2026-12-29)
+
+[ADR-0103](0103-operator-recovery-of-asynchronous-work.md) supersedes
+the original exclusion of platform job privileges only for the named
+metadata SELECT in Amendment 7. The later decision supplies the grant.
+The original Decision text is unchanged and still governs other columns,
+all writes and quarantine.

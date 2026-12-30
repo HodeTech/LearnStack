@@ -44,6 +44,15 @@ function alive(pid) {
     throw error;
   }
 }
+function absent(pid) {
+  try {
+    return !alive(pid);
+  } catch (error) {
+    // A transient unavailable PID is no retirement witness. Wait for ESRCH.
+    if (error.code === 'EPERM') return false;
+    throw error;
+  }
+}
 async function owner(frontendRoot, appRoot, script, kind, signalAudit, managerCLI) {
   const kill = process.kill.bind(process);
   process.kill = (pid, signal) => {
@@ -113,7 +122,10 @@ export async function runFrameworkFamilyControl(mode) {
 const fs = require('node:fs');
 process.on('SIGTERM', () => fs.writeFileSync(${JSON.stringify(selfSignal)}, 'actual SIGTERM'));
 process.on('SIGINT', () => fs.writeFileSync(${JSON.stringify(selfSignal)}, 'actual SIGINT'));
-fs.writeFileSync(${JSON.stringify(ready)}, JSON.stringify({pid:process.pid,parent:process.ppid}));
+const marker = ${JSON.stringify(ready)};
+fs.writeFileSync(marker + '.pending', JSON.stringify({pid:process.pid,parent:process.ppid}));
+fs.renameSync(marker + '.pending', marker);
+process.send?.('ready');
 const timer = setInterval(() => {
   if (!fs.existsSync(${JSON.stringify(release)})) return;
   fs.writeFileSync(${JSON.stringify(late)}, 'actual descendant mutation');
@@ -129,10 +141,10 @@ const timer = setInterval(() => {
     wrapper,
     `
 const { fork } = require('node:child_process');
-fork(${JSON.stringify(compiler)}, [], {stdio:'ignore'});
+const compiler = fork(${JSON.stringify(compiler)}, [], {stdio:'ignore'});
 process.on('SIGTERM', () => process.exit(143));
 process.on('SIGINT', () => process.exit(130));
-${['next-success', 'late-cancel'].includes(mode) ? 'setTimeout(() => process.exit(0), 100);' : 'setInterval(() => {}, 1000);'}
+${['next-success', 'late-cancel'].includes(mode) ? "compiler.once('message', message => process.exit(message === 'ready' ? 0 : 1));" : 'setInterval(() => {}, 1000);'}
 `,
   );
   const kind = ['installer-exit', 'pnpm-lifecycle'].includes(mode) ? 'install' : 'native';
@@ -182,21 +194,30 @@ ${['next-success', 'late-cancel'].includes(mode) ? 'setTimeout(() => process.exi
     await observed(() => existsSync(ready) || child.exitCode !== null);
     assert.ok(existsSync(ready), stderr);
     actual = JSON.parse(readFileSync(ready));
+    assert.ok(
+      Number.isSafeInteger(actual.parent) && actual.parent > 1,
+      'live compiler parent at publication',
+    );
     if (mode === 'sdk-cancel' || mode === 'pnpm-lifecycle') child.kill('SIGTERM');
     else if (mode === 'owner-death') child.kill('SIGKILL');
-    else if (mode === 'next-success') await observed(() => !alive(actual.parent));
+    else if (mode === 'next-success') await observed(() => absent(actual.parent));
     else if (mode === 'late-cancel') {
-      await observed(() => !alive(actual.parent));
+      await observed(() => absent(actual.parent));
       child.kill('SIGTERM');
       child.kill('SIGINT');
     } else process.kill(actual.parent, mode === 'next-exit' ? 'SIGTERM' : 'SIGKILL');
+    // pnpm and the compiler may each be descheduled while forwarding SIGTERM.
+    // Observe delivery before checking that the lease is still held.
+    if (mode === 'pnpm-lifecycle')
+      await observed(
+        () => existsSync(selfSignal) && readFileSync(selfSignal, 'utf8') === 'actual SIGTERM',
+      );
     // This is a bounded negative observation, never a retirement witness.
     await delay(35);
     if (mode !== 'owner-death') assert.equal(child.exitCode, null);
     assert.equal(alive(actual.pid), true);
     assert.equal(existsSync(late), false);
     assert.equal(existsSync(signalAudit), false);
-    if (mode === 'pnpm-lifecycle') assert.equal(existsSync(selfSignal), true);
     assert.throws(
       () => acquireFrameworkLease({ frontendRoot, appRoot, kind }),
       (error) => error.reason === 'owner_busy',
@@ -208,8 +229,8 @@ ${['next-success', 'late-cancel'].includes(mode) ? 'setTimeout(() => process.exi
           existsSync(join(sdk, '.framework-state/writer.json'));
     assert.equal(retained, true);
     put(release, 'allow actual descendant completion');
-    await observed(() => !alive(actual.pid));
-    await observed(() => !alive(actual.parent));
+    await observed(() => absent(actual.pid));
+    await observed(() => absent(actual.parent));
     await observed(() => child.exitCode !== null || child.signalCode !== null);
     const status = await closed;
     assert.deepEqual(
@@ -233,7 +254,7 @@ ${['next-success', 'late-cancel'].includes(mode) ? 'setTimeout(() => process.exi
     return { mode, result: 'pass', retainedBeforeActualClosure: true, actualDescendantWrite: true };
   } finally {
     put(release, 'cleanup only after actual completion');
-    if (actual && alive(actual.pid)) await observed(() => !alive(actual.pid));
+    if (actual && !absent(actual.pid)) await observed(() => absent(actual.pid));
     if (child.exitCode === null) {
       child.kill('SIGTERM');
       await closed;

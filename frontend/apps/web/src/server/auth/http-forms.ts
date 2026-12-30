@@ -1,5 +1,9 @@
 import {
   isInvitationEmail,
+  isPlatformId,
+  isTenantId,
+  ROLE_TEMPLATES,
+  PERMISSION_PAIRS,
   type GrantInput,
   type MembershipCustomFields,
 } from '@learnstack/sdk/administration-server';
@@ -17,38 +21,27 @@ import { dataRequestErasureTarget } from './session-path.js';
 
 export { bffCursor, bffPageQuery } from './page-query.js';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const v7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const pairs = new Set([
-  'Tenant:identity.membership.admin',
-  'Tenant:identity.role.admin',
-  'Tenant:identity.membership_profile.write',
-  'Organization:identity.membership.admin',
-  'Organization:identity.membership_profile.write',
-  'Tenant:tenancy.organization.admin',
-  'Tenant:tenancy.locale.write',
-  'Tenant:tenancy.setting.write',
-  'Tenant:customization.custom_field.admin',
-  'Tenant:identity.federation.admin',
-]);
 function required(fields: URLSearchParams, key: string): string {
   const value = fields.get(key);
   if (value === null) throw new BffInputError();
   return value;
 }
-function id(value: string, pattern = v7): string {
-  if (!pattern.test(value)) throw new BffInputError();
+function id(value: string): string {
+  if (!isPlatformId(value)) throw new BffInputError();
   return value;
 }
 export function bffContextHint(value: string | null): string | undefined {
   if (value === null) return undefined;
-  return value === 'tenant' ? value : id(value, uuid);
+  return value === 'tenant' ? value : id(value);
 }
 export function bffScope(fields: URLSearchParams): NativeScope {
+  const tenantId = required(fields, 'tenantId');
+  // Browser choices require an assigned RFC UUID even for externally minted tenant IDs.
+  if (!isTenantId(tenantId)) throw new BffInputError();
   const organization = fields.get('organizationId');
   return Object.freeze({
-    tenantId: id(required(fields, 'tenantId'), uuid),
-    organizationId: organization === null ? null : id(organization, uuid),
+    tenantId,
+    organizationId: organization === null ? null : id(organization),
   });
 }
 
@@ -101,13 +94,13 @@ class JsonArrayReader {
   }
 }
 function roleIds(raw: string): readonly string[] {
-  const values = arrayField(raw, 9, (reader) => id(reader.string()));
+  const values = arrayField(raw, ROLE_TEMPLATES.length, (reader) => id(reader.string()));
   if (new Set(values).size !== values.length) throw new BffInputError();
   return values;
 }
 function grants(raw: string): readonly GrantInput[] {
   // Role grants track the registry size, ten pairs at release v4 (Standard 19).
-  const values = arrayField(raw, 10, (reader): GrantInput => {
+  const values = arrayField(raw, PERMISSION_PAIRS.length, (reader): GrantInput => {
     reader.take('{');
     const fields = new Map<string, string>();
     do {
@@ -122,7 +115,7 @@ function grants(raw: string): readonly GrantInput[] {
     if (
       (scope !== 'Tenant' && scope !== 'Organization') ||
       key === undefined ||
-      !pairs.has(scope + ':' + key)
+      !PERMISSION_PAIRS.includes(scope + ':' + key)
     )
       throw new BffInputError();
     return Object.freeze({ scope, key });

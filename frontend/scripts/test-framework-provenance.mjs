@@ -25,7 +25,10 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import nodeTest from 'node:test';
-import { protectFrameworkDevelopmentResponse } from './framework-development.mjs';
+import {
+  createFrameworkDevelopmentAdmission,
+  protectFrameworkDevelopmentResponse,
+} from './framework-development.mjs';
 import { runFrameworkMetadataControl } from './test-framework-metadata-contention.mjs';
 import { runFrameworkFamilyControl } from './test-framework-process-family.mjs';
 import {
@@ -464,6 +467,7 @@ function buildControlDevelopmentManifest() {
       '@learnstack/config': realpathSync(join(frontendRoot, 'packages/config')),
     },
     inputs: frameworkInputGraph(current, { development: true }),
+    restart: frameworkDevelopmentRestartGraph(current),
   };
   put(join(appRoot, '.framework-state/development.json'), manifest);
   return manifest;
@@ -525,6 +529,17 @@ function onlyInputChanged(before, after, path) {
 }
 try {
   await test('qualified manager probes and actual 59 installed subjects', () => {
+    const vanished = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `process.argv[1] = './absent-wrapper'; await import('./scripts/install-frontend.mjs');`,
+      ],
+      { cwd: frontendRoot, encoding: 'utf8', timeout: 5000 },
+    );
+    assert.equal(vanished.status, 1);
+    assert.equal(vanished.stderr.trim(), 'Framework installation refused');
     assert.equal(actual.installed.files, 59);
     assert.equal(actualManager.version, actual.tuple.pnpm);
     assert.equal(controlIdentity.installed.files, 59);
@@ -944,6 +959,8 @@ try {
       verifyFrameworkDevelopment({ appRoot, frontendRoot });
       const bound = { appRoot: realpathSync(appRoot), frontendRoot: realpathSync(frontendRoot) };
       const restart = frameworkDevelopmentRestartGraph(bound);
+      const admission = createFrameworkDevelopmentAdmission({ identity: bound });
+      admission.assert();
       for (const [index, name] of helpers.entries()) {
         const action = ['edit', 'delete', 'add'][index];
         const changed = action === 'add' ? name.replace(/([^/]+)$/, 'extra-$1') : name;
@@ -959,6 +976,7 @@ try {
             input,
           );
           onlyInputChanged(restart, frameworkDevelopmentRestartGraph(bound), input);
+          denied(admission.assert, 'development_compiler');
           if (index === 2)
             denied(() => verifyFrameworkBuild({ appRoot, frontendRoot }), 'graph_identity');
           denied(() => verifyFrameworkDevelopment({ appRoot, frontendRoot }), 'graph_identity');
@@ -1077,6 +1095,32 @@ try {
       } finally {
         unlinkSync(alias);
       }
+      buildControlDevelopmentManifest();
+      // A restart baseline can retain raw source bytes. Reject a reserved
+      // package entry before opening it, both at startup and between writes.
+      const admission = createFrameworkDevelopmentAdmission({ identity: bound });
+      for (const name of ['sdk', 'ui', 'config']) {
+        const path = join(frontendRoot, 'packages', name, 'src/.env.local');
+        put(path, 'never read as package source');
+        chmodSync(path, 0o000);
+        try {
+          denied(() => frameworkInputGraph(bound), 'private_source');
+          if (name !== 'ui')
+            denied(() => frameworkInputGraph(bound, { development: true }), 'private_source');
+          if (name === 'sdk') {
+            denied(() => frameworkDevelopmentRestartGraph(bound), 'private_source');
+            denied(
+              () => createFrameworkDevelopmentAdmission({ identity: bound }),
+              'private_source',
+            );
+            denied(admission.assert, 'private_source');
+          }
+        } finally {
+          chmodSync(path, 0o600);
+          unlinkSync(path);
+        }
+      }
+      admission.assert();
     } finally {
       unlinkSync(rootEnvironment);
     }
@@ -2189,6 +2233,40 @@ try {
     try {
       verifyFrameworkBuild({ appRoot, frontendRoot });
       const before = frameworkDevelopmentRestartGraph(controlIdentity);
+      buildControlDevelopmentManifest();
+      const admission = createFrameworkDevelopmentAdmission({ identity: controlIdentity });
+      admission.assert();
+      const writes = [];
+      const response = {
+        headersSent: true,
+        write(value) {
+          writes.push(value);
+          return true;
+        },
+        destroy() {
+          writes.push('destroy');
+        },
+      };
+      protectFrameworkDevelopmentResponse(response, admission);
+      assert.equal(response.write('first'), true);
+      const critical = join(appRoot, 'scripts/public-server-runtime.mjs');
+      altered(
+        critical,
+        (bytes) => {
+          bytes = Buffer.from(bytes);
+          bytes[0] ^= 1;
+          return bytes;
+        },
+        () => {
+          denied(
+            () => createFrameworkDevelopmentAdmission({ identity: controlIdentity }),
+            'graph_identity',
+          );
+          assert.equal(response.write('second'), false);
+          assert.deepEqual(writes, ['first', 'destroy']);
+        },
+      );
+      admission.assert();
       for (const [path, input] of [
         [
           join(appRoot, 'scripts/public-server-runtime.mjs'),
@@ -2198,6 +2276,10 @@ try {
         [
           join(frontendRoot, 'scripts/framework-runtime-child-control.mjs'),
           'workspace/scripts/framework-runtime-child-control.mjs',
+        ],
+        [
+          join(frontendRoot, 'scripts/next-response-patch/patch-hash.mjs'),
+          'workspace/scripts/next-response-patch/patch-hash.mjs',
         ],
       ]) {
         const original = readFileSync(path);
@@ -2210,12 +2292,27 @@ try {
           writeFileSync(path, original);
         }
       }
+      const overflow = join(appRoot, 'src/server/overflow.ts');
+      try {
+        put(overflow, Buffer.alloc(16 * 1024 * 1024 + 1));
+        buildControlDevelopmentManifest();
+        const large = createFrameworkDevelopmentAdmission({ identity: controlIdentity });
+        large.assert();
+        const changed = Buffer.alloc(16 * 1024 * 1024 + 1);
+        changed[changed.length - 1] = 1;
+        put(overflow, changed);
+        denied(() => large.assert(), 'development_compiler');
+      } finally {
+        unlinkSync(overflow);
+        buildControlDevelopmentManifest();
+      }
       const page = join(appRoot, 'src/app/page.tsx');
       altered(
         page,
         (bytes) => Buffer.concat([bytes, Buffer.from('\n')]),
         () => {
           assert.deepEqual(frameworkDevelopmentRestartGraph(controlIdentity), before);
+          admission.assert();
         },
       );
       verifyFrameworkBuild({ appRoot, frontendRoot });

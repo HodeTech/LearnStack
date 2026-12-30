@@ -62,23 +62,22 @@ Manage user-facing translations in `apps/web` consistently per
 
 ### Step 1: Pick the namespace
 
-The accepted app-local catalogue layout is:
+Each supported UI locale has a directory under
+[`frontend/apps/web/src/i18n/messages/`](../../../frontend/apps/web/src/i18n/messages/).
+Check both `en` and `tr` and follow the consumer for the namespace.
 
-```text
-frontend/apps/web/src/i18n/
-  request.ts
-  messages/
-    en/public.json
-    tr/public.json
-    en/auth.json
-    tr/auth.json
-```
+- [request.ts](../../../frontend/apps/web/src/i18n/request.ts) mounts only `public`
+  for a public page (for example `public.page.error.retry`). A prepared
+  protected page additionally receives `auth` and the `admin`, `profile`
+  and `data` namespaces (for example `admin.failure.retry`) from
+  [administration-catalogues.ts](../../../frontend/apps/web/src/i18n/administration-catalogues.ts).
+- The [native runtime](../../../frontend/apps/web/scripts/public-server-runtime.mjs)
+  loads `invitation` separately for the
+  [invitation renderer](../../../frontend/apps/web/src/server/auth/invitation-copy.ts).
 
-P02d-6 supplies `public`; P02b-7 adds `auth`. `catalogues.ts` and
-`auth-catalogues.ts` statically import their complete en/tr files; `request.ts`
-explicitly mounts both namespaces. There is no automatic file discovery. JSON nesting
-supplies dotted identifiers: `public.catalog.course_count` is
-`catalog.course_count` within the `public` translator.
+There is no automatic file discovery. JSON nesting supplies dotted identifiers.
+For example, `public.catalog.course_count` is `catalog.course_count` within
+the `public` translator.
 
 Keys are dotted: `<namespace>.<feature>.<descriptor>`. Examples:
 
@@ -142,8 +141,9 @@ same layout; they do not introduce an enrollment catalogue in P02d-6.
 ### Step 3: ICU MessageFormat for plural / select / number
 
 For a new namespace, adding JSON files is insufficient. Wire their static imports
-and locale map into `catalogues.ts`, mount the namespace in `request.ts`, and add
-its typed translator and callsite-census coverage (`auth` uses typed `copy`). Do not pass a catalogue to a
+and locale map into the owning loader from Step 1. For a Next.js namespace,
+mount it in `request.ts`. Add a typed translator and callsite-census coverage
+(`auth` uses typed `copy`). Do not pass a catalogue to a
 Client Component. For public keys with new ICU arguments, update
 `PublicMessageArguments` alongside the messages and their callsites.
 
@@ -173,11 +173,13 @@ ICU placeholders: `{name}`, `{count}`, `{date, date, short}`. The accepted
 `next-intl` 4.14.9 runtime handles ICU using the selected UI catalogue's locale.
 Dynamic values enter as plain text parameters, never HTML or rich-text callbacks.
 
-`src/i18n/request.ts` uses the same server-only request-cached verified admission
+For public pages, `src/i18n/request.ts` uses the same server-only request-cached verified admission
 loader as document/layout/page consumers. That loader neither imports next-intl
 nor reads messages. The canonical locale comes from the signed target and live
 site membership, never next-intl middleware `requestLocale`, callsite overrides,
-query data, cookies or `Accept-Language`. Do not install i18n routing middleware.
+query data, cookies or `Accept-Language`. Protected pages use the actor's
+own enabled profile preference from the prepared snapshot, falling back to
+the site default. Do not install i18n routing middleware.
 
 Select one whole UI catalogue by exact canonical tag, successive rightmost-subtag
 removal, then platform `en`. An unauthored UI language does not refuse or redirect
@@ -195,7 +197,7 @@ This is bad:
 if (locale === "tr") { /* Turkish-specific logic */ }
 ```
 
-It's a violation of [08-localization.md § Locale-Independence](../../../docs/standards/08-localization.md).
+[Localization § Forbidden](../../../docs/standards/08-localization.md#forbidden) prohibits this.
 Locale is data, not control flow. If you need locale-dependent behaviour, encode
 it as data (date formats, currency, plural rules ICU already knows).
 

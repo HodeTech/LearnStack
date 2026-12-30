@@ -1065,7 +1065,8 @@ public sealed class JsonSchemaNetValidatorTests
         var act = () => _validator.ValidateInstance(Schema(), "{");
 
         act.Should().NotThrow();
-        _validator.ValidateInstance(Schema(), "{").IsSuccess.Should().BeFalse();
+        Refusal(_validator.ValidateInstance(Schema(), "{")).Should().ContainKey("").WhoseValue.Should()
+            .ContainSingle(m => m.Key == "lockey_instance_not_well_formed_json");
     }
 
     [Fact]

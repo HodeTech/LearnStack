@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
+
 import type {
   Invitation,
   MembershipDetail,
@@ -9,7 +11,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { NativeOperation, NativeOperationResult } from './native-operation-contract';
 import type { NativePageSnapshot, PageCapabilities } from './page-contract';
+import { pageFormCount } from './page-form-keys';
 import { nativeDocumentPlan, preloadPage } from './page-preload';
+import { createPageSnapshotPool } from './page-snapshot-pool';
 import { BffSessionError } from './session-contract';
 
 const memberId = '019a154b-0000-7000-8000-000000000012';
@@ -244,6 +248,24 @@ describe('finite native page preparation reads and safe projections', () => {
       });
     },
   );
+  it('accepts distinct revisions of one concept and refuses mixed keys', async () => {
+    for (const key of ['answer', 'unrelated']) {
+      const test = fixture({
+        getCustomFieldDefinition: success({
+          definitionId: actor,
+          key: 'answer',
+          activeRevision: null,
+        }),
+        listCustomFieldRevisions: success({
+          items: [{ definitionId: memberId, key }],
+          pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+        }),
+      });
+      const result = await test.load('/studio/custom-fields/' + actor);
+      expect(result.outcome.kind).toBe(key === 'answer' ? 'ready' : 'failure');
+    }
+  });
+
   it('keeps custom definition pages at twenty without reducing existing directory pages', () => {
     expect(nativeDocumentPlan('/studio/custom-fields?limit=100', false).limit).toBe(20);
     expect(nativeDocumentPlan('/studio/members?limit=100', false).limit).toBe(100);
@@ -276,6 +298,105 @@ describe('finite native page preparation reads and safe projections', () => {
       'getOwnCustomFields',
       'listOwnConsentScopes',
     ]);
+  });
+  it('keeps the editable profile when separately admitted consent history exceeds the combined budget', async () => {
+    const labels = Object.fromEntries(
+      'en tr de fr it uk es pt nl hy ka ko ja zh ar fa bg hr hu pl sv no da fi et el ro'
+        .split(' ')
+        .map((locale) => [locale, 'x'.repeat(128)]),
+    );
+    const schema = {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: { value: { type: 'boolean' } },
+      required: ['value'],
+      additionalProperties: false,
+    };
+    const id = (index: number) => '019a154b-0000-7000-8000-' + String(index).padStart(12, '0');
+    const notices = { en: 'Allow my profile field.', tr: 'Onay.' };
+    const noticeHashes = Object.fromEntries(
+      Object.entries(notices).map(([key, text]) => [
+        key,
+        createHash('sha256').update(text).digest('hex'),
+      ]),
+    );
+    const items = Array.from({ length: 20 }, (_, index) => ({
+      evidenceId: id(index + 100),
+      sequence: '1',
+      isGranted: true,
+      membershipId: memberId,
+      definitionId: id(index),
+      definitionVersion: 1,
+      purposeKey: 'purpose',
+      noticeLocale: 'en',
+      noticeHash: noticeHashes.en,
+      noticeText: notices.en,
+      labels,
+    }));
+    const fields = Array.from({ length: 40 }, (_, index) => ({
+      conceptKey: 'key-' + String(index % 20),
+      definitionId: id(index),
+      schemaVersion: index < 20 ? 1 : 2,
+      state: index < 20 ? 'Retired' : 'Missing',
+      isRequired: false,
+      consent: index < 20 ? { evidenceId: id(index + 100), sequence: '1', isGranted: true } : null,
+      envelope: index < 20 ? { value: true } : null,
+      definition: {
+        schema,
+        labels,
+        piiCategory: 'Sensitive',
+        sort: 0,
+        purposeKey: 'purpose',
+        notices,
+        formLabels: null,
+        status: index < 20 ? 'Deprecated' : 'Active',
+        noticeHashes,
+      },
+    }));
+    const test = fixture({
+      getOwnCustomFields: success({ membershipId: memberId, version: '7', fields }),
+      listOwnConsentHistory: success({
+        items,
+        pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+      }),
+    });
+    const page = {
+      ...(await test.load('/portal/profile')),
+      formKeys: Array.from({ length: pageFormCount('profile') }, () => 'a'.repeat(43)),
+    };
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeGreaterThan(256 * 1024);
+    const pool = createPageSnapshotPool();
+    let finish!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const publishPage = vi.fn();
+    const { lease } = pool.reserve(
+      {},
+      {
+        signal: new AbortController().signal,
+        cleaned: finished,
+        assertCurrent: vi.fn(),
+        invalidate: vi.fn(),
+        publishPage,
+      },
+    );
+    try {
+      lease.pin(() => true, 30_000);
+      const snapshot = lease.publish(page);
+      expect(publishPage).toHaveBeenCalledExactlyOnceWith(snapshot);
+      expect(pool.counts().bytes).toBeLessThanOrEqual(256 * 1024);
+      if (snapshot.outcome.kind !== 'ready' || snapshot.outcome.view.kind !== 'profile')
+        throw new Error('Expected profile');
+      const view = snapshot.outcome.view;
+      expect(view.customFields?.fields).toEqual(fields);
+      expect(view.consents).toBeUndefined();
+      expect(view.consentHistoryIncomplete).toBe(true);
+      expect(Object.isFrozen(view.customFields?.fields)).toBe(true);
+    } finally {
+      finish();
+      await pool.stop();
+    }
   });
   it('loads history only for the exact current membership and organization', async () => {
     const test = fixture();

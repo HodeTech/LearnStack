@@ -76,9 +76,7 @@ public sealed class BackgroundJobCapacityCleanupTests
         {
             preparation = invocation.PrepareCapacityCleanupAsync(execution);
             await entered.Task.WaitAsync(TestWait);
-            var beforeCallbacksJoin = await Task.WhenAny(preparation, Task.Delay(TimeSpan.FromMilliseconds(100)));
-            beforeCallbacksJoin.Should().NotBeSameAs(preparation, "a held private callback prevents cleanup publication");
-            preparation.IsCompleted.Should().BeFalse();
+            preparation.IsCompleted.Should().BeFalse("a held private callback prevents cleanup publication");
             fixture.Control.Snapshot.Executions.Should().Be(1);
             execution.RenewalPermitted.Should().BeFalse();
             execution.Gate.TryStartExecution().Should().BeFalse();

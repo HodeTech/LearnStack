@@ -146,6 +146,7 @@ internal static partial class PlatformOperatorEndpoints
             // Both flags are the operator's to state: there is no act that unmaps a host, so a mapping must
             // never arrive serving anonymous traffic because a field was left out.
             body => body.IsActive is { } active && body.IsPubliclyLive is { } live
+                && (body.OrganizationId is null || IsOperatorId(body.OrganizationId.Value))
                 ? new OperatorMapHostCommand(
                     host, body.OrganizationId is { } organization ? OrganizationId.From(organization) : null, active, live)
                 : null,
@@ -231,7 +232,7 @@ internal static partial class PlatformOperatorEndpoints
             var result = await executor.ExecuteAsync(admission.Admission!, TenantId.From(tenantRoute), request, cancellationToken);
             return result.IsSuccess
                 ? Results.Ok(new OperatorActResponse<TResult>(
-                    result.Value!, admission.Admission!.Operator.CorrelationId ?? http.TraceIdentifier))
+                    result.Value!, admission.Admission!.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http)))
                 : ResultProblem(http, result.Error!);
         }
         catch (AuditWriteFailedException failure)
@@ -240,10 +241,6 @@ internal static partial class PlatformOperatorEndpoints
         }
     }
 
-    /// <summary>
-    /// An identifier the operator generates: a UUIDv7, never the nil value and never the platform sentinel, which
-    /// is the tenant the platform's own rows belong to and which no operator act may name.
-    /// </summary>
     /// <summary>
     /// A MUST row that cannot be written refuses the act: a counter an operator can alert on, an error line, and a 503 with
     /// its delay. Nothing changed, so the act is safe to repeat.
@@ -257,7 +254,8 @@ internal static partial class PlatformOperatorEndpoints
         return Problem(http, StatusCodes.Status503ServiceUnavailable, "lockey_audit_unavailable");
     }
 
-    private static bool IsOperatorId(Guid id) => id != Guid.Empty && id.Version == 7 && id != TenantId.PlatformSentinel.Value;
+    /// <summary>An operator-generated UUIDv7 excludes the platform sentinel and the system actor.</summary>
+    private static bool IsOperatorId(Guid id) => UuidV7.IsResourceId(id);
 
     /// <summary>
     /// A member of the closed set by its exact name, case aside. <c>Enum.TryParse</c> is not that: it also takes

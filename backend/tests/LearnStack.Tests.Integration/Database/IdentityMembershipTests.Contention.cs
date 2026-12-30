@@ -136,7 +136,7 @@ public sealed partial class IdentityMembershipTests
     // This fixture isolates actual row-lock contention; fixed declaration admission is covered by Seeder tests.
     private sealed class ContentionSeedContinuation : IFixedSeedPrerequisiteVerifier
     {
-        public Task<bool> VerifyAsync(object request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default) =>
+        public Task<bool> VerifyAsync(IFixedSeedPrerequisiteRequest request, IdentityMutationLockPlan plan, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
     }
 

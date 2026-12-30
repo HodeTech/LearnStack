@@ -1,3 +1,5 @@
+import '#server-only';
+
 import type {
   AdministrationCreateOptions,
   AdministrationFetch,
@@ -34,6 +36,7 @@ import {
   identifier,
   invitationEmail,
   isAdministrationSuccess,
+  isRegistryRelease,
   lifetimeDays,
   object,
   profileInput,
@@ -45,8 +48,12 @@ import type { AdministrationShape } from './administration-policy.js';
 import { createCustomFieldServerSdk } from './custom-field-server.js';
 import { createDataRequestServerSdk } from './data-request-server.js';
 import { createFederationServerSdk } from './federation-server.js';
+import { ROLE_TEMPLATES } from './identity-policy.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 
+export { receiptPageResponseLimit } from './data-request-server.js';
+export { admittedJsonMedia, exceedsDeclaredLimit } from './response-body.js';
 export type * from './administration-contract.js';
 export type * from './custom-field-contract.js';
 export type * from './data-request-contract.js';
@@ -77,67 +84,16 @@ export {
 /** The invitation API's mailbox grammar, for callers that must refuse a recipient before sending. */
 export { invitationEmail as isInvitationEmail } from './administration-policy.js';
 
-class BodyLimit extends Error {
-  constructor() {
-    super('Administration response exceeds its limit');
-  }
-}
-
-/** Reads a bounded UTF-8 body and joins actual cancellation before releasing its reader. */
-async function json(response: Response, signal?: AbortSignal): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new SyntaxError('Administration response is empty');
-  let cancelling: Promise<void> | undefined;
-  const cancel = () => {
-    cancelling ??= reader.cancel().catch(() => undefined);
-  };
-  signal?.addEventListener('abort', cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  try {
-    if (signal?.aborted) cancel();
-    for (;;) {
-      const next = await reader.read();
-      if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-      if (next.done) break;
-      bytes += next.value.byteLength;
-      if (bytes > 256 * 1024) {
-        cancel();
-        throw new BodyLimit();
-      }
-      chunks.push(next.value);
-    }
-    const body = new Uint8Array(bytes);
-    let position = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, position);
-      position += chunk.byteLength;
-    }
-    try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as unknown;
-    } catch {
-      throw new SyntaxError('Administration response JSON is invalid');
-    }
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-    if (cancelling) await cancelling;
-    reader.releaseLock();
-  }
-}
-
 function resource(prefix: string, id: string): string | undefined {
   return identifier(id) ? prefix + '/' + id : undefined;
 }
 function page(path: string, options?: AdministrationPageOptions): string | undefined {
-  if (options?.cursor !== undefined && !text(options.cursor, 1024)) return undefined;
-  if (
-    options?.limit !== undefined &&
-    (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 2147483647)
-  )
-    return undefined;
+  const { cursor, limit } = options ?? {};
+  if (cursor !== undefined && !text(cursor, 1024)) return undefined;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) return undefined;
   const query = new URLSearchParams();
-  if (options?.cursor !== undefined) query.set('cursor', options.cursor);
-  if (options?.limit !== undefined) query.set('limit', String(Math.min(options.limit, 100)));
+  if (cursor !== undefined) query.set('cursor', cursor);
+  if (limit !== undefined) query.set('limit', String(Math.min(limit, 100)));
   return path + (query.size ? '?' + query.toString() : '');
 }
 function write(
@@ -175,6 +131,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
       | undefined,
     expected: Status,
     options?: AdministrationReadOptions,
+    matches?: (value: T) => boolean,
   ): Promise<AdministrationResult<T, Status>> {
     const signal = options?.signal;
     if (signal?.aborted) return { kind: 'cancelled' };
@@ -201,31 +158,10 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
     } catch {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
-    if (response.status !== expected && response.status < 400) {
-      try {
-        await response.body?.cancel();
-      } catch {
-        /* No provider payload leaves the SDK. */
-      }
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let value: unknown;
-    try {
-      value = await json(response, signal);
-    } catch (error) {
-      if (signal?.aborted) return { kind: 'cancelled' };
-      if (error instanceof SyntaxError)
-        return { kind: 'invalid-response', reason: 'malformed-json' };
-      if (error instanceof BodyLimit)
-        return {
-          kind: 'invalid-response',
-          reason: response.status === expected ? 'invalid-success' : 'invalid-problem',
-        };
-      return { kind: 'transport-error' };
-    }
+    const result = await readJsonResponse(response, expected, signal);
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const value = result.value;
     if (response.status !== expected) {
       const problem = parseProblem(value, response.status);
       if (!problem) return { kind: 'invalid-response', reason: 'invalid-problem' };
@@ -234,7 +170,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         kind: 'api-error',
         status: response.status,
         problem,
-        error: error.code === 'concurrency_conflict' ? { code: 'concurrency_conflict' } : error,
+        error,
       };
     }
     const etag = response.headers.get('ETag');
@@ -254,14 +190,9 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         : plan.path === '/api/v1/tenancy/organizations'
           ? '/api/v1/tenancy/organizations/'
           : undefined;
-    const contentType = response.headers
-      .get('Content-Type')
-      ?.split(';', 1)[0]
-      ?.trim()
-      .toLowerCase();
     if (
-      contentType !== 'application/json' ||
       !isAdministrationSuccess(shape, value) ||
+      (matches !== undefined && !matches(value as T)) ||
       (versioned ? !object(value) || etag !== '"' + value.version + '"' : etag !== null) ||
       (expected === 201
         ? creationPrefix === undefined ||
@@ -315,6 +246,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         () => ({ path: resource('/api/v1/identity/invitations', id) }),
         200,
         options,
+        (value) => value.invitationId === id,
       ),
     listInvitableRoles: (options?: AdministrationReadOptions) =>
       request<InvitableRoles>(
@@ -404,9 +336,10 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         () => ({ path: resource('/api/v1/identity/memberships', id) }),
         200,
         options,
+        (value) => value.membershipId === id,
       ),
-    getRevokedMembershipErasureTarget: async (id: string, options?: AdministrationReadOptions) => {
-      const outcome = await request<RevokedMembershipErasureTarget>(
+    getRevokedMembershipErasureTarget: (id: string, options?: AdministrationReadOptions) =>
+      request<RevokedMembershipErasureTarget>(
         'erasureTarget',
         () => {
           const membership = resource('/api/v1/identity/memberships', id);
@@ -414,11 +347,8 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         },
         200,
         options,
-      );
-      return outcome.kind === 'success' && outcome.data.membershipId !== id
-        ? ({ kind: 'invalid-response', reason: 'invalid-success' } as const)
-        : outcome;
-    },
+        (value) => value.membershipId === id,
+      ),
     getOwnProfile: (options?: AdministrationReadOptions) =>
       request<OwnMembershipProfile>(
         'profile',
@@ -448,21 +378,27 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         () => ({ path: resource('/api/v1/identity/roles', id) }),
         200,
         options,
+        (value) => value.roleId === id,
       ),
     getPermissions: (
       options?: AdministrationReadOptions & Readonly<{ sourceReleaseVersion?: 1 | 2 | 3 }>,
-    ) =>
-      request<PermissionRegistry>(
+    ) => {
+      let requestedRelease = 2;
+      return request<PermissionRegistry>(
         'permissions',
-        () => ({
-          path:
-            options?.sourceReleaseVersion === undefined
-              ? '/api/v1/identity/permissions'
-              : '/api/v1/identity/permissions?sourceReleaseVersion=' + options.sourceReleaseVersion,
-        }),
+        () => {
+          const source = options?.sourceReleaseVersion;
+          const path = '/api/v1/identity/permissions';
+          if (source === undefined) return { path };
+          if (!Number.isInteger(source) || !isRegistryRelease(source + 1)) return undefined;
+          requestedRelease = source + 1;
+          return { path: path + '?sourceReleaseVersion=' + source };
+        },
         200,
         options,
-      ),
+        (value) => value.release.version === requestedRelease,
+      );
+    },
     listOrganizations: (options?: AdministrationPageOptions) =>
       request<OrganizationDirectory>(
         'organizations',
@@ -476,6 +412,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         () => ({ path: resource('/api/v1/tenancy/organizations', id) }),
         200,
         options,
+        (value) => value.organizationId === id,
       ),
     setMembershipProfile: (id: string, input: ProfileInput, options: AdministrationWriteOptions) =>
       mutation(
@@ -497,7 +434,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         'PUT',
         { roleIds },
         Array.isArray(roleIds) &&
-          roleIds.length <= 8 &&
+          roleIds.length <= ROLE_TEMPLATES.length &&
           roleIds.every(identifier) &&
           new Set(roleIds).size === roleIds.length,
         options,
@@ -536,7 +473,7 @@ export function createAdministrationServerSdk(transport: AdministrationFetch) {
         resource('/api/v1/identity/roles', id)?.concat('/manifest-adoptions'),
         'POST',
         { manifestVersion, manifestFingerprint },
-        (manifestVersion === 2 || manifestVersion === 3) &&
+        isRegistryRelease(manifestVersion) &&
           typeof manifestFingerprint === 'string' &&
           /^[0-9a-f]{64}$/.test(manifestFingerprint),
         options,
@@ -594,3 +531,4 @@ export {
   normalizeCustomFieldEditorLines,
 } from './custom-field-form-text.js';
 export type { CustomFieldTextMode } from './custom-field-form-text.js';
+export * from './identity-policy.js';

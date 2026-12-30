@@ -37,74 +37,55 @@ import {
   subjectDataRequest,
   subjectDataRequestPage,
 } from './data-request-policy.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 export type * from './data-request-contract.js';
 
 const own = '/api/v1/identity/me/data-requests';
 const entry = '/api/v1/identity/data-request-entry';
 const administered = '/api/v1/identity/data-requests';
-const maximumBody = 256 * 1024;
 // The list contract admits 100 receipts. Each administrative receipt can carry
 // 256 UUIDs, 32 artifact truncations and the full retained-count vocabulary.
 const maximumReceiptPageBody = 2 * 1024 * 1024;
 
-class BodyLimit extends Error {
-  constructor() {
-    super('Data request response refused');
-  }
-}
-/**
- * Reads one bounded UTF-8 body and zeroes every byte buffer it holds, because a chunk body is decrypted plaintext.
- * That covers this reader's own buffers only: the transport's buffers are the transport's to clear, and the decoded
- * text and the parsed strings (the chunk's base64 included) cannot be cleared, so this is best effort. A failure to
- * decode or parse is a `SyntaxError`; a failure of the body stream itself propagates as it is.
- */
-async function read(response: Response, bodyLimit: number, signal?: AbortSignal): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new SyntaxError('Data request response refused');
-  let cancelling: Promise<void> | undefined;
-  const cancel = () => {
-    cancelling ??= reader.cancel().catch(() => undefined);
-  };
-  signal?.addEventListener('abort', cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let bytes: Uint8Array | undefined;
-  let size = 0;
-  try {
-    if (signal?.aborted) cancel();
-    for (;;) {
-      const chunk = await reader.read();
-      if (signal?.aborted) {
-        chunk.value?.fill(0);
-        throw new DOMException('Cancelled', 'AbortError');
-      }
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > bodyLimit) {
-        chunk.value.fill(0);
-        cancel();
-        throw new BodyLimit();
-      }
-      chunks.push(chunk.value);
-    }
-    bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
-    } catch {
-      throw new SyntaxError('Data request response refused');
-    }
-  } finally {
-    bytes?.fill(0);
-    for (const chunk of chunks) chunk.fill(0);
-    signal?.removeEventListener('abort', cancel);
-    if (cancelling) await cancelling;
-    reader.releaseLock();
-  }
+const page = (
+  path: string,
+  options: AdministrationPageOptions | undefined,
+  limit: number,
+  cursor: number,
+  group?: string,
+) => {
+  if (
+    (group !== undefined && !dataRequestGroup(group)) ||
+    (options?.cursor !== undefined &&
+      (!text(options.cursor, cursor) || !/^[\x21-\x7e]+$/.test(options.cursor))) ||
+    (options?.limit !== undefined &&
+      (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > limit))
+  )
+    return undefined;
+  const query = new URLSearchParams();
+  if (group !== undefined) query.set('group', group);
+  if (options?.cursor !== undefined) query.set('cursor', options.cursor);
+  if (options?.limit !== undefined) query.set('limit', String(options.limit));
+  return path + (query.size ? '?' + query.toString() : '');
+};
+
+/** Match exactly the two live list URLs produced by page(), including query order and escaping. */
+export function receiptPageResponseLimit(path: string): number | undefined {
+  const queryAt = path.indexOf('?');
+  const resource = queryAt < 0 ? path : path.slice(0, queryAt);
+  if (resource !== own && resource !== administered) return;
+  const query = new URLSearchParams(queryAt < 0 ? '' : path.slice(queryAt + 1));
+  const canonical = page(
+    resource,
+    {
+      cursor: query.get('cursor') ?? undefined,
+      limit: query.has('limit') ? Number(query.get('limit')) : undefined,
+    },
+    100,
+    1024,
+  );
+  return canonical === path ? maximumReceiptPageBody : undefined;
 }
 
 type Plan = Readonly<{
@@ -168,32 +149,13 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
     } catch {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
-    if (response.status !== expected && response.status < 400) {
-      await response.body?.cancel().catch(() => undefined);
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let value: unknown;
-    try {
-      value = await read(
-        response,
-        response.status === expected ? (plan.bodyLimit ?? maximumBody) : maximumBody,
-        signal,
-      );
-    } catch (error) {
-      if (signal?.aborted) return { kind: 'cancelled' };
-      if (error instanceof BodyLimit)
-        return {
-          kind: 'invalid-response',
-          reason: response.status === expected ? 'invalid-success' : 'invalid-problem',
-        };
-      // Only a body that arrived and does not decode is malformed; a body that broke off is the transport's failure.
-      if (error instanceof SyntaxError)
-        return { kind: 'invalid-response', reason: 'malformed-json' };
-      return { kind: 'transport-error' };
-    }
+    const result = await readJsonResponse(response, expected, signal, {
+      successBytes: plan.method === 'GET' ? receiptPageResponseLimit(plan.path) : plan.bodyLimit,
+      clearChunks: true,
+    });
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const value = result.value;
     if (response.status !== expected) {
       const problem = parseProblem(value, response.status);
       if (!problem) return { kind: 'invalid-response', reason: 'invalid-problem' };
@@ -202,15 +164,13 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
         kind: 'api-error',
         status: response.status,
         problem,
-        error: error.code === 'concurrency_conflict' ? { code: 'concurrency_conflict' } : error,
+        error,
       };
     }
     const etag = response.headers.get('ETag');
     const location = response.headers.get('Location');
     const replayed = response.headers.get('Idempotency-Replayed');
     if (
-      response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-        'application/json' ||
       response.headers.get('Cache-Control') !== 'no-store' ||
       !valid(value) ||
       !object(value) ||
@@ -228,27 +188,6 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       replayed: replayed === 'true',
     };
   }
-  const page = (
-    path: string,
-    options: AdministrationPageOptions | undefined,
-    limit: number,
-    cursor: number,
-    group?: string,
-  ) => {
-    if (
-      (group !== undefined && !dataRequestGroup(group)) ||
-      (options?.cursor !== undefined &&
-        (!text(options.cursor, cursor) || !/^[\x21-\x7e]+$/.test(options.cursor))) ||
-      (options?.limit !== undefined &&
-        (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > limit))
-    )
-      return undefined;
-    const query = new URLSearchParams();
-    if (group !== undefined) query.set('group', group);
-    if (options?.cursor !== undefined) query.set('cursor', options.cursor);
-    if (options?.limit !== undefined) query.set('limit', String(options.limit));
-    return path + (query.size ? '?' + query.toString() : '');
-  };
   const resource = (id: string, suffix = '', base = own) =>
     identifier(id) ? base + '/' + id + suffix : undefined;
   const grouped = (group: DataRequestGroup, action: string) =>
@@ -341,20 +280,32 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       options,
     );
   };
+  // Capture the query once. A caller can reuse its options while transport
+  // is pending, but the response must still fit the page that was requested.
+  function list<T>(
+    path: string,
+    options: AdministrationPageOptions | undefined,
+    validate: (value: unknown, maximum: number) => boolean,
+    maximum: 20 | 100,
+    cursorLength: 36 | 1024,
+    group?: string,
+  ) {
+    const { cursor, limit } = options ?? {};
+    return request<T>(
+      {
+        path: page(path, { cursor, limit }, maximum, cursorLength, group),
+        method: 'GET',
+        etag: 'none',
+      },
+      (value) => validate(value, limit ?? 20),
+      200,
+      options,
+    );
+  }
   const index = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= 511;
   return Object.freeze({
     listOwnDataRequests: (options?: AdministrationPageOptions) =>
-      request<OwnDataRequestPage>(
-        {
-          path: page(own, options, 100, 1024),
-          method: 'GET',
-          etag: 'none',
-          bodyLimit: maximumReceiptPageBody,
-        },
-        (value) => ownDataRequestPage(value, 100),
-        200,
-        options,
-      ),
+      list<OwnDataRequestPage>(own, options, ownDataRequestPage, 100, 1024),
     getOwnDataRequest: (id: string, options?: AdministrationReadOptions) =>
       request<OwnDataRequest>(
         { path: resource(id), method: 'GET', etag: 'version' },
@@ -405,19 +356,9 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
         options,
       ),
     listRetainedDataRequestScopes: (options?: AdministrationPageOptions) =>
-      request<RetainedDataRequestScopePage>(
-        { path: page(entry + '/scopes', options, 20, 36), method: 'GET', etag: 'none' },
-        retainedScopePage,
-        200,
-        options,
-      ),
+      list<RetainedDataRequestScopePage>(entry + '/scopes', options, retainedScopePage, 20, 36),
     listRetainedDataRequests: (group: DataRequestGroup, options?: AdministrationPageOptions) =>
-      request<OwnDataRequestPage>(
-        { path: page(entry + '/requests', options, 20, 1024, group), method: 'GET', etag: 'none' },
-        (value) => ownDataRequestPage(value, 20),
-        200,
-        options,
-      ),
+      list<OwnDataRequestPage>(entry + '/requests', options, ownDataRequestPage, 20, 1024, group),
     createRetainedDataExport: (group: DataRequestGroup, options: AdministrationCreateOptions) =>
       create('export', grouped(group, 'exports'), undefined)(options),
     createRetainedDataErasure: (group: DataRequestGroup, options: AdministrationCreateOptions) =>
@@ -484,17 +425,7 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       ),
     /** The group's export and erasure requests, newest first: status and counts only (MUST read-sensitive). */
     listDataRequests: (options?: AdministrationPageOptions) =>
-      request<SubjectDataRequestPage>(
-        {
-          path: page(administered, options, 100, 1024),
-          method: 'GET',
-          etag: 'none',
-          bodyLimit: maximumReceiptPageBody,
-        },
-        (value) => subjectDataRequestPage(value, 100),
-        200,
-        options,
-      ),
+      list<SubjectDataRequestPage>(administered, options, subjectDataRequestPage, 100, 1024),
     getDataRequest: (id: string, options?: AdministrationReadOptions) =>
       request<SubjectDataRequest>(
         { path: resource(id, '', administered), method: 'GET', etag: 'version' },

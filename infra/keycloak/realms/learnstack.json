@@ -11,14 +11,15 @@
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "editUsernameAllowed": false,
+  "passwordPolicy": "length(12) and passwordHistory(5)",
   "bruteForceProtected": true,
   "permanentLockout": false,
   "maxFailureWaitSeconds": 900,
-  "minimumQuickLoginWaitSeconds": 60,
-  "waitIncrementSeconds": 60,
+  "minimumQuickLoginWaitSeconds": 900,
+  "waitIncrementSeconds": 900,
   "quickLoginCheckMilliSeconds": 1000,
-  "maxDeltaTimeSeconds": 43200,
-  "failureFactor": 30,
+  "maxDeltaTimeSeconds": 600,
+  "failureFactor": 5,
   "accessTokenLifespan": 900,
   "defaultSignatureAlgorithm": "RS256",
   "eventsEnabled": true,
@@ -254,7 +255,7 @@
       "description": "API resource and legacy dev service account; no browser flow. See infra/keycloak/README.md.",
       "enabled": true,
       "publicClient": false,
-      "secret": "learnstack-api-dev-secret",
+      "secret": "${KEYCLOAK_API_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -519,7 +520,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "demo-dev-secret",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
           "temporary": false
         }
       ],
@@ -545,7 +546,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "demo-dev-secret",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
           "temporary": false
         }
       ],
@@ -571,7 +572,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "demo-dev-secret",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
           "temporary": false
         }
       ],
@@ -600,7 +601,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "demo-dev-secret",
+          "value": "${KEYCLOAK_DEMO_PASSWORD}",
           "temporary": false
         }
       ],

@@ -14,6 +14,7 @@ public sealed class InvitationSmtpProviderDataSource : IAsyncDisposable
     private readonly object _gate = new();
     private readonly HashSet<Owner> _owners = [];
     private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Lazy<Task> _shutdown;
     private bool _closed;
     private bool _unhealthy;
     public InvitationSmtpProviderDataSource(string connectionString)
@@ -35,6 +36,7 @@ public sealed class InvitationSmtpProviderDataSource : IAsyncDisposable
             Options = "-c statement_timeout=5000 -c lock_timeout=4500 -c idle_in_transaction_session_timeout=5000",
         };
         _source = new NpgsqlDataSourceBuilder(settings.ConnectionString).Build();
+        _shutdown = new(DrainAndDisposeAsync);
     }
     public bool IsHealthy { get { lock (_gate) return !_closed && !_unhealthy; } }
 
@@ -62,8 +64,20 @@ public sealed class InvitationSmtpProviderDataSource : IAsyncDisposable
             if (_closed && _owners.Count == 0) _drained.TrySetResult();
         }
     }
-    private void FailedCleanup() { lock (_gate) _unhealthy = true; }
-    public async ValueTask DisposeAsync()
+    private void FailedCleanup()
+    {
+        lock (_gate)
+        {
+            _unhealthy = true;
+            // Standards 05 and 11 require the actual owner and connector to
+            // remain held. Admission closes, but a failed cleanup cannot
+            // acknowledge disposal to the API root or release another slot.
+        }
+    }
+
+    public ValueTask DisposeAsync() => new(_shutdown.Value);
+
+    private async Task DrainAndDisposeAsync()
     {
         lock (_gate)
         {

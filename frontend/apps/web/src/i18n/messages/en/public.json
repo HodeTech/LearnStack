@@ -50,7 +50,8 @@
     "error": {
       "title": "Something went wrong",
       "description": "This page could not be displayed. Please try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "reference": "Share this reference with support"
     },
     "recovery": "Browse courses"
   }

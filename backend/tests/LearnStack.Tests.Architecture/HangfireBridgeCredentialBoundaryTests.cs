@@ -33,7 +33,7 @@ public sealed partial class OutboxDispatchConventionTests
             BoundaryCancellation);
         var update = RequireBoundaryMethod(offenders, store, "UpdateAsync", BoundaryBooleanTask, MethodAttributes.Private,
             JobBridgeClaim, "System.String", "System.Nullable`1<" + JobBridgeDeferral + ">", BoundaryCancellation);
-        var sites = CallSites(census).ToArray();
+        var sites = CallSites(census);
         CheckCleanupConnectionOwner(offenders, census, store, reader, [claim, update]);
         CheckBridgeCapturedField(offenders, census, store, JobBridgeSourceField, BoundaryGuardedSource,
             [constructor + ":stfld", reader + ":ldfld"]);
@@ -52,11 +52,7 @@ public sealed partial class OutboxDispatchConventionTests
         var cleanup = RequireBoundaryMethod(offenders, bridge, "get_HasUnconfirmedCleanup", "System.Boolean", MethodAttributes.Assembly);
         var admit = RequireBoundaryMethod(offenders, bridge, "TryAdmitStart", "System.Boolean", MethodAttributes.Private);
         var preallocate = RuntimePreallocateId;
-        CheckSet(offenders, "privileged bridge-store consumers", OwnedBodies(census)
-            .Where(item => item.Owner.DeclaringType.FullName != JobBridgeStore && ReferencesCapability(item.Body, JobBridgeStore))
-            .Select(item => MethodId(item.Owner)).Concat(census.Types.Values.SelectMany(type => type.Methods)
-                .Where(method => !method.HasBody && method.DeclaringType.FullName != JobBridgeStore
-                    && ReferencesCapability(method, JobBridgeStore)).Select(MethodId)).Distinct(StringComparer.Ordinal),
+        CheckSet(offenders, "privileged bridge-store consumers", census.StoreConsumers(JobBridgeStore),
             new[] { bridgeConstructor, quantum, stop, observe, cleanup, admit, preallocate }
                 .Concat(CleanupOwnerConsumerIds(census, JobBridgeStore)));
         CheckSet(offenders, "privileged bridge-store construction callers", sites.Where(site => SameType(site.Target.DeclaringType, store)

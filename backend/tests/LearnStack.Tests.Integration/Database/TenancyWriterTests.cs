@@ -8,6 +8,7 @@ using LearnStack.Modules.Tenancy.Application.Audit;
 using LearnStack.Modules.Tenancy.Application.Authorization;
 using LearnStack.Modules.Tenancy.Application.Contracts.Branding;
 using LearnStack.Modules.Tenancy.Application.Contracts.Locales;
+using LearnStack.Modules.Tenancy.Application.Contracts.Settings;
 using LearnStack.Modules.Tenancy.Domain;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
 using LearnStack.SharedKernel.Audit;
@@ -73,6 +74,38 @@ public sealed class TenancyWriterTests : IAsyncLifetime
         problem.Extensions.Should().NotContainKey("errors");
         (await SnapshotAsync()).Should().BeEquivalentTo(before);
         (await CountSuccessfulWritesAsync(branding ? "tenancy.setting.write" : "tenancy.locale.write")).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Custom_fields_refuse_valid_locale_sets_without_a_default(bool disabled)
+    {
+        await MutateAsync(disabled
+            ? "UPDATE tenant_locales SET is_default=false, is_enabled=false"
+            : "DELETE FROM tenant_locales");
+        await using var harness = await _fixture.CreateAsync("writer-no-locale");
+        await using var frame = await harness.Unit.BeginTransactionAsync();
+        await harness.Unit.SetTenantContextAsync(harness.Services.GetRequiredService<ITenantContext>());
+        var reader = ActivatorUtilities.CreateInstance<CustomFieldLocaleConfigurationReader>(harness.Services);
+        (await reader.ReadAsync()).Error?.Code.Should().Be("validation_failed");
+        await frame.FailAsync();
+    }
+
+    [Fact]
+    public async Task Invitation_preparation_and_entry_require_a_publicly_live_mapping()
+    {
+        await MutateAsync("""
+            INSERT INTO platform_host_to_tenant (host, tenant_id, is_active, is_publicly_live)
+            VALUES ('a.example.test', @tenant, true, false), ('b.example.test', @tenant, true, true)
+            """, ("tenant", TenantA.Value));
+        await using var harness = await _fixture.CreateAsync("writer-invitation-host");
+        await using var frame = await harness.Unit.BeginTransactionAsync();
+        await harness.Unit.SetTenantContextAsync(harness.Services.GetRequiredService<ITenantContext>());
+        IInvitationMessageContextReader reader = ActivatorUtilities.CreateInstance<InvitationPolicyReader>(harness.Services);
+        (await reader.ReadAsync()).Value?.EntryHost.Should().Be("b.example.test");
+        (await reader.ReadEntryAsync("a.example.test")).Error?.Code.Should().Be("not_found");
+        await frame.FailAsync();
     }
 
     [Fact]
@@ -357,6 +390,17 @@ public sealed class TenancyWriterTests : IAsyncLifetime
             var tenant = (await harness.Services.GetRequiredService<ITenantWriteStore>().FindAsync(TenantA))!;
             tenant.Locales.Should().HaveCount(2);
             tenant.FeatureFlags.Should().ContainSingle().Which.Value.Should().Be("true");
+            tenant.RemoveFeatureFlag(LearnStack.SharedKernel.Entitlements.FeatureKeys.LessonPlayerV2.Value, new SystemClock(), UserId.From(AdminA));
+            await harness.Services.GetRequiredService<ITenantWriteStore>().UpdateAsync(tenant);
+            await frame.CompleteAsync();
+        }
+        await using (var harness = await _fixture.CreateAsync("writer-flag-removed"))
+        {
+            await using var frame = await harness.Unit.BeginTransactionAsync();
+            await harness.Unit.SetTenantContextAsync(harness.Services.GetRequiredService<ITenantContext>());
+            var tenant = (await harness.Services.GetRequiredService<ITenantWriteStore>().FindAsync(TenantA))!;
+            tenant.FeatureFlags.Should().BeEmpty();
+            tenant.Locales.Should().HaveCount(2);
             await frame.FailAsync();
         }
         await MutateAsync("UPDATE tenants SET deleted_at=clock_timestamp(),deleted_by=@actor,row_version=row_version+1", ("actor", AdminA));

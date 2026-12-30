@@ -1,7 +1,7 @@
 # 09 — Error Handling Standards
 
 **Status:** Active
-**Derives from:** [ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (Problem Details + Result\<T\> baseline), [ADR 0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (implementation patterns), [04-api-design.md](04-api-design.md) § Error Responses.
+**Derives from:** [ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md) (Problem Details + Result\<T\> baseline), [ADR-0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (implementation patterns).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md).
 Tenant API authentication additions derive from
@@ -44,6 +44,9 @@ flowchart LR
 Both end in **RFC 7807 Problem Details** at the API boundary.
 
 ## Result Type
+
+The [SharedKernel implementation](../../backend/src/LearnStack.SharedKernel/Results/Result.cs)
+owns the executable type. Its public contract is summarized below.
 
 ```csharp
 public sealed record Result<T> : IResultBase
@@ -166,9 +169,9 @@ that map exists to prevent.
   `AuditWriteFailedException : InfrastructureException` carrying the `Error`, and
   `HttpStatusMap.For(Exception)`'s existing `LearnStackException known =>
   For(known.Error)` branch maps it — `AuditLogBehavior`'s catch-and-rethrow contract
-  is untouched. [04-api-design.md § Status Codes](04-api-design.md) requires
-  `Retry-After` on a 503. An explicit delta/date value is preserved; absent or
-  empty values default to `Retry-After: 30`, the provider circuit breaker's default
+  is untouched. For the [503 hint](04-api-design.md#status-codes) on both
+  API paths below, preserve an explicit delta/date value. Missing or empty values
+  default to `Retry-After: 30`, the provider circuit breaker's default
   break duration. `RetryAfter.Apply` supplies that default where
   the **status** is decided, on both Problem Details paths — `LearnStackExceptionHandler`
   for an exception, `ProblemDetailsActionResult` for a result — rather than where each code
@@ -258,8 +261,9 @@ Responsibilities of the handler:
   full W3C traceparent (`Activity.Current.Id`, the
   `00-<trace>-<span>-<flags>` string) — not the bare 32-hex trace id — so the
   Problem Details body, the captured Sentry/LocalFile context, and
-  `ITenantContext.CorrelationId` all carry the same handle. Falls back to
-  `HttpContext.TraceIdentifier` when no `Activity` is current.
+  `ITenantContext.CorrelationId` all carry the same handle.
+  `CorrelationHeaderMiddleware.Resolve` captures the request handle once
+  and generates a W3C traceparent if the active ID is missing or invalid.
 - Call `Activity.Current.RecordException(ex) + SetStatus(Error, ...)` so
   Tempo sees the failure.
 - Dispatch to `IErrorTrackingProvider.CaptureAsync` **only when**
@@ -294,7 +298,9 @@ never reference `Sentry.SentrySdk` directly — the architecture test
 
 ## API Surface
 
-All API errors are **RFC 7807 Problem Details**:
+Every application error body uses **RFC 7807 Problem Details**.
+[Error Responses](04-api-design.md#error-responses) covers the transport,
+including HEAD and pre-middleware refusals.
 
 ```json
 {
@@ -304,7 +310,7 @@ All API errors are **RFC 7807 Problem Details**:
   "code": "validation_failed",
   "messageKey": "lockey_validation_failed",
   "instance": "/api/v1/courses",
-  "correlationId": "01H...",
+  "correlationId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
   "errors": {
     "title": [
       { "key": "lockey_title_required" }
@@ -318,8 +324,10 @@ All API errors are **RFC 7807 Problem Details**:
 
 Rules:
 - `type` is a stable URL.
-- `code` is the machine-readable identifier — the unprefixed `Error.Code`
-  (Standards 04 § Problem Details). The codes a **framework-level** client
+- `title` equals `messageKey` and stays stable across locales.
+- `status` matches the HTTP response status.
+- `code` is the stable machine-readable identifier, equal to `title` with its
+  `lockey_` prefix removed. The codes a **framework-level** client
   error carries, where no handler ran and so no `Error` exists, are minted from
   the status by `HttpStatusMap.CanonicalCodeFor`: `not_found` (404),
   `method_not_allowed` (405), `payload_too_large` (413),
@@ -335,16 +343,17 @@ Rules:
   it is not an arbitrary UI lookup instruction. The legacy
   `detail` field is omitted — backend never returns raw English.
 - `instance` is the request path.
-- `correlationId` is the full W3C traceparent (`Activity.Current.Id`),
-  which embeds the trace id; falls back to the request id when no trace is
-  active.
+- `correlationId` is the request's full W3C traceparent, matching
+  `X-Correlation-Id` even when the middleware generated the handle.
 - `errors` is field-level detail, each entry a `LocalizedMessage` payload
   (`key` + optional `params`), using the same backend-message contract as the
   top-level one. The frontend feature owns any supported field-message resources.
 
 ## Validation Errors
 
-- FluentValidation produces field-level errors.
+- For each FluentValidation field failure, `ValidationBehavior` selects a
+  valid localization key from `ErrorCode`, then `ErrorMessage`, falling
+  back to `lockey_validation_failed`. Raw rule names and prose stay private.
 - Always include all failures, not just the first one.
 - Field names match the request shape (`camelCase`).
 - Messages are localizable because they travel as keys: `messageKey` and each `errors`
@@ -427,7 +436,14 @@ keeps the diff honest and the debug experience straightforward.
 
 ### Boundaries
 
-- **Root error boundary** catches unexpected client errors and shows a recovery page with a correlation id.
+- **Root error boundary** offers recovery even if the layout failed. When
+  diagnostics are available it shows a support reference. A `web-` reference
+  carries the numeric Next.js render digest for comparison with a server
+  error. A `browser-` reference identifies the matching local console event.
+  Both use the label `LearnStack page recovery` in the browser log. The
+  fallback logs no exception message, stack, URL or form input. Neither value
+  is an API correlation ID. Central browser error capture belongs to
+  [Phase 11](10-observability.md#frontend-observability).
 - **Route group `error.tsx`** shows a context-appropriate fallback.
 - **Form errors** render inline at the field level.
 - **Toasts** for transient, non-blocking failures.
@@ -439,7 +455,7 @@ keeps the diff honest and the debug experience straightforward.
 type AppError =
   | { code: "validation_failed"; fieldErrors: Record<string, string[]> }
   | { code: "not_found"; resource?: string }
-  | { code: "concurrency_conflict"; latestVersion?: number }
+  | { code: "concurrency_conflict" }
   | { code: "request_in_progress" }
   | { code: "idempotency_key_reuse" }
   | { code: "idempotency_outcome_unavailable" }
@@ -528,7 +544,8 @@ rounds and focused fix verification.
   4xx, `false` for 5xx). The L1 handler uses this flag to decide whether to
   Sentry-capture (5xx) or not (4xx).
 - Don't leak provider names to end users (`detail: "Recording could not be started. Please try again."` not `"LiveKit returned 503"`).
-- Capture provider raw response to logs (with redaction) for debugging.
+- Use the adapter's permitted diagnostic fields. Keep raw provider response
+  bodies and credentials out of logs.
 
 ### Provider Resilience — Polly v8 ResiliencePipeline
 
@@ -646,9 +663,15 @@ subscriptions and implements the shared initializer/Seeder handoff.
 
 ## Webhooks
 
+Apply these requirements when adding an inbound handler. The current
+API exposes no inbound webhook. Phase 11 verifies idempotent handling
+under the [resilience plan](../roadmap/phase-11-production-hardening.md).
+
 - Inbound webhook handlers return **200** on duplicate (idempotent).
-- Signature verification failure → **401** with no body.
-- Tenant resolution failure → **404** with no body.
+- Signature verification failure → **401** `unauthorized`.
+- Tenant resolution failure → **404** `not_found`.
+- Use [Problem Details](#api-surface) on every error. Exclude signature data,
+  tenant-resolution inputs and provider payloads from the response.
 - Processing errors → **500** (provider will retry).
 - Always log the full event id for traceability.
 
@@ -661,7 +684,8 @@ subscriptions and implements the shared initializer/Seeder handoff.
 - Including stack traces or query text in Problem Details.
 - `Result<T>` with `IsSuccess = true` but `Value = null` — model expected absence as
   `Result.Fail` with a `not_found` code, and payload-less success as `Result<None>`.
-- Localizing error codes (codes are stable English identifiers; only `title` and `detail` are localized).
+- Localizing wire codes or keys. Consumers localize the displayed text using
+  supported resources under [API Surface](#api-surface).
 - Throwing `DomainException` for expected business-rule violations — use
   `Result.Fail(business_rule_violation, ...)` instead. The Roslyn analyzer
   flags violations.

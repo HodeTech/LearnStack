@@ -19,6 +19,10 @@ public static class PlatformOperatorSubject
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(issuer);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        // Keep the ADR-0101 v1 handle stable for existing grants. Its first
+        // component is a pinned issuer and cannot contain the field delimiter.
+        if (issuer.Contains('\n', StringComparison.Ordinal) || issuer.Contains('\r', StringComparison.Ordinal))
+            throw new ArgumentException("An issuer must be a single line.", nameof(issuer));
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{Domain}\n{issuer}\n{subject}"));
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }

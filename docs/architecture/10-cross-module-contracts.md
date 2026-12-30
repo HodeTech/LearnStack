@@ -69,7 +69,9 @@ Use for asynchronous reactions.
 Examples:
 
 - Billing emits `OrderPaidV1`.
-- Enrollment consumes it and grants entitlements.
+- Enrollment grants [course access](../glossary.md#enrollment--access) only
+  for paid offers that explicitly include it and supply durable order and
+  fulfillment attribution under [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md).
 - Classroom emits `LiveSessionEndedV1`.
 - Analytics consumes it and updates reporting projections.
 

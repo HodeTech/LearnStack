@@ -38,7 +38,10 @@ public sealed record OperatorInitializeRoleCommand(Guid RoleId, BuiltInRoleKey B
 public sealed record OperatorCreateFirstAdminCommand(
     Guid MembershipId,
     Guid RoleId,
-    [property: PiiSensitive] string ProviderSubject) : IRequest<Result<Guid>>;
+    [property: PiiSensitive] string ProviderSubject) : IRequest<Result<Guid>>
+{
+    public override string ToString() => nameof(OperatorCreateFirstAdminCommand);
+}
 
 /// <summary>
 /// Creates a replacement tenant-wide administrator for a Tenant that has Membership history but no
@@ -50,7 +53,10 @@ public sealed record OperatorCreateFirstAdminCommand(
 public sealed record OperatorRecoverAdminCommand(
     Guid MembershipId,
     Guid RoleId,
-    [property: PiiSensitive] string ProviderSubject) : IRequest<Result<Guid>>;
+    [property: PiiSensitive] string ProviderSubject) : IRequest<Result<Guid>>
+{
+    public override string ToString() => nameof(OperatorRecoverAdminCommand);
+}
 
 /// <summary>
 /// Fans a begun closure out to one participant group (<c>fan_out_closure</c>, ADR-0107 § 7): creates the closing

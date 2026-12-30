@@ -42,7 +42,7 @@ internal static class AccountRemovalComposition
             || !policy.CircuitBreaker.Enabled || !FederationComposition.BreakerInRange(policy.CircuitBreaker)
             || policy.Bulkhead is not { MaxConcurrency: 1, QueueLength: 0 })
             throw new InvalidOperationException("Account removal requires finite provider resilience without retries.");
-        services.AddProviderResilience<IIdentityProviderAccountRemoval>(policyConfiguration, AccountRemovalAdapterFactory.PortName);
+        services.AddProviderResilience<IIdentityProviderAccountRemoval>(policy, AccountRemovalAdapterFactory.PortName);
 
         services.Replace(ServiceDescriptor.Singleton<IIdentityProviderAccountRemoval>(provider =>
         {

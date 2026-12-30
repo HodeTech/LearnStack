@@ -1,3 +1,4 @@
+import { isPlatformId } from '@learnstack/sdk/administration-server';
 import type { OwnDataRequest } from '@learnstack/sdk/administration-server';
 
 import type { DataRequestCopy, DataRequestKey } from './data-request-copy.js';
@@ -9,9 +10,6 @@ import {
   warningStyles,
 } from './retained-activity-html.js';
 
-const uuid = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
-
 /**
  * A leaving or restored private document stays veiled until a fresh fixed GET is admitted. The fixed destination
  * keeps history restoration from replaying a POST result, exactly as the consent entry's guard does: it is the bare
@@ -19,7 +17,7 @@ const uuid = (value: string) =>
  * of sending the person back to the chooser. No result, step or cursor survives.
  */
 export function dataRequestHistorySource(group: string | null = null): string {
-  if (group !== null && group !== 'tenant' && !uuid(group))
+  if (group !== null && group !== 'tenant' && !isPlatformId(group))
     throw new Error('Data request response unavailable');
   const destination = '/account/data' + (group === null ? '' : '?group=' + group);
   return `(()=>{try{history.replaceState(null,'','${destination}')}catch{document.documentElement.style.visibility='hidden';location.replace('${destination}');return}let leaving=false;addEventListener('pagehide',()=>{leaving=true;document.documentElement.style.visibility='hidden'});addEventListener('pageshow',e=>{if(e.persisted||leaving){document.documentElement.style.visibility='hidden';location.replace('${destination}')}})})();`;
@@ -351,7 +349,7 @@ export function renderDataRequestDocument(
       throw new Error('Data request response unavailable');
     const entry = page.mode === 'entry';
     const group = entry ? page.group : null;
-    if (group !== null && group !== 'tenant' && !uuid(group))
+    if (group !== null && group !== 'tenant' && !isPlatformId(group))
       throw new Error('Data request response unavailable');
     const scoped = entry ? '/api/auth/entry/data-requests/' : '/api/account/data-requests/';
     let key = 0;

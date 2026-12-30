@@ -1,8 +1,9 @@
 // Real-process controls for the short metadata mutex, separate from ownership.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import {
+import fs, {
   existsSync,
+  readFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -84,6 +86,16 @@ function startChild(args) {
   };
 }
 async function reader(frontendRoot, appRoot, kind) {
+  // Observe the actual on-disk evidence while this private child holds each
+  // short mutex. Recording it after the lease returns would miss the gate.
+  const records = [];
+  const write = fs.writeFileSync;
+  fs.writeFileSync = (path, data, options) => {
+    write(path, data, options);
+    if (typeof path === 'string' && path.endsWith('/gate/owner.json'))
+      records.push(JSON.parse(readFileSync(path)));
+  };
+  syncBuiltinESMExports();
   let lease;
   process.send({ event: 'ready' });
   process.on('message', (message) => {
@@ -91,6 +103,7 @@ async function reader(frontendRoot, appRoot, kind) {
       const began = performance.now();
       try {
         lease = acquireFrameworkLease({ frontendRoot, appRoot, kind });
+        assert.deepEqual(records, new Array(kind === 'install' ? 1 : 3).fill(lease.record));
         process.send({
           event: 'attempt',
           acquired: true,
@@ -106,7 +119,8 @@ async function reader(frontendRoot, appRoot, kind) {
       }
     } else if (message === 'release') {
       process.send({ event: 'releasing' });
-      lease?.release();
+      lease.release();
+      assert.deepEqual(records, new Array(kind === 'install' ? 2 : 6).fill(lease.record));
       lease = undefined;
       process.send({ event: 'released' });
     } else if (message === 'stop') {
@@ -133,6 +147,111 @@ async function holder(gate) {
       process.disconnect();
     }
   });
+}
+
+function verifyOwnerPublication(frontendRoot) {
+  const gate = join(fs.realpathSync(frontendRoot), '.framework-state/gate');
+  const owner = join(gate, 'owner.json');
+  const write = fs.writeFileSync;
+  const acquire = () =>
+    acquireFrameworkLease({
+      frontendRoot,
+      appRoot: join(frontendRoot, 'one'),
+      kind: 'install',
+    });
+  try {
+    fs.writeFileSync = (path, ...args) => {
+      if (path === owner) throw new Error('owner creation refused');
+      return write(path, ...args);
+    };
+    syncBuiltinESMExports();
+    assert.throws(acquire, { reason: 'runtime_owner' });
+    assert.equal(existsSync(gate), false);
+    fs.writeFileSync = (path, ...args) => {
+      write(path, ...args);
+      if (path === owner) write(path, 'foreign');
+    };
+    syncBuiltinESMExports();
+    assert.throws(acquire, { reason: 'owner_changed' });
+    assert.equal(readFileSync(owner, 'utf8'), 'foreign');
+    assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
+  } finally {
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+    rmSync(gate, { recursive: true, force: true });
+  }
+}
+
+function verifyReaderRollback(frontendRoot) {
+  // The app is busy. A replaced workspace reader must survive rollback
+  // without obscuring that primary refusal or printing the changed bytes.
+  const readers = join(fs.realpathSync(frontendRoot), '.framework-state/readers');
+  const write = fs.writeFileSync;
+  const report = console.error;
+  const messages = [];
+  let changed;
+  try {
+    console.error = (...args) => messages.push(args);
+    fs.writeFileSync = (path, ...args) => {
+      write(path, ...args);
+      if (typeof path === 'string' && path.startsWith(readers + '/')) {
+        changed = path;
+        write(path, '{"owner":"foreign"}');
+      }
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () =>
+        acquireFrameworkLease({
+          frontendRoot,
+          appRoot: join(frontendRoot, 'one'),
+          kind: 'build',
+        }),
+      { reason: 'owner_busy' },
+    );
+    assert.deepEqual(messages, [['Framework ownership cleanup failed']]);
+    assert.equal(readFileSync(changed, 'utf8'), '{"owner":"foreign"}');
+  } finally {
+    console.error = report;
+    fs.writeFileSync = write;
+    syncBuiltinESMExports();
+    if (changed) rmSync(changed);
+  }
+}
+
+async function verifyRetirement(first, held, readerCount) {
+  first.send('release');
+  await first.next('releasing');
+  await delay(30);
+  assert.equal(
+    first.has('released'),
+    false,
+    'retirement cannot finish while the metadata gate remains held',
+  );
+  assert.equal(readerCount(), 1, 'the remaining reader is not retired by elapsed time');
+  held.send('release');
+  await held.next('physically-released');
+  await first.next('released');
+  assert.equal(readerCount(), 0);
+}
+
+async function verifyRefusalTiming(mode, attempt, held) {
+  if (mode === 'uncleared') {
+    assert.ok(
+      attempt.elapsedMilliseconds >= 240,
+      'an uncleared metadata gate reaches its existing bound',
+    );
+    assert.ok(attempt.elapsedMilliseconds < 1500, 'the metadata attempt stays bounded');
+    assert.equal(held.has('physically-released'), false);
+    held.send('release');
+    await held.next('physically-released');
+    return;
+  }
+  assert.equal(mode, 'incompatible');
+  assert.ok(
+    attempt.elapsedMilliseconds < 200,
+    'an actual owner conflict is refused without a metadata wait',
+  );
 }
 
 /** Timers bound observations or schedule an actual rmdir; they acknowledge no lease. */
@@ -166,24 +285,14 @@ export async function runFrameworkMetadataControl(mode) {
   const sdkReaderCount = () => readdirSync(join(sdk, '.framework-state/readers')).length;
   let held;
   try {
+    if (mode === 'compatible') verifyOwnerPublication(frontendRoot);
     const first = await spawnReader('one');
     first.send('go');
     assert.equal((await first.next('attempt')).acquired, true);
+    if (mode === 'compatible') verifyReaderRollback(frontendRoot);
     if (mode === 'retirement') {
       held = await spawnHolder();
-      first.send('release');
-      await first.next('releasing');
-      await delay(30);
-      assert.equal(
-        first.has('released'),
-        false,
-        'retirement cannot finish while the metadata gate remains held',
-      );
-      assert.equal(readerCount(), 1, 'the remaining reader is not retired by elapsed time');
-      held.send('release');
-      await held.next('physically-released');
-      await first.next('released');
-      assert.equal(readerCount(), 0);
+      await verifyRetirement(first, held, readerCount);
       return { mode, result: 'pass', observed: 'retirement joined actual gate release' };
     }
     const second = await spawnReader('two', mode === 'incompatible' ? 'install' : 'production');
@@ -202,20 +311,7 @@ export async function runFrameworkMetadataControl(mode) {
       assert.equal(readerCount(), 1);
       assert.equal(sdkReaderCount(), 1);
       assert.equal(existsSync(join(frontendRoot, '.framework-state/writer.json')), false);
-      if (mode === 'uncleared') {
-        assert.ok(
-          attempt.elapsedMilliseconds >= 240,
-          'an uncleared metadata gate reaches its existing bound',
-        );
-        assert.ok(attempt.elapsedMilliseconds < 1500, 'the metadata attempt stays bounded');
-        assert.equal(held.has('physically-released'), false);
-        held.send('release');
-        await held.next('physically-released');
-      } else
-        assert.ok(
-          attempt.elapsedMilliseconds < 200,
-          'an actual owner conflict is refused without a metadata wait',
-        );
+      await verifyRefusalTiming(mode, attempt, held);
     }
     return { mode, result: 'pass', attempt };
   } finally {

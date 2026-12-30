@@ -15,8 +15,15 @@ namespace LearnStack.Tests.Integration.Database;
 [Collection(SharedSchema.Name)]
 public sealed class EducationParentScopeTests(SchemaFixture schema)
 {
-    public static TheoryData<string> Children => new(
-        "lessons", "course_translations", "lesson_translations");
+    public static TheoryData<string> Children
+    {
+        get
+        {
+            var children = new TheoryData<string>("lessons", "course_translations", "lesson_translations");
+            children.Count.Should().Be(3, "each parent guard needs a live child case");
+            return children;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Children))]

@@ -41,6 +41,11 @@ class SlugTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(expected, audit.slug(text))
 
+    def test_multiline_setext_titles_use_the_entire_paragraph(self):
+        self.assertEqual({'first-second', 'first-second-1'}, audit.anchors(
+            'Unrelated prose\n\nFirst\nsecond\n====\n\nFirst second\n---\n'))
+        self.assertEqual(set(), audit.anchors('> quoted\n---\n\n* list\n===\n'))
+
     def test_duplicates_are_numbered_in_order_and_fences_are_not_headings(self):
         found = audit.anchors('# A\n## Step 1 review round 1\n```\n## Step 1 review round 1\n```\n'
                               '### Step 1 review round 1\n<a id="kept"></a>\n')
@@ -62,6 +67,43 @@ class AuditTests(unittest.TestCase):
         with directory:
             return audit.audit(root, sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()))
 
+    def test_encoded_path_and_fragment_are_decoded_once(self):
+        files = {'docs/setup guide.md': '# Setup\n',
+                 'docs/start.md': '[ok](setup%20guide.md?mode=dev#%73etup)\n[bad](setup%2520guide.md)'}
+        directory, root = tree(files)
+        with directory:
+            problems, checked = audit.audit(root, files, whole_tree=True)
+            self.assertEqual(1, checked)
+            self.assertEqual(['docs/start.md:2: missing link target setup%2520guide.md'], problems)
+
+    def test_titles_and_angle_destinations_are_checked_in_both_cli_modes(self):
+        directory, root = tree({'scripts/markdown-fragment-audit.py': SCRIPT.read_text(),
+                                'setup guide.md': '# Setup\n',
+                                'start.md': """[ok](<setup guide.md#setup> "Guide")
+[missing](<deleted guide.md>)
+[single](gone.md 'Title')
+[paren](old.md (Title))
+[bad fragment](<setup guide.md#old>)
+"""})
+        with directory:
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '--', '*.md'], cwd=root, check=True)
+            for args in ([], ['--changed-links', '']):
+                with self.subTest(args=args):
+                    result = subprocess.run([sys.executable, str(root / 'scripts/markdown-fragment-audit.py'), *args],
+                                            cwd=root, capture_output=True, text=True)
+                    self.assertEqual(1, result.returncode, result.stderr)
+                    for name in ('deleted guide.md', 'gone.md', 'old.md'):
+                        self.assertIn(name, result.stdout)
+                    self.assertNotIn('start.md:1:', result.stdout)
+                    self.assertEqual(not args, 'start.md:5: #old' in result.stdout)
+
+    def test_only_matching_fence_closes_an_example(self):
+        for inner in ('~~~', '````', '~~~~ example'):
+            with self.subTest(inner=inner):
+                sample = f'~~~~md\n{inner}\n[ignored](example.md)\n~~~~~\n[check](missing.md)'
+                self.assertEqual([(5, 'missing.md')], list(audit.links(Path('start.md'), sample, True)))
+
     def test_every_resolvable_shape_passes(self):
         problems, checked = self.run_audit()
         self.assertEqual([], problems)
@@ -79,8 +121,32 @@ class AuditTests(unittest.TestCase):
         reported = sorted(problem.split(':', 1)[0] for problem in problems)
         self.assertEqual(sorted(planted), reported)
 
+    def test_whole_tree_checks_paths_and_encoded_setext_fragments(self):
+        directory, root = tree({'docs/a.md': 'Café\n====\n',
+                                'docs/b.md': '[valid](a.md#caf%C3%A9) [missing](gone.md)\n'
+                                             '[gone](missing.md#old) [folder](../docs/)\n'})
+        with directory:
+            problems, checked = audit.audit(root, ['docs/a.md', 'docs/b.md'], whole_tree=True)
+            self.assertEqual(1, checked)
+            self.assertEqual(['docs/b.md:1: missing link target gone.md',
+                              'docs/b.md:2: missing link target missing.md'], problems)
+
+    def test_whole_tree_detects_local_only_imports_even_when_target_exists(self):
+        local = 'docs/' + 'analysis'
+        files = {'note.md': f'[internal](./{local}/a.md)\n',
+                 'source.py': 'from docs.' + 'analysis import example\n',
+                 'src/use.mts': f'import("../{local}/entry")\n',
+                 'src/use.cts': f'require("../{local}/entry")\n',
+                 'examples.ts': f'// Read {local}/file.md',
+                 'docs/guide/page.md': '[note](../analysis/a.md)',
+                 'rules.md': f'Never reference `{local}/` in a document.'}
+        directory, root = tree({**files, f'{local}/a.md': '# Local\n'})
+        with directory:
+            problems, _ = audit.audit(root, files, whole_tree=True)
+            self.assertEqual([f'{name}:1: private reference' for name in list(files)[:6]], problems)
+
     def test_actual_repository_has_no_broken_fragment(self):
-        problems, checked = audit.audit(ROOT, audit.tracked(ROOT))
+        problems, checked = audit.audit(ROOT, audit.tracked(ROOT), whole_tree=True)
         self.assertEqual([], problems)
         self.assertGreater(checked, 1000)
 

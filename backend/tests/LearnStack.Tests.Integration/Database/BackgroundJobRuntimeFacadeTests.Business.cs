@@ -90,7 +90,7 @@ public sealed partial class BackgroundJobRuntimeFacadeTests
             // A one-row or sub-lease happy case cannot expose priority starvation.
             // Keep the real permission fault and all 100 records for two full
             // leases, then demand another actual native business completion.
-            await Task.Delay(bounds.LeaseDuration + bounds.LeaseDuration + TimeSpan.FromSeconds(1), deadline.Token);
+            await WaitThroughTwoLeasesAsync(bounds, elapsed, deadline.Token);
             var second = await BackgroundJobRuntimeRows.InsertAsync(database.AppConnectionString);
             await EnsureQualificationCompletionAsync(runtime, source, second, deadline.Token);
             elapsed.Elapsed.Should().BeGreaterThan(bounds.LeaseDuration + bounds.LeaseDuration);
@@ -179,12 +179,13 @@ public sealed partial class BackgroundJobRuntimeFacadeTests
             var job = await BackgroundJobRuntimeRows.InsertAsync(database.AppConnectionString);
             await EnsureQualificationStartAsync(runtime, source, job, entered.Task, deadline.Token);
             await entered.Task.WaitAsync(deadline.Token);
+            var elapsed = Stopwatch.StartNew();
             var admitted = (await BackgroundJobRuntimeRows.ReadAsync(database.AppConnectionString, job))!;
             admitted.Phase.Should().Be("executing");
             var generation = ActualGeneration(runtime, "transactional");
             generation.RequestDrain(HangfireGenerationReason.HeartbeatTransient);
             generation.TryAdmitInvocation().Should().BeFalse();
-            await Task.Delay(bounds.LeaseDuration + bounds.LeaseDuration + TimeSpan.FromSeconds(1), deadline.Token);
+            await WaitThroughTwoLeasesAsync(bounds, elapsed, deadline.Token);
             var renewed = (await BackgroundJobRuntimeRows.ReadAsync(database.AppConnectionString, job))!;
             renewed.OwnershipToken.Should().Be(admitted.OwnershipToken);
             renewed.CurrentAttempt.Should().Be(admitted.CurrentAttempt);
@@ -212,6 +213,18 @@ public sealed partial class BackgroundJobRuntimeFacadeTests
             await runtime.StopAsync(cleanup.Token);
             await runtime.Completion.WaitAsync(cleanup.Token);
             await DisposePinnedSourceAsync(source);
+        }
+    }
+
+    private static async Task WaitThroughTwoLeasesAsync(BackgroundJobRuntimeOptions bounds, Stopwatch elapsed, CancellationToken token)
+    {
+        // Fifteen seconds is the validated runtime floor. Count useful work
+        // toward the evidence window and recheck the clock after every wake.
+        var duration = bounds.LeaseDuration + bounds.LeaseDuration;
+        while (elapsed.Elapsed <= duration)
+        {
+            var remaining = duration - elapsed.Elapsed;
+            await Task.Delay(remaining > TimeSpan.FromMilliseconds(1) ? remaining : TimeSpan.FromMilliseconds(1), token);
         }
     }
 

@@ -1,4 +1,4 @@
-; Unshipped analyzer release.
+; Internal project analyzer (IsPackable=false). Rules stay unshipped until a package is released.
 ; See https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
 
 ### New Rules

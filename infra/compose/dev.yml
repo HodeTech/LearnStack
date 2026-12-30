@@ -5,19 +5,12 @@
 # identity provider (two realms), the live-media stack (LiveKit OSS + Coturn),
 # Kafka (KRaft) + kafka-ui, HashiCorp Vault (-dev mode), the Dapr sidecar +
 # placement (pub/sub + state + secrets building blocks per ADR-0038), and the
-# APISIX gateway in file-driven standalone mode per ADR-0015. The DX
-# orchestrator (`make` targets) and CI workflow arrive in Phase-01 packets 7-8.
+# APISIX gateway in file-driven standalone mode per ADR-0015.
 #
-# Env vars (POSTGRES_*, KEYCLOAK_*, VAULT_ROOT_TOKEN, …) come from the repo-
-# root `.env` file (template: `.env.example`), and Compose does NOT auto-load
-# it: the default env file is resolved from the PROJECT directory — the
-# directory of the first `-f` file, i.e. `infra/compose/` — not from the cwd,
-# so running `make` from the repo root changes nothing. Every invocation has to
-# pass `--env-file .env` explicitly; `Makefile` and `scripts/seed.sh` do, and
-# the documented commands in `infra/*/README.md` do. Every `${VAR:-default}`
-# below falls back to a dev-safe literal, so a raw
-# `docker compose -f infra/compose/dev.yml up` still boots — it just silently
-# ignores `.env`, which is the trap this note exists to name.
+# Use `make dev` or `make dev-gated`. The launcher qualifies the selected
+# private file (default `.env` at the repository root), supplies it explicitly
+# with `--env-file`, and prepares the Keycloak trust directory. The required
+# confidential Keycloak clients have no secret fallback.
 #
 # Operational rules: Standards 12 § Local Infrastructure + Standards 20.
 # Tenant isolation in SeaweedFS S3 is enforced by key prefix
@@ -42,7 +35,7 @@ services:
   #   Conflict. The container name "/learnstack-postgres" is already in use
   # Compose names containers `<project>-<service>-<n>` instead, which is what
   # makes `-p` mean anything. Address a container by service name
-  # (`docker compose -f infra/compose/dev.yml logs postgres`) rather than by a
+  # (`node scripts/compose.mjs dev logs postgres`) rather than by a
   # fixed container name.
   #
   # This does NOT make two projects concurrently runnable: every host port
@@ -76,7 +69,7 @@ services:
       - log_parameter_max_length_on_error=0
     environment:
       # Defaults match `.env.example`. Compose's `${VAR:-default}` form keeps
-      # `dev.yml` self-bootstrapping even when no `.env` file is present.
+      # `dev.yml` backward compatible for these PostgreSQL settings only.
       POSTGRES_USER: ${POSTGRES_USER:-learnstack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learnstack}
       POSTGRES_DB: ${POSTGRES_DB:-learnstack}
@@ -168,9 +161,9 @@ services:
       - "127.0.0.1:8084:8080"   # Volume HTTP API (host 8084 to avoid Keycloak's 8080)
     volumes:
       - seaweedfs-data:/data
-      # Dev-only S3 identity (matches prior MinIO credentials so callers
-      # don't rebuild env vars). Production loads identities from Vault.
-      - ../seaweedfs/s3-identities.json:/etc/s3-identities.json:ro
+    configs:
+      - source: seaweedfs-identities
+        target: /etc/s3-identities.json
     healthcheck:
       # `127.0.0.1` (not `localhost`): SeaweedFS image's wget resolves
       # `localhost` to `::1` first and does not fall back to IPv4, so a
@@ -245,8 +238,11 @@ services:
     environment:
       # Defaults match `.env.example`. Production credentials come from Vault
       # via ISecretProvider — `.env.example` is the local-dev parity only.
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev-secret}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev-secret}
+      KEYCLOAK_DEMO_PASSWORD: ${KEYCLOAK_DEMO_PASSWORD:?Set KEYCLOAK_DEMO_PASSWORD in the selected private environment}
+      KEYCLOAK_HUB_DEMO_PASSWORD: ${KEYCLOAK_HUB_DEMO_PASSWORD:?Set KEYCLOAK_HUB_DEMO_PASSWORD in the selected private environment}
+      KEYCLOAK_API_CLIENT_SECRET: ${KEYCLOAK_API_CLIENT_SECRET:?Set KEYCLOAK_API_CLIENT_SECRET in the selected private environment}
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?Add the retained confidential web client secret to the selected private environment}
       # ADR-0099: the confined federation admin client (manage-identity-providers only). Retained like the web secret.
       KEYCLOAK_FEDERATION_ADMIN_SECRET: ${KEYCLOAK_FEDERATION_ADMIN_SECRET:?Add the retained federation admin client secret to the selected private environment}
@@ -306,18 +302,24 @@ services:
   # `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
   livekit:
     image: livekit/livekit-server:v1.12.0
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
     restart: unless-stopped
     # `--node-ip 127.0.0.1` and `rtc.use_external_ip: false` in
     # livekit.yaml are two ways of telling LiveKit not to auto-discover the
     # host IP; either alone suffices in dev. Both are kept for explicitness
     # — production sets `--node-ip <public IP>` + `use_external_ip: true`.
     command: ["--config", "/etc/livekit.yaml", "--node-ip", "127.0.0.1", "--dev"]
+    environment:
+      # LiveKit reads a YAML key map. Keep secret values out of process arguments.
+      LIVEKIT_KEYS: '"${LIVEKIT_API_KEY:-devkey}": "${LIVEKIT_API_SECRET:-devsecret-32-byte-min-length-padding-xyz}"'
     volumes:
       - ../livekit/livekit.yaml:/etc/livekit.yaml:ro
     ports:
       - "127.0.0.1:7880:7880"           # WebSocket signaling
       - "127.0.0.1:7881:7881"           # TCP fallback
-      - "127.0.0.1:7882:7882/tcp"       # TURN/TLS
       - "127.0.0.1:50000-50100:50000-50100/udp"  # WebRTC media plane
     depends_on:
       coturn:
@@ -336,14 +338,20 @@ services:
 
   coturn:
     image: coturn/coturn:4.11.0
+    # Compose must create the inline config before starting the non-root process.
+    # A read-only root requires a file-backed config and rejects inline content.
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    # The tagged binary has this file capability. Without it exec returns EPERM.
+    cap_add: [NET_BIND_SERVICE]
     restart: unless-stopped
     command: ["-c", "/etc/turnserver.conf"]
-    volumes:
-      - ../coturn/turnserver.conf:/etc/turnserver.conf:ro
+    configs:
+      - source: coturn-local
+        target: /etc/turnserver.conf
     ports:
       - "127.0.0.1:3478:3478/udp"               # STUN/TURN (UDP)
       - "127.0.0.1:3478:3478/tcp"               # STUN/TURN (TCP)
-      - "127.0.0.1:5349:5349/tcp"               # TURN/TLS
       - "127.0.0.1:49152-49200:49152-49200/udp" # TURN relay range (dev: narrow)
     healthcheck:
       # turnutils_stunclient ships in the image; a STUN bind against the
@@ -451,7 +459,7 @@ services:
       # Dev-only. Production loads tokens via Dapr `secretKeyRef` indirection
       # so the literal never appears in component YAML.
       VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_ROOT_TOKEN:-learnstack-dev-root-token}
-      VAULT_ADDR: http://0.0.0.0:8200
+      VAULT_ADDR: http://127.0.0.1:8200
     cap_add:
       - IPC_LOCK
     ports:
@@ -575,3 +583,47 @@ volumes:
   seaweedfs-data:
   meilisearch-data:
   kafka-data:
+
+# Compose renders the two file-only credential formats at container creation.
+# Use single-line URL-safe development values. Never print a populated model.
+configs:
+  seaweedfs-identities:
+    content: |
+      {
+        "identities": [{
+          "name": "learnstack-dev",
+          "credentials": [{
+            "accessKey": "${SEAWEEDFS_ACCESS_KEY:-learnstack}",
+            "secretKey": "${SEAWEEDFS_SECRET_KEY:-learnstack-dev-secret}"
+          }],
+          "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+        }]
+      }
+  coturn-local:
+    # Local long-term credentials only. Phase 08c owns per-session credentials,
+    # real TLS and relay addressing. LiveKit does not yet advertise TURN.
+    content: |
+      listening-port=3478
+      no-tls
+      no-dtls
+      pidfile=/tmp/turnserver.pid
+      min-port=49152
+      max-port=49200
+      realm=localhost
+      lt-cred-mech
+      user=${COTURN_USER:-devuser}:${COTURN_PASSWORD:-devsecret}
+      no-multicast-peers
+      # Reject loopback, private, shared, link-local and metadata destinations.
+      denied-peer-ip=0.0.0.0-0.255.255.255
+      denied-peer-ip=10.0.0.0-10.255.255.255
+      denied-peer-ip=100.64.0.0-100.127.255.255
+      denied-peer-ip=127.0.0.0-127.255.255.255
+      denied-peer-ip=169.254.0.0-169.254.255.255
+      denied-peer-ip=172.16.0.0-172.31.255.255
+      denied-peer-ip=192.168.0.0-192.168.255.255
+      denied-peer-ip=::1
+      denied-peer-ip=::ffff:0:0-::ffff:ffff:ffff
+      denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      mobility
+      log-file=stdout

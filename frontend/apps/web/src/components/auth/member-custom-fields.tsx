@@ -1,13 +1,23 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Protected forms use newly admitted document navigation. */
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+
 import type { ConsentHistory, MembershipCustomFields } from '@learnstack/sdk/administration-server';
 
+import { preferredPageLocale } from '@/i18n/administration-catalogues';
 import type { NativePageSnapshot } from '@/server/auth/page-contract';
 
 import { FormIdentityFields, MutationFields } from './admin-forms';
 import { FieldAnswer, FieldControls, StaticFieldControls } from './custom-field-controls';
 import type { FieldCopy } from './custom-field-controls';
 import { CustomFieldNativeForm } from './custom-field-native-form';
-import { authoredText, readFieldSchema, fieldControlLabelsSupported } from './custom-field-schema';
+import {
+  authoredText,
+  fieldKeyOrder,
+  readFieldSchema,
+  fieldControlLabelsSupported,
+} from './custom-field-schema';
 
 type MemberFieldsProps = Readonly<{
   snapshot: NativePageSnapshot;
@@ -18,6 +28,29 @@ type MemberFieldsProps = Readonly<{
   locale: string;
   copy: FieldCopy;
 }>;
+
+function consentDigest(
+  notice: Readonly<{ lang: string; text: string }>,
+  hashes: Readonly<Record<string, string>> | null,
+) {
+  if (hashes !== null) return hashes[notice.lang];
+  // Hash only the exact authored notice when the API omits its optional
+  // digest map. Confirmation still rechecks the immutable revision on the API.
+  return createHash('sha256')
+    .update('learnstack.membership-field-consent.notice.v1\0')
+    .update(notice.text, 'utf8')
+    .digest('hex');
+}
+
+function answerStatus(
+  copy: FieldCopy,
+  state: MembershipCustomFields['fields'][number]['state'],
+  withheld: boolean,
+) {
+  if (withheld) return copy.withheld;
+  if (state === 'Retired') return copy.retired;
+  return state === 'Missing' ? copy.missing : copy.current;
+}
 
 /** Removal and consent are independent forms; none contain another field's required controls. */
 export function MemberCustomFields({
@@ -30,19 +63,24 @@ export function MemberCustomFields({
   copy,
 }: MemberFieldsProps) {
   const defaultLocale = snapshot.site.defaultLocale;
+  // A UI catalogue (e.g. tr) need not be an enabled notice locale (e.g. tr-TR).
+  const noticeLocales = [
+    preferredPageLocale(snapshot),
+    defaultLocale,
+    ...snapshot.site.enabledLocales,
+  ];
   const ordered = [...fields.fields].sort(
     (left, right) =>
       left.definition.sort - right.definition.sort ||
-      (left.conceptKey < right.conceptKey
-        ? -1
-        : left.conceptKey > right.conceptKey
-          ? 1
-          : left.schemaVersion - right.schemaVersion),
+      fieldKeyOrder(left.conceptKey, right.conceptKey) ||
+      left.schemaVersion - right.schemaVersion,
   );
   const active = ordered.filter((field) => field.definition.status === 'Active');
-  const selected = active.find((field) => field.definitionId === selectedFieldId);
   const missingRequired = active.filter((field) => field.isRequired && field.state === 'Missing');
-  const editing = missingRequired.length > 0 ? missingRequired : selected ? [selected] : [];
+  const editing =
+    missingRequired.length > 0
+      ? missingRequired
+      : active.filter((field) => field.definitionId === selectedFieldId).slice(0, 1);
   const eligible = (field: MembershipCustomFields['fields'][number]) =>
     field.definition.piiCategory !== 'Sensitive' || field.consent?.isGranted === true;
   const ready =
@@ -80,7 +118,6 @@ export function MemberCustomFields({
     <section aria-labelledby="member-custom-fields-title">
       <h2 id="member-custom-fields-title">{copy.answers}</h2>
       <p>{copy.incomplete}</p>
-      <p>{copy.value_budget}</p>
       {missingRequired.length > 0 && <p>{copy.required_first}</p>}
       <p>{copy.remove_hint}</p>
       {!own && <p>{copy.admin_consent}</p>}
@@ -98,16 +135,22 @@ export function MemberCustomFields({
             };
             const withheld =
               field.state === 'Withheld' || (field.envelope !== null && !eligible(field));
-            const notice = field.definition.notices
-              ? authoredText(field.definition.notices, locale, defaultLocale)
-              : null;
+            const notices = field.definition.notices;
+            const noticeLocale =
+              notices && noticeLocales.find((tag) => Object.hasOwn(notices, tag));
+            const notice =
+              notices && noticeLocale ? { lang: noticeLocale, text: notices[noticeLocale]! } : null;
+            const noticeHash =
+              own && notice && field.definition.piiCategory === 'Sensitive'
+                ? consentDigest(notice, field.definition.noticeHashes)
+                : undefined;
             const grantable =
               own &&
               (active.includes(field) ||
                 ['Current', 'Retired', 'Withheld'].includes(field.state)) &&
               field.definition.piiCategory === 'Sensitive' &&
               notice &&
-              field.definition.noticeHashes?.[notice.lang];
+              noticeHash;
             return (
               <li key={field.definitionId}>
                 <h3 lang={label.lang}>{label.text}</h3>
@@ -115,15 +158,7 @@ export function MemberCustomFields({
                   {copy.revision}: {field.schemaVersion} ·{' '}
                   {field.isRequired ? copy.required : copy.optional}
                 </p>
-                <p>
-                  {withheld
-                    ? copy.withheld
-                    : field.state === 'Retired'
-                      ? copy.retired
-                      : field.state === 'Missing'
-                        ? copy.missing
-                        : copy.current}
-                </p>
+                <p>{answerStatus(copy, field.state, withheld)}</p>
                 {!withheld &&
                   field.envelope !== null &&
                   (schema ? (
@@ -148,18 +183,17 @@ export function MemberCustomFields({
                         {notice.text}
                       </p>
                     )}
+                    {!notice && !field.consent?.isGranted && (
+                      <p>{copy.consent_notice_unavailable}</p>
+                    )}
                     {field.consent?.isGranted ? <p>{copy.granted}</p> : <p>{copy.withdrawn}</p>}
                     {grantable && !field.consent?.isGranted && (
                       <form action="/api/account/consent-grant" method="post">
-                        <FormIdentityFields snapshot={snapshot} index={80 + index} />
+                        <FormIdentityFields snapshot={snapshot} form={['grantConsent', index]} />
                         <input type="hidden" name="definitionId" value={field.definitionId} />
                         <input type="hidden" name="definitionVersion" value={field.schemaVersion} />
                         <input type="hidden" name="noticeLocale" value={notice.lang} />
-                        <input
-                          type="hidden"
-                          name="expectedNoticeHash"
-                          value={field.definition.noticeHashes![notice.lang]}
-                        />
+                        <input type="hidden" name="expectedNoticeHash" value={noticeHash} />
                         <input
                           type="hidden"
                           name="expectedSequence"
@@ -179,7 +213,7 @@ export function MemberCustomFields({
                     )}
                     {field.consent?.isGranted && (
                       <form action="/api/account/consent-withdraw" method="post">
-                        <FormIdentityFields snapshot={snapshot} index={120 + index} />
+                        <FormIdentityFields snapshot={snapshot} form={['withdrawConsent', index]} />
                         <input type="hidden" name="membershipId" value={fields.membershipId} />
                         <input type="hidden" name="evidenceId" value={field.consent.evidenceId} />
                         <input
@@ -207,7 +241,7 @@ export function MemberCustomFields({
                     <form action={action} method="post">
                       <MutationFields
                         snapshot={snapshot}
-                        index={40 + index}
+                        form={['removeAnswer', index]}
                         version={fields.version}
                         target={own ? undefined : ['membershipId', fields.membershipId]}
                       />
@@ -243,52 +277,20 @@ export function MemberCustomFields({
         </ul>
       )}
       {canWrite && ready && (
-        <>
-          <CustomFieldNativeForm
-            action={action}
-            patch={patch}
-            schemata={schemata}
-            complex={complex}
-            copy={copy}
-          >
-            <MutationFields
-              snapshot={snapshot}
-              index={30}
-              version={fields.version}
-              target={own ? undefined : ['membershipId', fields.membershipId]}
-            />
-            <input type="hidden" name="payload" value={JSON.stringify(patch)} />
-            {editing.map((field, index) => {
-              const schema = readFieldSchema(field.definition.schema)!;
-              return (
-                <FieldControls
-                  key={field.definitionId}
-                  schema={schema.properties.value}
-                  labels={field.definition.labels}
-                  formLabels={field.definition.formLabels}
-                  locale={locale}
-                  defaultLocale={defaultLocale}
-                  copy={copy}
-                  prefix={String(index)}
-                  value={
-                    eligible(field) && field.state !== 'Withheld'
-                      ? field.envelope?.value
-                      : undefined
-                  }
-                />
-              );
-            })}
-            <button type="submit">{copy.save}</button>
-          </CustomFieldNativeForm>
-          {complex && (
-            <noscript>
+        <CustomFieldNativeForm
+          action={action}
+          patch={patch}
+          schemata={schemata}
+          complex={complex}
+          nativeFallback={
+            complex && (
               <section aria-labelledby="custom-field-native-fallback-title">
                 <h3 id="custom-field-native-fallback-title">{copy.no_js_answers}</h3>
                 <p>{copy.no_js_answers_hint}</p>
                 <form action={action} method="post">
                   <MutationFields
                     snapshot={snapshot}
-                    index={31}
+                    form="nativeAnswers"
                     version={fields.version}
                     target={own ? undefined : ['membershipId', fields.membershipId]}
                   />
@@ -313,9 +315,37 @@ export function MemberCustomFields({
                   <button type="submit">{copy.save}</button>
                 </form>
               </section>
-            </noscript>
-          )}
-        </>
+            )
+          }
+          copy={copy}
+        >
+          <MutationFields
+            snapshot={snapshot}
+            form="answers"
+            version={fields.version}
+            target={own ? undefined : ['membershipId', fields.membershipId]}
+          />
+          <input type="hidden" name="payload" value={JSON.stringify(patch)} />
+          {editing.map((field, index) => {
+            const schema = readFieldSchema(field.definition.schema)!;
+            return (
+              <FieldControls
+                key={field.definitionId}
+                schema={schema.properties.value}
+                labels={field.definition.labels}
+                formLabels={field.definition.formLabels}
+                locale={locale}
+                defaultLocale={defaultLocale}
+                copy={copy}
+                prefix={String(index)}
+                value={
+                  eligible(field) && field.state !== 'Withheld' ? field.envelope?.value : undefined
+                }
+              />
+            );
+          })}
+          <button type="submit">{copy.save}</button>
+        </CustomFieldNativeForm>
       )}
       {own && (
         <p>
@@ -326,42 +356,29 @@ export function MemberCustomFields({
   );
 }
 
-/** A bounded scope page did not establish whether this Membership has history. */
-export function OwnConsentHistoryContinuation({
-  membershipId,
-  copy,
-}: Readonly<{
-  membershipId: string;
-  copy: FieldCopy;
-}>) {
-  return (
-    <section aria-labelledby="own-consent-history-title">
-      <h2 id="own-consent-history-title">{copy.consent_history}</h2>
-      <p>{copy.consent_history_incomplete}</p>
-      <a href={'/account/consents?membershipId=' + encodeURIComponent(membershipId)}>
-        {copy.consent_history_continue}
-      </a>
-    </section>
-  );
-}
-
+/** Use the dedicated history page for further pages or an incomplete profile snapshot. */
 export function OwnConsentHistory({
   snapshot,
-  history,
+  membershipId,
+  history: page,
   locale,
   copy,
 }: Readonly<{
   snapshot: NativePageSnapshot;
-  history: ConsentHistory;
+  membershipId: string;
+  history?: ConsentHistory;
   locale: string;
   copy: FieldCopy;
 }>) {
+  // Only the profile selects the Membership. Withhold the whole page on any mismatch.
+  const history = page?.items.every((item) => item.membershipId === membershipId)
+    ? page
+    : undefined;
   return (
     <section aria-labelledby="own-consent-history-title">
       <h2 id="own-consent-history-title">{copy.consent_history}</h2>
-      {history.items.length === 0 ? (
-        <p>{copy.no_consents}</p>
-      ) : (
+      {history?.items.length === 0 && <p>{copy.no_consents}</p>}
+      {history && history.items.length > 0 && (
         <ul className="auth-resource-list">
           {history.items.map((consent, index) => {
             const text = authoredText(consent.labels, locale, snapshot.site.defaultLocale);
@@ -375,7 +392,7 @@ export function OwnConsentHistory({
                 <p lang={consent.noticeLocale}>{consent.noticeText}</p>
                 {consent.isGranted && (
                   <form action="/api/account/consent-withdraw" method="post">
-                    <FormIdentityFields snapshot={snapshot} index={160 + index} />
+                    <FormIdentityFields snapshot={snapshot} form={['withdrawHistory', index]} />
                     <input type="hidden" name="membershipId" value={consent.membershipId} />
                     <input type="hidden" name="evidenceId" value={consent.evidenceId} />
                     <input type="hidden" name="expectedEvidenceId" value={consent.evidenceId} />
@@ -392,9 +409,21 @@ export function OwnConsentHistory({
           })}
         </ul>
       )}
-      <p>
-        <a href="/account/consents">{copy.retained_entry}</a>
-      </p>
+      {!history || history.pageInfo.hasNext ? (
+        <>
+          <p>{copy.consent_history_incomplete}</p>
+          <p>
+            <bdi>{membershipId}</bdi>
+          </p>
+          <a href={'/account/consents?membershipId=' + encodeURIComponent(membershipId)}>
+            {copy.consent_history_continue}
+          </a>
+        </>
+      ) : (
+        <p>
+          <a href="/account/consents">{copy.retained_entry}</a>
+        </p>
+      )}
     </section>
   );
 }

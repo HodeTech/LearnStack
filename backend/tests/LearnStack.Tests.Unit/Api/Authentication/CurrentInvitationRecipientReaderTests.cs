@@ -363,7 +363,7 @@ public sealed class CurrentInvitationRecipientReaderTests
         {
             const string hop = "provider-reader-trusted-hop";
             var native = WebEncoders.Base64UrlEncode(Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
-            var clock = new Clock();
+            var clock = new FixedClock(new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero));
             Http.Request.Host = new HostString("api.example.invalid");
             Http.Connection.RemoteIpAddress = IPAddress.Loopback;
             Http.Features.Set(HostClassification.ForResolution("tenant.example.invalid", new HostResolution(Tenant, null)));
@@ -450,11 +450,6 @@ public sealed class CurrentInvitationRecipientReaderTests
     private sealed class ControlledContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; }
-    }
-
-    private sealed class Clock : IClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.Parse("2026-11-04T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private sealed class ControlledHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler

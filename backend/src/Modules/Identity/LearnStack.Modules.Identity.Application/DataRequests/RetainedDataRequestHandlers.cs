@@ -86,21 +86,21 @@ public sealed class RetainedDataRequestAdmission(IOperationInvocationContext inv
 
 /// <summary>Returns the groups the definer proved for the subject on the real host; it reads nothing more.</summary>
 public sealed class ListRetainedDataRequestScopesQueryHandler(RetainedDataRequestAdmission admission)
-    : IRequestHandler<ListRetainedDataRequestScopesQuery, Result<RetainedDataRequestScopePage>>
+    : IRequestHandler<ListRetainedDataRequestScopesQuery, Result<Page<DataRequestScopeGroup>>>
 {
-    public Task<Result<RetainedDataRequestScopePage>> Handle(ListRetainedDataRequestScopesQuery request, CancellationToken cancellationToken)
+    public Task<Result<Page<DataRequestScopeGroup>>> Handle(ListRetainedDataRequestScopesQuery request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Limit is < 1 or > OwnDataRequestScopeWitness.MaximumPage || request.Cursor is { Length: > 64 })
-            return Task.FromResult(DataRequestRules.Fail<RetainedDataRequestScopePage>("lockey_validation_failed"));
+            return Task.FromResult(DataRequestRules.Fail<Page<DataRequestScopeGroup>>("lockey_validation_failed"));
         var witness = admission.For(request, OwnDataRequestPurpose.List);
         if (witness?.ScopePage is not { } page || page.Items.Length > request.Limit)
-            return Task.FromResult(DataRequestRules.Fail<RetainedDataRequestScopePage>("lockey_forbidden"));
+            return Task.FromResult(DataRequestRules.Fail<Page<DataRequestScopeGroup>>("lockey_forbidden"));
         var items = page.Items.ToArray();
         if (!ReferenceEquals(admission.For(request, OwnDataRequestPurpose.List), witness))
-            return Task.FromResult(DataRequestRules.Fail<RetainedDataRequestScopePage>("lockey_forbidden"));
-        return Task.FromResult(Result.Ok(new RetainedDataRequestScopePage(items, page.NextCursor)));
+            return Task.FromResult(DataRequestRules.Fail<Page<DataRequestScopeGroup>>("lockey_forbidden"));
+        return Task.FromResult(Result.Ok(new Page<DataRequestScopeGroup>(items, PageInfo.Forward(page.NextCursor))));
     }
 }
 

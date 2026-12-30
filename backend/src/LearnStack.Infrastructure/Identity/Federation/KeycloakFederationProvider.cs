@@ -225,7 +225,8 @@ internal sealed partial class KeycloakFederationProvider : IFederationProvider, 
                 throw Fault(isClientError: true);
             return bearer;
         }
-        catch (JsonException) { throw Fault(); }
+        // Malformed UTF-8 or an unpaired escaped surrogate can fail lazily in GetString.
+        catch (Exception error) when (error is JsonException or InvalidOperationException) { throw Fault(); }
         finally { CryptographicOperations.ZeroMemory(response.Body); }
     }
 
@@ -286,7 +287,8 @@ internal sealed partial class KeycloakFederationProvider : IFederationProvider, 
                 ? new OwnedBroker(Owned.Present, owned.State, owned.Conforms, owned.State.Protocol)
                 : new OwnedBroker(Owned.Unreadable, null, false, default);
         }
-        catch (JsonException) { throw Fault(); }
+        // Malformed UTF-8 or an unpaired escaped surrogate can fail lazily in GetString.
+        catch (Exception error) when (error is JsonException or InvalidOperationException) { throw Fault(); }
         finally { CryptographicOperations.ZeroMemory(response.Body); }
     }
 

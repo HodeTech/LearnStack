@@ -1,3 +1,5 @@
+import '#server-only';
+
 import {
   fields,
   identifier,
@@ -5,9 +7,12 @@ import {
   object,
   text,
   version,
+  utcInstant,
 } from './administration-policy.js';
 import type { ApiResult } from './api-result.js';
 import type { components } from './generated/schema.js';
+import { isTenantId, ROLE_TEMPLATES } from './identity-policy.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 
 export type InvitationEntryInput = components['schemas']['InvitationEntryInput'];
@@ -17,16 +22,13 @@ export type InvitationEntryFetch = (path: string, init: RequestInit) => Promise<
 export type InvitationEntryOptions = Readonly<{ signal?: AbortSignal }>;
 export type InvitationAcceptOptions = InvitationEntryOptions & Readonly<{ version: string }>;
 const base = '/api/v1/identity/invitation-entry/';
-const roles = new Set([
-  'TenantAdmin:Tenant',
-  'Instructor:Tenant',
-  'Learner:Tenant',
-  'Guardian:Tenant',
-  'Editor:Tenant',
-  'OrgAdmin:Organization',
-  'OrgInstructor:Organization',
-  'Learner:Organization',
-]);
+const responseBytes = 16 * 1024;
+
+/** The native transport enforces this budget on the first read, including API errors. */
+export function invitationEntryResponseLimit(path: string): number | undefined {
+  return path.startsWith(base) ? responseBytes : undefined;
+}
+
 function input(value: unknown): value is InvitationEntryInput {
   return (
     fields(value, ['invitationId', 'code']) &&
@@ -61,7 +63,7 @@ function success(value: unknown, inspection: boolean, id: string): boolean {
   if (!inspection)
     return (
       identifier(value.membershipId) &&
-      identifier(value.tenantId) &&
+      isTenantId(value.tenantId) &&
       (value.organizationId === null || identifier(value.organizationId)) &&
       (value.disposition === 'created' || value.disposition === 'already_member')
     );
@@ -70,74 +72,16 @@ function success(value: unknown, inspection: boolean, id: string): boolean {
     text(value.tenantLabel, 200, false, true) &&
     (value.organizationLabel === null || text(value.organizationLabel, 200, false, true)) &&
     identifier(value.roleId) &&
-    roles.has(String(value.roleKey) + ':' + String(value.roleScope)) &&
+    typeof value.roleKey === 'string' &&
+    typeof value.roleScope === 'string' &&
+    ROLE_TEMPLATES.includes(value.roleKey + ':' + value.roleScope) &&
     (value.roleScope === 'Tenant'
       ? value.organizationLabel === null
       : value.organizationLabel !== null) &&
     invitationEmail(value.verifiedEmail) &&
     value.verifiedEmail === value.verifiedEmail.toLowerCase() &&
-    typeof value.expiresAt === 'string' &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|\+00:00)$/.test(value.expiresAt) &&
-    Number.isFinite(Date.parse(value.expiresAt)) &&
-    new Date(value.expiresAt).toISOString().slice(0, 19) === value.expiresAt.slice(0, 19)
+    utcInstant(value.expiresAt)
   );
-}
-class BodyLimit extends Error {
-  constructor() {
-    super('Invitation response refused');
-  }
-}
-async function read(response: Response, signal?: AbortSignal): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new SyntaxError('Invitation response refused');
-  let cancelling: Promise<void> | undefined;
-  const cancel = () => {
-    cancelling ??= reader.cancel().catch(() => undefined);
-  };
-  signal?.addEventListener('abort', cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let bytes: Uint8Array | undefined;
-  let size = 0;
-  try {
-    if (signal?.aborted) cancel();
-    const declared = response.headers.get('Content-Length');
-    if (declared !== null && /^[0-9]+$/.test(declared) && Number(declared) > 16 * 1024) {
-      cancel();
-      throw new BodyLimit();
-    }
-    for (;;) {
-      const chunk = await reader.read();
-      if (signal?.aborted) {
-        chunk.value?.fill(0);
-        throw new DOMException('Cancelled', 'AbortError');
-      }
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > 16 * 1024) {
-        chunk.value.fill(0);
-        cancel();
-        throw new BodyLimit();
-      }
-      chunks.push(chunk.value);
-    }
-    bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
-    } catch {
-      throw new SyntaxError('Invitation response refused');
-    }
-  } finally {
-    bytes?.fill(0);
-    for (const chunk of chunks) chunk.fill(0);
-    signal?.removeEventListener('abort', cancel);
-    if (cancelling) await cancelling;
-    reader.releaseLock();
-  }
 }
 /** Three exact POSTs. The injected native server transport owns current credentials and source proof. */
 export function createInvitationEntryServerSdk(transport: InvitationEntryFetch) {
@@ -194,31 +138,14 @@ export function createInvitationEntryServerSdk(transport: InvitationEntryFetch) 
     } catch {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
-    if (response.status !== 200 && response.status < 400) {
-      try {
-        await response.body?.cancel();
-      } catch {
-        /* Fixed bounded refusal only. */
-      }
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let parsed: unknown;
-    try {
-      parsed = await read(response, signal);
-    } catch (error) {
-      if (signal?.aborted) return { kind: 'cancelled' };
-      if (error instanceof SyntaxError)
-        return { kind: 'invalid-response', reason: 'malformed-json' };
-      if (error instanceof BodyLimit)
-        return {
-          kind: 'invalid-response',
-          reason: response.status === 200 ? 'invalid-success' : 'invalid-problem',
-        };
-      return { kind: 'transport-error' };
-    }
+    const result = await readJsonResponse(response, 200, signal, {
+      successBytes: responseBytes,
+      problemBytes: responseBytes,
+      clearChunks: true,
+    });
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const parsed = result.value;
     if (response.status !== 200) {
       const problem = parseProblem(parsed, response.status);
       return problem
@@ -231,8 +158,6 @@ export function createInvitationEntryServerSdk(transport: InvitationEntryFetch) 
         : { kind: 'invalid-response', reason: 'invalid-problem' };
     }
     if (
-      response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-        'application/json' ||
       !success(parsed, action === 'inspections', invitationId) ||
       response.headers.get('ETag') !== '"' + (parsed as { version: string }).version + '"' ||
       response.headers.get('Cache-Control') !== 'no-store' ||

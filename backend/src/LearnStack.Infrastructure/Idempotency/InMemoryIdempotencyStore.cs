@@ -59,7 +59,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
 
     /// <summary>
     /// How often the map is swept for expired entries. Reclamation only —
-    /// correctness never waits for it, because an expired entry is taken over
+    /// correctness never waits for it, because a matching expired entry is taken over
     /// by the next claim on that key whether or not a sweep has run. Throttled
     /// because the sweep snapshots the whole map, and doing that on every
     /// request turns an O(1) claim into an O(n) one.
@@ -96,13 +96,16 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
             && current.IsUsable(clock.UtcNow) && current.State == EntryState.Completed
             && string.Equals(current.Fingerprint, fingerprint, StringComparison.Ordinal)
             ? current.Response : null;
-        return Task.FromResult(response is null ? null : response with
+        return Task.FromResult(Snapshot(response));
+    }
+
+    private static IdempotentResponse? Snapshot(IdempotentResponse? response) =>
+        response is null ? null : response with
         {
             Headers = response.Headers.ToDictionary(item => item.Key,
                 item => (IReadOnlyList<string>)item.Value.ToArray(), StringComparer.OrdinalIgnoreCase),
             Body = response.Body.ToArray(),
-        });
-    }
+        };
 
     public Task<IdempotencyClaimResult> TryClaimAsync(
         TenantId tenantId, string key, string fingerprint, CancellationToken cancellationToken)
@@ -111,9 +114,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         ArgumentNullException.ThrowIfNull(fingerprint);
 
         var now = clock.UtcNow;
-        Sweep(now);
-
         var composite = (tenantId, key);
+        Sweep(now, composite);
 
         // Admission, not eviction. A record that has not expired is a promise
         // for the rest of its window, and dropping one to make room for a new
@@ -130,7 +132,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // rather than the hard one their names suggest.
         //
         // Closing it means live counters — incremented on insert, decremented on every
-        // removal path including the sweep, the abandon and the completion expiry — which
+        // removal path including the sweep and the completion expiry — which
         // is a change to a concurrent structure where getting the decrements wrong is
         // worse than the current softness. It belongs with the durable store, whose
         // trigger [ADR-0037 Amendment 1](../../../../docs/decisions/0037-idempotency-key-contract.md)
@@ -150,15 +152,17 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         var entry = _entries.AddOrUpdate(
             composite,
             mine,
-            (_, existing) => existing.IsUsable(now) ? existing : mine);
+            (_, existing) => existing.IsUsable(now)
+                || !string.Equals(existing.Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? existing : mine);
 
         if (ReferenceEquals(entry, mine))
         {
             return Result(new IdempotencyClaimResult(IdempotencyClaim.Acquired, mine.Token, null));
         }
 
-        // The key is held by a live entry. Whether replaying it is the right
-        // answer depends on whether it answers the same question.
+        // ADR-0037: a retained row with a different fingerprint is a mismatch
+        // even after expiry. Only the same request can reclaim it in place.
         if (!string.Equals(entry.Fingerprint, fingerprint, StringComparison.Ordinal))
         {
             return Result(new IdempotencyClaimResult(IdempotencyClaim.Mismatched, Guid.Empty, null));
@@ -167,7 +171,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         return Result(entry.State switch
         {
             EntryState.Completed => new IdempotencyClaimResult(
-                IdempotencyClaim.Completed, Guid.Empty, entry.Response),
+                IdempotencyClaim.Completed, Guid.Empty, Snapshot(entry.Response)),
             EntryState.Unreplayable => new IdempotencyClaimResult(
                 IdempotencyClaim.Unreplayable, Guid.Empty, null),
             _ => new IdempotencyClaimResult(IdempotencyClaim.InFlight, Guid.Empty, null),
@@ -183,6 +187,9 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     {
         Guard(tenantId, key);
 
+        // Component hosts must reject the same unrepresentable envelopes as the durable store.
+        if (response is not null) PostgresIdempotencyResponse.Validate(response);
+
         // Fenced. An attempt that overran the claim timeout no longer owns the
         // key, and writing its response here would overwrite the record of the
         // attempt that replaced it — the newer answer replaced by the older one,
@@ -193,7 +200,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // rather than a clobber. Losing that race means the lease expired while
         // the operation ran, which the caller is told about rather than left to
         // assume.
-        if (_entries.TryGetValue((tenantId, key), out var current) && current.Token == token)
+        if (_entries.TryGetValue((tenantId, key), out var current)
+            && current.State == EntryState.Claimed && current.Token == token && current.IsUsable(clock.UtcNow))
         {
             return Task.FromResult(_entries.TryUpdate(
                 (tenantId, key),
@@ -201,7 +209,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
                 {
                     ClaimedAt = clock.UtcNow,
                     State = response is null ? EntryState.Unreplayable : EntryState.Completed,
-                    Response = response,
+                    Response = Snapshot(response),
                 },
                 current));
         }
@@ -214,13 +222,15 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     {
         Guard(tenantId, key);
 
-        // Fenced for the mirror-image reason: a timed-out attempt releasing
-        // "its" key would delete the successor's claim, and two requests would
-        // then run the operation concurrently.
-        if (_entries.TryGetValue((tenantId, key), out var current) && current.Token == token)
+        // Match the durable release. Retain the fingerprint until reclamation
+        // and fence the previous owner without touching a successor's claim.
+        if (_entries.TryGetValue((tenantId, key), out var current)
+            && current.State == EntryState.Claimed && current.Token == token && current.IsUsable(clock.UtcNow))
         {
-            return Task.FromResult(
-                _entries.TryRemove(new KeyValuePair<(TenantId, string), Entry>((tenantId, key), current)));
+            return Task.FromResult(_entries.TryUpdate(
+                (tenantId, key),
+                current with { State = EntryState.Abandoned, Token = Guid.NewGuid() },
+                current));
         }
 
         return Task.FromResult(false);
@@ -257,7 +267,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     /// Expiry is the <b>only</b> reason an entry leaves this map. Nothing here
     /// evicts a live claim or an unexpired record.
     /// </remarks>
-    private void Sweep(DateTimeOffset now)
+    private void Sweep(DateTimeOffset now, (TenantId Tenant, string Key) requested)
     {
         var ticks = now.UtcTicks;
         var last = Interlocked.Read(ref _lastSweepTicks);
@@ -283,7 +293,8 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
 
         foreach (var pair in _entries)
         {
-            if (!pair.Value.IsUsable(now))
+            // Leave the requested row to the atomic fingerprint comparison above.
+            if (pair.Key != requested && !pair.Value.IsUsable(now))
             {
                 // Value-comparing, and that is the whole point. Removing by key
                 // alone deletes whatever is at that key NOW, which — between the
@@ -327,6 +338,9 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         /// <summary>An attempt holds the key and has not finished.</summary>
         Claimed,
 
+        /// <summary>A released claim is immediately reclaimable by the same request.</summary>
+        Abandoned,
+
         /// <summary>An attempt finished and its response can be replayed.</summary>
         Completed,
 
@@ -357,8 +371,11 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         /// does not hold the key for a day.
         /// </summary>
         public bool IsUsable(DateTimeOffset now) =>
-            State == EntryState.Claimed
-                ? now - ClaimedAt < ClaimTimeout
-                : now - ClaimedAt < Retention;
+            State switch
+            {
+                EntryState.Abandoned => false,
+                EntryState.Claimed => now - ClaimedAt < ClaimTimeout,
+                _ => now - ClaimedAt < Retention,
+            };
     }
 }

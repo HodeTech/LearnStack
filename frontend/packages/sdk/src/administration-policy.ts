@@ -1,3 +1,12 @@
+import {
+  isActorId,
+  isPlatformId as identifier,
+  isTenantId,
+  ROLE_TEMPLATES,
+  PERMISSION_PAIRS,
+} from './identity-policy.js';
+
+export { identifier };
 /** Validation of the closed administration wire surface; no permission decision is cached here. */
 export type AdministrationShape =
   | 'members'
@@ -25,12 +34,6 @@ export function fields(value: unknown, keys: readonly string[]): value is Record
     object(value) &&
     Object.keys(value).length === keys.length &&
     keys.every((key) => Object.hasOwn(value, key))
-  );
-}
-export function identifier(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
   );
 }
 export function version(value: unknown): value is string {
@@ -67,41 +70,21 @@ const nullableId = (value: unknown) => value === null || identifier(value);
 const scopes = new Set(['Tenant', 'Organization']);
 const states = new Set(['Active', 'Suspended', 'Revoked']);
 const organizationStates = new Set(['Active', 'Suspended', 'Archived']);
-const roleTemplates = new Set([
-  'TenantAdmin:Tenant',
-  'Instructor:Tenant',
-  'Learner:Tenant',
-  'Guardian:Tenant',
-  'Editor:Tenant',
-  'OrgAdmin:Organization',
-  'OrgInstructor:Organization',
-  'Learner:Organization',
-]);
-const pairs = new Set([
-  'Tenant:identity.membership.admin',
-  'Tenant:identity.role.admin',
-  'Tenant:identity.membership_profile.write',
-  'Organization:identity.membership.admin',
-  'Organization:identity.membership_profile.write',
-  'Tenant:tenancy.organization.admin',
-  'Tenant:tenancy.locale.write',
-  'Tenant:tenancy.setting.write',
-  'Tenant:customization.custom_field.admin',
-  'Tenant:identity.federation.admin',
-]);
 export function grant(value: unknown): value is { scope: 'Tenant' | 'Organization'; key: string } {
   return (
     fields(value, ['scope', 'key']) &&
     typeof value.scope === 'string' &&
     scopes.has(value.scope) &&
     typeof value.key === 'string' &&
-    pairs.has(value.scope + ':' + value.key)
+    PERMISSION_PAIRS.includes(value.scope + ':' + value.key)
   );
 }
-export function grants(value: unknown): boolean {
+export function grants(
+  value: unknown,
+): value is { scope: 'Tenant' | 'Organization'; key: string }[] {
   return (
     Array.isArray(value) &&
-    value.length <= 10 &&
+    value.length <= PERMISSION_PAIRS.length &&
     value.every(grant) &&
     new Set(value.map((item) => item.scope + ':' + item.key)).size === value.length
   );
@@ -145,7 +128,7 @@ export function invitationEmail(value: unknown): value is string {
 export function lifetimeDays(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 30;
 }
-function utcInstant(value: unknown): boolean {
+export function utcInstant(value: unknown): value is string {
   if (
     typeof value !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|\+00:00)$/.test(value)
@@ -223,7 +206,7 @@ function member(value: unknown, detail: boolean): boolean {
   return (
     fields(value, keys) &&
     identifier(value.membershipId) &&
-    identifier(value.userId) &&
+    isActorId(value.userId) &&
     nullableId(value.organizationId) &&
     typeof value.status === 'string' &&
     states.has(value.status) &&
@@ -233,7 +216,7 @@ function member(value: unknown, detail: boolean): boolean {
     (!detail ||
       (version(value.version) &&
         Array.isArray(value.roleIds) &&
-        value.roleIds.length <= 8 &&
+        value.roleIds.length <= ROLE_TEMPLATES.length &&
         value.roleIds.every(identifier) &&
         new Set(value.roleIds).size === value.roleIds.length))
   );
@@ -246,15 +229,11 @@ function role(value: unknown, detail: boolean): boolean {
     identifier(value.roleId) &&
     typeof value.builtInKey === 'string' &&
     typeof value.capabilityScope === 'string' &&
-    roleTemplates.has(value.builtInKey + ':' + value.capabilityScope) &&
+    ROLE_TEMPLATES.includes(value.builtInKey + ':' + value.capabilityScope) &&
     version(value.version) &&
     (!detail ||
       (grants(value.grants) &&
-        Number.isInteger(value.adoptedReleaseVersion) &&
-        (value.adoptedReleaseVersion === 1 ||
-          value.adoptedReleaseVersion === 2 ||
-          value.adoptedReleaseVersion === 3 ||
-          value.adoptedReleaseVersion === 4) &&
+        (value.adoptedReleaseVersion === 1 || isRegistryRelease(value.adoptedReleaseVersion)) &&
         typeof value.adoptedReleaseFingerprint === 'string' &&
         /^[0-9a-f]{64}$/.test(value.adoptedReleaseFingerprint)))
   );
@@ -281,7 +260,7 @@ function context(value: unknown): boolean {
       'entryOrigin',
       'canUseCurrentHost',
     ]) ||
-    !identifier(value.tenantId) ||
+    !isTenantId(value.tenantId) ||
     !nullableId(value.organizationId) ||
     !displayName(value.tenantName) ||
     !(value.organizationId === null
@@ -298,42 +277,49 @@ function context(value: unknown): boolean {
     return false;
   }
 }
+// Ordered cumulative pairs, with the exact TenantAdmin delta introduced by each release.
+const release = (start: number, count: number) =>
+  Object.freeze({ count, delta: Object.freeze(PERMISSION_PAIRS.slice(start, count)) });
+export const REGISTRY_RELEASES = Object.freeze({
+  2: release(5, 8),
+  3: release(8, 9),
+  4: release(9, 10),
+});
+
+export function isRegistryRelease(value: unknown): value is keyof typeof REGISTRY_RELEASES {
+  return typeof value === 'number' && Object.hasOwn(REGISTRY_RELEASES, value);
+}
+
 function permissions(value: unknown): boolean {
+  if (!fields(value, ['items', 'release']) || !Array.isArray(value.items)) return false;
+  const release = value.release;
   if (
-    !fields(value, ['items', 'release']) ||
-    !Array.isArray(value.items) ||
-    ![8, 9, 10].includes(value.items.length) ||
-    !value.items.every(
-      (item) =>
-        fields(item, ['scope', 'key', 'labelKey', 'canGrant']) &&
-        grant({ scope: item.scope, key: item.key }) &&
-        text(item.labelKey, 200) &&
-        typeof item.canGrant === 'boolean',
-    ) ||
-    new Set(value.items.map((item) => item.scope + ':' + item.key)).size !== value.items.length
+    !fields(release, ['version', 'fingerprint', 'tenantAdminDelta']) ||
+    !isRegistryRelease(release.version)
   )
     return false;
-  const release = value.release;
+  const { count, delta } = REGISTRY_RELEASES[release.version];
+  const allowed = PERMISSION_PAIRS.slice(0, count);
   return (
-    fields(release, ['version', 'fingerprint', 'tenantAdminDelta']) &&
-    (release.version === 2 || release.version === 3 || release.version === 4) &&
-    value.items.length === (release.version === 2 ? 8 : release.version === 3 ? 9 : 10) &&
+    value.items.length === count &&
+    value.items.every(
+      (item) =>
+        fields(item, ['scope', 'key', 'labelKey', 'canGrant']) &&
+        typeof item.scope === 'string' &&
+        typeof item.key === 'string' &&
+        allowed.includes(item.scope + ':' + item.key) &&
+        text(item.labelKey, 200) &&
+        typeof item.canGrant === 'boolean',
+    ) &&
+    new Set(value.items.map((item) => item.scope + ':' + item.key)).size === count &&
     typeof release.fingerprint === 'string' &&
     /^[0-9a-f]{64}$/.test(release.fingerprint) &&
     grants(release.tenantAdminDelta) &&
-    (release.tenantAdminDelta as unknown[]).length === (release.version === 2 ? 3 : 1) &&
-    (release.tenantAdminDelta as { scope: string; key: string }[]).every(
-      (item) =>
-        item.scope === 'Tenant' &&
-        (release.version === 2
-          ? item.key.startsWith('tenancy.')
-          : release.version === 3
-            ? item.key === 'customization.custom_field.admin'
-            : item.key === 'identity.federation.admin'),
-    )
+    release.tenantAdminDelta.length === delta.length &&
+    release.tenantAdminDelta.every((item) => delta.includes(item.scope + ':' + item.key))
   );
 }
-const flags = [
+export const CAPABILITY_FLAGS = Object.freeze([
   'canReadTenantMembers',
   'canReadOrganizationMembers',
   'canWriteMemberProfiles',
@@ -345,7 +331,7 @@ const flags = [
   'canManageOrganizations',
   'canManageCustomFields',
   'canManageFederation',
-] as const;
+] as const);
 
 export function isAdministrationSuccess(shape: AdministrationShape, value: unknown): boolean {
   switch (shape) {
@@ -357,7 +343,7 @@ export function isAdministrationSuccess(shape: AdministrationShape, value: unkno
       return (
         fields(value, ['items']) &&
         Array.isArray(value.items) &&
-        value.items.length <= 8 &&
+        value.items.length <= ROLE_TEMPLATES.length &&
         value.items.every((item) => role(item, false)) &&
         new Set(value.items.map((item) => item.roleId)).size === value.items.length &&
         new Set(value.items.map((item) => item.builtInKey + ':' + item.capabilityScope)).size ===
@@ -400,17 +386,21 @@ export function isAdministrationSuccess(shape: AdministrationShape, value: unkno
       return (
         fields(value, ['items']) &&
         Array.isArray(value.items) &&
-        value.items.length === 8 &&
+        value.items.length === ROLE_TEMPLATES.length &&
         value.items.every((item) => role(item, false)) &&
-        new Set(value.items.map((item) => item.roleId)).size === 8 &&
-        new Set(value.items.map((item) => item.builtInKey + ':' + item.capabilityScope)).size === 8
+        new Set(value.items.map((item) => item.roleId)).size === ROLE_TEMPLATES.length &&
+        new Set(value.items.map((item) => item.builtInKey + ':' + item.capabilityScope)).size ===
+          ROLE_TEMPLATES.length
       );
     case 'permissions':
       return permissions(value);
     case 'contexts':
       return page(value, context);
     case 'capabilities':
-      return fields(value, flags) && flags.every((flag) => typeof value[flag] === 'boolean');
+      return (
+        fields(value, CAPABILITY_FLAGS) &&
+        CAPABILITY_FLAGS.every((flag) => typeof value[flag] === 'boolean')
+      );
     case 'organization':
       return organization(value);
     case 'organizations':

@@ -102,7 +102,11 @@ public sealed record EntitlementProjection(
     ComplianceCaps Compliance,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? GraceUntil,
-    long Generation);
+    long Generation)
+{
+    /// <summary>Hub generations are monotonic. A negative generation is never a valid projection.</summary>
+    public long Generation { get; } = Generation >= 0 ? Generation : throw new ArgumentOutOfRangeException(nameof(Generation));
+}
 
 /// <summary>The compliance caps a plan carries.</summary>
 public sealed record ComplianceCaps(IReadOnlyDictionary<string, ComplianceCap> Caps)

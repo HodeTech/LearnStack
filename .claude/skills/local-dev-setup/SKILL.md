@@ -4,7 +4,7 @@ description: >
   Bring up the LearnStack local stack — Postgres, Keycloak (two realms),
   SeaweedFS, LiveKit OSS, Meilisearch, Mailpit, Coturn by default, and Valkey,
   Kafka, kafka-ui, Vault, APISIX and the two Dapr services behind the `gated` profile — via
-  `docker-compose` plus the project's `make dev` orchestrator. USE FOR: first-time
+  Docker Compose V2 plus the project's `make dev` orchestrator. USE FOR: first-time
   workstation setup, restoring a broken local environment, switching between
   `DeploymentMode` for testing. DO NOT USE FOR: production deployment (separate
   topic), CI environment configuration (integration uses Testcontainers; P02d-7
@@ -80,15 +80,16 @@ If any of these is missing, install:
 git clone <repo> learnstack
 cd learnstack
 
-make .env                 # creates a missing local-only file with private permissions
-# Before make dev, prepare KEYCLOAK_WEB_CLIENT_SECRET and KEYCLOAK_FEDERATION_ADMIN_SECRET
-# (with the identical Federation__ClientSecret) in that private file.
-# A new file gets a generated KEYCLOAK_ACCOUNT_REMOVAL_SECRET and matching
-# AccountRemoval__ClientSecret. The account-removal runbook covers existing realms.
-
-(cd backend && dotnet restore LearnStack.slnx --locked-mode)
-node frontend/scripts/install-frontend.mjs
+make install              # creates a missing .env, enables hooks and restores tools and packages
 ```
+
+The private file configures loopback Mailpit. On creation the generator
+supplies separate demo passwords, the API client secret, a paired account
+removal credential, a separate audit witness key and independent export and
+invitation encryption rings. Retain each key for the lifetime of its data.
+For existing files, compare the template names and follow the [provider setup](../../../docs/modules/identity/providers.md)
+to add any missing rings. Match the private demo and client credentials
+to the existing realm before startup. Both federation secret names must agree.
 
 Use the guarded installer for frontend restoration; raw `pnpm install` refuses
 before dependency mutation. Follow the [framework maintenance guide](../../../frontend/framework/next-response-cleanup/README.md)
@@ -128,15 +129,16 @@ make seed
 ```
 
 P02d-5 Step 1 supplies the paired loopback launcher. Follow
-[README Quickstart](../../../README.md#3-prepare-local-https-and-start-the-applications)
-for `make public-env`, explicit mkcert trust/leaf creation and manual hosts aliases.
+[local HTTPS setup](../../../README.md#2-set-up-local-https)
+for explicit mkcert trust/leaf creation and manual hosts aliases. Use
+`make public-env` to prepare the shared hop secret.
 Then run `make public-api` and `make public-web` in separate terminals. The API
 helper loads application/dispatcher database credentials and the paired hop
 network/secret;
 the web launcher captures native socket provenance before Next. Neither script
 shell-evaluates `.env`, edits hosts or installs trust. The optional web projection
 must match the root private source. README Quickstart owns the
-[closed local demo database grammar](../../../README.md#3-prepare-local-https-and-start-the-applications)
+[closed local demo database grammar](../../../README.md#3-start-and-explore-the-demo)
 and its supported field aliases; it does not promise general Npgsql parsing.
 
 **Native entry configuration.**
@@ -256,7 +258,7 @@ Phase 01 packet that introduced each one. It is not repeated here; a second copy
 is a second thing to keep true, and this file has no way to notice when
 `dev.yml` changes.
 
-Three properties of that inventory matter while you are setting up:
+Four properties of that inventory matter while you are setting up:
 
 - **Every published port binds `127.0.0.1`, never `0.0.0.0`** — see
   [Infrastructure Standards § Published ports](../../../docs/standards/12-infrastructure.md).

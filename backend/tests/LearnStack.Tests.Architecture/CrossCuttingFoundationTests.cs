@@ -84,9 +84,9 @@ public sealed class CrossCuttingFoundationTests
 
         var behaviorTypes = services
             .Where(d => d.ServiceType.IsGenericType
-                && d.ServiceType.GetGenericTypeDefinition() == typeof(IPipelineBehavior<,>)
-                && d.ImplementationType is not null)
-            .Select(d => d.ImplementationType!.GetGenericTypeDefinition())
+                && d.ServiceType.GetGenericTypeDefinition() == typeof(IPipelineBehavior<,>))
+            .Select(d => d.ImplementationType
+                ?? throw new InvalidOperationException("The canonical pipeline requires open implementation types."))
             .ToArray();
 
         behaviorTypes.Should().Equal(
@@ -151,7 +151,7 @@ public sealed class CrossCuttingFoundationTests
             .Select(h => h.GetType())
             .ToArray();
 
-        registered.Should().Contain(typeof(LearnStack.Api.Common.LearnStackExceptionHandler),
+        registered.Should().ContainSingle().Which.Should().Be<LearnStack.Api.Common.LearnStackExceptionHandler>(
             "the L1 handler is the only sanctioned catch site below the framework "
             + "(ADR-0032 § Sub-decision 1).");
     }
@@ -209,10 +209,11 @@ public sealed class CrossCuttingFoundationTests
     {
         // ADR-0032 § Sub-decision 9 — only
         // LearnStack.Infrastructure.ErrorTracking may reference the Sentry
-        // SDK. Modules call IErrorTrackingProvider instead.
-        foreach (var name in ModuleAssemblyShapes)
+        // SDK. Modules, tools and other adapters use IErrorTrackingProvider.
+        foreach (var assembly in ProductionAssemblies.All())
         {
-            var assembly = LoadAssembly(name);
+            var name = assembly.GetName().Name;
+            if (name == "LearnStack.Infrastructure.ErrorTracking") continue;
 
             var result = Types.InAssembly(assembly)
                 .Should()
@@ -282,16 +283,7 @@ public sealed class CrossCuttingFoundationTests
         // (LiveKit.NET.LiveKitException, Stripe.StripeException,
         // Meilisearch.MeilisearchApiError, …) never escape
         // LearnStack.Infrastructure.<Adapter>. Walk known SDK namespaces
-        // against every non-adapter assembly, including the invitation SMTP SDKs.
-        var nonAdapterAssemblies = ModuleAssemblyShapes
-            .Append("LearnStack.SharedKernel")
-            .Append("LearnStack.Domain")
-            .Append("LearnStack.Application")
-            .Append("LearnStack.Application.Contracts")
-            .Append("LearnStack.Api")
-            .Select(LoadAssembly)
-            .ToArray();
-
+        // against all projects, exempting only the SMTP adapter for its two libraries.
         string[] forbiddenSdkNamespaces =
         [
             "LiveKit",
@@ -302,18 +294,19 @@ public sealed class CrossCuttingFoundationTests
             "MimeKit",
         ];
 
-        foreach (var assembly in nonAdapterAssemblies)
+        foreach (var assembly in ProductionAssemblies.All())
         {
+            using var image = Mono.Cecil.AssemblyDefinition.ReadAssembly(assembly.Location);
+            var types = image.MainModule.GetTypes().Where(type => type.Name != "<Module>").ToArray();
+            types.Should().NotBeEmpty();
             foreach (var sdkPrefix in forbiddenSdkNamespaces)
             {
-                var result = Types.InAssembly(assembly!)
-                    .Should()
-                    .NotHaveDependencyOn(sdkPrefix)
-                    .GetResult();
-
-                result.IsSuccessful.Should().BeTrue(
-                    $"{assembly!.GetName().Name} references {sdkPrefix}. SDK exception types "
-                    + "must stay inside LearnStack.Infrastructure.<Adapter>.");
+                var offenders = types.Where(type => Il.NamesNamespace(type, sdkPrefix))
+                    .Where(type => !(assembly.GetName().Name == "LearnStack.Infrastructure"
+                        && sdkPrefix is "MailKit" or "MimeKit"
+                        && type.FullName.StartsWith("LearnStack.Infrastructure.Email.Smtp.", StringComparison.Ordinal)))
+                    .Select(type => type.FullName);
+                offenders.Should().BeEmpty("only the owning adapter may reference {0}", sdkPrefix);
             }
         }
     }
@@ -454,9 +447,7 @@ public sealed class CrossCuttingFoundationTests
         // would therefore run with NO behaviors — no validation, no audit,
         // and no TransactionBehavior, which issues the RLS session variables
         // inside the transaction. This test locks the "handlers return Result<T>" invariant
-        // now, while the pipeline contract is fresh. Vacuous today (no
-        // handlers yet); active the moment they land. Standards 02 § MediatR
-        // Use Cases (review-4 M1).
+        // across actual production handlers (Standard 02, MediatR Use Cases).
         // Every LearnStack.* project under backend/src, derived rather than listed.
         // A handler is wherever someone puts it, and the sibling rule in
         // RequestSurfaceTests was measured passing a marked request type that sat in
@@ -472,6 +463,7 @@ public sealed class CrossCuttingFoundationTests
             .Select(name => Assembly.Load(name!))
             .ToArray();
 
+        var handlers = 0;
         foreach (var assembly in applicationAssemblies)
         {
             foreach (var type in assembly!.GetTypes())
@@ -515,6 +507,7 @@ public sealed class CrossCuttingFoundationTests
                         continue;
                     }
 
+                    handlers++;
                     var responseType = contract.GetGenericArguments()[1];
                     typeof(IResultBase).IsAssignableFrom(responseType).Should().BeTrue(
                         $"{type.FullName} handles a request whose response ({responseType.Name}) "
@@ -525,6 +518,7 @@ public sealed class CrossCuttingFoundationTests
                 }
             }
         }
+        handlers.Should().BePositive("the production census must find request handlers");
     }
 
     [Fact]

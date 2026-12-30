@@ -44,25 +44,25 @@ public sealed class ReadMembershipReceiptQueryHandler(IIdentityReceiptReader rea
 
 public sealed class ReadRevokedMembershipForErasureQueryHandler(IIdentityReceiptReader reader,
     IdentityAdministrationReadAuthorization authorization, ITenantContext context, IAuditSubject subject)
-    : IRequestHandler<ReadRevokedMembershipForErasureQuery, Result<RevokedMembershipErasureTarget>>
+    : IRequestHandler<ReadRevokedMembershipForErasureQuery, Result<RevokedMembershipForErasure>>
 {
-    public async Task<Result<RevokedMembershipErasureTarget>> Handle(ReadRevokedMembershipForErasureQuery request,
+    public async Task<Result<RevokedMembershipForErasure>> Handle(ReadRevokedMembershipForErasureQuery request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var admission = await authorization.AdmitAsync(request, cancellationToken);
-        if (admission.IsFailure) return Result<RevokedMembershipErasureTarget>.Fail(admission.Error);
+        if (admission.IsFailure) return Result<RevokedMembershipForErasure>.Fail(admission.Error);
 
         var target = await reader.ReadMembershipAsync(MembershipId.From(request.MembershipId), cancellationToken);
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
-        if (check.IsFailure) return Result<RevokedMembershipErasureTarget>.Fail(check.Error);
+        if (check.IsFailure) return Result<RevokedMembershipForErasure>.Fail(check.Error);
         if (target is not { Status: MembershipStatus.Revoked, DeletedAt: { } revokedAt, DeletedBy: not null }
             || target.Id.Value != request.MembershipId || target.TenantId != context.TenantId
             || target.OrganizationId != context.OrganizationId)
-            return IdentityAdministrationReadAuthorization.Fail<RevokedMembershipErasureTarget>("lockey_not_found");
+            return IdentityAdministrationReadAuthorization.Fail<RevokedMembershipForErasure>("lockey_not_found");
 
         subject.Designate(target);
-        return Result.Ok(new RevokedMembershipErasureTarget(target.Id.Value, nameof(MembershipStatus.Revoked), revokedAt));
+        return Result.Ok(new RevokedMembershipForErasure(target.Id.Value, revokedAt));
     }
 }
 

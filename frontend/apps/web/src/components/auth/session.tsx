@@ -2,12 +2,44 @@
 
 /* eslint-disable @next/next/no-html-link-for-pages -- Full document navigation prevents protected Router Cache reuse (ADR-0070). */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { extendBffSession } from '@/client/bff-session';
 import type { NativeReturnPath } from '@/server/auth/session-contract';
 import type { SessionProjection } from '@/server/auth/session-projection';
+
+import { draftEditEvent } from './draft-edit';
+import { selectChanged } from './select-changed';
+import { formatSessionDeadline } from './session-deadline';
+
+const warningLeadMs = 120_000;
+
+type EditControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+function editable(control: EventTarget | null): control is EditControl {
+  if (control instanceof HTMLSelectElement) return !control.matches(':disabled');
+  if (control instanceof HTMLTextAreaElement)
+    return !control.readOnly && !control.matches(':disabled');
+  return (
+    control instanceof HTMLInputElement &&
+    !control.matches(':disabled') &&
+    !control.readOnly &&
+    !['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type)
+  );
+}
+
+function editedForm(event: Event) {
+  const target = event.target;
+  if (event.type === draftEditEvent && target instanceof HTMLFormElement) return target;
+  return editable(target) ? target.form : null;
+}
+
+function changedBeforeHydration(control: EditControl) {
+  if (control instanceof HTMLSelectElement) return selectChanged(control);
+  if (control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type))
+    return control.checked !== control.defaultChecked;
+  return control.value !== control.defaultValue;
+}
 
 export type SessionLabels = Readonly<{
   warning: string;
@@ -29,6 +61,7 @@ export type SessionLabels = Readonly<{
 /** Only a safe projection and already translated labels cross this client boundary. */
 export function SessionControls({
   initial,
+  initialDeadline,
   labels,
   children,
   locale,
@@ -36,6 +69,8 @@ export function SessionControls({
   recoveryActions,
 }: {
   readonly initial: SessionProjection;
+  /** Server-formatted for no-JS users and identical initial markup across ICU versions. */
+  readonly initialDeadline: string;
   readonly locale: string;
   readonly labels: SessionLabels;
   readonly children: ReactNode;
@@ -56,12 +91,16 @@ export function SessionControls({
   const generation = useRef(0);
   const container = useRef<HTMLDivElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
-  const status = useRef<HTMLParagraphElement>(null);
+  const status = useRef<HTMLOutputElement>(null);
   const extendButton = useRef<HTMLButtonElement>(null);
   const expired = now !== null && now >= session.expiresAt;
   const ended = expired || outcome === 'failed';
   const recovery = session.limitedByAbsolute || outcome === 'unchanged';
   const previousView = useRef({ ended, recovery, failure });
+  const hydration = useRef<{ initial: SessionProjection; children: ReactNode } | null>({
+    initial,
+    children,
+  });
   useEffect(() => {
     ++generation.current;
     setSession(initial);
@@ -72,23 +111,106 @@ export function SessionControls({
   useEffect(() => {
     alive.current = true;
     setInteractive(true);
-    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive.current = false;
-      clearInterval(timer);
     };
   }, []);
   useEffect(() => {
+    if (expired) return;
+    const expiry = session.expiresAt;
+    const warningAt = expiry - warningLeadMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Suspended tabs can miss both boundaries. Reconcile on return without polling
+    // or touching the owner's idle deadline, and never reopen an expired projection.
+    const reconcile = () => {
+      clearTimeout(timer);
+      const current = Date.now();
+      setNow((previous) => (previous !== null && previous >= expiry ? previous : current));
+      if (current < expiry) {
+        const next = current < warningAt ? warningAt : expiry;
+        timer = setTimeout(reconcile, Math.min(next - current, 2_147_483_647));
+      }
+    };
+    reconcile();
+    document.addEventListener('visibilitychange', reconcile);
+    window.addEventListener('pageshow', reconcile);
+    window.addEventListener('focus', reconcile);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reconcile);
+      window.removeEventListener('pageshow', reconcile);
+      window.removeEventListener('focus', reconcile);
+    };
+  }, [session.expiresAt, expired]);
+  const deadline = useMemo(
+    () =>
+      session.expiresAt === initial.expiresAt
+        ? initialDeadline
+        : formatSessionDeadline(locale, session.expiresAt),
+    [initial.expiresAt, initialDeadline, locale, session.expiresAt],
+  );
+  useEffect(() => {
     const root = container.current;
     setDirty(false);
+    if (ended || hydration.current?.initial !== initial || hydration.current.children !== children)
+      hydration.current = null;
     if (!root || ended) return;
     // Keep only DOM identities: field values stay in their native controls.
     // Replacing the admitted content discards this set and every listener.
-    const forms = new Set<HTMLFormElement>();
+    const forms = new Set(
+      root.querySelectorAll<HTMLFormElement>('form[data-edited-before-hydration]'),
+    );
+    // Consume the one-time handoff. A replacement projection starts clean even
+    // when React reuses the same form element.
+    for (const form of forms) delete form.dataset.editedBeforeHydration;
+    // Listeners attach after native editing is already possible. Never
+    // recapture the previous projection when React reuses an uncontrolled form.
+    if (hydration.current) {
+      for (const control of root.querySelectorAll('input,textarea,select')) {
+        if (
+          editable(control) &&
+          control.form &&
+          root.contains(control.form) &&
+          changedBeforeHydration(control)
+        )
+          forms.add(control.form);
+      }
+    }
     let listening = false;
+    // A submit is only an attempt. The browser can keep this document alive
+    // after a dismissed prompt, a cancelled navigation or a 204 response.
+    let submitting: SubmitEvent | undefined;
+    let reset: number | undefined;
+    const clearAttempt = () => {
+      window.clearTimeout(reset);
+      submitting = undefined;
+    };
+    const navigation =
+      'navigation' in window && window.navigation instanceof EventTarget ? window.navigation : null;
+    const navigate = (event: Event) => {
+      if (!submitting) return;
+      // GET submissions carry no formData. Match the source form or submitter
+      // by identity so a link, reload or history traversal cannot borrow it.
+      if ('sourceElement' in event) {
+        const source = event.sourceElement;
+        if (source !== submitting.target && (!source || source !== submitting.submitter))
+          clearAttempt();
+      } else if (
+        'navigationType' in event &&
+        (event.navigationType === 'reload' || event.navigationType === 'traverse')
+      )
+        clearAttempt();
+    };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (forms.size === 0) return;
+      const form = submitting?.defaultPrevented ? null : submitting?.target;
+      clearAttempt();
+      if (
+        forms.size === 0 ||
+        (forms.size === 1 && form instanceof HTMLFormElement && forms.has(form))
+      )
+        return;
       event.preventDefault();
+      // Older browsers still require returnValue alongside preventDefault.
       event.returnValue = '';
     };
     const synchronize = () => {
@@ -99,40 +221,51 @@ export function SessionControls({
       listening = changed;
     };
     const edit = (event: Event) => {
-      const control = event.target;
-      const editable =
-        control instanceof HTMLSelectElement
-          ? !control.disabled
-          : control instanceof HTMLTextAreaElement
-            ? !control.disabled && !control.readOnly
-            : control instanceof HTMLInputElement &&
-              !control.disabled &&
-              !control.readOnly &&
-              !['hidden', 'button', 'submit', 'reset', 'image'].includes(control.type);
-      if (!editable) return;
-      const form = (control as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).form;
+      clearAttempt();
+      const form = editedForm(event);
       if (!form || !root.contains(form)) return;
       forms.add(form);
       synchronize();
     };
-    const submit = (event: Event) => {
-      if (
-        !event.defaultPrevented &&
-        event.target instanceof HTMLFormElement &&
-        forms.delete(event.target)
-      )
-        synchronize();
+    const submit = (event: SubmitEvent) => {
+      clearAttempt();
+      const form = event.target;
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !forms.has(form)) return;
+      const target = event.submitter?.getAttribute('formtarget') ?? form.target;
+      if (target && target.toLowerCase() !== '_self') return;
+      submitting = event;
+      // Native form navigation runs in a later task. Bound a submission that
+      // never reaches beforeunload, including in browsers without navigate.
+      reset = window.setTimeout(clearAttempt, 1000);
     };
+    root.addEventListener(draftEditEvent, edit);
     root.addEventListener('input', edit);
     root.addEventListener('change', edit);
-    root.addEventListener('submit', submit);
-    return () => {
+    // React delegates submit to its root. A descendant's validation can still
+    // cancel the event after it has bubbled past the protected container.
+    window.addEventListener('submit', submit);
+    window.addEventListener('click', clearAttempt, true);
+    window.addEventListener('keydown', clearAttempt, true);
+    navigation?.addEventListener('navigate', navigate);
+    synchronize();
+    // pagehide confirms departure. A cached protected document returns veiled
+    // and must be able to revalidate without asking about the old edits again.
+    const retire = () => {
+      clearAttempt();
+      window.removeEventListener('pagehide', retire);
+      root.removeEventListener(draftEditEvent, edit);
       root.removeEventListener('input', edit);
       root.removeEventListener('change', edit);
-      root.removeEventListener('submit', submit);
+      window.removeEventListener('submit', submit);
+      window.removeEventListener('click', clearAttempt, true);
+      window.removeEventListener('keydown', clearAttempt, true);
+      navigation?.removeEventListener('navigate', navigate);
       window.removeEventListener('beforeunload', beforeUnload);
       forms.clear();
+      setDirty(false);
     };
+    window.addEventListener('pagehide', retire);
+    return retire;
   }, [initial, children, ended]);
   useEffect(() => {
     const changed =
@@ -145,9 +278,11 @@ export function SessionControls({
     // never interrupt a user who moved to another part of the document.
     const focused = document.activeElement;
     if (focused !== document.body && !container.current?.contains(focused)) return;
-    (ended ? alert.current : recovery ? status.current : extendButton.current)?.focus();
+    if (ended) alert.current?.focus();
+    else if (recovery) status.current?.focus();
+    else extendButton.current?.focus();
   }, [ended, recovery, failure]);
-  const warning = !ended && now !== null && session.expiresAt - now <= 120_000;
+  const warning = !ended && now !== null && session.expiresAt - now <= warningLeadMs;
   const signin = '/api/auth/signin?returnTo=' + encodeURIComponent(returnTo);
   async function extend() {
     if (inFlight.current) return;
@@ -185,14 +320,7 @@ export function SessionControls({
         {!ended && dirty && <p>{labels.unsaved}</p>}
       </div>
       <p>
-        {labels.until}:{' '}
-        <time dateTime={new Date(session.expiresAt).toISOString()}>
-          {new Intl.DateTimeFormat(locale, {
-            timeZone: 'UTC',
-            dateStyle: 'medium',
-            timeStyle: 'long',
-          }).format(session.expiresAt)}
-        </time>
+        {labels.until}: <time dateTime={new Date(session.expiresAt).toISOString()}>{deadline}</time>
       </p>
       {ended ? (
         <>
@@ -208,10 +336,10 @@ export function SessionControls({
       ) : (
         <>
           {recovery ? (
-            <p role="status" aria-atomic="true" tabIndex={-1} ref={status}>
+            <output aria-atomic="true" tabIndex={-1} ref={status}>
               {session.limitedByAbsolute ? labels.maximum : labels.unchanged}{' '}
               <a href={signin}>{labels.reauthenticate}</a>
-            </p>
+            </output>
           ) : (
             interactive && (
               <button

@@ -92,7 +92,7 @@ describe('shared CI and staged web lint subjects', () => {
     expect(result[0]!.messages).toEqual([]);
   });
 
-  it('keeps the temporary ignore repository independent of the committing Git directory', () => {
+  it('scans every staged path despite repository and scanner ignore patterns', () => {
     const root = mkdtempSync(join(tmpdir(), 'learnstack-hook-ignore-'));
     try {
       const env = { ...process.env };
@@ -125,7 +125,7 @@ describe('shared CI and staged web lint subjects', () => {
       expect(readFileSync(config).equals(before)).toBe(true);
       const scans = readFileSync(log, 'utf8').split('\n');
       expect(scans).toContain('checked.txt');
-      expect(scans).not.toContain('omitted.txt');
+      expect(scans).toContain('omitted.txt');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

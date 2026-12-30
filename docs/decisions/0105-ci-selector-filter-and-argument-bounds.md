@@ -99,6 +99,18 @@ execution continues to prove that no argument was truncated or altered.
 - The Phase 03 delivery log owns the measurements, the implementation record
   and the hosted qualification receipts.
 
+## Amendments
+
+### Amendment 1 — Context for the selector limit (2026-12-29)
+
+At `82d18d8d`, `scripts/ci-native-tests.py` calls `discover_selectors`
+before assignment. The deterministic layout B failure occurred during
+`filter_for`, after that discovery and before `selected_discovery` for
+the affected assembly. Its 33,367-byte filter exceeded the former
+per-argument ceiling even though the shard population was admitted.
+No test ran in the refused shard. The [assignment rules](0063-complete-bounded-ci-test-shards.md)
+require exact case reconciliation in both layouts. The Decision is unchanged.
+
 ## References
 
 - [ADR-0063](0063-complete-bounded-ci-test-shards.md): the bounds this record

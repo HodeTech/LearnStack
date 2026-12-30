@@ -12,7 +12,7 @@ namespace LearnStack.Tests.Unit.Customization;
 
 public sealed class CustomFieldDefinitionTests
 {
-    private static readonly FixedClock Clock = new FixedClock();
+    private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero));
     private static readonly UserId Actor = UserId.From(Guid.CreateVersion7());
     private static TenantCustomFieldDef Draft(PersonalDataCategory category = PersonalDataCategory.None) => TenantCustomFieldDef.Create(
         TenantCustomFieldDefId.From(Guid.CreateVersion7()), TenantId.From(Guid.CreateVersion7()), "field", 1,
@@ -97,9 +97,4 @@ public sealed class CustomFieldDefinitionTests
     [InlineData("__proto__")]
     [InlineData("field_key")]
     public void Prototype_and_unbounded_map_keys_are_not_custom_field_keys(string key) => CustomFieldKey.IsValid(key).Should().BeFalse();
-
-    private sealed class FixedClock : IClock
-    {
-        public DateTimeOffset UtcNow => new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
-    }
 }

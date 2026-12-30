@@ -48,7 +48,7 @@ public sealed class SeedIdentityHandlerTests
             .Returns(_ => { events.Add("lock"); return Task.CompletedTask; });
         fixture.Locks.When(locks => locks.RequireCurrent(Arg.Any<IdentityMutationLockPlan>()))
             .Do(_ => events.Add("receipt"));
-        fixture.Continuation.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
+        fixture.Continuation.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
             .Returns(_ => { events.Add("verify"); return true; });
         fixture.Memberships.AddAsync(Arg.Any<Membership>(), Arg.Any<CancellationToken>())
             .Returns(_ => { events.Add("write"); return Task.CompletedTask; });
@@ -218,7 +218,7 @@ public sealed class SeedIdentityHandlerTests
             Lifecycle.ReadAsync(Tenant, null, Arg.Any<CancellationToken>())
                 .Returns(new IdentityScopeLifecycle(true, true, false, false));
             Clock.UtcNow.Returns(At.AddMinutes(1));
-            Continuation.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
+            Continuation.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
         }
         internal IMembershipWriteStore Memberships { get; } = Substitute.For<IMembershipWriteStore>();
         internal IRoleReadStore Roles { get; } = Substitute.For<IRoleReadStore>();

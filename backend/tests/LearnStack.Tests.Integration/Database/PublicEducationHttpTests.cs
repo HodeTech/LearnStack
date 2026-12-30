@@ -493,7 +493,9 @@ public sealed class PublicEducationHttpTests(PublicReadFixture fixture, ITestOut
             NoStore(response);
             using var document = JsonDocument.Parse(bytes);
             document.RootElement.ValueKind.Should().Be(JsonValueKind.Object);
-            return (Stopwatch.GetElapsedTime(started).TotalMilliseconds, bytes.Length);
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "a local seeded read must not stall on {0}", path);
+            return (elapsed.TotalMilliseconds, bytes.Length);
         }
     }
 

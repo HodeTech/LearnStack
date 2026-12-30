@@ -13,16 +13,14 @@ public sealed class MembershipFieldConsentTransitionTests
     private static readonly Guid Definition = Guid.CreateVersion7();
 
     [Fact]
-    public void Withdrawal_is_immediate_but_regrant_observes_durable_grant_cooldown()
+    public void Valid_predecessors_admit_each_direction_for_storage_validation()
     {
         var grant = Act(1, MembershipFieldConsentState.Granted, null, At);
         Assert.Equal(MembershipFieldConsentTransitionDecision.Append,
-            MembershipFieldConsentTransition.Decide(grant, grant, 1, grant.Id, MembershipFieldConsentState.Withdrawn, At));
+            MembershipFieldConsentTransition.Decide(grant, grant, 1, grant.Id, MembershipFieldConsentState.Withdrawn));
         var withdrawal = Act(2, MembershipFieldConsentState.Withdrawn, grant, At.AddSeconds(1));
-        Assert.Equal(MembershipFieldConsentTransitionDecision.GrantCooldown,
-            MembershipFieldConsentTransition.Decide(withdrawal, grant, 2, withdrawal.Id, MembershipFieldConsentState.Granted, At.AddSeconds(59)));
         Assert.Equal(MembershipFieldConsentTransitionDecision.Append,
-            MembershipFieldConsentTransition.Decide(withdrawal, grant, 2, withdrawal.Id, MembershipFieldConsentState.Granted, At.AddSeconds(60)));
+            MembershipFieldConsentTransition.Decide(withdrawal, grant, 2, withdrawal.Id, MembershipFieldConsentState.Granted));
     }
 
     [Fact]
@@ -31,9 +29,9 @@ public sealed class MembershipFieldConsentTransitionTests
         var grant = Act(1, MembershipFieldConsentState.Granted, null, At);
         var withdrawal = Act(2, MembershipFieldConsentState.Withdrawn, grant, At.AddSeconds(1));
         Assert.Equal(MembershipFieldConsentTransitionDecision.Unchanged,
-            MembershipFieldConsentTransition.Decide(withdrawal, grant, 2, withdrawal.Id, MembershipFieldConsentState.Withdrawn, At.AddSeconds(1)));
+            MembershipFieldConsentTransition.Decide(withdrawal, grant, 2, withdrawal.Id, MembershipFieldConsentState.Withdrawn));
         Assert.Equal(MembershipFieldConsentTransitionDecision.Stale,
-            MembershipFieldConsentTransition.Decide(withdrawal, grant, 1, grant.Id, MembershipFieldConsentState.Granted, At.AddMinutes(2)));
+            MembershipFieldConsentTransition.Decide(withdrawal, grant, 1, grant.Id, MembershipFieldConsentState.Granted));
     }
 
     private static MembershipFieldConsent Act(long sequence, MembershipFieldConsentState state,

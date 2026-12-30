@@ -19,11 +19,8 @@
       explicit `dotnet_diagnostic.<id>.severity = error` line in the
       relevant `.editorconfig` — that posture promotes signal over churn.
 
-      NOTE: this analyzer posture is currently a tooling choice, NOT a
-      corpus-anchored rule. The first ADR amendment that pins the
-      analyzer mode + the per-rule promotion mechanism should land in
-      Phase 02a (most likely as an ADR-0032 amendment, since the
-      cross-cutting concerns story owns developer-experience policy).
+      Recommended is the build default. Project-specific error severities
+      are configured explicitly in .editorconfig.
     -->
     <AnalysisMode>Recommended</AnalysisMode>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -49,7 +46,6 @@
     -->
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
-    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
     <AssemblyName>$(MSBuildProjectName)</AssemblyName>
   </PropertyGroup>

@@ -404,9 +404,17 @@ internal static class AnalyzerReport
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
 
         return [.. beside.Concat(platform)
-            .GroupBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
+            .Distinct(StringComparer.Ordinal)
             .Where(IsManaged)
+            .GroupBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                // Prefer the local copy only when both references identify the same assembly.
+                if (group.Skip(1).Any() && group.Select(path => AssemblyName.GetAssemblyName(path).FullName)
+                        .Distinct(StringComparer.Ordinal).Skip(1).Any())
+                    throw new InvalidOperationException($"Conflicting analyzer reference identities for {group.Key}.");
+                return group.First();
+            })
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))];
     });
 

@@ -227,6 +227,12 @@ public static class ApiVersioningExtensions
         app.MapScalarApiReference(ScalarUiPath, options =>
         {
             options.WithTitle("LearnStack API");
+            options.DynamicNonce = true;
+            options.DisableDefaultFonts();
+            // Keep both documentation and its tools usable on disconnected hosts.
+            options.DisableTelemetry();
+            options.DisableMcp();
+            options.DisableAgent();
 
             // No proxy. Scalar's "Test Request" button otherwise routes the
             // call through a Scalar-operated service, so a developer trying an

@@ -126,13 +126,13 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
     {
         ArgumentNullException.ThrowIfNull(retained);
         var report = DataRequestDocuments.WriteResult(retained);
-        var admitted = report is not null && (Kind, Status) switch
+        var admitted = (Kind, Status) switch
         {
             (DataRequestKind.Export or DataRequestKind.Closure, DataRequestStatus.Fulfilling) => true,
             (DataRequestKind.Erasure, DataRequestStatus.AwaitingPrivilegedStep) => true,
             _ => false,
         };
-        if (!ValidChange(admitted, at, actor))
+        if (report is null || !ValidChange(admitted, at, actor))
         {
             return IdentityFailures.BusinessRule();
         }
@@ -140,7 +140,7 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
         MarkUpdated(at, actor);
         Status = DataRequestStatus.Completed;
         CompletedAt = at;
-        ResultJson = report!;
+        ResultJson = report;
         return Result<None>.Ok(None.Value);
     }
 
@@ -240,13 +240,13 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
 
         var recorded = DataRequestDocuments.WriteProgress(
             new Dictionary<string, DateTimeOffset>(progress, StringComparer.Ordinal) { [participantKey] = at });
-        if (!ValidChange(recorded is not null, at, actor))
+        if (recorded is null || !ValidChange(true, at, actor))
         {
             return IdentityFailures.BusinessRule();
         }
 
         MarkUpdated(at, actor);
-        ProgressJson = recorded!;
+        ProgressJson = recorded;
         return Result<None>.Ok(None.Value);
     }
 
@@ -258,7 +258,7 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
     {
         ArgumentNullException.ThrowIfNull(retained);
         var report = DataRequestDocuments.WriteResult(retained);
-        if (!ValidChange(report is not null && Status == DataRequestStatus.Fulfilling, at, actor))
+        if (report is null || !ValidChange(Status == DataRequestStatus.Fulfilling, at, actor))
         {
             return IdentityFailures.BusinessRule();
         }
@@ -269,7 +269,7 @@ public sealed class DataSubjectRequest : AuditableEntity<DataSubjectRequestId>, 
         }
 
         MarkUpdated(at, actor);
-        ResultJson = report!;
+        ResultJson = report;
         return Result<None>.Ok(None.Value);
     }
 

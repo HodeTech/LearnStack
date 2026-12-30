@@ -316,8 +316,8 @@ describe('exact native administration forms', () => {
     '[[]]',
     '["' + role.toUpperCase() + '"]',
     JSON.stringify([role, role]),
-    JSON.stringify(Array.from({ length: 9 }, () => role)),
-  ])('refuses noncanonical or repeated role IDs %s', (roleIds) => {
+    JSON.stringify(Array.from({ length: 9 }, (_, index) => role.slice(0, -1) + index)),
+  ])('refuses noncanonical, excess or repeated role IDs %s', (roleIds) => {
     expect(() =>
       bffAdministrationForm(
         '/api/studio/membership-roles',
@@ -726,9 +726,17 @@ describe('exact native administration forms', () => {
           ['hidden', 'preferredLocale', fields.preferredLocale],
         ]);
         for (const field of retained) expect(field.closest('form')).toBeNull();
+        expect(
+          [...document.querySelectorAll('textarea')].map((field) =>
+            [...field.labels].map((label) => label.textContent),
+          ),
+        ).toEqual(
+          locale === 'en'
+            ? [['Display name'], ['Preferred language']]
+            : [['Ad'], ['Tercih edilen dil']],
+        );
         for (const field of document.querySelectorAll('textarea')) {
           expect(field.readOnly).toBe(true);
-          expect(field.labels?.[0]?.textContent).toBeTruthy();
           expect(field.closest('form, [hidden], [aria-hidden="true"]')).toBeNull();
         }
         expect(document.body.textContent).toContain(
@@ -1201,11 +1209,12 @@ describe('entry and scope HTTP publication', () => {
     (cursor) => expect(() => bffCursor(cursor)).toThrow(),
   );
   it('bounds positive page limits and clamps valid large requests', () => {
-    expect(bffPageQuery(new URLSearchParams('limit=999'))).toEqual({
-      cursor: undefined,
-      limit: 100,
-    });
-    for (const limit of ['', '0', '-1', '01', '2147483648', '1e2'])
+    for (const limit of ['100', '999', '2147483648', '9'.repeat(512)])
+      expect(bffPageQuery(new URLSearchParams({ limit }))).toEqual({
+        cursor: undefined,
+        limit: 100,
+      });
+    for (const limit of ['', '0', '-1', '01', '2147483648x', '1e2', '100\n'])
       expect(() => bffPageQuery(new URLSearchParams({ limit }))).toThrow();
   });
 });

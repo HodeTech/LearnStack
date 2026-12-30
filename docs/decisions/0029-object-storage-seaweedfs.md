@@ -11,6 +11,11 @@ the storage row only; the rest of ADR-0002 stands)
 
 ## Decision Drivers
 
+> **Erratum — 2026-12-29.** No `IStorageProvider` existed at acceptance
+> (`git grep IStorageProvider 9c4a0c62 -- '*.cs'` has no matches).
+> [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md) owns the port.
+> The Decision is unchanged. Recorded in Amendment 1.
+
 - **Original choice (MinIO) lost its free-tier path.** The MinIO Inc. policy
   shift around the AGPL community edition and the archival of the official
   `minio/minio` container repository in 2026-04 mean there is no supported
@@ -67,6 +72,11 @@ the storage row only; the rest of ADR-0002 stands)
 
 ## Decision
 
+> **Erratum — 2026-12-29.** The compatibility claim below assumes an
+> existing MinIO adapter. There was none. The SeaweedFS choice is
+> unchanged. [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md)
+> owns the storage contract. Recorded in Amendment 1.
+
 LearnStack adopts **SeaweedFS** as the object-storage backend behind the
 `IStorageProvider` adapter for all four deployment modes (Development /
 SaaS / Dedicated / SelfHosted). The S3 gateway exposes the same S3 API
@@ -110,6 +120,11 @@ keep that mode first-class; the backend choice must follow.
 
 ### Why SeaweedFS
 
+> **Erratum — 2026-12-29.** No `IStorageProvider` existed at acceptance
+> (`git grep IStorageProvider 9c4a0c62 -- '*.cs'` has no matches).
+> [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md) owns the port.
+> The Decision is unchanged. Recorded in Amendment 1.
+
 - **Single binary**, multi-process when scale needs it. The dev compose
   runs one container; production can split master / volume / filer / S3
   gateway across replicas.
@@ -131,6 +146,11 @@ SeaweedFS produces a concrete blocker — at that point Garage is one
 ADR + one adapter-config swap away.
 
 ### Adapter-level impact: none
+
+> **Erratum — 2026-12-29.** No `IStorageProvider` existed at acceptance
+> (`git grep IStorageProvider 9c4a0c62 -- '*.cs'` has no matches).
+> [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md) owns the port.
+> The Decision is unchanged. Recorded in Amendment 1.
 
 `IStorageProvider` already abstracts the storage backend behind a S3-
 shaped contract (signed URL issuance, multipart upload coordination,
@@ -171,6 +191,11 @@ module-level code change is required.
 
 ### Neutral
 
+> **Erratum — 2026-12-29.** No `IStorageProvider` existed at acceptance
+> (`git grep IStorageProvider 9c4a0c62 -- '*.cs'` has no matches).
+> [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md) owns the port.
+> The Decision is unchanged. Recorded in Amendment 1.
+
 - The `MINIO_` env-var names in the dev compose become `SEAWEEDFS_` (or
   the equivalent SeaweedFS variables). Names move; semantics do not.
 - Production AWS S3 / Cloudflare R2 / Backblaze B2 swap-in continues to
@@ -193,6 +218,21 @@ module-level code change is required.
 - Phase 11 (production): erasure coding policy + tiered storage tuning;
   multi-region replication evaluation; production credential rotation
   (today's dev credentials live in dev compose only).
+
+## Amendments
+
+### Amendment 1 — Storage port and delivery boundary (2026-12-29)
+
+The storage port and its S3 adapter were design targets. The acceptance
+tree at `9c4a0c62` contains neither. The errata cover the portability and
+S3 drivers, the native gateway, the adapter impact and production swap
+claims. The Phase 02a implementation note is historical planning.
+[Phase 04 G15](../roadmap/phase-04-cms-media-pages.md) owns the actual
+port and upload contract. [Extension model](../architecture/06-extension-model.md)
+and [cross-cutting concerns](../architecture/33-cross-cutting-concerns.md)
+describe the proposed integration. The erratum at
+the start of the Decision also covers the assumption of an existing
+MinIO adapter, absent from the same inventory. The Decision is unchanged.
 
 ## References
 

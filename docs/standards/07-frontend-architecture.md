@@ -1,7 +1,8 @@
 # 07 — Frontend Architecture Standards
 
 **Status:** Active
-**Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
+**Derives from:** [ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md) (live receipt pages),
+[ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
 [ADR-0009 Frontend Single App First](../decisions/0009-frontend-single-app-first.md),
 [ADR-0004 Authentication Strategy](../decisions/0004-authentication-strategy.md)
 (Amendment 1: `learnstack-hub` realm for the separate operator portal),
@@ -238,11 +239,19 @@ server caller in `apps/web/src/server/configured-public-client.ts`.
   creation preserves 201/Location and replay preserves its explicit header.
   The native configured caller owns credentials and the
   independently verified host/current visitor. It exposes no credential/header/
-  host/scope selector to UI consumers. `/server` supplies four thin public GET
+  host/scope selector to UI consumers. `/server` supplies five public GET
   wrappers using generated operation types and an injected Fetch-compatible
-  transport that resolves relative URLs; no global-fetch default.
+  transport that resolves relative URLs. The configured page client exposes
+  four of them. The native caller also supports sign-in options.
 - The unused client factory/export is removed. No tenant-ID option, authority-header
   option, hop secret or request-header lookup enters this package contract.
+- Public GETs admit up to 8 MiB of decoded `application/json` on HTTP 200 and
+  256 KiB for errors. Both public BFF transports apply the SDK budget during
+  the first read and cancel on overflow, including for streams with no length.
+  Apply the invitation entry SDK's 16 KiB limit to both success and error
+  responses at the first read of inspection, acceptance and result POSTs.
+  Require a single `application/problem+json` media type before treating a
+  body as an API error. Check the original headers before normalization.
 - Parse Problem Details as unknown, validate it and map to the existing closed
   AppError union, including unknown codes. Localization parameter values are
   strings, matching Standards 09's carrier. Transport failure, malformed JSON,
@@ -350,7 +359,8 @@ Use plain anchors and native forms with fixed same-host 303 destinations and
 pessimistic fresh reads. No protected SPA/TanStack cache, automatic prefetch
 navigation or Server Action is admitted. The response owner holds one credential
 revision and performs only the exact generated operations, with one ten-second refresh/API/body deadline and
-256-KiB decoded response ceiling. RSC `auth()` remains passive and exposes no API
+a default 256 KiB decoded response ceiling. The [data-request limits](#subject-data-requests)
+cover the exact list and export batch exceptions. RSC `auth()` remains passive and exposes no API
 operation closure; response owners perform refresh, idle/epoch/cookie decisions
 and prepare immutable page data before protected output can stream.
 No raw identity, credentials or grant graph enters SessionProjection/client props.
@@ -467,9 +477,14 @@ native form. Existing assignments/grants are preserved when adding another item;
 TenantAdmin kernel removals remain unavailable. Separate forms carry independent
 unused keys, and release adoption remains a distinct deliberate action.
 
-Session controls track only the DOM identities of edited enabled forms. A localized
-unsaved-edit notice and native `beforeunload` warning remain until that edited
-form submits, or private content expires, is replaced or unmounts. Sign-out and
+Session controls track only the DOM identities of edited enabled forms. On
+initial hydration they include changes already present in the native controls.
+Reusing a control on a replacement page does not carry over its edited status.
+Keep the localized unsaved-edit notice and native `beforeunload` guard until
+private content expires, is replaced or unmounts. Exempt the submitted form
+only for its own same-window navigation attempt. If validation cancels it or
+the user chooses to stay, keep every edited form protected. On `pagehide`,
+retire the guard so a veiled history entry can revalidate. Sign-out and
 unrelated form submission do not clear another form's warning. This guard never
 copies field values into client state, storage, logs or history. Explicit session
 extension with dirty forms first asks for a localized confirmation that a failed
@@ -865,6 +880,13 @@ loss requests the child's latched shutdown and leaves durable parent records.
 No child release, automatic stale-PID stealing or production reconciliation
 command is selected.
 
+The same procedure covers a stranded `.framework-state/gate` directory
+under the frontend, web app or SDK. Capture its identity, contents and
+`owner.json` if present. Its format, nonce, operation kind and gate holder PID
+identify evidence to check against the launch. An empty gate can mean the
+holder stopped before publishing the record or during release. Neither that
+absence nor a PID establishes retirement.
+
 1. Stop competing supported launches/mutations and preserve mutable roots. Take
    a read-only snapshot of exact frontend/app/SDK record paths and bytes without
    following aliases; never substitute a newly discovered record at another path.
@@ -876,8 +898,11 @@ command is selected.
    cached groups. If that evidence is unavailable, retain records and roots.
 4. Under that exclusive stopped-launch condition, recheck exact unchanged record
    identity and absence of replacement/external writers. Only after complete
-   evidence may @cemil manually retire those captured record files. Remove no
-   unrelated record, output root or cache-ownership metadata. Run the normal clean
+   evidence may @cemil manually retire those captured record files.
+   For a captured gate, also recheck its directory identity and exact entries.
+   Retire its unchanged owner file if present, then the empty directory. Retain
+   any gate with unknown entries or uncertain ownership. Remove no unrelated
+   record, output root or cache-ownership metadata. Run the normal clean
    managed producer before restart; any new ownership refusal stays a refusal.
 5. Preserve the evidence and failed shutdown outcome. Missing evidence or a
    changed record retains the roots/records and escalates to @cemil. Manual
@@ -919,7 +944,10 @@ successful-result authority.
 - Dynamic segments use `[slug]`, catch-all `[...slug]`.
 - Public route and owned pagination identity come from the verified signed raw
   target; observed `params`/`searchParams` do not replace it.
-- Each route group has its own `layout.tsx`, `loading.tsx`, `error.tsx`.
+- Each route group has its own `layout.tsx` and `error.tsx`. Only the public
+  group has a `loading.tsx` boundary. Portal and Studio deliver full native
+  documents. A large Suspense segment can arrive hidden until a reveal script
+  runs, which would leave protected forms inaccessible without JavaScript.
 
 **Accepted P02d-6 G40 — 2026-10-09.** Step 1 implements shared resource admission,
 controlled state views and the fixed status page. Step 2 implements catalog/course
@@ -937,7 +965,7 @@ localized title and noindex, has a catalog recovery link, echoes no original
 slug/query/cursor and never queries Education. This does not promise a direct
 branded 404 at the original URL. Unknown-host/provenance refusals remain neutral.
 
-Keep `loading.tsx`/`error.tsx`; initial pre-admission loading UI is not promised.
+Keep the public `loading.tsx` and `error.tsx`. Initial pre-admission loading UI is not promised.
 Known content-call failures render translated **HTTP 200 noindex** states for
 invalid cursors, rate limiting and unavailable/invalid API responses. Bootstrap
 refusals retain real 404/429/503. Unexpected framework errors retain pre-stream
@@ -1053,12 +1081,9 @@ without CSP, whose delivery remains Phase 11.
 
 ## State
 
-- Local state for view-only.
-- Server state cached via TanStack Query in Client Components.
-  The protected P03-3 form/document set uses its request-bound snapshots instead,
-  with no protected client cache or optimistic authority state.
-- URL state (search params) for filterable lists.
-- Avoid global Zustand/Redux stores unless multiple unrelated routes share the same mutable client state.
+Follow [State Management](03-frontend-coding.md#state-management) for
+component state, filter URLs and client caching. Protected pages also follow
+the [native entry contract](#native-entry-and-administration).
 
 ## Error UI
 
@@ -1070,7 +1095,8 @@ without CSP, whose delivery remains Phase 11.
 
 ## Loading UI
 
-- Route-level `loading.tsx` provides a skeleton shell, not a blank page.
+- Public route-level `loading.tsx` provides a skeleton shell. Keep native Portal and
+  Studio content outside loading boundaries as described in [Routing](#routing).
 - Suspense boundaries scope streaming to meaningful units.
 - No "loading…" spinners for resources expected to take < 250 ms.
 
@@ -1087,7 +1113,8 @@ P02d-6 admission must complete before the initial shell flushes, per
 
 ## Security
 
-- Strict CSP with nonces.
+- [Phase 11](../roadmap/phase-11-production-hardening.md) delivers strict
+  CSP with nonces under [HTTP Headers](11-security.md#http-headers).
 - No `dangerouslySetInnerHTML` outside a sanitization wrapper.
 - Auth form CSRF follows [Security 11](11-security.md#csrf); neither a cookie nor
   implicit framework/Server Action behavior substitutes for the explicit checks.
@@ -1098,8 +1125,9 @@ P02d-6 admission must complete before the initial shell flushes, per
 - ESLint with `@learnstack/config/eslint`.
 - TypeScript strict mode.
 - Prettier formatted on commit.
-- Storybook for the design system in `packages/ui`.
-- Visual regression for the public renderer.
+- [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) targets Storybook for
+  the design system in `packages/ui` and visual regression for the public
+  renderer. Both are planned tooling.
 
 ## Future
 
@@ -1135,6 +1163,22 @@ lossless editor. Native author forms pair text with a closed representation mode
 and validate decoded UTF-8 limits. Invalid visible input clears the prepared
 proposal; it cannot submit the previous valid text. Recovery retains the submitted
 representation, preserving notice bytes and their domain-separated hash.
+
+The membership read preserves every authorized notice. The optional
+`noticeHashes` maps across its fields share a 16 KiB allowance inside the
+256 KiB response. When the maps would exceed that allowance, the API returns
+null maps. The server-rendered consent form then computes only the hash of
+the displayed notice using the same UTF-8 domain prefix and NUL separator as
+`MembershipFieldConsentNotice.ComputeHash`. It submits the actual authored
+locale. The API still verifies the notice, revision and current consent.
+
+A profile may fit its membership fields and a consent-history page separately
+while exceeding the 256 KiB native snapshot limit together. After inspecting
+the complete input, the owner may replace only the optional history with the
+membership-bound continuation to `/account/consents`. Revalidate and measure
+that document before publication. Refuse if it still exceeds the limit. Never
+discard a field, shorten a notice or silently present partial history.
+
 Required missing answers are completed before an optional selected answer.
 Validation recovery preserves submitted numeric lexemes and the original version;
 only an actual validation refusal may obtain matching descriptors through one
@@ -1264,6 +1308,15 @@ and 7; the administrator surface from ADR-0106 §§ 3, 6 and 13 and the
 [ADR-0079](../decisions/0079-bounded-identity-administration.md) form rules. The
 [Phase 03 Status](../roadmap/phase-03-identity-admin.md) owns qualification.
 
+For the two live GET lists in [ADR-0113](../decisions/0113-data-request-receipt-page-bounds.md),
+the SDK and native transport use `receiptPageResponseLimit` on the complete
+canonical path and query for HTTP 200. Enforce the [decoded body limit](04-api-design.md#request-and-response-limits)
+while reading. Keep the ordinary limit on problems, individual receipts
+and retained lists. Studio resolves subjects and filters on the full
+`membershipIds` arrays before snapshot publication. The snapshot retains
+only the first 20 identifiers and the total count per receipt. The 256 KiB
+snapshot and 32 MiB aggregate bounds remain in force.
+
 `GET /account/data` is a fixed native document served before Next, like the consent
 entry, with no public-site bootstrap. Its owner selects its mode and the browser selects
 none: a live `__Host-ls-entry` owner serves the retained own scope of ADR-0106 § 9 (the
@@ -1379,13 +1432,19 @@ the API authorizes every operation. They list the context group's exports and er
 never a closure or a bundle. A receipt names its subject only by Membership, so the list
 reads a member detail exactly as the member page does and keeps only what the member
 list shows (name, status, branch or institution). The audited reads are bounded: at most
-one per distinct first frozen Membership of the page's 20 requests, four at a time, and
+one per distinct first eligible frozen Membership of the page's 20 requests, four at a time, and
 none for a subject known to be Revoked (an administrator's erasure, or an erasure
 awaiting the operator or completed), whose read the API refuses and records as a denial;
 that subject is labelled as revoked, with no link. A Membership another request's read
 already named names its request too. A session failure or cancellation fails the page; a
 `429`, a `5xx` or a transport failure only stops the further reads and leaves the rest
 unnamed, and the member page's own list degrades the same way.
+
+When a Studio member snapshot exceeds the size limit, the owner may
+replace only the optional request listing with its unavailable state.
+Preserve the member form and report the missing list explicitly. Measure
+the replacement again and refuse publication if it still exceeds the
+bound. The separate Studio directory has its own admission check.
 
 The member page adds that member's requests in the exact group and the export filing for
 that Membership. A member page exists only for an Active or Suspended Membership, so a

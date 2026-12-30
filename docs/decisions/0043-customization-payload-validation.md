@@ -747,3 +747,13 @@ owns persistence and fencing.
 Historical Accepted body, Status, Date, Deciders and prior rationale remain
 unchanged. Acceptance registers the bounded contract; actual P03-5 implementation
 and source-bound proof remain owned by the [Phase 03 Status](../roadmap/phase-03-identity-admin.md).
+
+### Amendment 7 — Cross-aggregate rule name (2026-12-29)
+
+[ADR-0042 Amendment 2](0042-tenant-provisioning-cross-aggregate-transaction.md#amendment-2--enumerated-invitation-acceptance-exception-2026-11-04)
+expanded the exceptions after the original reference. Commit `000d3442`
+introduces `Cross_Aggregate_Writes_Are_Confined_To_Named_Exceptions` in
+`AggregateWriteTests.cs`. The [catalogue](../standards/21-architecture-tests-catalogue.md)
+maps the earlier tenant provisioning name to that test. The historical
+references are preserved in ADR-0043 and ADR-0048. The Decision is unchanged.
+See also [ADR-0048 Amendment 2](0048-walking-skeleton-publication.md#amendment-2--original-acceptance-and-current-rule-2026-12-29).

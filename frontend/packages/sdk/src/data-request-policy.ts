@@ -1,4 +1,12 @@
-import { displayName, fields, identifier, text, version } from './administration-policy.js';
+import {
+  utcInstant,
+  displayName,
+  fields,
+  identifier,
+  text,
+  version,
+} from './administration-policy.js';
+import { isTenantId } from './identity-policy.js';
 
 /** Closed validation of the subject data-request wire (ADR-0106 §§ 8–9, ADR-0107 §§ 4 and 6). */
 export const DATA_REQUEST_KINDS = ['export', 'erasure', 'closure'] as const;
@@ -51,19 +59,7 @@ const oneOf = (value: unknown, choices: readonly string[]): value is string =>
   typeof value === 'string' && choices.includes(value);
 const integer = (value: unknown, minimum: number, maximum: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
-export function dataRequestInstant(value: unknown): value is string {
-  if (
-    typeof value !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|\+00:00)$/.test(value)
-  )
-    return false;
-  const timestamp = Date.parse(value);
-  return (
-    Number.isFinite(timestamp) &&
-    new Date(timestamp).toISOString().slice(0, 19) === value.slice(0, 19)
-  );
-}
-const nullableInstant = (value: unknown) => value === null || dataRequestInstant(value);
+const nullableInstant = (value: unknown) => value === null || utcInstant(value);
 /** `tenant` for the real host's tenant-wide group, or an organization's canonical UUIDv7. */
 export function dataRequestGroup(value: unknown): value is string {
   return value === 'tenant' || identifier(value);
@@ -99,7 +95,7 @@ function artifact(value: unknown): boolean {
     ]) ||
     !identifier(value.id) ||
     !oneOf(value.status, DATA_EXPORT_ARTIFACT_STATUSES) ||
-    !dataRequestInstant(value.expiresAt) ||
+    !utcInstant(value.expiresAt) ||
     !nullableInstant(value.purgedAt) ||
     !integer(value.byteCount, 1, DATA_EXPORT_MAXIMUM_BYTES) ||
     !integer(value.chunkCount, 1, DATA_EXPORT_MAXIMUM_CHUNKS) ||
@@ -169,7 +165,7 @@ function receipt(value: unknown, keys: readonly string[]): boolean {
     !oneOf(value.kind, DATA_REQUEST_KINDS) ||
     !oneOf(value.origin, DATA_REQUEST_ORIGINS) ||
     !oneOf(value.status, DATA_REQUEST_STATUSES) ||
-    !dataRequestInstant(value.createdAt) ||
+    !utcInstant(value.createdAt) ||
     !nullableInstant(value.updatedAt) ||
     !nullableInstant(value.completedAt) ||
     (value.completedAt !== null && value.status !== 'completed') ||
@@ -223,19 +219,20 @@ export function retainedScopeLabel(value: unknown): boolean {
     fields(value, ['displayName']) && (value.displayName === null || displayName(value.displayName))
   );
 }
-export function retainedScopePage(value: unknown): boolean {
+export function retainedScopePage(value: unknown, maximum: number): boolean {
   return (
     fields(value, ['items', 'pageInfo']) &&
     Array.isArray(value.items) &&
-    value.items.length <= 20 &&
+    value.items.length <= maximum &&
     value.items.every(
       (item) =>
         fields(item, ['tenantId', 'organizationId']) &&
-        identifier(item.tenantId) &&
+        isTenantId(item.tenantId) &&
         (item.organizationId === null || identifier(item.organizationId)),
     ) &&
-    new Set(value.items.map((item) => (item as { organizationId: string | null }).organizationId))
-      .size === value.items.length &&
+    // A retained chooser belongs to a single admitted host tenant.
+    new Set(value.items.map((item) => item.tenantId)).size <= 1 &&
+    new Set(value.items.map((item) => item.organizationId)).size === value.items.length &&
     pageInfo(value.pageInfo, 36)
   );
 }
@@ -253,7 +250,7 @@ export function dataExportTicketResponse(value: unknown): boolean {
   return (
     fields(value, ['ticket', 'expiresAt', 'chunkCount', 'byteCount']) &&
     dataExportTicket(value.ticket) &&
-    dataRequestInstant(value.expiresAt) &&
+    utcInstant(value.expiresAt) &&
     integer(value.chunkCount, 1, DATA_EXPORT_MAXIMUM_CHUNKS) &&
     integer(value.byteCount, 1, DATA_EXPORT_MAXIMUM_BYTES) &&
     value.chunkCount === Math.ceil(value.byteCount / DATA_EXPORT_CHUNK_BYTES)

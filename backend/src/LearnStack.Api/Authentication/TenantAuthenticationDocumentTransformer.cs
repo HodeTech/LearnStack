@@ -68,8 +68,8 @@ internal sealed class TenantAuthenticationDocumentTransformer : IOpenApiDocument
             new OpenApiParameter
             {
                 Name = "limit", In = ParameterLocation.Query, Required = false,
-                Description = "Positive page size, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
-                Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1", Maximum = "2147483647", Default = JsonValue.Create(CursorPagination.DefaultLimit) },
+                Description = "Positive decimal page size without leading zeros, default 20; values above 100 are clamped to 100. Repeated, empty or unknown query parameters are refused.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "1", Default = JsonValue.Create(CursorPagination.DefaultLimit) },
             },
         ];
         PublicReadDocumentTransformer.DocumentResponses(document, operation, HttpMethod.Get,

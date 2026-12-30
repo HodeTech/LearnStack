@@ -56,7 +56,7 @@ public sealed class PublicEducationReadStore(EducationDbContext db, ITenantConte
             .Take(take).TagWith("P02d-4 course outline").ToArrayAsync(cancellationToken);
     }
 
-    public Task<PublicLessonReadRow?> ReadLessonAsync(string courseSlug, string lessonSlug, string locale, CancellationToken cancellationToken)
+    public Task<PublicLessonReadRow?> ReadLessonAsync(string courseSlug, string lessonSlug, string locale, bool includeBody, CancellationToken cancellationToken)
     {
         // The SELECT that materializes Body itself requires the eligible public
         // parent, matching URL parent and exact translations. No earlier CLR
@@ -68,8 +68,8 @@ public sealed class PublicEducationReadStore(EducationDbContext db, ITenantConte
                 join translation in LessonTranslations(locale) on lesson.Id equals translation.LessonId
                 where translation.Slug == lessonSlug
                 select new PublicLessonReadRow(course.Course.Id, course.Translation.Slug, course.Translation.Title,
-                    lesson.Id, translation.Slug, translation.Title, lesson.ContentTypeKey, lesson.ContentTypeSchemaVersion, translation.Body))
-            .TagWith("P02d-4 lesson body").SingleOrDefaultAsync(cancellationToken);
+                    lesson.Id, translation.Slug, translation.Title, lesson.ContentTypeKey, lesson.ContentTypeSchemaVersion, includeBody ? translation.Body : string.Empty))
+            .TagWith(includeBody ? "P02d-4 lesson body" : "P02d-4 lesson eligibility").SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<PublicCourseAlternate>> ReadCourseAlternatesAsync(

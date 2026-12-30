@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { publicResponseByteLimit } from '@learnstack/sdk/server';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,10 @@ import { createPublicAdmissionRuntime } from './public-admission-runtime';
 import type { PublicAdmissionRead, PublicAdmissionWrite } from './public-admission-runtime';
 import { MAX_PUBLIC_RESPONSE_BYTES } from './public-api-limits';
 import { publicThemeCss } from '../components/public/theme';
+
+it('bounds the independent native admission snapshot to the SDK public success allowance', () => {
+  expect(publicResponseByteLimit(Response.json({}))).toBe(MAX_PUBLIC_RESPONSE_BYTES);
+});
 
 const binding: IngressContext = {
   host: 'institution.example:3000',
@@ -391,7 +396,7 @@ process.stdout.write('native-lifetimes-collected:ready,refused\\n');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it.each(['finish', 'close', 'aborted'] as const)(
     '%s closes once and removes only owned listeners',

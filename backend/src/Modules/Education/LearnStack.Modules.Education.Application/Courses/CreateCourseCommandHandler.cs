@@ -24,6 +24,8 @@ internal sealed class CreateCourseCommandHandler(ICourseWriteStore courses,
     {
         ArgumentNullException.ThrowIfNull(request);
         if (EducationWriteSupport.Context<CourseWriteDto>(tenantContext) is { } unresolved) return unresolved;
+        if (EducationWriteSupport.Access(request.ContentAccess) is not { } access)
+            return EducationWriteSupport.Field<CourseWriteDto>(nameof(request.ContentAccess), "lockey_education_content_access_invalid");
         if (!await seedGuard.PrepareAsync(request, cancellationToken)) return Result<CourseWriteDto>.Fail(seedGuard.Failure);
         if (request is { LevelTaxonomyKey: { } key, LevelTaxonomySchemaVersion: { } version, LevelBandKey: { } bandKey })
         {
@@ -34,7 +36,6 @@ internal sealed class CreateCourseCommandHandler(ICourseWriteStore courses,
                 return EducationWriteSupport.Field<CourseWriteDto>("LevelBandKey", "lockey_education_band_invalid");
         }
         if (!seedGuard.IsCurrent(request)) return EducationWriteSupport.Code<CourseWriteDto>("lockey_business_rule_violation");
-        var access = request.ContentAccess == "public" ? CourseContentAccess.Public : CourseContentAccess.EnrollmentRequired;
         var root = Course.Create(CourseId.From(request.CourseId), tenantContext.TenantId, tenantContext.OrganizationId,
             request.SlugKey, access, clock, tenantContext.UserId ?? UserId.SystemActor,
             request.LevelTaxonomyKey, request.LevelTaxonomySchemaVersion, request.LevelBandKey);

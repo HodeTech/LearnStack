@@ -56,6 +56,15 @@ ordinary Next source HMR remains supported. App-root private dotenv configuratio
 stays outside identity. Every reserved environment path inside inventoried source
 refuses before its contents are read or hashed, regardless of its suffix.
 
+In development, each response header write, body chunk and end synchronously
+checks the restart inputs against a shared baseline. This catches edits during
+streaming, including static assets. A local Node 22.23.1 measurement over
+319 inputs (4.8 MB) took 7.5 ms median and 11.1 ms p95 per check across 100
+warm iterations. Each additional write pays this cost on the event loop.
+Keep exact byte comparison on every write because a first-write check or
+metadata cache can miss same-size edits between chunks. Use production mode
+for latency measurements. It verifies immutable output at startup.
+
 For an intentional dependency-manifest change, from the repository root:
 
 ```bash

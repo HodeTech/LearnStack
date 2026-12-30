@@ -113,7 +113,7 @@ internal sealed class BackgroundJobNativeRecurrenceOperation
             await startup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await _result.Task.ConfigureAwait(false);
             while (_thread.IsAlive)
-                await Task.Delay(TimeSpan.FromMilliseconds(1), _time, CancellationToken.None).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(10), _time, CancellationToken.None).ConfigureAwait(false);
             _completion.TrySetResult();
         }
         catch (Exception failure) when (BackgroundJobControlResources.Catchable(failure))

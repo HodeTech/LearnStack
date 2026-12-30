@@ -1,12 +1,11 @@
-import { readFile, realpath } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { composeSelection, repositoryRoot } from './compose.mjs';
+import { composeSelection, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment } from './demo-database.mjs';
 import { reconcileRealm, realmPassMilliseconds } from './development-realm-core.mjs';
-import { accountRemovalEnvironment, acquireRealmLock, eventReaderEnvironment, federationAdminEnvironment, isLocalDockerEndpoint, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateRealmTarget } from './development-realm-owner.mjs';
+import { acquireRealmLock, isLocalDockerEndpoint, readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateRealmTarget } from './development-realm-owner.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
 import { developmentBackchannelConfiguration, validateKeycloakBackchannelTrust } from './development-backchannel.mjs';
 
@@ -28,10 +27,8 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
       refuse('preflight', 'configuration');
     const source = await readRealmEnvironmentFile(selected.file);
     const backchannel = await developmentBackchannelConfiguration({ source });
-    const values = realmEnvironment(source);
-    const eventReaderSecret = eventReaderEnvironment(source);
-    const federationSecret = federationAdminEnvironment(source);
-    const accountRemovalSecret = accountRemovalEnvironment(source);
+    const { values, eventReaderSecret, federationSecret, accountRemovalSecret } =
+      realmCredentials(source, process.env, readLocalWebProjection(selected.file, selected.cwd));
     const identityEnvironment = seedIdentityFoundation ? seedAuthorityEnvironment(source) : undefined;
     const context = JSON.parse(await run(['context', 'inspect']));
     const model = JSON.parse(await run([...selected.args, 'config', '--format', 'json']));
@@ -49,6 +46,7 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
     }));
     const desired = JSON.parse(await readFile(join(repositoryRoot, 'infra/keycloak/realms/learnstack.json'), 'utf8'));
     result = await reconcileRealm({ ...target, adminUsername: values.KEYCLOAK_ADMIN,
+      demoPassword: values.KEYCLOAK_DEMO_PASSWORD,
       adminPassword: values.KEYCLOAK_ADMIN_PASSWORD, webSecret: values.KEYCLOAK_WEB_CLIENT_SECRET, eventReaderSecret, federationSecret, accountRemovalSecret,
       manifest, desired, backchannel, signal: active,
       afterVerified: !seedIdentityFoundation ? undefined : async witness => {
@@ -87,7 +85,7 @@ export async function reconcileDevelopmentRealm({ selected, signal, seedIdentity
   return result;
 }
 
-if (process.argv[1] && await realpath(resolve(process.argv[1])).catch(() => '') === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const stop = new AbortController();
   const remove = installDemoCancellation(() => stop.abort());
   try {

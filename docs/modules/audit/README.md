@@ -3,7 +3,7 @@
 **Status:** Design stable, write path implemented. Shipped today: the two tables and
 their isolation, the three append-only layers, the SharedKernel ports and value types,
 `AuditDbContext`, and — in `LearnStack.Infrastructure.Audit` — `AuditStateCapture`,
-`AuditChangeTrackerInterceptor`, `PostgresAuditStore` with eight write methods, the
+`AuditChangeTrackerInterceptor`, `PostgresAuditStore`, the
 merged `AuditCatalog` and `AuditConfigService`, registered at both composition roots and
 attached to every module's `DbContext`. The pipeline is lit: `AuditLogBehavior`
 classifies and parks intents at step 3 and reconciles in its `finally`,
@@ -21,12 +21,13 @@ No HTTP creation or global audit-read endpoint is activated.
 The entitlement socket of
 [ADR-0045](../../decisions/0045-entitlement-and-feature-flag-socket.md) shipped in the same
 packet. Rows marked
-`(planned)` in [the coverage matrix](audit.md) belong to the phase their cell names.
-The **read** side — the query API of
-[§ Querying](../../architecture/31-audit-subsystem.md), its export job and its permission
-registry — lands with Identity in
-[Phase 03](../../roadmap/phase-03-identity-admin.md). The GDPR redaction path is
-delivered: an operator act on the platform scope with one Audit-owned executor behind
+`(planned)` in [the coverage matrix](audit.md) identify operations that
+require a delivery decision. See the [permission plan](permissions.md).
+[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md) owns the protected
+read API for the Studio audit viewer. The
+[query and export proposals](../../architecture/31-audit-subsystem.md#11-querying-audit-log)
+require operation and permission decisions before activation.
+The delivered GDPR redaction path is a platform operator act with one executor behind
 `IAuditRedactor` and each module's `IUserReferenceLocator` declarations
 ([ADR-0108](../../decisions/0108-privileged-audit-redaction.md))
 ([Audit Subsystem § 10](../../architecture/31-audit-subsystem.md)). Partitioning and the
@@ -71,12 +72,11 @@ know before touching it.
 - **`audit_log`** — one row per audited operation, append-only, tenant-owned and
   organization-scoped. `AuditEntry` maps it; nothing constructs that type. Rows arrive as
   `PostgresAuditStore`'s parameterised `INSERT`, and the aggregate exists for the model
-  and for the Phase 03 read API.
+  and for the planned Phase 06 read API.
 - **`audit_config`** — a tenant's per-`(module, operation)` override, tenant-owned and
   tenant-wide. It can narrow a SHOULD or a MAY and can never remove a MUST.
-- **`AuditDbContext`** — the model those two tables are mapped by, and from
-  [Phase 03](../../roadmap/phase-03-identity-admin.md) the read side of the audit admin
-  API. Not a write path: nothing saves through it.
+- **`AuditDbContext`** — the model for both tables and the planned Studio read
+  path. Nothing saves through it.
 
 **It does not own:**
 
@@ -301,7 +301,7 @@ graph TD
 
     subgraph AuditModule["Modules.Audit"]
         AGG["AuditEntry · AuditConfig"]
-        CTX["AuditDbContext (model + Phase 03 reads)"]
+        CTX["AuditDbContext (model + planned Studio reads)"]
     end
 
     subgraph OtherModules["Every other module"]
@@ -390,9 +390,9 @@ separate fifth seam described above.
 
 ## Permission matrix
 
-[permissions.md](permissions.md) — seven keys, six Tenant-scope and one Platform-scope, all forward declarations. The registry
-that makes them enforceable lands with Identity in
-[Phase 03](../../roadmap/phase-03-identity-admin.md).
+[permissions.md](permissions.md) lists the proposed keys. The Phase 03 registry
+does not activate them. Phase 06 must settle the viewer's scoped permissions
+before the first protected read.
 
 ## Audit coverage matrix
 
@@ -429,6 +429,11 @@ individual branch plans, excluding the network and the job runtime.
 
 The job allows 15 seconds per statement. Group administrator exports and
 erasure reference counts retain their ordinary connection and scope.
+For an organization group, the metadata count scans separate windows of
+organization and tenant-level rows visible under row policies. A tenant-wide
+group sees only the tenant-level branch. If either applicable branch exceeds
+its window, the reported count is a lower bound. The subject export witness grants no
+additional access to the count.
 
 The generated `identity_creation_subject_key` is populated only for sentinel
 creation events from the existing metadata. It is itself personal data.
@@ -454,10 +459,10 @@ audited request rather than by a reader.
 | Capture (interceptor) | < 1 ms per `SaveChanges` | Walks `ChangeTracker` entries already materialised for the save. Bounded by the size cap on the three `jsonb` columns, not by entity count. |
 | In-transaction `INSERT` | < 1 ms | One parameterised statement on a connection that is already open and already has its tenant announced. It adds no round trip of its own. |
 | Standalone write | < 5 ms | Its own connection, its own `BEGIN`/`COMMIT`, and two `set_config` calls. Off the happy path — it runs for `denied`, for a rolled-back business write, and for the commit-in-doubt re-write. |
-| Read, tenant's own log, newest first | < 50 ms p95 | `ix_audit_log_tenant_id_timestamp` answers it as an index scan. The budget is Phase 03's to hold; it is here because the index that serves it ships now. |
+| Read, tenant's own log, newest first | < 50 ms p95 | `ix_audit_log_tenant_id_timestamp` answers it as an index scan. Phase 06 verifies this target with the Studio read API. |
 | Data-request selection, count and actor/entity counts (P03-10) | Bounded by the subject's own rows, under a 15 s statement budget | Unions of equality branches on `ix_audit_log_actor_user_id_timestamp` and `ix_audit_log_tenant_id_entity_type_entity_id_timestamp`. Measured at 1.9 million rows of one tenant: about 2 ms each, against 140–235 ms for the single `OR` predicate they replaced, whose parallel scan grows with the tenant. |
 | Data-request metadata count (P03-10) | Bounded by `MetadataScanWindow` (500,000 keyed rows) per branch of the reach | The causal-actor and affected-user references cannot be index conditions under the row policy (JSON operators are not leakproof), so each branch of the reach, the group's organization and the tenant-level rows, is a newest-first seek cut at the window, on `ix_audit_log_tenant_id_organization_id_person_reference` and `ix_audit_log_tenant_id_tenant_level_person_reference`; `audit_metadata_reference` is a lower bound past a window. Measured at 2.3 million rows, 2,000,000 of them keyed rows of one organization: about 1 ms for an organization with no keyed rows of its own, against 2.2–3.4 s (2,000,000 rows read and removed by the row policy) for the single tenant-keyed window it replaced; 1.2–1.6 s for the organization whose branch fills a window, as before; about 1 s for a tenant-level branch of 601,000 keyed rows, stopping at the window with no sort. |
-| Redaction selection (P03-10, [ADR-0108](../../decisions/0108-privileged-audit-redaction.md)) | One statement per batch of at most 100,000 of the tenant's rows or 64 MiB of decompressed payload in the reach, newest first, each under a 30 s statement budget; the act's time grows with the tenant's decompressed payload | The actor and entity branches are index-served (`ix_audit_log_actor_user_id_timestamp`; `ix_audit_log_tenant_id_entity_type_entity_id_timestamp` by a skip scan over the entity types). A payload or metadata reference has no index, so each batch is a range of the key `("timestamp", id)` along `ix_audit_log_tenant_id_timestamp`, whose payload columns are walked once for the identifiers and rewritten only when that filter keeps the row. A boundary statement ends the batch at the row cap or where the decompressed size of the payload columns of its rows in the reach reaches the byte budget, because the selection and the rewrite work in proportion to decompressed bytes, which a compressible document can make tens of times its stored size: an uncompressed value is sized by `pg_column_size` without detoasting, a compressed one is decompressed once to be measured, and a row outside the reach counts nothing. Measured on PostgreSQL 18.4 with 1 GB of shared buffers, before and after the budget counted decompressed bytes. At 1.5 million rows of one tenant (1.5 GB stored, 9.8 GB decompressed): 155 batches instead of 24, every statement at most 0.34 s; 12.1–12.9 s for a whole-tenant act instead of 7.1–8.5 s, 3.2 s for an organization group's instead of 1.3–1.5 s, 4.2–5.2 s for the tenant-wide group's instead of 2.7–3.3 s; the difference is the boundary's decompression. At 30,000 rows of 250 KB documents that compress to 3 KB (88 MB stored, 7.2 GB decompressed): 112 batches, every statement at most 0.04 s, 3.0–4.0 s for a whole-tenant act; counted by stored size, two batches of 3.7 GB each took up to 1.15 s per statement, unbounded on a slower host. At 10,000 documents of 2,000 keys (78 MB stored, 660 MB decompressed): 10 batches of at most 0.12 s instead of 2 of 0.9 s. At 150,000 rows each carrying 100 KiB of incompressible payload (14 GB stored, which is also its decompressed size, so its batches did not change): 230 batches of about 650 rows, every statement at most 2.0 s, 215–243 s for a whole-tenant act; batches of 100,000 rows put about 10 GB in the first statement, which ran past its 30 s budget on every attempt. JIT is off for these statements: with it a batch took 1.6–3.1 s and a whole-tenant act 41–42 s. The payload filter tests two spellings of every identifier, and a closure's tenant pass carries every Membership the person holds in the tenant, up to 256, so up to 514 spellings. Tested against the walked array, the filter's cost is the spellings times the strings: at 1.5 million rows such a pass took 76–80 s, every statement at most 0.70 s, against 12 s for a pass of two Memberships. From 128 spellings (`AuditRedactionExecutor.SetLookupFrom`) the filter looks each walked string up in the spellings as a hashed set instead, and the same pass took 21.6–23.2 s, every statement at most 0.20 s, on a host shared with other work. Over 300,000 rows the array test took 2.1 s at 6 spellings and 16.7 s at 514, and the set lookup 4.0–5.5 s at any count, its unnest paid on every row, so the two cross at about 110 spellings and a pass of fewer keeps the array test. |
+| Redaction selection (P03-10, [ADR-0108](../../decisions/0108-privileged-audit-redaction.md)) | One statement per batch of at most 100,000 of the tenant's rows or 64 MiB of decompressed payload in the reach, newest first, each under a 30 s statement budget; the act's time grows with the tenant's decompressed payload | The actor and entity branches are index-served (`ix_audit_log_actor_user_id_timestamp`; `ix_audit_log_tenant_id_entity_type_entity_id_timestamp` by a skip scan over the entity types). A payload or metadata reference has no index, so each batch is a range of the key `("timestamp", id)` along `ix_audit_log_tenant_id_timestamp`, whose payload columns are walked once for the identifiers and rewritten only when that filter keeps the row. A boundary statement ends the batch at the row cap or where the decompressed size of the payload columns of its rows in the reach reaches the byte budget, because the selection and the rewrite work in proportion to decompressed bytes, which a compressible document can make tens of times its stored size: an uncompressed value is sized by `pg_column_size` without detoasting, a compressed one is decompressed once to be measured, and a row outside the reach counts nothing. Measured on PostgreSQL 18.4 with 1 GB of shared buffers, before and after the budget counted decompressed bytes. At 1.5 million rows of one tenant (1.5 GB stored, 9.8 GB decompressed): 155 batches instead of 24, every statement at most 0.34 s; 12.1–12.9 s for a whole-tenant act instead of 7.1–8.5 s, 3.2 s for an organization group's instead of 1.3–1.5 s, 4.2–5.2 s for the tenant-wide group's instead of 2.7–3.3 s; the difference is the boundary's decompression. At 30,000 rows of 250 KB documents that compress to 3 KB (88 MB stored, 7.2 GB decompressed): 112 batches, every statement at most 0.04 s, 3.0–4.0 s for a whole-tenant act; counted by stored size, two batches of 3.7 GB each took up to 1.15 s per statement, unbounded on a slower host. At 10,000 documents of 2,000 keys (78 MB stored, 660 MB decompressed): 10 batches of at most 0.12 s instead of 2 of 0.9 s. At 150,000 rows each carrying 100 KiB of incompressible payload (14 GB stored, which is also its decompressed size, so its batches did not change): 230 batches of about 650 rows, every statement at most 2.0 s, 215–243 s for a whole-tenant act; batches of 100,000 rows put about 10 GB in the first statement, which ran past its 30 s budget on every attempt. JIT is off for these statements: with it a batch took 1.6–3.1 s and a whole-tenant act 41–42 s. The current filter compares UUIDs case-insensitively and switches to hashed lookup at 64 identifiers (`AuditRedactionExecutor.SetLookupFrom`). The historical timings above predate mixed-case normalization. See [mixed-case selection measurements](#mixed-case-selection-measurements) for the current queries. |
 | Redaction sentinel pass (P03-10, a closure's Finalize, [ADR-0108](../../decisions/0108-privileged-audit-redaction.md) § 4) | The selection's batches over the platform sentinel tenant: one statement per batch of at most 100,000 rows, each under the 30 s statement budget, and no payload is sized; the pass's time grows with the sentinel tenant's rows, about one global creation row per person | The P03-11 partial creation index serves only the subject export. The broader redaction selection retains its original access path. Each batch is a range of `ix_audit_log_tenant_id_timestamp` whose rows the subject key, the subject as actor and the subject's `User` as entity filter, and only the few rows naming the person are rewritten. Measured on PostgreSQL 18.4 with 1 GB of shared buffers at 1.53 million sentinel rows (1.5 million creation rows in the capture's shape and 30,000 operator rows, 2.9 GB of heap): 35 batches; each selection statement at most 81 ms (44,000 rows in 34 ms on that index); each boundary statement, which then sized the payload of every row of the batch, at most 0.14–2.0 s; 4.3–13.6 s for the pass, the spread coming from a host shared with other work. The sentinel selection walks no payload, so its boundary now sizes none (`@size_payload` is false) and the row cap alone ends a batch: re-measured on the same data and a shared host, 16 batches instead of 35, each boundary at most 0.53–0.93 s and each selection at most 0.13 s, 1.8–4.5 s for the pass against 2.1–5.7 s with the sizing, and 33 s with the sizing from a cache the tenant passes had just filled. No statement came near its budget. |
 | Redaction rewrite (P03-10) | At most 1,000 selected rows of one batch per statement | Each statement locks and rewrites its rows by primary key, touching only the six granted columns, and keeps the stored value of a payload column the redaction leaves equal, so an unchanged large payload is not recompressed and logged again: 277 rows in 31–35 ms, the re-run rewrote nothing in under 10 ms, no statement took more than 27 ms on the 14 GB tenant, and decompressed payload was rewritten at 17–165 MB a second. |
 
@@ -473,10 +478,42 @@ Two budget-shaped facts that are not latency:
   `(tenant_id, organization_id)`; this table does not take it, because it is a write
   cost paid on every row for a predicate arm the shipped readers do not take. The
   reasoning is in [Audit Subsystem § 7](../../architecture/31-audit-subsystem.md), and
-  Phase 03's admin API is where to revisit it against a measured plan. P03-10 added the
+  Phase 06's admin API is where to revisit it against a measured plan. P03-10 added the
   three data-request indexes measured above: the entity index takes an entry for every
   row, and a row carrying a causal-actor or affected-user key takes one entry in one of
   the two person-reference indexes, split by whether it has an organization.
+
+### Mixed-case selection measurements
+
+Both `AuditRedactionExecutor` selection statements ran against the same synthetic
+whole-tenant batch on PostgreSQL 18.4 (Linux arm64, 256 MiB shared buffers, JIT
+off, custom plans, 30 s statement timeout). The batch covered 8,192 of 131,072
+rows and 54.25 MiB of decompressed JSON including metadata. Only the snapshot
+and change columns count against the 64 MiB batch limit. Each row in the batch
+had a long text property and a list alongside the declared UUID fields. The fixture
+included mixed-case references to one user and two memberships, plus actor,
+entity and metadata matches. Additional identifiers had no matches.
+
+`pg_column_compression` confirmed that all 8,192 `before_state` values were
+uncompressed under `EXTERNAL` and all used pglz under `EXTENDED`. After one
+warm-up per case, the two statements alternated for seven measurements each
+with `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)`. Each cell shows median and
+maximum execution time in milliseconds.
+
+| Identifiers | EXTERNAL containment | EXTERNAL set | EXTENDED containment | EXTENDED set |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 295.9 / 325.9 | 284.4 / 330.3 | 346.6 / 361.4 | 340.1 / 359.9 |
+| 63 | 377.4 / 412.3 | 356.1 / 389.6 | 354.5 / 404.2 | 358.4 / 390.9 |
+| 64 | 371.1 / 400.1 | 357.7 / 376.3 | 349.3 / 397.2 | 347.0 / 381.5 |
+| 257 | 513.1 / 537.6 | 388.7 / 403.3 | 387.1 / 530.1 | 283.3 / 350.9 |
+
+Both methods returned identical results for all 216 matching rows. All 112
+plans used the actor, entity and tenant timestamp indexes listed above.
+Planning plus execution peaked at 541 ms. At 257 identifiers, set lookup
+reduced median execution time by 24–27%. The measurements near 63 and 64
+overlap, so the switch stays at 64. This warm-cache sample covers one
+payload shape on a shared host. It excludes batch sizing, updates, concurrent
+database load and network time. The crossover may vary with the workload.
 
 ## Risks and open questions
 
@@ -492,8 +529,8 @@ Two budget-shaped facts that are not latency:
   rather than mitigated, because a mitigation that does not exist is worse than a
   documented limit.
 - **`audit_config` ships with no writer.** Both runtime roles hold `SELECT` and nothing
-  more, so the table is empty until Phase 06's Studio editor lands with the permission
-  Phase 03 registers. An absent override reads as "no overrides", which is the safe
+  more, so the table stays empty until Phase 06's Studio editor ships with its
+  commands and permissions. An absent override reads as "no overrides", the safe
   answer, so nothing is lost by the gap — but the override branch is exercised by a test
   that seeds the row as the migration role rather than by any shipped caller.
 - **Retention is unowned until Phase 11.** The purge and the partition-management job
@@ -501,7 +538,7 @@ Two budget-shaped facts that are not latency:
   an erasure triggers it, and its executor ships with Phase 03's erasure. The grants all
   three need are already written, which is the part that could not be added later without
   a migration on a table nobody may rewrite.
-- **The read API's shape is Phase 03's to settle.** The four permission keys and the
-  endpoint list in [Audit Subsystem § 11](../../architecture/31-audit-subsystem.md) are
-  forward declarations; the export job's storage, its expiry and its own audit row are
-  open.
+- **Audit query scope is open.** Phase 06 must settle visibility and filters for
+  the Studio viewer. The [proposed export job](../../architecture/31-audit-subsystem.md#11-querying-audit-log)
+  also needs decisions on storage, expiry and audit before implementation. It is
+  separate from [subject data export](#subject-data-export).

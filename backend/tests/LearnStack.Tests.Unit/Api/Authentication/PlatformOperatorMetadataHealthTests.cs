@@ -89,16 +89,9 @@ public sealed class PlatformOperatorMetadataHealthTests
         health.InBackoff().Should().BeTrue();
     }
 
-    private static (PlatformOperatorMetadataHealth Health, MovableClock Clock) Build()
+    private static (PlatformOperatorMetadataHealth Health, FixedClock Clock) Build()
     {
-        var clock = new MovableClock(Start);
+        var clock = new FixedClock(Start);
         return (new PlatformOperatorMetadataHealth(clock), clock);
-    }
-
-    private sealed class MovableClock(DateTimeOffset start) : IClock
-    {
-        public DateTimeOffset UtcNow { get; private set; } = start;
-
-        public void Advance(TimeSpan by) => UtcNow += by;
     }
 }

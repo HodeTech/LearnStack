@@ -209,14 +209,18 @@ internal sealed class HangfireSharedComponentWorker
         }
         catch (Exception exception) when (Catchable(exception))
         {
-            // An unexpected owner failure closes this lane permanently. Retain
-            // its resources and the actual loop; do not retry ownership blindly.
+            // Close the lane permanently. Health records the fault independently
+            // of the join. Only actual native and callback cleanup can release it.
+            Invocation? current;
             lock (_sync)
             {
                 _stopping = true;
                 _state = HangfireSharedComponentState.CleanupFault;
                 _outcome = HangfireSharedComponentOutcome.Failed;
+                current = _current;
             }
+            if (current is not null) await current.Completion.ConfigureAwait(false);
+            _completion.TrySetResult();
         }
     }
 

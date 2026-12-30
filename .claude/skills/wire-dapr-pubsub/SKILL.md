@@ -134,8 +134,10 @@ await db.SaveChangesAsync(ct);
 The API-host `OutboxProcessor` BackgroundService implemented in P02b-2 Step 3 polls
 `outbox_messages`, constructs an
 `IntegrationEventEnvelope`, and calls `IEventBus.PublishAsync(envelope)`.
-`DaprEventBus.PublishAsync` publishes to `envelope.Topic` with the envelope's
-delivery fields as metadata — see
+Today `InProcessEventBus` handles that call. When the
+[ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md) trigger
+fires, the Phase 11 adapter `DaprEventBus.PublishAsync` must publish to
+`envelope.Topic` with the envelope's delivery fields as metadata. See
 [15-event-and-outbox.md § Ordering](../../../docs/architecture/15-event-and-outbox.md)
 for the full metadata set, which is more than the partition key.
 

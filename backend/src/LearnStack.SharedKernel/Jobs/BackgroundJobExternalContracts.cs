@@ -1,3 +1,5 @@
+using LearnStack.SharedKernel.Identifiers;
+
 namespace LearnStack.SharedKernel.Jobs;
 
 /// <summary>Identifier-only prepared inputs declared in the module's Application.Contracts.</summary>
@@ -10,7 +12,17 @@ public interface IBackgroundJobOutcome { }
 /// <param name="OperationId">Stable logical-operation identity, preserved across attempts.</param>
 /// <param name="Deadline">Immutable original deadline, including during a fresh, live recovery probe.</param>
 public sealed record BackgroundJobExternalContext(
-    BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, Guid OperationId, DateTimeOffset Deadline);
+    BackgroundJobId JobId, BackgroundJobAttemptId AttemptId, Guid OperationId, DateTimeOffset Deadline)
+{
+    public BackgroundJobId JobId { get; } = JobId.IsInitialized() && UuidV7.IsValid(JobId.Value)
+        ? JobId : throw new ArgumentException("An external call requires its UUIDv7 job.", nameof(JobId));
+    public BackgroundJobAttemptId AttemptId { get; } = AttemptId.IsInitialized() && UuidV7.IsValid(AttemptId.Value)
+        ? AttemptId : throw new ArgumentException("An external call requires its UUIDv7 attempt.", nameof(AttemptId));
+    public Guid OperationId { get; } = OperationId != Guid.Empty
+        ? OperationId : throw new ArgumentException("An external call requires a stable operation.", nameof(OperationId));
+    public DateTimeOffset Deadline { get; } = Deadline != default
+        ? Deadline : throw new ArgumentException("An external call requires its original deadline.", nameof(Deadline));
+}
 
 public enum BackgroundJobExternalState
 {

@@ -35,6 +35,11 @@ Accepted
   ([20-infrastructure-stack.md](../standards/20-infrastructure-stack.md)). The
   resilience + exception-wrap pattern must be the same across all of them so
   reviewers don't need to re-learn it per adapter.
+> **Erratum — 2026-12-29.** The four-endpoint count below was already
+> incorrect, as shown by the inventories in
+> [ADR-0034](0034-hub-contract-surface-invariant.md). Its endpoint set
+> governs. The Decision is unchanged. Recorded in Amendment 8.
+
 - **Hub HTTPS contract is closed at four endpoints.** Inbound `/api/internal/*`
   calls do not carry a tenant JWT; their correlation must come from
   `traceparent` + the request envelope, not from `ITenantContext`.
@@ -324,6 +329,11 @@ this ADR instead of redefining the rules.
     failure. Phase 02a ships both contracts together. Auto-instrumentation
     libraries (EF Core, HttpClient, Valkey via Dapr, …) need no per-call
     enrichment.
+
+    > **Erratum — 2026-12-29.** The four-endpoint count below was already
+    > incorrect, as shown by the inventories in
+    > [ADR-0034](0034-hub-contract-surface-invariant.md). Its endpoint set
+    > governs. The Decision is unchanged. Recorded in Amendment 8.
 
 11. **Hub HTTPS contract surface propagates correlation via `traceparent` +
     request envelope.** The four `/api/internal/*` endpoints
@@ -947,3 +957,13 @@ at `486588d9`; it selects no new diagnostic or redaction policy.
 The catalogue names the compiler, corpus, build-settings and planted controls.
 Carrier corrections in Standards 02/09/11/17/21, the backend-module/foundation
 skills and the phase-exit index make that unchanged contract discoverable.
+
+### Amendment 8 — Hub contract inventory (2026-12-29)
+
+The original inventories compared in [ADR-0034](0034-hub-contract-surface-invariant.md)
+already exceeded four endpoints. Its [endpoint set](0034-hub-contract-surface-invariant.md#the-endpoint-set)
+governs. The errata cover the ADR-0019 reference in
+[ADR-0024 Amendment 4](0024-api-versioning-policy.md#amendment-4--hub-contract-inventory-2026-12-29)
+and the Hub driver and Sub-decision 11 in
+[ADR-0032 Amendment 8](0032-exception-handling-logging-and-observability.md#amendment-8--hub-contract-inventory-2026-12-29).
+The Decision is unchanged.

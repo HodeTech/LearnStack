@@ -26,7 +26,8 @@ public sealed class Lesson : AuditableEntity<LessonId>, IAggregateRoot<LessonId>
     public string ContentTypeKey { get; private set; }
     public int ContentTypeSchemaVersion { get; private set; }
     public PublicationStatus Status { get; private set; }
-    public IReadOnlyCollection<LessonTranslation> Translations => _translations.AsReadOnly();
+    private System.Collections.ObjectModel.ReadOnlyCollection<LessonTranslation>? _translationView;
+    public IReadOnlyCollection<LessonTranslation> Translations => _translationView ??= _translations.AsReadOnly();
 
     /// <summary>Derives scope from its course; neither creation nor publication writes that root.</summary>
     public static Lesson Create(
@@ -40,6 +41,7 @@ public sealed class Lesson : AuditableEntity<LessonId>, IAggregateRoot<LessonId>
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(course);
+        if (course.IsDeleted) throw new ArgumentException("A deleted course cannot gain lessons.", nameof(course));
         if (!id.IsInitialized() || id.Value == Guid.Empty)
         {
             throw new ArgumentException("The lesson identifier must be assigned.", nameof(id));

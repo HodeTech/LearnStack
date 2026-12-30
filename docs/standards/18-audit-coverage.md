@@ -138,14 +138,16 @@ lowercase and puts them in the column's `CHECK`.
 
 ## Classification Matrix Template
 
-Every module ships this table in its module spec under `docs/modules/<module>/audit.md` (or equivalent). The matrix is part of the module's PR; reviewers refuse merges without it. The `docs/modules/` directory was created with the first module spec — [Tenancy](../modules/tenancy/README.md), in Phase 02a Packet 6.
+Each module spec includes `docs/modules/<module>/audit.md`. Reviewers refuse
+merges without it. [AuditConventionTests](../../backend/tests/LearnStack.Tests.Architecture/AuditConventionTests.cs)
+owns the exact set of module directories and checks every matrix. Update that
+set in the same PR as a new spec. The current matrices cover
+[Tenancy](../modules/tenancy/audit.md), [Customization](../modules/customization/audit.md),
+[Audit](../modules/audit/audit.md), [Education](../modules/education/audit.md)
+and [Identity](../modules/identity/audit.md).
 
-One row per audited resource — or one row per group of its operations that share a
-class and a reason, the `Operation` cell then carrying each of their slugs separated by
-`/`. That grammar is permitted, and the parser reads every slug in a cell; the three
-shipped matrices — [Tenancy](../modules/tenancy/audit.md),
-[Customization](../modules/customization/audit.md) and [Audit](../modules/audit/audit.md)
-— use its one-slug-per-row form:
+Use one row per audited resource or group of operations sharing a class and
+reason. The parser reads every slug separated by `/` in the `Operation` cell.
 
 | Resource | Operation | Class | Why |
 |---|---|:---:|---|
@@ -306,7 +308,7 @@ not prove implementation or production fit.
 | Customization | `TenantContentType` / `TenantPageBlock` / `TenantLessonItemType` / `TenantLevelTaxonomy` / `TenantScoringRule` / `TenantCompletionRule` / `TenantCustomFieldDef` / `TenantTemplateLibrary` created / updated / deleted (schema changes are MUST; both `before` and `after` snapshots required). |
 | Content / Pages | Page published / unpublished; content type schema changed; redirect created / changed. |
 | Catalog / Learning | Course published / unpublished; CourseVersion published; lesson item replaced post-publish. |
-| Enrollment | Enrollment created / suspended / cancelled / completed; entitlement granted / revoked. |
+| Enrollment | Enrollment created / suspended / cancelled / completed, course access granted / revoked. |
 | Assessment | Attempt graded; score published; question added/removed from a published assessment. |
 | Scheduling | LiveSession scheduled / rescheduled / cancelled; booking created / cancelled. |
 | Classroom | Room opened / ended; participant joined / left (security-event); join token issued; consent state changed. |
@@ -446,7 +448,7 @@ Rules:
   [Database Standards § Tenant-Owned and Organization-Scoped Tables](05-database.md)
   with the accepted [global identity branch](05-database.md#global-central-audit-branch),
   implemented in Step 3. The reusable template stays unchanged; the applied audit
-  policy includes only the qualified global extension. `audit_config` is **tenant-owned, tenant-wide**: it has
+  policy also includes the bounded [subject export read](05-database.md#subject-export-projection-and-hold-ordering). `audit_config` is **tenant-owned, tenant-wide**: it has
   no `organization_id`, so it takes the same shape with the organization half omitted and
   no restrictive guards — there is no organization to guard
   ([ADR-0044 Amendment 1](../decisions/0044-audit-write-path.md)). No document

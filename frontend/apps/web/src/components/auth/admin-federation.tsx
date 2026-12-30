@@ -70,21 +70,14 @@ function Certificate({
   id,
   name,
   label,
-  admin,
-  required = false,
 }: {
   readonly id: string;
   readonly name: string;
   readonly label: string;
-  readonly admin: AdminCopy;
-  readonly required?: boolean;
 }) {
   return (
     <div className="auth-field">
-      <label htmlFor={id}>
-        {label}
-        {required && <> ({admin('federation.required')})</>}
-      </label>
+      <label htmlFor={id}>{label}</label>
       <textarea
         id={id}
         name={name}
@@ -216,16 +209,22 @@ function ConfigureForm({
             defaultValue={connection?.clientId}
             admin={admin}
           />
-          <fieldset>
-            <legend>{admin('federation.client_authentication')}</legend>
-            {(['client_secret_basic', 'client_secret_post'] as const).map((value, index) => (
+          <fieldset aria-describedby={first ? undefined : prefix + '-authentication-hint'}>
+            <legend>
+              {admin('federation.client_authentication')} ({admin('federation.required')})
+            </legend>
+            {!first && (
+              <p id={prefix + '-authentication-hint'}>{admin('federation.authentication_hint')}</p>
+            )}
+            {(['client_secret_basic', 'client_secret_post'] as const).map((value) => (
               <div key={value}>
                 <input
                   type="radio"
                   id={prefix + '-' + value}
                   name="clientAuthentication"
                   value={value}
-                  defaultChecked={index === 0}
+                  required
+                  defaultChecked={first && value === 'client_secret_basic'}
                 />
                 <label htmlFor={prefix + '-' + value}>
                   {value === 'client_secret_basic'
@@ -259,13 +258,11 @@ function ConfigureForm({
             id={prefix + '-certificate-1'}
             name="signingCertificate1"
             label={admin('federation.certificate_1')}
-            admin={admin}
           />
           <Certificate
             id={prefix + '-certificate-2'}
             name="signingCertificate2"
             label={admin('federation.certificate_2')}
-            admin={admin}
           />
         </>
       )}

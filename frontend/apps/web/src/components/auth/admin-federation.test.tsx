@@ -59,6 +59,9 @@ describe('ADR-0099 Studio federation page', () => {
       '/api/studio/federation-configure',
       '/api/studio/federation-configure',
     ]);
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="clientAuthentication"]:checked')?.value,
+    ).toBe('client_secret_basic');
     const text = document.body.textContent!;
     expect(text).toContain('links an existing account');
     expect(text).toContain('signs you out');
@@ -99,6 +102,31 @@ describe('ADR-0099 Studio federation page', () => {
     const confirm = document.querySelector<HTMLInputElement>('#federation-confirm-delete')!;
     expect(confirm.required).toBe(true);
     expect(document.querySelector(`label[for="federation-confirm-delete"]`)).not.toBeNull();
+  });
+
+  it.each(['en', 'tr'])('requires an explicit OIDC method on edits (%s)', (locale) => {
+    const document = render({ connection, provider: 'matches', values }, locale);
+    const form = document.querySelector<HTMLFormElement>(
+      'form[action="/api/studio/federation-configure"]',
+    )!;
+    form.querySelector<HTMLInputElement>('[name="documentUrl"]')!.value =
+      'https://idp.example/discovery';
+    const methods = [...form.querySelectorAll<HTMLInputElement>('[name="clientAuthentication"]')];
+    expect(methods.map((input) => input.value)).toEqual([
+      'client_secret_basic',
+      'client_secret_post',
+    ]);
+    expect(methods.every((input) => input.required && !input.checked)).toBe(true);
+    expect(form.checkValidity()).toBe(false);
+    const fields = () =>
+      new URLSearchParams([...new FormData(form)].map(([name, value]) => [name, String(value)]));
+    expect(() => federationForm('/api/studio/federation-configure', fields())).toThrow();
+    methods[1]!.checked = true;
+    expect(form.checkValidity()).toBe(true);
+    expect(federationForm('/api/studio/federation-configure', fields()).operation).toMatchObject({
+      kind: 'configureFederation',
+      input: { clientAuthentication: 'client_secret_post', clientSecret: null },
+    });
   });
 
   it('shows the service-provider entity ID and descriptor only where the protocol uses them', () => {
@@ -174,6 +202,10 @@ describe('ADR-0099 Studio federation page', () => {
     });
     expect(actions(document)).toContain('/api/studio/federation-resume');
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(2);
+    expect(document.body.textContent).toContain('We detected a sign-in configuration mismatch');
+    expect(render({ connection, provider: 'drift', values }, 'tr').body.textContent).toContain(
+      'Giriş ayarlarında uyumsuzluk saptandı',
+    );
     expect(render({ connection, provider: 'unavailable', values }).body.textContent).toContain(
       'could not be checked',
     );

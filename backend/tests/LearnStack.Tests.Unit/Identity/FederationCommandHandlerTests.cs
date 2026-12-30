@@ -5,6 +5,8 @@ using LearnStack.Modules.Identity.Domain;
 using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.Tests.Fixtures;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
 using Xunit;
 using static LearnStack.Tests.Unit.Identity.FederationOperationRunnerTests;
 
@@ -17,6 +19,24 @@ namespace LearnStack.Tests.Unit.Identity;
 /// </summary>
 public sealed class FederationCommandHandlerTests
 {
+    [Fact]
+    public void Federation_mappings_preserve_every_live_name_and_refuse_tombstones()
+    {
+        foreach (var value in Enum.GetValues<FederationProtocol>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationConnectionState>().Where(value => value != FederationConnectionState.Deleted))
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationOperationKind>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationSourceKind>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationSource>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        foreach (var value in Enum.GetValues<FederationApplyOutcome>())
+            Assert.Equal(value.ToString(), FederationMapping.Map(value).ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FederationMapping.Map(FederationConnectionState.Deleted));
+    }
+
     private static readonly Uri ChangedToken = new(InMemoryFederationEgressFetcher.Issuer + "/protocol/openid-connect/token-v2");
 
     [Fact]
@@ -265,6 +285,35 @@ public sealed class FederationCommandHandlerTests
         var retry = await harness.Runner().ConfigureAsync(ManualInput(ChangedToken, secret: null), harness.Connection.Version, CancellationToken.None);
         Assert.Equal("validation_failed", retry.Error!.Code);
         Assert.Equal(1, harness.Provider.SecretWrites);
+    }
+
+    [Fact]
+    public async Task Unexpected_faults_after_Begin_and_Resume_both_settle_uncertain_without_logging_provider_data()
+    {
+        using var harness = new FederationHarness();
+        var logger = Substitute.For<ILogger<FederationOperationRunner>>();
+        logger.IsEnabled(LogLevel.Warning).Returns(true);
+        var runner = harness.Runner(logger);
+        harness.Provider.OnApply = (_, _) => throw new InvalidOperationException("canary");
+        var run = await runner.ConfigureAsync(OidcInput(), null, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Uncertain, run.Value!.Receipt.Outcome);
+        Assert.True(harness.Connection!.HasPendingOperation);
+        Assert.Equal(["begin:BeginConfigureFederationCommand", "provider:apply", "complete:Uncertain"], harness.Log);
+
+        harness.Clock.Advance(FederationConnection.QuietWindow);
+        harness.Provider.OnApply = null;
+        harness.Provider.OnRead = (_, _) => throw new InvalidOperationException("canary");
+        var resumed = await runner.ResumeAsync(harness.Connection.Version, CancellationToken.None);
+        Assert.Equal(FederationResultKind.Uncertain, resumed.Value!.Receipt.Outcome);
+        Assert.True(harness.Connection.HasPendingOperation);
+        Assert.Equal(2, harness.Log.Count(entry => entry == "complete:Uncertain"));
+        var warnings = logger.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ILogger.Log)).ToArray();
+        Assert.Equal(2, warnings.Length);
+        foreach (var warning in warnings)
+        {
+            Assert.Null(warning.GetArguments()[3]);
+            Assert.DoesNotContain("canary", warning.GetArguments()[2]!.ToString(), StringComparison.Ordinal);
+        }
     }
 
     [Theory]

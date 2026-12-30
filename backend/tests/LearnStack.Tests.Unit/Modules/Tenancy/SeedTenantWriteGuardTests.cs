@@ -157,7 +157,7 @@ public sealed class SeedTenantWriteGuardTests
     public async Task Locale_prerequisites_are_read_after_target_lock_and_a_later_Identity_prefix_refuses_the_write()
     {
         using var fixture = new Fixture(locales: 1);
-        fixture.Prerequisites.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
+        fixture.Prerequisites.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
             .Returns(false);
         var version = fixture.Root.Version;
         var request = fixture.NextLocale();
@@ -178,7 +178,7 @@ public sealed class SeedTenantWriteGuardTests
     public async Task Branding_prerequisites_follow_the_setting_probe_and_refusal_preserves_absence()
     {
         using var fixture = new Fixture(locales: 2);
-        fixture.Prerequisites.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
+        fixture.Prerequisites.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
             .Returns(false);
         var request = new SetTenantBrandingCommand(ThemeId, Theme, null);
         var result = await fixture.SendAsync<SetTenantBrandingCommand, TenantBrandingDto>(request);
@@ -365,7 +365,7 @@ public sealed class SeedTenantWriteGuardTests
             OperationAuthorizationCoordinator? current = null;
             var execution = Substitute.For<IOperationInvocationContext>();
             execution.CurrentInvocation.Returns(_ => current?.CurrentInvocation);
-            Prerequisites.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
+            Prerequisites.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
             Customization.IsCompleteAsync(Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
             Guard = new SeedTenantWriteGuard(declarations, State, Locks, execution, context, Unit, Prerequisites, Customization);
             _source = new(context);
@@ -489,7 +489,7 @@ internal sealed class TenancySeedHandlerOwner : IDisposable
         services.AddSingleton(provider => new TenancySeedHandlerOwner(context, unit, clock));
         services.AddSingleton<IOperationInvocationContext>(provider => provider.GetRequiredService<TenancySeedHandlerOwner>().Coordinator);
         var prerequisites = Substitute.For<IFixedSeedPrerequisiteVerifier>();
-        prerequisites.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
+        prerequisites.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
         services.AddSingleton(prerequisites);
         var customization = Substitute.For<ISeedCustomizationPrerequisiteReader>();
         customization.IsCompleteAsync(Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);

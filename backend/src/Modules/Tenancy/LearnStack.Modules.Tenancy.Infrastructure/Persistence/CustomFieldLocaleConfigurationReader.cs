@@ -32,8 +32,9 @@ public sealed class CustomFieldLocaleConfigurationReader(TenancyDbContext contex
         }
         if (tenant is null || !tenant.HasValidLocaleConfiguration()) return Refused();
         var enabled = tenant.Locales.Where(row => row.IsEnabled).Select(row => row.Locale).ToArray();
-        var defaultLocale = tenant.Locales.Single(row => row.IsDefault).Locale;
-        return Result.Ok(new CustomFieldLocaleConfiguration(defaultLocale, enabled));
+        var defaultLocale = tenant.Locales.SingleOrDefault(row => row.IsDefault);
+        if (defaultLocale is null) return Refused();
+        return Result.Ok(new CustomFieldLocaleConfiguration(defaultLocale.Locale, enabled));
     }
 
     private static Result<CustomFieldLocaleConfiguration> Refused() =>

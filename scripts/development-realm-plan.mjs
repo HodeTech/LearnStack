@@ -368,15 +368,33 @@ async function snapshot(admin, desired, manifest, stage, { preparationProfile, p
   return { realm, profile, scopes, scopeByName, scopeMappers, clients, users, candidates, readableClaims };
 }
 
+function declaredProfile(desired) {
+  try {
+    const raw = desired.components['org.keycloak.userprofile.UserProfileProvider'][0]
+      .config['kc.user.profile.config'][0];
+    const profile = JSON.parse(raw);
+    if (Array.isArray(profile?.attributes) && profile.attributes.every(object)
+      && identityClaims.every(name => profile.attributes.some(attribute => attribute.name === name))) return profile;
+  } catch { /* Never include the declaration or parser diagnostic in a refusal. */ }
+  refuse('plan', 'unsupported');
+}
+
+function declaredIdentityAttribute(profile, name, stage) {
+  const definitions = array(profile.attributes, stage).filter(attribute => attribute.name === name);
+  const definition = definitions[0];
+  if (definitions.length !== 1 || !plainAttributeProjection(definition) || definition.multivalued !== false
+    || !equal(definition.permissions, { view: ['admin'], edit: ['admin'] })) refuse(stage, 'identity_conflict');
+  return definition;
+}
+
 function mergedProfile(current, desired) {
   const attributes = unique(array(current.attributes, 'plan'), 'name', 'plan');
   if (current.groups !== undefined) unique(array(current.groups, 'plan'), 'name', 'plan');
   const merged = copy(current);
   merged.attributes = attributes.map(attribute => copy(attribute));
-  const declared = JSON.parse(desired.components['org.keycloak.userprofile.UserProfileProvider'][0]
-    .config['kc.user.profile.config'][0]);
+  const declared = declaredProfile(desired);
   for (const name of identityClaims) {
-    const canonical = declared.attributes.find(attribute => attribute.name === name);
+    const canonical = declaredIdentityAttribute(declared, name, 'plan');
     const index = merged.attributes.findIndex(attribute => attribute.name === name);
     if (index === -1) merged.attributes.push(copy(canonical));
     else {
@@ -492,16 +510,9 @@ export async function buildRealmPreparation({ admin, desired, manifest, webSecre
   if (!missing.length || ['ENABLED', 'ADMIN_EDIT', 'ADMIN_VIEW'].includes(current.unmanagedAttributePolicy)) return;
   for (const attribute of attributes.filter(value => identityClaims.includes(value.name)))
     if (!adminCanRead(attribute) || !plainAttributeProjection(attribute)) refuse('prepare', 'identity_conflict');
-  const declared = JSON.parse(desired.components['org.keycloak.userprofile.UserProfileProvider'][0]
-    .config['kc.user.profile.config'][0]);
+  const declared = declaredProfile(desired);
   const expected = copy(current);
-  for (const name of missing) {
-    const definitions = array(declared.attributes, 'prepare').filter(attribute => attribute?.name === name);
-    const definition = definitions[0];
-    if (definitions.length !== 1 || !plainAttributeProjection(definition) || definition.multivalued !== false
-      || !equal(definition.permissions, { view: ['admin'], edit: ['admin'] })) refuse('prepare', 'identity_conflict');
-    expected.attributes.push(copy(definition));
-  }
+  for (const name of missing) expected.attributes.push(copy(declaredIdentityAttribute(declared, name, 'prepare')));
   array(expected.attributes, 'prepare');
   preflightBody(expected);
   preflightResponse(expected);
@@ -524,7 +535,6 @@ async function assemblePlan({ admin, desired, manifest, webSecret, backchannel, 
   const desiredScopes = new Map(desired.clientScopes.map(scope => [scope.name, scope]));
   const expectedScopes = new Map(before.scopes.map(scope => [scope.name, copy(scope)]));
   const expectedMappers = new Map(before.scopeMappers);
-  const changedScopeIds = new Set();
   const requiredScopeNames = new Set();
   for (const name of namedClients) {
     const wanted = desired.clients.find(client => client.clientId === name);
@@ -565,7 +575,6 @@ async function assemblePlan({ admin, desired, manifest, webSecret, backchannel, 
       for (const mapper of merged) {
         const previous = currentMappers.find(value => value.name === mapper.name);
         if (equal(previous, mapper)) continue;
-        changedScopeIds.add(current.id);
         if (previous) add('update_mapper', () => admin.put(`client-scopes/${encode(current.id)}/protocol-mappers/models/${encode(previous.id)}`, copy(mapper)), mapper);
         else add('create_mapper', async () => {
           const result = await admin.post(`client-scopes/${encode(current.id)}/protocol-mappers/models`, copy(mapper));
@@ -719,6 +728,7 @@ async function assemblePlan({ admin, desired, manifest, webSecret, backchannel, 
       validateAttributePreservation(before.profile, true);
       if (before.users.some(user => typeof user.email === 'string' && user.email.toLowerCase() === declaration.email.toLowerCase())) refuse('plan', 'identity_conflict');
       const wanted = copy(desired.users.find(user => user.username === declaration.username));
+      if (wanted.credentials[0].value.includes('${')) refuse('plan', 'unsupported');
       if (!equal(wanted.realmRoles, [declaration.realmRole])) refuse('plan', 'unsupported');
       const role = requireObject(await admin.get(`roles/${encode(declaration.realmRole)}`), 'plan');
       if (!['tenant-admin', 'tenant-learner'].includes(declaration.realmRole)

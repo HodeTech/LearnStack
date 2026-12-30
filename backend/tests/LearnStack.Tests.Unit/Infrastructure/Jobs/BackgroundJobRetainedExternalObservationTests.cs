@@ -75,15 +75,33 @@ public sealed class BackgroundJobRetainedExternalObservationTests
         retained.QuiescenceKind.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Foreign_operation_or_uncounted_attempt_cannot_label_retained_facts(bool wrongAttempt)
+    [Fact]
+    public void ExternalContext_MissingOrMalformedIdentity_RefusesBeforeAdapterEntry()
     {
-        // Array zero-initialization intentionally models an uninitialized Vogen
-        // value without teaching a prohibited default-construction call site.
-        var context = wrongAttempt ? Context() with { AttemptId = (new BackgroundJobAttemptId[1])[0] }
-            : Context() with { OperationId = Guid.NewGuid() };
+        var (job, attempt, operation, deadline) = Context();
+        // Array slots model uninitialized Vogen values without invoking their prohibited constructors.
+        FluentActions.Invoking(() => new BackgroundJobExternalContext((new BackgroundJobId[1])[0], attempt, operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, (new BackgroundJobAttemptId[1])[0], operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(BackgroundJobId.From(Guid.NewGuid()), attempt, operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, BackgroundJobAttemptId.From(Guid.NewGuid()), operation, deadline))
+            .Should().Throw<ArgumentException>();
+        var invalidVariant = Guid.Parse("00000000-0000-7000-0000-000000000001");
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(BackgroundJobId.From(invalidVariant), attempt, operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, BackgroundJobAttemptId.From(invalidVariant), operation, deadline))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, attempt, Guid.Empty, deadline)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new BackgroundJobExternalContext(job, attempt, operation, default)).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Foreign_operation_cannot_label_retained_facts()
+    {
+        var (job, attempt, _, deadline) = Context();
+        var context = new BackgroundJobExternalContext(job, attempt, Guid.NewGuid(), deadline);
         using var boundary = BackgroundJobExecutionAdmission.EnterExternal();
         var capture = () => BackgroundJobRetainedExternalObservation.Capture(context, Fingerprint,
             BackgroundJobExternalResult.Unknown<Outcome>());

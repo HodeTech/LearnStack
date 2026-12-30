@@ -97,12 +97,17 @@ public sealed class TenancyAdministrationBranchRaceTests(TenancyAdministrationFi
             if (!archiveWins)
                 Assert.Contains(rows, row => JsonDocument.Parse(row).RootElement.GetProperty("outcome").GetString() == "success");
         }
-        finally
+        catch (Exception primary)
         {
             pause.Release();
-            // Ensure every actual competing request finishes before its owning harness is disposed.
-            if (first is not null) try { await first.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
-            if (second is not null) try { await second.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+            var requests = Task.WhenAll(first ?? Task.CompletedTask, second ?? Task.CompletedTask);
+            try { await requests.WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception joinFailure)
+            {
+                var failures = requests.Exception?.InnerExceptions.AsEnumerable() ?? [joinFailure];
+                throw new AggregateException(failures.Prepend(primary).Distinct());
+            }
+            throw;
         }
     }
 

@@ -58,7 +58,7 @@ public sealed class DefinitionFamilyCache(
     }
 
     private static string Key(TenantId tenant, string family, long generation) =>
-        CacheKey.ForTenant(tenant.Value, "customization", family, "v" + generation.ToString(CultureInfo.InvariantCulture));
+        CacheKey.ForTenant(tenant, "customization", family, "v" + generation.ToString(CultureInfo.InvariantCulture));
 }
 
 internal static partial class ProjectionCacheLog

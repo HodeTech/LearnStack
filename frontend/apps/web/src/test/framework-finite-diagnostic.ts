@@ -159,14 +159,48 @@ const bodylessPhases = [
   'tls',
 ] as const;
 
+const bodylessPrefix = 'Framework bodyless proof failed: ';
+const installationLines = {
+  missing: bodylessPrefix + 'installation:missing\n',
+  drift: bodylessPrefix + 'installation:drift\n',
+  unknown: bodylessPrefix + 'installation\n',
+};
+
+/** The child emits only these fixed lines, even for a failure containing private paths. */
+export function bodylessInstallationFailure(error: unknown): string {
+  try {
+    if (error && typeof error === 'object') {
+      if (has(['ENOENT', 'MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND'], ownData(error, 'code')))
+        return installationLines.missing;
+      if (
+        has(
+          [
+            'subject_file',
+            'package_resolution',
+            'installed_bytes',
+            'patch_identity',
+            'generator_identity',
+            'next_metadata',
+            'obsolete_map',
+          ],
+          ownData(error, 'reason'),
+        )
+      )
+        return installationLines.drift;
+    }
+  } catch {
+    // Inaccessible properties cannot supply a more specific diagnostic.
+  }
+  return installationLines.unknown;
+}
+
 /** Relay only the producer's complete closed line; never confer proof or cleanup authority. */
 export function bodylessFailureLine(raw: unknown): string | null {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 256) return null;
-  const prefix = 'Framework bodyless proof failed: ';
-  if (!raw.startsWith(prefix) || !raw.endsWith('\n')) return null;
-  const [stage, phase, credits, ...extra] = raw.slice(prefix.length, -1).split(':');
+  if (Object.values(installationLines).includes(raw)) return raw;
+  if (!raw.startsWith(bodylessPrefix) || !raw.endsWith('\n')) return null;
+  const [stage, phase, credits, ...extra] = raw.slice(bodylessPrefix.length, -1).split(':');
   if (extra.length !== 0) return null;
-  if (stage === 'installation') return phase === undefined ? raw : null;
   if (!has(bodylessStages, stage) || !has(bodylessPhases, phase)) return null;
   if (phase === 'native-credit') {
     if (

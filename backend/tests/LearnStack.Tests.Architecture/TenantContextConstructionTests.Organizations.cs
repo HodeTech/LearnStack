@@ -23,8 +23,8 @@ public sealed partial class TenantContextConstructionTests
     private const string OrganizationRetainedSqlSha256 = "EE7D8B24E48496A5CDFDFC183C627727AB874FFF254BCB8DCE0A1C88682874EA";
     private const string OrganizationOwnNavigation = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/OwnTenantNavigationReader.cs";
     private const string OrganizationAdminReader = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/TenancyAdministrationReader.cs";
-    private const string OrganizationOwnNavigationTokens = "E2BF7612D62472B2D0A8769AAE72F7CB76D2EB115C96D23928ABF93F11198CCA";
-    private const string OrganizationAdminReaderTokens = "62466F0477D4E7089C78ED43BFF91FF1F4EDFEAF126FCFCB33F4CB17BB46A600";
+    private const string OrganizationOwnNavigationTokens = "D5F54840643C1C3BFD3D221227410555E6D5C97F761E912CB3FC9A65C1C06142";
+    private const string OrganizationAdminReaderTokens = "8255162ED7C94977725A666272E6879B85FDB75C0E5D3AD8726618EC631994FB";
     private const string OrganizationAdministrationDdl = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/TenancyAdministrationDdl.cs";
     private const string OrganizationAdministrationSqlSha256 = "10BFD7E97F07624BC0E7DBA34ACB9626828CB15538A3EBCF1293373DAD7A500C";
     private const string OrganizationOriginDdl = "Modules/Tenancy/LearnStack.Modules.Tenancy.Infrastructure/Persistence/SeedAdministrationOriginDdl.cs";

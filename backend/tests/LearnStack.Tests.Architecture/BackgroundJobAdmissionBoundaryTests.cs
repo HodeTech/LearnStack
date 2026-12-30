@@ -375,7 +375,7 @@ public sealed partial class OutboxDispatchConventionTests
         MethodDefinition composition, MethodDefinition? factory)
     {
         // Rebuilt on every detector invocation, including every planted mutation.
-        var ownedBodies = OwnedBodies(census).ToArray();
+        var ownedBodies = OwnedBodies(census);
         var types = census.Types;
         var store = types[(InfrastructureAssembly, JobRoutingStore)];
         if (!store.IsSealed) offenders.Add("The privileged job-routing store must remain sealed");
@@ -387,16 +387,7 @@ public sealed partial class OutboxDispatchConventionTests
         var reader = RequireBoundaryMethod(offenders, store, "TryClaimOwnedAsync",
             "System.Threading.Tasks.Task`1<" + JobRoutingStore + "/OwnedRoutingRead>",
             MethodAttributes.Assembly, "LearnStack.SharedKernel.Jobs.BackgroundJobId", "System.Int64", BoundaryCancellation);
-        var sourceFields = store.Fields.Where(field => field.Name == "_source").ToArray();
-        if (sourceFields.Length != 1 || !sourceFields[0].IsPrivate || !sourceFields[0].IsInitOnly || sourceFields[0].IsStatic
-            || sourceFields[0].FieldType.FullName != BoundaryGuardedSource)
-            offenders.Add(TypeId(store) + ": requires its private readonly lazy source");
-        else
-            CheckSet(offenders, TypeId(store) + " privileged source field access", ownedBodies
-                .SelectMany(item => item.Body.Body.Instructions.Where(instruction => instruction.Operand is FieldReference field
-                        && SameType(field.DeclaringType, store) && field.Name == sourceFields[0].Name)
-                    .Select(instruction => MethodId(item.Owner) + ":" + instruction.OpCode.Name)),
-                [constructor + ":stfld", reader + ":ldfld"]);
+        CheckSourceFieldAccess(offenders, census, store, constructor, [reader]);
         foreach (var name in new[] { JobInvocationContract, JobClosedActivator, JobBoundInvocation })
             if (!types.ContainsKey((InfrastructureAssembly, name))) offenders.Add("Missing closed routing consumer: " + name);
         if (offenders.Any(offender => offender.StartsWith("Missing closed routing consumer:", StringComparison.Ordinal))) return;
@@ -419,10 +410,9 @@ public sealed partial class OutboxDispatchConventionTests
                 || (methods[0].Attributes & MethodAttributes.MemberAccessMask) != visibility)
                 offenders.Add(identity + ": requires its exact closed static declaration");
         }
-        CheckSet(offenders, "exact admission and controlled activator factory callers", ownedBodies
-            .SelectMany(item => item.Body.Body.Instructions.Where(instruction => instruction.Operand is MethodReference method
-                    && method.DeclaringType.FullName == JobInvocationContract && method.Name == "CreateActivator")
-                .Select(instruction => MethodId(item.Owner) + ":" + instruction.OpCode.Name + ":" + MethodId((MethodReference)instruction.Operand))),
+        CheckSet(offenders, "exact admission and controlled activator factory callers", census.MethodInstructions("CreateActivator")
+            .Where(item => item.Target.DeclaringType.FullName == JobInvocationContract)
+            .Select(item => item.OwnerId + ":" + item.Instruction.OpCode.Name + ":" + MethodId(item.Target)),
             [create + ":call:" + controlledCreate, RuntimePreallocateId + ":call:" + controlledCreate]);
         if (!activator.IsNestedPrivate || !activator.IsSealed || !invocation.IsNestedAssembly || !invocation.IsSealed)
             offenders.Add("Routing capability holders must retain their closed nested visibility and sealed identity");
@@ -451,11 +441,7 @@ public sealed partial class OutboxDispatchConventionTests
         var expected = new[] { MethodId(composition), create, controlledCreate, activatorConstructor, bind, begin, invocationConstructor, framework }
             .Concat(factory is null ? [] : new[] { MethodId(factory) })
             .Concat([RuntimeConstructorId, RuntimeFactoryId, RuntimePreallocateId]);
-        CheckSet(offenders, "privileged job-routing store consumers", ownedBodies
-            .Where(item => item.Owner.DeclaringType.FullName != JobRoutingStore && ReferencesCapability(item.Body, JobRoutingStore))
-            .Select(item => MethodId(item.Owner)).Concat(types.Values.SelectMany(type => type.Methods)
-                .Where(method => !method.HasBody && method.DeclaringType.FullName != JobRoutingStore && ReferencesCapability(method, JobRoutingStore))
-                .Select(MethodId)).Distinct(StringComparer.Ordinal), expected);
+        CheckSet(offenders, "privileged job-routing store consumers", census.StoreConsumers(JobRoutingStore), expected);
         var stateMachines = ownedBodies.Where(item => item.Body != item.Owner && item.Owner.DeclaringType.FullName == JobRoutingStore)
             .Select(item => Key(item.Body.DeclaringType)).ToHashSet();
         var fields = types.Values.SelectMany(type => type.Fields).Where(field => field.FieldType.FullName == JobRoutingStore
@@ -468,11 +454,9 @@ public sealed partial class OutboxDispatchConventionTests
                      (activator, new[] { activatorConstructor + ":stfld", bind + ":ldfld", begin + ":ldfld" }),
                      (invocation, new[] { invocationConstructor + ":stfld", framework + ":ldfld" }),
                  })
-            CheckSet(offenders, TypeId(holder) + " routing capability field access", ownedBodies
-                    .SelectMany(item => item.Body.Body.Instructions
-                        .Where(instruction => instruction.Operand is FieldReference field && SameType(field.DeclaringType, holder)
-                            && field.Name == "<routing>P")
-                        .Select(instruction => MethodId(item.Owner) + ":" + instruction.OpCode.Name)),
+            CheckSet(offenders, TypeId(holder) + " routing capability field access", census.FieldInstructions("<routing>P")
+                    .Where(item => SameType(item.Target.DeclaringType, holder))
+                    .Select(item => item.OwnerId + ":" + item.Instruction.OpCode.Name),
                 accesses);
     }
 

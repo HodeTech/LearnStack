@@ -75,6 +75,7 @@ public sealed class CustomizationSchemaTests
             data.Add(table);
         }
 
+        data.Count.Should().Be(2, "both content types and taxonomies must participate");
         return data;
     }
 

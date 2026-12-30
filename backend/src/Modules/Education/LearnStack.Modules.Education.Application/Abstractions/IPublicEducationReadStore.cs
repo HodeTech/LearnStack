@@ -21,7 +21,7 @@ public interface IPublicEducationReadStore
     Task<IReadOnlyList<PublicCourseReadRow>> ReadCatalogAsync(string locale, CatalogContinuation? after, int take, CancellationToken cancellationToken);
     Task<PublicCourseReadRow?> ReadCourseAsync(string slug, string locale, CancellationToken cancellationToken);
     Task<IReadOnlyList<PublicOutlineReadRow>> ReadOutlineAsync(CourseId parent, string locale, OutlineContinuation? after, int take, CancellationToken cancellationToken);
-    Task<PublicLessonReadRow?> ReadLessonAsync(string courseSlug, string lessonSlug, string locale, CancellationToken cancellationToken);
+    Task<PublicLessonReadRow?> ReadLessonAsync(string courseSlug, string lessonSlug, string locale, bool includeBody, CancellationToken cancellationToken);
     Task<IReadOnlyList<PublicCourseAlternate>> ReadCourseAlternatesAsync(CourseId parent, string locale, string[] enabled, CancellationToken cancellationToken);
     Task<IReadOnlyList<PublicLessonAlternate>> ReadLessonAlternatesAsync(CourseId parent, LessonId lesson, string locale, string[] enabled, CancellationToken cancellationToken);
 }

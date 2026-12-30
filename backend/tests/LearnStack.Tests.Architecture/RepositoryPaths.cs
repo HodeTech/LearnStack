@@ -5,33 +5,30 @@ namespace LearnStack.Tests.Architecture;
 /// (`backend/tests/.../bin/Debug/netX.0/`) by walking up until the
 /// repo root marker is found.
 /// </summary>
-// TODO(2026-05-19, @platform, phase-02a): harden against test-host shadow-copy.
-// If AppContext.BaseDirectory points outside the repo subtree (NCrunch /
-// some JetBrains configurations / dotCover under specific modes), the
-// walk-up never finds the CLAUDE.md + docs/ marker and every test that
-// calls RepoRoot() throws. Add an environment-variable probe
-// (GITHUB_WORKSPACE / LEARNSTACK_REPO_ROOT) and/or a Skip fallback.
 internal static class RepositoryPaths
 {
     public static string RepoRoot()
     {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (current is not null)
+        for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
         {
-            if (File.Exists(Path.Combine(current.FullName, "CLAUDE.md"))
-                && Directory.Exists(Path.Combine(current.FullName, "docs")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
+            if (IsRepository(current.FullName)) return current.FullName;
         }
 
-        throw new InvalidOperationException(
-            $"Could not locate repository root from '{AppContext.BaseDirectory}'. " +
-            "Expected to find CLAUDE.md + docs/ on a parent directory.");
+        // Shadow-copy runners can move the entire test output outside the checkout.
+        foreach (var key in new[] { "LEARNSTACK_REPO_ROOT", "GITHUB_WORKSPACE" })
+        {
+            var root = Environment.GetEnvironmentVariable(key);
+            if (string.IsNullOrWhiteSpace(root)) continue;
+            if (Path.IsPathFullyQualified(root) && IsRepository(root)) return Path.GetFullPath(root);
+            throw new InvalidOperationException($"{key} must name the absolute path to the LearnStack checkout.");
+        }
+        throw new InvalidOperationException("Cannot locate LearnStack. Set LEARNSTACK_REPO_ROOT for shadow-copy test runs.");
     }
+
+    private static bool IsRepository(string root) =>
+        File.Exists(Path.Combine(root, "CLAUDE.md"))
+        && Directory.Exists(Path.Combine(root, "docs"))
+        && File.Exists(Path.Combine(root, "backend", "LearnStack.slnx"));
 
     public static string BackendSrc() => Path.Combine(RepoRoot(), "backend", "src");
 

@@ -5,17 +5,25 @@ import {
   encodeCustomFieldText,
 } from '@learnstack/sdk';
 import type {
+  ConsentHistory,
   CustomFieldDefinition,
   CustomFieldPatch,
   MembershipCustomFields,
 } from '@learnstack/sdk/administration-server';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 
 import enAdmin from '@/i18n/messages/en/admin.json';
+import enAuth from '@/i18n/messages/en/auth.json';
 import trAdmin from '@/i18n/messages/tr/admin.json';
-import { customFieldForm } from '@/server/auth/custom-field-forms';
+import {
+  CUSTOM_FIELD_FORMS,
+  customControlName,
+  customFieldForm,
+} from '@/server/auth/custom-field-forms';
+import { bffForm } from '@/server/auth/http-input';
+import { AUTH_INPUT_LIMIT } from '@/server/auth/http-paths';
 import { administrationSnapshot, uiMemberId } from '@/test/administration-ui-fixture';
 
 import { CustomFieldBuilder } from './custom-field-builder';
@@ -31,11 +39,11 @@ import {
   enabledFieldControlLabels,
 } from './custom-field-schema';
 import { CustomFieldDetails } from './custom-fields';
-import {
-  MemberCustomFields,
-  OwnConsentHistory,
-  OwnConsentHistoryContinuation,
-} from './member-custom-fields';
+import { MemberCustomFields, OwnConsentHistory } from './member-custom-fields';
+import { SessionControls } from './session';
+import { PreparedAccountPage } from './shell';
+
+vi.mock('@/server/auth/page', () => ({ optionalPreparedPage: vi.fn() }));
 
 const definitionId = '019a154b-0000-7000-8000-000000000099';
 const evidenceId = '019a154b-0000-7000-8000-000000000088';
@@ -102,14 +110,14 @@ describe('finite custom-field UI', () => {
       'integer raw lexeme',
       {
         schema: { type: 'integer', minimum: -9007199254740991, maximum: 9007199254740991 },
-        submitted: { answer_0_root: '9007199254740993' },
+        submitted: { answer_0: '9007199254740993' },
       },
     ],
     [
       'number raw lexeme',
       {
         schema: { type: 'number', minimum: 0, maximum: 1 },
-        submitted: { answer_0_root: '1e-400' },
+        submitted: { answer_0: '1e-400' },
       },
     ],
     [
@@ -146,11 +154,11 @@ describe('finite custom-field UI', () => {
           additionalProperties: false,
         },
         submitted: {
-          presence_0_root_0: 'off',
-          count_0_root_0: '1',
-          answer_0_root_0_0: '1e-400',
-          answer_0_root_0_1: '',
-          answer_0_root_1: 'false',
+          presence_0_0: 'off',
+          count_0_0: '1',
+          answer_0_0_0: '1e-400',
+          answer_0_0_1: '',
+          answer_0_1: 'false',
         },
         formLabels: [
           { location: '/0', labels: { tr: 'Liste <başlığı>' }, choices: null },
@@ -204,7 +212,7 @@ describe('finite custom-field UI', () => {
     }
     const native = renderStaticCustomFieldControls(props);
     const react = renderToStaticMarkup(<StaticFieldControls {...props} />);
-    expect(JSON.stringify(semantics(native)) === JSON.stringify(semantics(react))).toBe(true);
+    expect(semantics(native)).toEqual(semantics(react));
     const document = new DOMParser().parseFromString(native, 'text/html');
     expect(document.querySelector('img,svg,script')).toBeNull();
     expect(document.querySelector('[name="controlSchema"]')).toBeNull();
@@ -255,11 +263,68 @@ describe('finite custom-field UI', () => {
     const document = new DOMParser().parseFromString(html, 'text/html');
     const input = document.querySelector('input')!;
     expect(input.type).toBe('text');
-    expect(input.name).toBe('answer_0_root');
+    expect(input.name).toBe('answer_0');
     expect(input.required).toBe(false);
     expect(input.getAttribute('aria-required')).toBe('true');
     expect(document.querySelector('label')?.htmlFor).toBe(input.id);
     expect(document.getElementById(input.getAttribute('aria-describedby')!)).not.toBeNull();
+  });
+
+  it.each([
+    ['en', enAdmin.custom_fields],
+    ['tr', trAdmin.custom_fields],
+  ] as const)('explains pasted numeric tabs in %s without changing the draft', (locale, copy) => {
+    const schema = envelopeSchema({ type: 'number', minimum: -32, maximum: 32 });
+    const props = {
+      schema: schema.properties.value,
+      labels: { en: 'Score', tr: 'Puan' },
+      locale,
+      defaultLocale: 'en',
+      copy,
+      prefix: '0',
+    };
+    const { container } = render(
+      <CustomFieldNativeForm
+        action="/api/account/custom-fields"
+        patch={{
+          set: [
+            {
+              conceptKey: 'score',
+              definitionId,
+              schemaVersion: 1,
+              consentEvidenceId: null,
+              envelope: { value: null },
+            },
+          ],
+          remove: [],
+        }}
+        schemata={[schema]}
+        complex={false}
+        copy={copy}
+      >
+        <FieldControls {...props} />
+      </CustomFieldNativeForm>,
+    );
+    const enhanced = container.querySelector('input')!;
+    const recovery = new DOMParser()
+      .parseFromString(renderStaticCustomFieldControls(props), 'text/html')
+      .querySelector('input')!;
+    for (const input of [enhanced, recovery]) {
+      input.value = '\t-1.25e+1';
+      expect(input.validity.patternMismatch).toBe(input === recovery);
+      expect(input.title).toBe(copy.answer_padding);
+      const hint = input.ownerDocument.getElementById(input.getAttribute('aria-describedby')!);
+      expect(hint?.textContent).toContain(copy.answer_padding);
+    }
+    act(() => enhanced.form!.requestSubmit());
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_padding);
+    expect(enhanced).toHaveValue('\t-1.25e+1');
+    expect(enhanced).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.input(enhanced, { target: { value: ' -1.25e+1 ' } });
+    expect(enhanced.checkValidity()).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const data = enhancedSubmission(enhanced.form!);
+    expect(JSON.parse(String(data.get('payload'))).set[0].envelope.value).toBe(-12.5);
   });
 
   it('uses structural ordinal labels even when an earlier optional object property is absent', () => {
@@ -324,7 +389,7 @@ describe('finite custom-field UI', () => {
         '9223372036854775807',
       );
       expect(removal.querySelector('button')?.textContent).toBe(copy.remove);
-      expect(document.querySelector('[name="answer_0_root"]')).not.toBeNull();
+      expect(document.querySelector('[name="answer_0"]')).not.toBeNull();
     },
   );
 
@@ -393,15 +458,248 @@ describe('finite custom-field UI', () => {
     expect(document.querySelector('a[href="/account/consents"]')).not.toBeNull();
   });
 
-  it('offers exact membership history continuation when bounded discovery is incomplete', () => {
+  it('confirms the exact authored UTF-8 fallback when a large response omits its hash maps', () => {
+    const item = field({
+      state: 'Missing',
+      envelope: null,
+      definition: {
+        ...field().definition,
+        piiCategory: 'Sensitive',
+        purposeKey: 'purpose',
+        notices: { tr: 'İzin — test' },
+        noticeHashes: null,
+      },
+    });
     const html = renderToStaticMarkup(
-      <OwnConsentHistoryContinuation membershipId={uiMemberId} copy={enAdmin.custom_fields} />,
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={fields([item])}
+        own
+        canWrite={false}
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />,
     );
     const document = new DOMParser().parseFromString(html, 'text/html');
-    expect(document.body.textContent).toContain(enAdmin.custom_fields.consent_history_incomplete);
-    expect(document.body.textContent).not.toContain(enAdmin.custom_fields.no_consents);
-    expect(document.querySelector('a')?.getAttribute('href')).toBe(
-      '/account/consents?membershipId=' + uiMemberId,
+    const grant = document.querySelector('form[action="/api/account/consent-grant"]')!;
+    expect(grant.querySelector<HTMLInputElement>('[name="noticeLocale"]')?.value).toBe('tr');
+    expect(grant.querySelector<HTMLInputElement>('[name="expectedNoticeHash"]')?.value).toBe(
+      '88ea17ae4ceb0bf2a70d1ff506203f4b0507f9a71291c2db0a7e196d9fc4a8a7',
+    );
+    expect(document.querySelector('p[lang="tr"]')?.textContent).toBe('İzin — test');
+  });
+
+  describe('membership consent on the prepared profile', () => {
+    function profile({
+      preferred,
+      enabled,
+      defaultLocale,
+      items = [],
+      consents,
+      incomplete = false,
+    }: {
+      preferred: string;
+      enabled: string[];
+      defaultLocale: string;
+      items?: MembershipCustomFields['fields'];
+      consents?: ConsentHistory;
+      incomplete?: boolean;
+    }) {
+      const base = snapshot();
+      const page = administrationSnapshot(
+        {
+          kind: 'profile',
+          canWrite: false,
+          customFields: fields(items),
+          consents,
+          consentHistoryIncomplete: incomplete,
+        },
+        {
+          site: { ...base.site, enabledLocales: enabled, defaultLocale },
+          ownProfile: { ...base.ownProfile!, preferredLocale: preferred },
+        },
+      );
+      const html = renderToStaticMarkup(<PreparedAccountPage kind="profile" snapshot={page} />);
+      return new DOMParser().parseFromString(html, 'text/html');
+    }
+
+    it.each([
+      ['tr-TR', ['en', 'tr-TR'], 'en', 'tr-TR', 'İzin — test', 'b'],
+      ['en-GB', ['en-GB', 'tr-TR'], 'en-GB', 'tr-TR', 'İzin — test', 'b'],
+      ['fr', ['fr', 'tr-TR', 'de'], 'de', 'de', 'Einwilligung', 'c'],
+      ['tr', ['de'], 'de', 'de', 'Einwilligung', 'c'],
+    ] as const)(
+      'uses an exact enabled notice for preference %s and enabled locales %j',
+      (preferred, enabled, defaultLocale, expectedLocale, expectedText, hash) => {
+        const notices = {
+          tr: 'Disabled Turkish',
+          en: 'English',
+          'tr-TR': 'İzin — test',
+          de: 'Einwilligung',
+        };
+        const item = field({
+          state: 'Missing',
+          envelope: null,
+          definition: {
+            ...field().definition,
+            piiCategory: 'Sensitive',
+            purposeKey: 'purpose',
+            notices,
+            noticeHashes: {
+              tr: 'd'.repeat(64),
+              en: 'a'.repeat(64),
+              'tr-TR': 'b'.repeat(64),
+              de: 'c'.repeat(64),
+            },
+          },
+        });
+        const document = profile({
+          preferred,
+          enabled: [...enabled],
+          defaultLocale,
+          items: [item],
+        });
+        const notice = document.querySelector<HTMLParagraphElement>('.custom-field-notice')!;
+        expect(notice.lang).toBe(expectedLocale);
+        expect(notice.textContent).toBe(expectedText);
+        const grant = document.querySelector<HTMLFormElement>(
+          'form[action="/api/account/consent-grant"]',
+        )!;
+        grant.querySelector<HTMLInputElement>('[name="confirmed"]')!.checked = true;
+        const submitted = new URLSearchParams(
+          [...new FormData(grant)].map(([name, value]) => [name, String(value)]),
+        );
+        expect(customFieldForm('/api/account/consent-grant', submitted).operation).toMatchObject({
+          kind: 'grantOwnFieldConsent',
+          input: { noticeLocale: expectedLocale, expectedNoticeHash: hash.repeat(64) },
+        });
+      },
+    );
+
+    it('hashes the enabled authored translation even when the UI language is disabled', () => {
+      const item = field({
+        state: 'Missing',
+        envelope: null,
+        definition: {
+          ...field().definition,
+          piiCategory: 'Sensitive',
+          purposeKey: 'purpose',
+          notices: { tr: 'Disabled Turkish', 'tr-TR': 'İzin — test' },
+          noticeHashes: null,
+        },
+      });
+      const document = profile({
+        preferred: 'tr-TR',
+        enabled: ['tr-TR'],
+        defaultLocale: 'tr-TR',
+        items: [item],
+      });
+      expect(document.body.textContent).not.toContain('Disabled Turkish');
+      expect(document.querySelector<HTMLInputElement>('[name="noticeLocale"]')?.value).toBe(
+        'tr-TR',
+      );
+      expect(document.querySelector<HTMLInputElement>('[name="expectedNoticeHash"]')?.value).toBe(
+        '88ea17ae4ceb0bf2a70d1ff506203f4b0507f9a71291c2db0a7e196d9fc4a8a7',
+      );
+    });
+
+    it.each([
+      ['en', enAdmin],
+      ['tr', trAdmin],
+    ] as const)(
+      'explains a missing eligible notice and keeps withdrawal available in %s',
+      (locale, catalogue) => {
+        const item = field({
+          state: 'Missing',
+          envelope: null,
+          definition: {
+            ...field().definition,
+            piiCategory: 'Sensitive',
+            purposeKey: 'purpose',
+            notices: { de: 'Historical notice' },
+            noticeHashes: null,
+          },
+        });
+        const site = { preferred: locale, enabled: [locale], defaultLocale: locale };
+        const document = profile({ ...site, items: [item] });
+        expect(document.body.textContent).toContain(
+          catalogue.custom_fields.consent_notice_unavailable,
+        );
+        expect(document.body.textContent).not.toContain('Historical notice');
+        expect(document.querySelector('form[action="/api/account/consent-grant"]')).toBeNull();
+        const granted = profile({
+          ...site,
+          items: [{ ...item, consent: { evidenceId, isGranted: true, sequence: '1' } }],
+        });
+        expect(
+          granted.querySelector('form[action="/api/account/consent-withdraw"]'),
+        ).not.toBeNull();
+        expect(granted.body.textContent).not.toContain(
+          catalogue.custom_fields.consent_notice_unavailable,
+        );
+      },
+    );
+
+    it.each([
+      ['en', enAdmin],
+      ['tr', trAdmin],
+    ] as const)(
+      'offers only current membership continuation on omitted or paged history in %s',
+      (locale, catalogue) => {
+        const site = { preferred: locale, enabled: [locale], defaultLocale: locale };
+        const history: ConsentHistory = {
+          items: [
+            {
+              evidenceId,
+              sequence: '1',
+              isGranted: true,
+              membershipId: uiMemberId,
+              definitionId,
+              definitionVersion: 1,
+              purposeKey: 'purpose',
+              noticeLocale: 'de',
+              noticeHash: 'a'.repeat(64),
+              noticeText: 'Historical notice',
+              labels: { en: 'Field' },
+            },
+          ],
+          pageInfo: {
+            nextCursor: 'private-cursor',
+            previousCursor: null,
+            hasNext: true,
+            hasPrevious: false,
+          },
+        };
+        const otherId = '019a154b-0000-7000-8000-000000000023';
+        const mismatched = {
+          ...history,
+          items: [
+            ...history.items,
+            { ...history.items[0]!, membershipId: otherId, noticeText: 'Other notice' },
+          ],
+        };
+        for (const consents of [undefined, history, mismatched]) {
+          const document = profile({ ...site, consents, incomplete: !consents });
+          const section = document.querySelector(
+            'section[aria-labelledby="own-consent-history-title"]',
+          )!;
+          expect(section.textContent).toContain(catalogue.custom_fields.consent_history_incomplete);
+          expect(section.textContent).not.toContain(catalogue.custom_fields.no_consents);
+          expect(section.textContent).toContain(uiMemberId);
+          expect(section.querySelector('a')?.getAttribute('href')).toBe(
+            '/account/consents?membershipId=' + uiMemberId,
+          );
+          expect(section.innerHTML).not.toContain('private-cursor');
+          expect(section.innerHTML).not.toContain(otherId);
+          expect(section.innerHTML).not.toContain('Other notice');
+          expect(
+            section.querySelector('form[action="/api/account/consent-withdraw"]') !== null,
+          ).toBe(consents === history);
+          expect(section.querySelector('p[lang="de"]')?.textContent).toBe(
+            consents === history ? 'Historical notice' : undefined,
+          );
+        }
+      },
     );
   });
 
@@ -409,6 +707,7 @@ describe('finite custom-field UI', () => {
     const html = renderToStaticMarkup(
       <OwnConsentHistory
         snapshot={snapshot()}
+        membershipId={uiMemberId}
         locale="en"
         copy={enAdmin.custom_fields}
         history={{
@@ -461,7 +760,7 @@ describe('finite custom-field UI', () => {
               remove: [],
             }),
           ],
-          ['answer_0_root', '9007199254740993'],
+          ['answer_0', '9007199254740993'],
         ],
         reason: 'validation',
         retryable: false,
@@ -482,12 +781,24 @@ describe('finite custom-field UI', () => {
       snapshot().site,
     )!;
     const document = new DOMParser().parseFromString(html, 'text/html');
-    expect(document.querySelector<HTMLInputElement>('[name="answer_0_root"]')?.value).toBe(
+    expect(document.querySelector<HTMLInputElement>('[name="answer_0"]')?.value).toBe(
       '9007199254740993',
     );
     expect(document.querySelector('[name="controlSchema"]')).toBeNull();
     expect(document.querySelector('label')?.textContent).toContain('Exact count');
-    expect(document.querySelector('[role="alert"]')?.textContent).not.toContain('9007199254740993');
+    const alert = document.querySelector('[role="alert"]')!;
+    expect(alert.textContent).not.toContain('9007199254740993');
+    expect(alert.textContent).toContain(enAdmin.custom_fields.answer_integer);
+    expect(alert.textContent).toContain('Exact count');
+    expect(document.body.textContent).not.toContain(enAdmin.custom_fields.input_budget);
+    expect(document.body.textContent).not.toContain(enAdmin.custom_fields.value_budget);
+    const target = document.querySelector(alert.querySelector('a')!.getAttribute('href')!)!;
+    expect(target.getAttribute('name')).toBe('answer_0');
+    expect(target.getAttribute('aria-invalid')).toBe('true');
+    const messageId = target.getAttribute('aria-describedby')!.split(' ')[0]!;
+    expect(document.getElementById(messageId)?.textContent).toBe(
+      enAdmin.custom_fields.answer_integer,
+    );
   });
 
   it('offers reconsent for an exact retained Deprecated pin, independently of profile-write permission', () => {
@@ -567,22 +878,22 @@ describe('finite custom-field UI', () => {
       </form>,
     );
     const form = container.querySelector('form')!;
-    expect([...new FormData(form).keys()]).toEqual(['presence_0_root_0']);
-    fireEvent.change(form.querySelector('[name="presence_0_root_0"]')!, {
+    expect([...new FormData(form).keys()]).toEqual(['presence_0_0']);
+    fireEvent.change(form.querySelector('[name="presence_0_0"]')!, {
       target: { value: 'on' },
     });
-    expect([...new FormData(form).keys()]).toEqual(['presence_0_root_0', 'count_0_root_0']);
-    fireEvent.change(form.querySelector('[name="count_0_root_0"]')!, { target: { value: '2' } });
-    fireEvent.change(form.querySelector('[name="count_0_root_0_0"]')!, { target: { value: '1' } });
+    expect([...new FormData(form).keys()]).toEqual(['presence_0_0', 'count_0_0']);
+    fireEvent.change(form.querySelector('[name="count_0_0"]')!, { target: { value: '2' } });
+    fireEvent.change(form.querySelector('[name="count_0_0_0"]')!, { target: { value: '1' } });
     expect(form.querySelectorAll('[name^="answer_"]')).toHaveLength(1);
-    expect(form.querySelector('[name="answer_0_root_0_0_0"]')).not.toBeNull();
-    fireEvent.change(form.querySelector('[name="count_0_root_0"]')!, { target: { value: '0' } });
-    expect(new FormData(form).has('answer_0_root_0_0_0')).toBe(false);
-    expect(new FormData(form).has('count_0_root_0_0')).toBe(false);
-    fireEvent.change(form.querySelector('[name="presence_0_root_0"]')!, {
+    expect(form.querySelector('[name="answer_0_0_0_0"]')).not.toBeNull();
+    fireEvent.change(form.querySelector('[name="count_0_0"]')!, { target: { value: '0' } });
+    expect(new FormData(form).has('answer_0_0_0_0')).toBe(false);
+    expect(new FormData(form).has('count_0_0_0')).toBe(false);
+    fireEvent.change(form.querySelector('[name="presence_0_0"]')!, {
       target: { value: 'off' },
     });
-    expect([...new FormData(form).keys()]).toEqual(['presence_0_root_0']);
+    expect([...new FormData(form).keys()]).toEqual(['presence_0_0']);
   });
 
   it.each([
@@ -593,7 +904,7 @@ describe('finite custom-field UI', () => {
       'choice',
       { type: 'string', minLength: 1, maxLength: 16, enum: ['one', 'two'] },
       'one',
-      'choice-1',
+      customFieldChoiceToken(1),
       'two',
     ],
   ] as const)(
@@ -643,17 +954,17 @@ describe('finite custom-field UI', () => {
         </CustomFieldNativeForm>,
       );
       const form = container.querySelector('form')!;
-      const count = form.querySelector('[name="count_0_root"]')!;
-      fireEvent.change(form.querySelector('[name="answer_0_root_1"]')!, {
+      const count = form.querySelector('[name="count_0"]')!;
+      fireEvent.change(form.querySelector('[name="answer_0_1"]')!, {
         target: { value: draft },
       });
       fireEvent.change(count, { target: { value: '1' } });
-      expect(new FormData(form).has('answer_0_root_1')).toBe(false);
+      expect(new FormData(form).has('answer_0_1')).toBe(false);
       expect(
         JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value,
       ).toEqual([original]);
       fireEvent.change(count, { target: { value: '2' } });
-      expect(form.querySelector<HTMLInputElement>('[name="answer_0_root_1"]')!.value).toBe(draft);
+      expect(form.querySelector<HTMLInputElement>('[name="answer_0_1"]')!.value).toBe(draft);
       expect(
         JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value,
       ).toEqual([original, expected]);
@@ -696,16 +1007,16 @@ describe('finite custom-field UI', () => {
     expect(first).not.toBe(second);
     expect(screen.getByText('First answer')).toBeVisible();
     expect(screen.getByText('Second answer')).toBeVisible();
-    expect(new FormData(form).has('answer_0_root_1')).toBe(false);
+    expect(new FormData(form).has('answer_0_1')).toBe(false);
     fireEvent.change(second, { target: { value: 'on' } });
-    fireEvent.change(form.querySelector('[name="answer_0_root_1"]')!, {
+    fireEvent.change(form.querySelector('[name="answer_0_1"]')!, {
       target: { value: 'false' },
     });
     fireEvent.change(second, { target: { value: 'off' } });
     expect(screen.getByText('Second answer')).toBeVisible();
-    expect(new FormData(form).has('answer_0_root_1')).toBe(false);
+    expect(new FormData(form).has('answer_0_1')).toBe(false);
     fireEvent.change(second, { target: { value: 'on' } });
-    expect(new FormData(form).get('answer_0_root_1')).toBe('false');
+    expect(new FormData(form).get('answer_0_1')).toBe('false');
   });
 
   it('retains nested text representation when an optional branch is hidden and reopened', () => {
@@ -753,19 +1064,17 @@ describe('finite custom-field UI', () => {
       </CustomFieldNativeForm>,
     );
     const form = container.querySelector('form')!;
-    const presence = form.querySelector('[name="presence_0_root_0"]')!;
-    fireEvent.change(form.querySelector('[name="answer_0_root_0"]')!, {
+    const presence = form.querySelector('[name="presence_0_0"]')!;
+    fireEvent.change(form.querySelector('[name="answer_0_0"]')!, {
       target: { value: 'draft\\r\\n' },
     });
     fireEvent.change(presence, { target: { value: 'off' } });
-    expect(new FormData(form).has('answer_0_root_0')).toBe(false);
+    expect(new FormData(form).has('answer_0_0')).toBe(false);
     expect(
       JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value,
     ).toEqual({});
     fireEvent.change(presence, { target: { value: 'on' } });
-    expect(form.querySelector<HTMLSelectElement>('[name="textmode_0_root_0"]')!.value).toBe(
-      'escaped',
-    );
+    expect(form.querySelector<HTMLSelectElement>('[name="textmode_0_0"]')!.value).toBe('escaped');
     expect(
       JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value,
     ).toEqual({ note: 'draft\r\n' });
@@ -835,18 +1144,18 @@ describe('finite custom-field UI', () => {
     const form = container.querySelector<HTMLFormElement>('#native-list')!;
     expect(form.querySelector('textarea')).toBeNull();
     expect(form.querySelectorAll('[name^="answer_"]')).toHaveLength(3);
-    expect(form.querySelector('[name="count_0_root"]')?.id).toBe('ns-0-root-count');
-    fireEvent.change(form.querySelector('[name="count_0_root"]')!, { target: { value: '2' } });
-    fireEvent.change(form.querySelector('[name="answer_0_root_0"]')!, {
+    expect(form.querySelector('[name="count_0"]')?.id).toBe('ns-0-root-count');
+    fireEvent.change(form.querySelector('[name="count_0"]')!, { target: { value: '2' } });
+    fireEvent.change(form.querySelector('[name="answer_0_0"]')!, {
       target: { value: 'true' },
     });
-    fireEvent.change(form.querySelector('[name="answer_0_root_1"]')!, {
+    fireEvent.change(form.querySelector('[name="answer_0_1"]')!, {
       target: { value: 'false' },
     });
     const encoded = new URLSearchParams(
       [...new FormData(form)].map(([name, value]) => [name, String(value)]),
     );
-    expect(encoded.get('answer_0_root_2')).toBe('');
+    expect(encoded.get('answer_0_2')).toBe('');
     expect(new TextEncoder().encode(encoded.toString()).length).toBeLessThanOrEqual(16384);
     const parsed = customFieldForm('/api/account/custom-fields', encoded, data);
     if (parsed.operation.kind !== 'setOwnCustomFields') throw new Error('Wrong form operation');
@@ -911,9 +1220,16 @@ describe('finite custom-field UI', () => {
       </form>,
     );
     const form = container.querySelector('form')!;
-    for (const input of form.querySelectorAll<HTMLInputElement>('input[name^="answer_"]'))
-      input.value = '1e+' + '0'.repeat(125);
-    expect(form.querySelectorAll('[name^="answer_"]')).toHaveLength(100);
+    const numbers = form.querySelectorAll<HTMLInputElement>('input[name^="answer_"]');
+    expect(numbers).toHaveLength(100);
+    for (const input of numbers) input.value = '\t'.repeat(55) + '1';
+    const padded = new URLSearchParams(
+      [...new FormData(form)].map(([name, value]) => [name, String(value)]),
+    );
+    expect(padded.toString().length).toBeGreaterThan(AUTH_INPUT_LIMIT);
+    expect(form.checkValidity()).toBe(false);
+    for (const input of numbers) input.value = '1e+' + '0'.repeat(125);
+    expect(form.checkValidity()).toBe(true);
     const encoded = new URLSearchParams(
       [...new FormData(form)].map(([name, value]) => [name, String(value)]),
     );
@@ -926,6 +1242,244 @@ describe('finite custom-field UI', () => {
     expect(JSON.parse(parsed.operation.patch as string).set[0].envelope.value).toEqual(
       Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 1)),
     );
+  });
+
+  it('keeps a usable native group form before hydration and switches to one editor after enhancement', () => {
+    const list = field({
+      state: 'Missing',
+      isRequired: true,
+      envelope: null,
+      definition: {
+        ...field().definition,
+        schema: envelopeSchema({
+          type: 'array',
+          minItems: 1,
+          maxItems: 2,
+          items: { type: 'integer', minimum: 0, maximum: 9 },
+        }),
+        formLabels: [{ location: '/0', labels: { en: 'Item' }, choices: null }],
+      },
+    });
+    const data = fields([list]);
+    const element = (
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={data}
+        canWrite
+        own
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />
+    );
+    const html = new DOMParser().parseFromString(renderToStaticMarkup(element), 'text/html');
+    const form = html.querySelector<HTMLFormElement>('form:not([hidden])')!;
+    expect(form.closest('noscript, [hidden]')).toBeNull();
+    const answer = form.querySelector<HTMLInputElement>('[name="answer_0_0"]')!;
+    answer.value = '7';
+    const submitted = new URLSearchParams(
+      [...new FormData(form)].map(([name, value]) => [name, String(value)]),
+    );
+    const result = customFieldForm('/api/account/custom-fields', submitted, data);
+    expect(result.operation).toMatchObject({ patch: expect.stringContaining('"value":[7]') });
+    const { container } = render(element);
+    expect(container.querySelectorAll('form')).toHaveLength(1);
+    expect(container.querySelector('form')).not.toHaveAttribute('hidden');
+    expect(container.querySelector('#custom-field-native-fallback-title')).toBeNull();
+  });
+
+  // ADR-0095 includes the value envelope, array separators and pinned metadata in
+  // the 4 KiB estimate. These admitted shapes stress opposite wire encodings.
+  it.each([
+    { total: 500, keyLength: 72, selected: 'z' },
+    { total: 100, keyLength: 100, selected: '%'.repeat(31) },
+  ])(
+    'posts $total required choices identically through the bounded reader with and without scripts',
+    async ({ total, keyLength, selected }) => {
+      const choices = [...'abcdefghij', selected];
+      const data = fields(
+        Array.from({ length: total / 100 }, (_, index) =>
+          field({
+            state: 'Missing',
+            isRequired: true,
+            envelope: null,
+            definitionId: '019a154b-0000-7000-8000-00000000001' + index,
+            conceptKey: 'f'.repeat(keyLength - 1) + index,
+            definition: {
+              ...field().definition,
+              schema: envelopeSchema({
+                type: 'array',
+                minItems: 10,
+                maxItems: 10,
+                items: {
+                  type: 'array',
+                  minItems: 10,
+                  maxItems: 10,
+                  items: {
+                    type: 'string',
+                    minLength: 1,
+                    maxLength: selected.length,
+                    enum: choices,
+                  },
+                },
+              }),
+              formLabels: [
+                { location: '/0', labels: { en: 'Row' }, choices: null },
+                {
+                  location: '/0/0',
+                  labels: { en: 'Choice' },
+                  choices: choices.map((en) => ({ en })),
+                },
+              ],
+            },
+          }),
+        ),
+      );
+      const element = (
+        <MemberCustomFields
+          snapshot={snapshot()}
+          fields={data}
+          canWrite
+          own
+          locale="en"
+          copy={enAdmin.custom_fields}
+        />
+      );
+      async function submit(form: HTMLFormElement, enhanced: boolean) {
+        const controls = form.querySelectorAll<HTMLSelectElement>('select[name^="answer_"]');
+        expect(controls).toHaveLength(total);
+        for (const control of controls) control.selectedIndex = control.options.length - 1;
+        const posted = enhanced ? enhancedSubmission(form) : new FormData(form);
+        expect(posted.has('answer_0_0_0')).toBe(!enhanced);
+        const body = new URLSearchParams(
+          [...posted].map(([name, value]) => [name, String(value)]),
+        ).toString();
+        expect(body.length).toBeLessThanOrEqual(AUTH_INPUT_LIMIT);
+        const target = form.getAttribute('action')!;
+        const parsed = await bffForm(
+          {
+            host: 'tenant.test',
+            source: '127.0.0.1',
+            target,
+            method: form.method.toUpperCase(),
+            headers: new Headers({
+              'content-type': form.enctype,
+              'content-length': String(body.length),
+            }),
+            body: new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(body));
+                controller.close();
+              },
+            }),
+            signal: new AbortController().signal,
+          },
+          CUSTOM_FIELD_FORMS[target]!,
+          customControlName,
+        );
+        const { operation } = customFieldForm(target, parsed, data);
+        if (operation.kind !== 'setOwnCustomFields') throw new Error('Wrong form operation');
+        return operation.patch;
+      }
+      const html = new DOMParser().parseFromString(renderToStaticMarkup(element), 'text/html');
+      const nativePatch = await submit(
+        html.querySelector<HTMLFormElement>('form:not([hidden])')!,
+        false,
+      );
+      const { container } = render(element);
+      const enhanced = container.querySelector<HTMLFormElement>(
+        'form.custom-field-editor:not([hidden])',
+      )!;
+      const enhancedPatch = await submit(enhanced, true);
+      expect(enhancedPatch).toBe(nativePatch);
+      const value = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => selected));
+      expect(JSON.parse(String(nativePatch))).toEqual({
+        set: data.fields.map(({ conceptKey, definitionId, schemaVersion }) => ({
+          conceptKey,
+          definitionId,
+          schemaVersion,
+          consentEvidenceId: null,
+          envelope: { value },
+        })),
+        remove: [],
+      });
+    },
+    20000,
+  );
+
+  it('explains the size limit only after an otherwise complete submission exceeds it', () => {
+    const copy = trAdmin.custom_fields;
+    const { container } = render(
+      <CustomFieldNativeForm
+        action="/api/account/custom-fields"
+        patch={{
+          set: [
+            {
+              conceptKey: 'name',
+              definitionId,
+              schemaVersion: 1,
+              consentEvidenceId: null,
+              envelope: { value: null },
+            },
+          ],
+          remove: [],
+        }}
+        schemata={[scalar]}
+        complex={false}
+        copy={copy}
+      >
+        <input type="hidden" name="proof" value={'x'.repeat(AUTH_INPUT_LIMIT)} />
+        <FieldControls
+          schema={scalar.properties.value}
+          prefix="0"
+          labels={{ tr: 'Adınız' }}
+          locale="tr"
+          defaultLocale="tr"
+          copy={copy}
+        />
+      </CustomFieldNativeForm>,
+    );
+    const form = container.querySelector('form')!;
+    const input = form.querySelector('textarea')!;
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_missing);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(copy.answer_size);
+    const summary = screen.getByRole('alert').querySelector('p')!;
+    expect(summary).toHaveFocus();
+    const revealSummary = vi.fn();
+    summary.scrollIntoView = revealSummary;
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(copy.answer_missing));
+    input.focus();
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(summary).toHaveFocus();
+    expect(revealSummary).toHaveBeenCalledExactlyOnceWith({ block: 'center' });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Derya' } });
+    expect(input).toHaveFocus();
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(screen.getByRole('alert').querySelector('p')).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_size);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(copy.answer_missing);
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).toHaveValue('Derya');
+  });
+
+  it('lets a person enter a missing optional scalar in the server HTML without scripts', () => {
+    const html = renderToStaticMarkup(
+      <MemberCustomFields
+        snapshot={snapshot()}
+        fields={fields([field({ state: 'Missing', envelope: null, isRequired: false })])}
+        canWrite
+        own
+        selectedFieldId={definitionId}
+        locale="en"
+        copy={enAdmin.custom_fields}
+      />,
+    );
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const control = document.querySelector<HTMLTextAreaElement>('[name="answer_0"]')!;
+    expect(control.closest('[hidden], [disabled]')).toBeNull();
+    control.value = 'First answer';
+    expect(new FormData(control.form!).get('answer_0')).toBe('First answer');
   });
 
   it('collects missing required answers before offering a separate optional edit', () => {
@@ -1274,18 +1828,16 @@ describe('finite custom-field UI', () => {
       );
       const script = container.querySelector('form')!;
       const serialized = enhancedSubmission(script);
-      expect(JSON.parse(String(serialized.get('payload'))).set[0].envelope.value === value).toBe(
-        true,
-      );
-      expect(script.querySelector('[name="answer_0_root"]')).not.toBeNull();
+      expect(JSON.parse(String(serialized.get('payload'))).set[0].envelope.value).toBe(value);
+      expect(script.querySelector('[name="answer_0"]')).not.toBeNull();
       const native = container.querySelector<HTMLFormElement>('#native-text')!;
       const nativeData = new URLSearchParams(
         [...new FormData(native)].map(([name, value]) => [name, String(value)]),
       );
-      nativeData.set('answer_0_root', nativeData.get('answer_0_root')!.replace(/\n/g, '\r\n'));
+      nativeData.set('answer_0', nativeData.get('answer_0')!.replace(/\n/g, '\r\n'));
       const parsed = customFieldForm('/api/account/custom-fields', nativeData, data);
       if (parsed.operation.kind !== 'setOwnCustomFields') throw new Error('Wrong form operation');
-      expect(JSON.parse(String(parsed.operation.patch)).set[0].envelope.value === value).toBe(true);
+      expect(JSON.parse(String(parsed.operation.patch)).set[0].envelope.value).toBe(value);
       const html = renderStaticCustomFieldControls({
         schema: schema.properties.value,
         labels: item.definition.labels,
@@ -1297,8 +1849,8 @@ describe('finite custom-field UI', () => {
       });
       const document = new DOMParser().parseFromString(html, 'text/html');
       const source = document.querySelector<HTMLTextAreaElement>('textarea')!.value;
-      const mode = document.querySelector<HTMLSelectElement>('[name="textmode_0_root"]')!.value;
-      expect(decodeCustomFieldText(source, mode) === value).toBe(true);
+      const mode = document.querySelector<HTMLSelectElement>('[name="textmode_0"]')!.value;
+      expect(decodeCustomFieldText(source, mode)).toBe(value);
       expect(mode).toBe(customFieldTextMode(value));
     },
   );
@@ -1358,13 +1910,12 @@ describe('finite custom-field UI', () => {
       </CustomFieldNativeForm>,
     );
     const form = container.querySelector('form')!;
-    expect(form.querySelector<HTMLSelectElement>('[name="answer_0_root"]')!.value).toBe(
+    expect(form.querySelector<HTMLSelectElement>('[name="answer_0"]')!.value).toBe(
       customFieldChoiceToken(1),
     );
-    expect(
-      JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value ===
-        choices[1],
-    ).toBe(true);
+    expect(JSON.parse(String(enhancedSubmission(form).get('payload'))).set[0].envelope.value).toBe(
+      choices[1],
+    );
     const html = renderStaticCustomFieldControls({
       schema: schema.properties.value,
       labels: item.definition.labels,
@@ -1376,7 +1927,9 @@ describe('finite custom-field UI', () => {
       value: choices[1],
     });
     const document = new DOMParser().parseFromString(html, 'text/html');
-    expect(document.querySelector<HTMLSelectElement>('select')!.value).toBe('choice-1');
+    expect(document.querySelector<HTMLSelectElement>('select')!.value).toBe(
+      customFieldChoiceToken(1),
+    );
     expect(
       [...document.querySelectorAll('option')].every((option) => !/[\r\n]/.test(option.value)),
     ).toBe(true);
@@ -1385,13 +1938,11 @@ describe('finite custom-field UI', () => {
       idempotencyKey: 'custom-key',
       version: data.version,
       payload: JSON.stringify(patch),
-      answer_0_root: 'choice-1',
+      answer_0: customFieldChoiceToken(1),
     });
     const result = customFieldForm('/api/account/custom-fields', nativeData, data);
     if (result.operation.kind !== 'setOwnCustomFields') throw new Error('Wrong form operation');
-    expect(JSON.parse(String(result.operation.patch)).set[0].envelope.value === choices[1]).toBe(
-      true,
-    );
+    expect(JSON.parse(String(result.operation.patch)).set[0].envelope.value).toBe(choices[1]);
   });
 
   it('preserves text and editable names after rejection and switches exact modes without losing CR', () => {
@@ -1428,13 +1979,13 @@ describe('finite custom-field UI', () => {
       </CustomFieldNativeForm>,
     );
     const form = container.querySelector('form')!;
-    const mode = form.querySelector<HTMLSelectElement>('[name="textmode_0_root"]')!;
+    const mode = form.querySelector<HTMLSelectElement>('[name="textmode_0"]')!;
     const textarea = form.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(mode.value).toBe('escaped');
     expect(mode.options[0]!.disabled).toBe(true);
     fireEvent.change(textarea, { target: { value: 'bad\\escape' } });
     fireEvent.submit(form);
-    expect(form.querySelector('[name="answer_0_root"]')).not.toBeNull();
+    expect(form.querySelector('[name="answer_0"]')).not.toBeNull();
     expect(textarea.value).toBe('bad\\escape');
     fireEvent.change(textarea, { target: { value: 'a\\nb' } });
     fireEvent.change(mode, { target: { value: 'plain' } });
@@ -1825,6 +2376,122 @@ describe('finite custom-field UI', () => {
     });
     expect(JSON.parse(payload.value).notices).toBeNull();
   });
+  it.each([
+    { structure: 'choice', action: 'delete', label: enAdmin.custom_fields.remove_choice + ' 1' },
+    { structure: 'choice', action: 'add', label: enAdmin.custom_fields.add_choice },
+    {
+      structure: 'list property',
+      action: 'delete',
+      label: enAdmin.custom_fields.remove_property + ' 1',
+    },
+    { structure: 'list property', action: 'add', label: enAdmin.custom_fields.add_property },
+  ])(
+    'protects a first $structure $action after hydration across other submissions and extension',
+    ({ structure, action, label }) => {
+      const choices: CustomFieldDefinition = {
+        ...authorTextDefinition('Root', true),
+        schema: envelopeSchema({
+          type: 'string',
+          minLength: 1,
+          maxLength: 24,
+          enum: ['first', 'second'],
+        }),
+        formLabels: [
+          {
+            location: '/',
+            labels: null,
+            choices: [{ en: 'Shared label' }, { en: 'Shared label' }],
+          },
+        ],
+      };
+      const list: CustomFieldDefinition = {
+        ...authorTextDefinition('Root'),
+        schema: envelopeSchema({
+          type: 'array',
+          minItems: 1,
+          maxItems: 2,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['a', 'b'],
+            properties: { a: { type: 'boolean' }, b: { type: 'boolean' } },
+          },
+        }),
+        formLabels: [
+          { location: '/0', labels: { en: 'Row' }, choices: null },
+          { location: '/0/0', labels: { en: 'A' }, choices: null },
+          { location: '/0/1', labels: { en: 'B' }, choices: null },
+        ],
+      };
+      const component = (
+        <SessionControls
+          initialDeadline="Server"
+          initial={{
+            state: 'authenticated',
+            displayName: 'School',
+            csrfToken: 'A'.repeat(43),
+            expiresAt: Date.now() + 300000,
+            limitedByAbsolute: false,
+          }}
+          locale="en"
+          labels={enAuth.session}
+          returnTo="/studio"
+        >
+          <form aria-label="Other edit">
+            <button type="submit">Other</button>
+          </form>
+          <CustomFieldBuilder
+            initial={structure === 'choice' ? choices : list}
+            csrfToken={'A'.repeat(43)}
+            formKey={'K'.repeat(43)}
+            locales={['en']}
+            defaultLocale="en"
+            locale="en"
+            copy={enAdmin.custom_fields}
+          />
+        </SessionControls>
+      );
+      const host = document.createElement('div');
+      document.body.append(host);
+      host.innerHTML = renderToString(component);
+      const { container } = render(component, { hydrate: true, container: host });
+      const form = container.querySelector<HTMLFormElement>('form.custom-field-js-builder')!;
+      const payload = form.querySelector<HTMLInputElement>('[name="payload"]')!;
+      const before = payload.value;
+      function leave() {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      }
+      expect(before).not.toBe('');
+      expect(leave()).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      const after = payload.value;
+      expect(after).not.toBe(before);
+      if (action === 'add')
+        expect(after).toBe(''); // The new property or choice is still incomplete.
+      else if (structure === 'choice')
+        expect(JSON.parse(after).schema.properties.value.enum).toEqual(['second']);
+      else
+        expect(Object.keys(JSON.parse(after).schema.properties.value.items.properties)).toEqual([
+          'b',
+        ]);
+      expect(screen.getByText(enAuth.session.unsaved)).toBeVisible();
+      expect(leave()).toBe(true);
+      fireEvent.submit(screen.getByRole('form', { name: 'Other edit' }));
+      expect(leave()).toBe(true);
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      try {
+        fireEvent.click(screen.getByRole('button', { name: enAuth.session.extend }));
+        expect(confirm).toHaveBeenCalledWith(enAuth.session.extend_unsaved);
+      } finally {
+        confirm.mockRestore();
+      }
+      expect(leave()).toBe(true);
+      expect(payload.value).toBe(after);
+    },
+  );
+
   it('removes an invalid first choice without transferring its editor state to an equally labelled survivor', () => {
     const initial: CustomFieldDefinition = {
       ...authorTextDefinition('Root', true),
@@ -1860,7 +2527,7 @@ describe('finite custom-field UI', () => {
     expect(first.checkValidity()).toBe(false);
     expect(payload.value).toBe('');
     fireEvent.click(
-      screen.getByRole('button', { name: enAdmin.custom_fields.remove_property + ' 1' }),
+      screen.getByRole('button', { name: enAdmin.custom_fields.remove_choice + ' 1' }),
     );
     const remaining = form.querySelector<HTMLTextAreaElement>('#definition-control-choice-0-en')!;
     expect(remaining).toBe(survivor);

@@ -225,7 +225,8 @@ only deployment egress policy bounds them (Phase 11).
 [ADR-0107 § 7](../../decisions/0107-data-request-fulfillment-and-account-closure.md)
 decides this boundary: the last effect of a global account closure deletes the person's
 identity-provider account. The [runbook](../../runbooks/account-removal-client.md) owns
-provisioning, rotation and leak response.
+provisioning, rotation and leak response. The [development preflight](../../runbooks/account-removal-client.md#provision-it)
+enforces a tighter secret length than the adapter.
 
 | Boundary | Contract |
 |---|---|
@@ -317,6 +318,14 @@ the old acceptance token; it cannot release an old unknown reservation or promis
 that previously started mail will not arrive. Duplicate or delayed notices never
 authorize a second membership grant.
 
+An Unknown outcome can follow a cleanly closed transport. In that case the
+physical slot can drain while the durable reservation remains. Unconfirmed
+physical cleanup closes provider admission and keeps the connector, transport
+and source shutdown pending. Concurrent disposers join the same operation.
+A supervisor must establish process retirement before replacement. Record the
+unresolved job for reconciliation. Neither a shutdown deadline nor process
+exit proves that the provider rejected the message.
+
 Provider qualification includes final-250-before-runtime-checkpoint restart,
 crash-before-provider-receipt quarantine, fenced delayed Execute, exact terminal
 receipt replay/conflict refusal, late original-owner evidence, uncertain provider
@@ -354,15 +363,22 @@ owns the independent signing key shared with the migration installer.
 The paired local API launcher selects the seven email configuration keys above and
 all three data export settings from matching private-file and process sources.
 Values are compact single-line strings of at most 8 KiB in UTF-8.
-SMTP credentials may be empty for explicit
-Development plaintext. The API owns key-ring, address, TLS and credential tuple
+Omit both SMTP credentials for explicit Development plaintext. The API owns key-ring, address, TLS and credential tuple
 validation. API file selection uses one no-follow handle and requires a regular,
 single-link, current-user-owned source with owner-only permissions, valid UTF-8
 and at most 256 KiB. Ordinary web and Seeder child environments receive none of
 these settings. CI public-demo construction uses disposable synthetic settings and
-does not qualify SMTP delivery. For a fresh local file, `make .env` generates
-the Audit witness key once. Operators supply the encryption rings and sender
-and retain the witness key across deployments.
+does not qualify SMTP delivery.
+
+For a missing local file, `make .env` and local `make demo` generate separate
+32-byte keys for each encryption ring and the Audit witness. The sender uses
+[local Mailpit](../../../infra/keycloak/README.md#invitation-email-and-recipient-verification)
+in Development. No native session or bootstrap opt-in is enabled.
+Existing files are never backfilled. Restore any key already in use. For
+first-time setup on an existing file, provision each missing ring in the
+shape above with independent random material and add the four SMTP settings
+from [the template](../../../.env.example). Keep all keys across reruns.
+Deployment owners supply their own independent keys and authenticated sender.
 
 For the paired launcher's value-free `Local public configuration or launch
 failed` diagnostic, check the selected source's file properties, UTF-8/size and

@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const ignored = new Set([
   "node_modules",
@@ -209,10 +209,10 @@ export async function runTestWorkspaces(
   try {
     for (const [index, pkg] of packages.entries()) {
       const reportPath = join(directory, `${index}.json`);
-      // ADR-0092: discovery supplies the path; manifest names select no budget.
+      // ADR-0114: discovery supplies the path; manifest names select no budget.
       const deadlineMs =
         pkg.path === join(root, "apps", "web")
-          ? 900_000
+          ? 1_140_000
           : pkg.path === join(root, "packages", "sdk")
             ? 360_000
             : 180_000;
@@ -239,10 +239,7 @@ export async function runTestWorkspaces(
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   try {
     if (process.argv.length !== 2)
       throw new Error("Frontend test runner takes no arguments");

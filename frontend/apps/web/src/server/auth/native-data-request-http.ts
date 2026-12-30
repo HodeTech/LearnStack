@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
+import { isPlatformId } from '@learnstack/sdk/administration-server';
 import type {
   OwnDataRequestPage,
   RetainedDataRequestScopePage,
@@ -63,10 +64,8 @@ const RESULTS = new Set<DataRequestResult>([
   'cancelled',
   'revoked',
 ]);
-const uuid = (value: string | null): value is string =>
-  value !== null &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
-const groupValue = (value: string | null): value is string => value === 'tenant' || uuid(value);
+const groupValue = (value: string | null): value is string =>
+  value === 'tenant' || isPlatformId(value);
 const opaque = (value: string | null): value is string =>
   value !== null && /^[A-Za-z0-9_-]{43}$/.test(value);
 const sealed = (value: string | null): value is string =>
@@ -471,7 +470,7 @@ export function createNativeDataRequestHandler(
           if (
             (['export', 'erasure', 'closure', 'cancel', 'revoke'].includes(action) &&
               !opaque(key)) ||
-            (['cancel', 'revoke', 'download'].includes(action) && !uuid(requestId)) ||
+            (['cancel', 'revoke', 'download'].includes(action) && !isPlatformId(requestId)) ||
             (['cancel', 'revoke'].includes(action) && !versionValue(version))
           )
             throw new BffInputError();
@@ -563,7 +562,8 @@ export function createNativeDataRequestHandler(
         (step !== null && cursor !== null) ||
         (cursor !== null && !sealed(cursor)) ||
         (scopeCursor !== null && !sealed(scopeCursor)) ||
-        (resultRequest !== null && (resultParameter !== 'revoked' || !uuid(resultRequest))) ||
+        (resultRequest !== null &&
+          (resultParameter !== 'revoked' || !isPlatformId(resultRequest))) ||
         (currentMode === 'session' && (group !== null || scopeCursor !== null)) ||
         (currentMode === 'entry' &&
           (group === null

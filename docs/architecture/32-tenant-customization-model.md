@@ -147,8 +147,8 @@ with the phases that render them ([05](../roadmap/phase-05-education-learning-co
 A key that is declared here and not yet registered resolves to `UnknownBlock`
 ([ADR-0013](../decisions/0013-page-block-schema-versioning.md)); it is not a second set.
 
-Adding a new primitive or composite renderer is a LearnStack release (CODEOWNERS rule on
-this folder). Tenants compose existing primitives — they cannot bring custom JSX.
+Adding a primitive or composite renderer requires a LearnStack release. Tenants
+select existing keys under the [registry rules](06-extension-model.md#6-frontend-rendering-of-customization-data).
 
 **Every key in both registries is named for a capability, never for a domain.** A
 `cefr-level-badge` or `asana-card` key would fail
@@ -706,9 +706,8 @@ organizations of the same tenant.
 | CSP is the backstop, not the mechanism | The page's Content-Security-Policy forbids inline script regardless. A sanitiser bug is then a rendering defect rather than a stored-XSS incident |
 | Plan-gated and audited | Authoring an `embed-html` block is a `MUST`-class audit operation: it is a content-injection surface, and "who added this frame" is the first question in any incident |
 
-The sanitiser's allow-list lives in one module with a CODEOWNERS rule, alongside the
-primitive registry. Widening it is a LearnStack release and a security review, not a
-configuration change.
+Keep the sanitiser's allow-list in one module alongside the primitive registry.
+Widening it requires a security review and a LearnStack release.
 
 ## 9. What cannot be customized
 
@@ -726,22 +725,8 @@ LearnStack core owns:
   closed (no `eval`, no HTTP, no file I/O).
 - **Tenant isolation** — RLS / EF filters / architecture tests are not bypassable.
 
-Two further categories sit outside the model for a reason worth stating rather than
-discovering, per
-[ADR-0018 Amendment (2026-08-08)](../decisions/0018-tenant-driven-customization-model.md):
-
-- **Stateful entitlement** — a ten-session credit pack, a "three make-up classes per
-  term" allowance, a per-learner session quota. These need a balance that is decremented,
-  refunded, expired and reconstructible in a dispute. A JSON Schema declares a shape; it
-  cannot declare a ledger.
-- **External capability invocation** — running a learner's submitted program, scoring
-  pronunciation from an audio clip, automated proctoring. These need a sandbox, a
-  runtime, a resource budget and a security boundary that survives hostile input. A rule
-  DSL evaluates; it does not execute arbitrary programs.
-
-Both are **platform features written by LearnStack and gated by plan** — generically
-named, offered to every tenant, never per-vertical code. A tenant needing either needs a
-LearnStack release or a provider integration, not a customization row.
+Apply the [genericity boundary](01-platform-vision.md#genericity-boundary)
+when a proposed customization would expand these platform responsibilities.
 
 ## 10. Admin Studio surface
 
@@ -802,9 +787,11 @@ Architecture tests enforce:
    have failed it.
 2. **No `LearnStack.Verticals.*` source folder.** `No_Source_Folder_Named_Verticals`
    asserts the folder doesn't exist.
-3. **Primitive renderer set is closed.** Adding to `PRIMITIVE_RENDERERS` requires
-   CODEOWNERS approval (LearnStack team only).
-4. **Composite renderer set is closed.** Same as primitives.
+3. **Primitive keys match across tiers.** [`Generic_Primitives_Only_In_Renderer`](../standards/21-architecture-tests-catalogue.md#generic_primitives_only_in_renderer)
+   checks the closed set on the frontend and backend.
+4. **Composite renderer keys come from the backend registry.**
+   [`Composite_Renderer_Keys_Match_The_Frontend_Registry`](../standards/21-architecture-tests-catalogue.md#composite_renderer_keys_match_the_frontend_registry)
+   checks every registered frontend key against that set.
 5. **`tenant_*` customization tables have RLS**, built from the canonical template in
    [Database Standards](../standards/05-database.md) — one `AND`-ed policy, `ENABLE`
    **and** `FORCE`, explicit `WITH CHECK`. A migration scan asserts the policy is present

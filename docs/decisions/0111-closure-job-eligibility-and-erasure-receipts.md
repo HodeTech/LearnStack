@@ -153,6 +153,17 @@ new responses. A waiting job can retry after a storage failure.
   and final ticket reads, exact grant census and distinct report audiences.
   Keep the 200/201 boundary and actual second-tenant login after erasure.
 
+## Amendments
+
+### Amendment 1 — Context for closure ordering (2026-12-29)
+
+[ADR-0107](0107-data-request-fulfillment-and-account-closure.md) separates
+global Begin from later group erasure. During that interval a job can still
+reach a publication or preparation commitment. A successful eligibility
+read at collection time cannot establish eligibility at commit. The two
+short ordered checks address that interval and preserve prior preparation
+receipts. The Decision is unchanged.
+
 ## References
 
 - [ADR-0047](0047-transactional-background-job-runtime.md)

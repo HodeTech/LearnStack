@@ -16,7 +16,7 @@ frontend/
     web/                       # @learnstack/web (Next.js 15, App Router)
   packages/
     config/                    # eslint + tsconfig + tailwind presets
-    sdk/                       # generated types + four injected public GET wrappers
+    sdk/                       # generated types, public helpers and server transports
     ui/                        # design-system primitives (placeholder)
 ```
 
@@ -31,12 +31,17 @@ frontend/
 ## Common Commands
 
 ```bash
-pnpm install --frozen-lockfile                # install workspace deps
+node scripts/install-frontend.mjs             # frozen workspace install and verification
 pnpm --filter @learnstack/web dev             # native HTTPS ingress; prepare TLS first
 pnpm lint                                     # eslint across the workspace
 pnpm typecheck                                # tsc --noEmit across the workspace
 pnpm test                                     # guarded Vitest workspace runner
 ```
+
+The managed SDK build emits all package entry points. The SDK typecheck
+includes generated declarations, even though the shared TypeScript preset
+skips library checks for consumers. UI lint covers React hooks and JSX
+accessibility, and its test suite verifies both rules.
 
 Before starting web, follow the root [HTTPS Quickstart](../README.md#quickstart):
 `make public-env` prepares the paired private configuration; hosts and mkcert trust

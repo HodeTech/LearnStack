@@ -635,7 +635,7 @@ public sealed partial class AuditingTenantAssertionRecorderTests : IDisposable
 
     private AuditingTenantAssertionRecorder Recorder(
         IAuditStore store,
-        out MovableClock clock,
+        out FixedClock clock,
         int threshold = 10,
         IAuditCatalog? catalog = null,
         ILogger<AuditingTenantAssertionRecorder>? logger = null,
@@ -643,7 +643,7 @@ public sealed partial class AuditingTenantAssertionRecorderTests : IDisposable
         ILogger<LoggingTenantAssertionRecorder>? signalLogger = null,
         TenantAssertionAuditBudget? auditBudget = null)
     {
-        clock = new MovableClock(DateTimeOffset.UnixEpoch);
+        clock = new FixedClock(DateTimeOffset.UnixEpoch);
 
         if (meterFactory is null)
         {
@@ -668,15 +668,6 @@ public sealed partial class AuditingTenantAssertionRecorderTests : IDisposable
             clock,
             new SystemGuidFactory(),
             logger ?? NullLogger<AuditingTenantAssertionRecorder>.Instance);
-    }
-
-    private sealed class MovableClock(DateTimeOffset start) : IClock
-    {
-        private DateTimeOffset _now = start;
-
-        public DateTimeOffset UtcNow => _now;
-
-        public void Advance(TimeSpan by) => _now = _now.Add(by);
     }
 
     /// <summary>Records the drafts, and fails on demand.</summary>

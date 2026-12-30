@@ -73,17 +73,10 @@ public sealed class InvitationAcceptanceReadStore(IdentityDbContext db, IUnitOfW
             .SingleOrDefaultAsync(row => row.UserId == actor, cancellationToken));
         return new(offer, member);
     }
-    public async Task<DateTimeOffset> DatabaseNowAsync(CancellationToken cancellationToken)
+    public Task<DateTimeOffset> DatabaseNowAsync(CancellationToken cancellationToken)
     {
         Admit();
-        try
-        {
-            await using var command = new NpgsqlCommand("SELECT clock_timestamp()", (NpgsqlConnection)unit.Connection,
-                (NpgsqlTransaction)unit.Transaction!)
-            { CommandTimeout = 5 };
-            return new DateTimeOffset((DateTime)(await command.ExecuteScalarAsync(cancellationToken))!);
-        }
-        catch (NpgsqlException) { unit.MarkRollbackOnly(); throw new IdentityStorageProviderException(); }
+        return InvitationDatabaseTime.ReadAsync(unit, cancellationToken);
     }
     public async Task<IdentityAuthorizationResult> ReadAsync(UserId storedInviter, CancellationToken cancellationToken)
     {

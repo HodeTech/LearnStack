@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Tenancy;
 using OpenTelemetry;
 
@@ -30,6 +31,13 @@ public sealed class TenantContextSpanProcessor(ITenantContextAccessor accessor)
     public override void OnStart(Activity data)
     {
         ArgumentNullException.ThrowIfNull(data);
+
+        // Activity listeners are process-wide. Another host can still see its own ambient
+        // tenant after the submitting host cleared its accessor. This root precedes route
+        // binding (Standard 10). Its child spans still receive the actual route context.
+        if (data.Source.Name == BackgroundJobTraceNames.Source
+            && data.OperationName == BackgroundJobTraceNames.RecipientSubmission)
+            return;
 
         var context = _accessor.Current;
         if (context is null)

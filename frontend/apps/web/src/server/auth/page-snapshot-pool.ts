@@ -40,7 +40,10 @@ function unavailable(): never {
 }
 
 /** No source aliases, getters, toJSON hooks, callbacks or non-JSON values survive publication. */
-function immutableJson<T>(input: T): Readonly<{ value: T; bytes: number }> {
+function immutableJson<T>(
+  input: T,
+  overflow?: (value: T) => T | undefined,
+): Readonly<{ value: T; bytes: number }> {
   const path = new Set<object>();
   const inspect = (value: unknown): void => {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
@@ -76,7 +79,13 @@ function immutableJson<T>(input: T): Readonly<{ value: T; bytes: number }> {
     const serialized = JSON.stringify(input);
     if (serialized === undefined) return unavailable();
     const bytes = Buffer.byteLength(serialized, 'utf8');
-    if (bytes > maximumBytes) throw new SnapshotAdmissionError('snapshot_size');
+    if (bytes > maximumBytes) {
+      // Only compact inspected data. Revalidate and remeasure the single
+      // replacement under the same ceiling before publishing anything.
+      const smaller = overflow?.(input);
+      if (smaller !== undefined) return immutableJson(smaller);
+      throw new SnapshotAdmissionError('snapshot_size');
+    }
     const value = JSON.parse(serialized) as T;
     const freeze = (part: unknown): void => {
       if (part === null || typeof part !== 'object') return;
@@ -187,13 +196,14 @@ export function createPageSnapshotPool() {
           | NativeDataRequestSnapshot,
       >(
         value: T,
+        overflow?: (value: T) => T | undefined,
       ): T => {
         response.assertCurrent();
         assertLive();
         if (published) return unavailable();
         let result: Readonly<{ value: T; bytes: number }>;
         try {
-          result = immutableJson(value);
+          result = immutableJson(value, overflow);
         } catch (error) {
           abort();
           throw error;
@@ -242,7 +252,33 @@ export function createPageSnapshotPool() {
           void promise.then(complete, complete);
         },
         publish(page: NativePageSnapshot) {
-          const value = publish(page);
+          const value = publish(page, (full) => {
+            // History has its own membership-bound page. Never truncate
+            // required fields, consent evidence or individual history items.
+            if (full.outcome.kind !== 'ready') return;
+            const view = full.outcome.view;
+            // The member's requests are optional and have their own Studio
+            // directory. Preserve the member's form and report the list as unavailable.
+            if (view.kind === 'member' && view.dataRequests?.items)
+              return {
+                ...full,
+                outcome: {
+                  kind: 'ready',
+                  view: {
+                    ...view,
+                    dataRequests: { ...view.dataRequests, items: null, complete: false },
+                  },
+                },
+              };
+            if (view.kind !== 'profile' || !view.customFields || !view.consents) return;
+            return {
+              ...full,
+              outcome: {
+                kind: 'ready',
+                view: { ...view, consents: undefined, consentHistoryIncomplete: true },
+              },
+            };
+          });
           response.publishPage(value);
           return value;
         },

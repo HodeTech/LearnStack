@@ -1367,3 +1367,21 @@ Acceptance of the linked records is not proof that anything they decide is imple
 ## Amendment 19 — Privileged audit redaction seam (2026-11-22)
 
 Accepted [ADR-0106](0106-subject-data-requests-authority-and-status.md), [ADR-0107](0107-data-request-fulfillment-and-account-closure.md) and [ADR-0108](0108-privileged-audit-redaction.md) (the [P03-10 decision package](../roadmap/phase-03-delivery-log.md#p03-10-decision-package-and-acceptance-2026-11-22)) add the redaction executor without a new store method. `IAuditStore` keeps its fifteen writes and `WritePlatformScopeAsync` its single entry-row caller. The Audit-owned executor sits behind the SharedKernel port `IAuditRedactor` and is reached through one new method on the platform scope handle, `RedactAuditAsync`, which refuses unless the scope's admission names `audit.redaction.apply` or the closure Finalize operation. The result is the witness-bound platform operator result write of Amendment 17, naming the real tenant for a single-tenant act and the sentinel tenant for the platform-wide Finalize row, and Finalize uses the intent checkpoint of Amendment 18. The redaction touches only the six granted columns and the append-only trigger is unchanged. § 9's statement that `organization_id` is the announcement's organization is what the redaction selection relies on. The Decision, Status, Date and every other section are unchanged.
+
+## Amendment 20 — Onboarding audit composition (2026-12-29)
+
+The operator onboarding branch in [ADR-0102](0102-production-tenant-onboarding.md)
+uses [ADR-0033 Amendment 13](0033-audit-durability-model.md#amendment-13--operator-evidence-in-authorization-audit-composition-2026-11-19)
+for attribution in the tenant transaction. It records the null actor,
+closed reason and `metadata.operator`. Amendment 14 of ADR-0033 concerns
+authorization refusals. The platform-scope result method in Amendment 17
+here does not replace the tenant transaction. The Decision is unchanged.
+
+## Amendment 21 — Audit read API ownership (2026-12-30)
+
+The schedule under “What we explicitly punted on” predates the
+[Phase 03](../roadmap/phase-03-identity-admin.md) closeout. Phase 03
+delivered the permission registry. [Phase 06](../roadmap/phase-06-renderer-admin-studio.md)
+owns the protected Studio read API and its [scoped permissions](../modules/audit/permissions.md).
+The proposed export and Platform reads require separate operation decisions.
+The Decision is unchanged.

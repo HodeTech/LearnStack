@@ -382,7 +382,7 @@ sequenceDiagram
     participant Audit as AuditLogBehavior
     participant Handler
 
-    Client->>API: POST /v1/courses { invalid title }
+    Client->>API: POST /api/v1/courses { invalid title }
     API->>Pipeline: Send(command)
     Pipeline->>Pipeline: ValidationBehavior → Result.Fail(validation_failed, errors)
     Pipeline-->>API: Result<T>.Fail
@@ -576,21 +576,18 @@ LearnStack job execution. Vendor wakeups carry no tenant or trace authority
 
 ### Hub HTTPS contract surface
 
-The four `/api/internal/*` endpoints ([ADR-0019](../decisions/0019-learnstack-hub.md))
-do not have a JWT tenant claim; their tenant context is read from the
-request envelope's `tenantId` field after HMAC verification. The
-`HubCorrelationMiddleware` accepts the inbound `traceparent` and starts an
-`Activity` linked to it, so a Hub-side trace continues into LearnStack
-seamlessly. Outbound calls (`POST /api/v1/internal/license/verify`, `POST
-/api/v1/usage/report`) inject the current `traceparent` so the Hub-side
-trace continues in the other direction.
+[Hub communication contracts](24-learnstack-hub.md#3-communication-contracts)
+identify each inbound and outbound operation. On the planned Phase 02c path,
+`HubCorrelationMiddleware` continues the verified inbound trace. Outbound
+adapters propagate `traceparent` to the Hub. Tenant authority comes from
+the authenticated operation, independently of tracing metadata.
 
 ## 10. Provider Resilience Pattern
 
 ```mermaid
 flowchart LR
   app[Application code] --> port["ILiveClassProvider (port)"]
-  port --> adapter["LiveKitClient (adapter)<br/>SDK exception → ProviderException"]
+  port --> adapter["LiveKitProvider (adapter)<br/>SDK exception → ProviderException"]
   adapter --> resilience["IProviderResilience&lt;ILiveClassProvider&gt;<br/>(Polly v8 ResiliencePipeline:<br/>retry, circuit breaker, timeout, bulkhead)"]
   resilience --> sdkcall{{"every outbound call<br/>via Pipeline.ExecuteAsync"}}
   sdkcall --> sdk[LiveKit .NET SDK]
@@ -599,8 +596,10 @@ flowchart LR
 
 Per [ADR-0032 § Sub-decision 5](../decisions/0032-exception-handling-logging-and-observability.md):
 
-- The application sees only the port interface (`ILiveClassProvider`,
-  `IPaymentProvider`, `IStorageProvider`, `ISearchProvider`, etc.).
+- Applications depend on ports. Planned examples include `ILiveClassProvider`,
+  `IPaymentProvider`, `ITenantSearch` and `IPlatformSearch`.
+  [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md#packets-and-decision-gates)
+  settles the proposed `IStorageProvider` contract.
 - The adapter takes `IProviderResilience<TPort>` as a **collaborator** and
   routes every outbound call through `Pipeline.ExecuteAsync`. It is not a
   decorator: C# forbids a type parameter as a base type, so no

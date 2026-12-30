@@ -428,11 +428,6 @@ public sealed class AuditChangeTrackerInterceptorTests
                 + "list of locales the CLR object exposes");
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : IClock
-    {
-        public DateTimeOffset UtcNow => now;
-    }
-
     [Fact]
     public void The_real_concurrency_token_is_left_out_of_the_diff()
     {
@@ -977,7 +972,6 @@ public sealed class AuditChangeTrackerInterceptorTests
         /// </remarks>
         [PiiSensitive]
         public string Nickname { get; set; } = string.Empty;
-
 
     }
 

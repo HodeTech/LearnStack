@@ -34,7 +34,7 @@ public sealed class ValidationBehaviorTests
             [new TestCommandValidator()]);
 
         RequestHandlerDelegate<Result<string>> next = () =>
-            Task.FromResult(Result.Ok("should not reach"));
+            throw new InvalidOperationException("Invalid input must never reach the handler.");
 
         var result = await behavior.Handle(new TestCommand(string.Empty), next, default);
 
@@ -46,6 +46,34 @@ public sealed class ValidationBehaviorTests
         // ProblemDetailsFactory at the HTTP boundary projects to camelCase per
         // Standards 09 § Validation Errors.
         result.Error.Details!["Name"].Should().Contain(m => m.Key == "lockey_name_required");
+    }
+
+    [Fact]
+    public async Task Handle_MultipleValidators_ReportsEachFailureOnceInOrder()
+    {
+        var validator = new InlineValidator<TestCommand>();
+        validator.RuleFor(command => command.Name).NotEmpty().WithMessage("lockey_name_empty");
+        validator.RuleFor(command => command.Name).NotEmpty().WithMessage("raw text");
+        validator.RuleFor(command => command.Name).NotEmpty().WithMessage("lockey_unused").WithErrorCode("lockey_other");
+        var behavior = new ValidationBehavior<TestCommand, Result<string>>([new TestCommandValidator(), validator]);
+
+        var result = await behavior.Handle(new TestCommand(""), () => throw new InvalidOperationException(), default);
+
+        result.Error!.Details!["Name"].Select(message => message.Key).Should()
+            .Equal("lockey_name_required", "lockey_name_empty", "lockey_validation_failed", "lockey_other");
+    }
+
+    [Fact]
+    public async Task Handle_ValidatorFault_PropagatesOriginalException()
+    {
+        var fault = new InvalidOperationException("Validator failed.");
+        var validator = new InlineValidator<TestCommand>();
+        validator.RuleFor(command => command.Name).Must(_ => throw fault);
+        var behavior = new ValidationBehavior<TestCommand, Result<string>>([validator]);
+
+        var run = () => behavior.Handle(new TestCommand(""), () => throw new InvalidOperationException(), default);
+
+        (await run.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(fault);
     }
 
     [Fact]

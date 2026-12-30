@@ -11,6 +11,9 @@ using Microsoft.Extensions.Logging;
 
 namespace LearnStack.Application.Audit;
 
+/// <summary>The HTTP request handle available before tenant resolution. Carries no authority.</summary>
+public sealed record GlobalIdentityAuditCorrelation(string? Id);
+
 /// <summary>
 /// The shared audit execution lifecycle for MediatR requests and direct transaction
 /// owners: classify, declare, record each invocation's result, then reconcile once at
@@ -39,7 +42,8 @@ public sealed class AuditExecutionCoordinator(
     IGuidFactory guidFactory,
     ILogger<AuditExecutionCoordinator> logger,
     IUnitOfWork unitOfWork,
-    AuthorizationEvidenceCoordinator? authorizationEvidence = null)
+    AuthorizationEvidenceCoordinator? authorizationEvidence = null,
+    GlobalIdentityAuditCorrelation? globalCorrelation = null)
 {
     /// <summary>
     /// Classifies the declared operation before invoking its deferred work. A direct
@@ -107,7 +111,7 @@ public sealed class AuditExecutionCoordinator(
                 owner.Descriptor.SeedActor ?? UserId.From(guidFactory.NewUuidV7()),
                 AuditEntryId.From(guidFactory.NewUuidV7()), clock.UtcNow);
             capture.DeclareIntent(new AuditIntent(creation.AuditId, TenantId.PlatformSentinel, null,
-                creation.ActorUserId, tenantContext.CorrelationId, entry.ModuleName, entry.Operation,
+                creation.ActorUserId, globalCorrelation?.Id ?? tenantContext.CorrelationId, entry.ModuleName, entry.Operation,
                 entry.OperationType, entry.OperationClass, entry.EntityType, creation.Timestamp)
             {
                 GlobalIdentity = creation,
@@ -185,25 +189,33 @@ public sealed class AuditExecutionCoordinator(
             // Only the outermost frame used to keep an outcome at all, in a local, so an
             // inner refusal an outer handler absorbed was written by the owner as success
             // (ADR-0044 Amendment 6 § 3).
-            capture.CloseFrame(result);
-
             // Only the OUTERMOST frame reconciles and clears. A joiner that cleared would
             // erase the outer request's intents and every snapshot before the owner had
             // committed (ADR-0033 Amendment 2 § 2).
-            if (outermost)
+            if (!outermost)
+            {
+                capture.CloseFrame(result);
+            }
+            else
             {
                 try
                 {
+                    capture.CloseFrame(result);
                     await ReconcileAsync().ConfigureAwait(false);
                 }
                 finally
                 {
-                    if (authorizationEvidence is not null)
-                        await authorizationEvidence.ReconcileBeforeCaptureClearAsync().ConfigureAwait(false);
-                    // The capture owns both attribution and frame ownership. Cleanup is
-                    // scoped to this execution's capture, so another DI scope on the same
-                    // async flow cannot suppress its own reconciliation.
-                    capture.Clear();
+                    try
+                    {
+                        if (authorizationEvidence is not null)
+                            await authorizationEvidence.ReconcileBeforeCaptureClearAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        // The capture owns attribution and frame ownership in this DI scope.
+                        // Even a failed reconciliation must release its snapshots.
+                        capture.Clear();
+                    }
                 }
             }
         }

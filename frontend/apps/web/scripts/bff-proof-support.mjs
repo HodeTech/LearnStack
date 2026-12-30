@@ -109,6 +109,7 @@ export function bffProofCopy(locale, key) {
       'session.extended',
       'session.extend',
       'session.extend_unsaved',
+      'session.unsaved',
       'session.retry',
       'session.javascript_required',
       'entry.confirm',
@@ -129,7 +130,7 @@ export function bffListenerFailureDetail(error) {
 }
 
 /** Only the owned isolated protocol child can announce its physical listener. */
-export function waitForBffProofListener(child, developmentDiagnostics = false) {
+export function waitForBffProofListener(child, development = false) {
   const started = performance.now();
   let frameworkReason = 'unobserved';
   const refusal = (reason, message) => {
@@ -181,7 +182,7 @@ export function waitForBffProofListener(child, developmentDiagnostics = false) {
     };
     const timer = setTimeout(
       () => finish(refusal('deadline', 'listener startup deadline')),
-      developmentDiagnostics ? 35_000 : 20_000,
+      development ? 35_000 : 20_000,
     );
     function finish(error, port) {
       clearTimeout(timer);
@@ -290,6 +291,24 @@ export function createBffCookieScanner(canaries) {
       return observed();
     },
   };
+}
+
+// Playwright accepts unobserved beforeunload prompts. Record and settle the
+// dialog so an unnecessary confirmation cannot silently pass a successful trip.
+export async function withoutNavigationPrompt(page, action) {
+  const handled = [];
+  const observe = (dialog) => {
+    handled.push(dialog.accept().catch(() => {}));
+  };
+  page.on('dialog', observe);
+  try {
+    const result = await action();
+    assert.equal(handled.length, 0, 'No other draft needs a warning');
+    return result;
+  } finally {
+    page.off('dialog', observe);
+    await Promise.all(handled);
+  }
 }
 
 /** Attach every rejection handler before starting the action that may fail. */

@@ -706,3 +706,11 @@ and source-bound proof remain owned by the [Phase 03 Status](../roadmap/phase-03
 two exact batch routes a 1.5 MiB encoded response bound. The remaining
 native operation ceilings retain their existing authority. The operation
 and parser census is carried by [Frontend Architecture Standards](../standards/07-frontend-architecture.md).
+
+### Amendment 8 — Live receipt list response ceiling (2026-12-30)
+
+[ADR-0113](0113-data-request-receipt-page-bounds.md) replaces only the
+256 KiB response ceiling in “Native/UI execution and failure” and the
+corresponding general reservation in Amendment 7 for the two live
+data-request list successes. Its 2 MiB limit applies during consumption.
+Snapshot bounds, deadlines and all other operations are unchanged.

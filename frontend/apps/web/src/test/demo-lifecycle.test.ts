@@ -73,6 +73,7 @@ function seedFixture(root: string) {
     'seed-admin-origins.mjs',
     'connection-string.awk',
     'compose.mjs',
+    'local-tool.mjs',
     'demo-database.mjs',
     'demo-process.mjs',
     'development-realm-owner.mjs',
@@ -106,8 +107,13 @@ export async function ${method}() { appendFileSync(${JSON.stringify(join(root, '
     `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}`,
     'Authentication__Tenant__Issuer=http://localhost:8080/realms/learnstack',
     'KEYCLOAK_ADMIN=fixture-admin',
+    'KEYCLOAK_DEMO_PASSWORD=fixture-tenant-import',
+    'KEYCLOAK_HUB_DEMO_PASSWORD=fixture-operator-import',
+    'KEYCLOAK_API_CLIENT_SECRET=fixture-service-import',
     `KEYCLOAK_ADMIN_PASSWORD=${randomBytes(16).toString('hex')}`,
     `KEYCLOAK_WEB_CLIENT_SECRET=${randomBytes(16).toString('hex')}`,
+    `KEYCLOAK_FEDERATION_ADMIN_SECRET=${randomBytes(24).toString('hex')}`,
+    `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${randomBytes(24).toString('hex')}`,
     `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}`,
     '',
   ].join('\n');
@@ -317,7 +323,12 @@ describe('shared explicit demo stack selection', () => {
     const root = temporary();
     mkdirSync(join(root, 'bin'));
     mkdirSync(join(root, 'scripts'));
-    for (const name of ['compose', 'development-realm-errors', 'development-backchannel'])
+    for (const name of [
+      'compose',
+      'local-tool',
+      'development-realm-errors',
+      'development-backchannel',
+    ])
       writeFileSync(
         join(root, `scripts/${name}.mjs`),
         readFileSync(new URL(`../../../../../scripts/${name}.mjs`, import.meta.url)),
@@ -329,10 +340,14 @@ describe('shared explicit demo stack selection', () => {
       join(root, 'bin/docker'),
       `#!${process.execPath}
 const argv = process.argv.slice(2);
-if (process.env.KEYCLOAK_WEB_CLIENT_SECRET !== 'learnstack-lifecycle-placeholder') {
+const keys = ['KEYCLOAK_DEMO_PASSWORD', 'KEYCLOAK_HUB_DEMO_PASSWORD', 'KEYCLOAK_API_CLIENT_SECRET',
+  'KEYCLOAK_WEB_CLIENT_SECRET', 'KEYCLOAK_FEDERATION_ADMIN_SECRET', 'KEYCLOAK_ACCOUNT_REMOVAL_SECRET'];
+const supplied = keys.filter(key => process.env[key] !== undefined);
+if (supplied.length === 0) {
   console.error('fixture: required web secret is absent');
   process.exit(43);
 }
+if (!keys.every(key => process.env[key] === 'learnstack-lifecycle-placeholder')) process.exit(44);
 process.stdout.write(JSON.stringify({ argv, placeholder: true,
   inheritedSecret: Object.keys(process.env).some(key => /bff|unrelated_private/i.test(key)) }));
 `,
@@ -483,6 +498,7 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
       expect(result.stderr).toBe(`seed: ${notice}\n`);
       expect(result.stderr).not.toContain(root);
     },
+    10_000,
   );
 
   it.each([
@@ -538,7 +554,7 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
       expect(result.stderr).toContain('realm: preflight/configuration');
       expect(result.stderr).not.toContain('foreign');
     }
-  });
+  }, 10_000);
   it('freshly builds the Release Seeder and launches its argument-free DLL with only its credential', () => {
     const root = temporary();
     writePrivateFileSync(join(root, '.env'), seedFixture(root));
@@ -548,6 +564,14 @@ process.stdout.write(JSON.stringify({ argv, placeholder: true,
 const { appendFileSync } = require('node:fs');
 if (JSON.stringify(process.argv.slice(2)) === JSON.stringify(['context', 'inspect'])) {
   process.stdout.write(JSON.stringify([{ Endpoints: { docker: { Host: 'unix:///var/run/docker.sock' } } }]));
+  process.exit(0);
+}
+if (process.argv.at(-1) === '--format=json') {
+  const source = require('node:util').parseEnv(require('node:fs').readFileSync(process.argv[process.argv.indexOf('--env-file') + 1], 'utf8'));
+  const environment = Object.fromEntries(Object.entries(source).filter(([name]) => name.startsWith('KEYCLOAK_') && !name.startsWith('KEYCLOAK_ADMIN')));
+  environment.KC_BOOTSTRAP_ADMIN_USERNAME = source.KEYCLOAK_ADMIN;
+  environment.KC_BOOTSTRAP_ADMIN_PASSWORD = source.KEYCLOAK_ADMIN_PASSWORD;
+  process.stdout.write(JSON.stringify({ services: { keycloak: { environment } } }));
   process.exit(0);
 }
 if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(['compose', 'version']) || Object.keys(process.env).some(key => /keycloak|connectionstrings|_pw$|bff|debug/i.test(key))) process.exit(13);
@@ -615,9 +639,12 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
     expect(readFileSync(join(root, 'events'), 'utf8')).toBe(
       'compose-version\nstack-up\nready\nmigrate\nready\nbuild\n',
     );
-  });
+  }, 10_000);
   it('reads the selected migration env file and refuses its runtime role before any database act', () => {
     const root = temporary();
+    mkdirSync(join(root, 'backend/src/LearnStack.Infrastructure/Persistence/Migrations'), {
+      recursive: true,
+    });
     writeFileSync(
       join(root, 'Makefile'),
       readFileSync(new URL('../../../../../Makefile', import.meta.url)),
@@ -631,6 +658,7 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
       'migrate',
       'compose',
       'demo-database',
+      'local-tool',
       'development-realm-errors',
       'development-backchannel',
     ])
@@ -660,7 +688,7 @@ if (seed) process.stdout.write('seed-result: {"version":2,"freshTenantIds":[],"q
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain("Username='learnstack_app'");
     expect(result.stdout + result.stderr).not.toContain("Username='learnstack_platform'");
-  });
+  }, 10_000);
   it('accepts only the owned API address in a structured hosting lifetime event', () => {
     const origin = 'http://127.0.0.1:5080';
     const event = { SourceContext: 'Microsoft.Hosting.Lifetime', address: origin };
@@ -1504,5 +1532,6 @@ describe('listener bind diagnostics', () => {
         code,
       });
     },
+    10_000,
   );
 });

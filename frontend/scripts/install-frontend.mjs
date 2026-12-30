@@ -109,13 +109,12 @@ async function main(values) {
     }
   }
 }
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
+try {
+  if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
     await main(process.argv.slice(2));
-  } catch (error) {
-    console.error(
-      error instanceof FrameworkAdmissionError ? error.message : 'Framework installation refused',
-    );
-    process.exitCode = 1;
-  }
+} catch (error) {
+  console.error(
+    error instanceof FrameworkAdmissionError ? error.message : 'Framework installation refused',
+  );
+  process.exitCode = 1;
 }

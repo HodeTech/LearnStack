@@ -521,14 +521,14 @@ describe('Bff_Session_Refresh_And_Revocation_Have_One_Owner', () => {
 
   it('permits API-selected organization for tenantless identity and refuses conflicting complete provider scope', async () => {
     const f = fixture();
-    const organization = '30000000-0000-4000-8000-000000000003';
+    const organization = '30000000-0000-7000-8000-000000000003';
     f.setIdentity({ tenantId: null });
     f.setAccount({ organizationId: organization });
     const first = await f.login();
     expect(f.store.peek(first.binding)).not.toBeNull();
     f.setIdentity({
       tenantId: identity.tenantId,
-      organizationId: '40000000-0000-4000-8000-000000000004',
+      organizationId: '40000000-0000-7000-8000-000000000004',
     });
     await expect(f.login()).rejects.toMatchObject({ reason: 'identity' });
     expect(f.store.peek(first.binding)).not.toBeNull();
@@ -946,7 +946,7 @@ describe('effective deadlines and one refresh owner', () => {
     { issuer: 'https://other.example.test/realms/learnstack' },
     { actorId: '019a154b-0000-7000-8000-000000000012' },
     { tenantId: '20000000-0000-4000-8000-000000000002' },
-    { organizationId: '30000000-0000-4000-8000-000000000003' },
+    { organizationId: '30000000-0000-7000-8000-000000000003' },
   ]) {
     it('does not publish refresh identity reassignment of ' + Object.keys(patch)[0], async () => {
       const f = fixture();
@@ -962,7 +962,7 @@ describe('effective deadlines and one refresh owner', () => {
   it('preserves raw organization absence and independently refuses resolved-organization drift', async () => {
     const f = fixture();
     const { binding } = await f.login();
-    f.setAccount({ organizationId: '30000000-0000-4000-8000-000000000003' });
+    f.setAccount({ organizationId: '30000000-0000-7000-8000-000000000003' });
     await expect(f.store.admit(binding, source, 'extend')).rejects.toMatchObject({
       reason: 'identity',
     });
@@ -2051,7 +2051,7 @@ describe('native switch refresh and lifetime boundaries', () => {
 });
 
 describe('scoped switch choices use current tenant discovery', () => {
-  const branch = '10000000-0000-4000-8000-000000000002';
+  const branch = '10000000-0000-7000-8000-000000000002';
   const scope = { tenantId: identity.tenantId!, organizationId: branch };
   const page = (patch = {}) => ({
     kind: 'success' as const,
@@ -2088,7 +2088,7 @@ describe('scoped switch choices use current tenant discovery', () => {
       active.finished.session.csrfToken,
       candidate,
     );
-    candidate.organizationId = '10000000-0000-4000-8000-000000000003';
+    candidate.organizationId = '10000000-0000-7000-8000-000000000003';
     const result = await pending;
     expect(result.kind).toBe('session');
     expect(f.administration).toHaveBeenCalledWith(

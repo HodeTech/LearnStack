@@ -22,10 +22,10 @@ public sealed class GetFederationConnectionQueryHandler(IFederationConnectionSto
 
     internal static FederationConnectionView View(FederationConnection connection) => new(connection.Id.Value,
         FederationMapping.Map(connection.Protocol), connection.Alias, connection.DisplayName, connection.IssuerOrEntityId,
-        (FederationConnectionStatus)(int)connection.State, (FederationSource)(int)connection.SourceKind, connection.ClientId,
+        FederationMapping.Map(connection.State), FederationMapping.Map(connection.SourceKind), connection.ClientId,
         connection.ConfigurationRevision, connection.ConfigurationDigest, connection.DesiredDigest, connection.LastProviderDigest,
         connection.PendingOperationKind is { } kind
-            ? new FederationPendingView((FederationPendingKind)(int)kind, connection.PendingStartedAt!.Value, connection.PendingQuietUntil!.Value)
+            ? new FederationPendingView(FederationMapping.Map(kind), connection.PendingStartedAt!.Value, connection.PendingQuietUntil!.Value)
             : null,
         connection.TestExpiresAt, connection.Version);
 }

@@ -113,6 +113,7 @@ describe('native context page projection', () => {
     { items: [item], pageInfo, actorId },
     { items: [{ ...item, subjectKey: association.subjectKey }], pageInfo },
     { items: [{ ...item, tenantId: '00000000-0000-7000-8000-000000000002' }], pageInfo },
+    { items: [{ ...item, organizationId: '10000000-0000-4000-8000-000000000002' }], pageInfo },
     { items: [{ ...item, entryOrigin: 'https://institution.example.test/path' }], pageInfo },
     { items: [{ ...item, entryOrigin: 'https://user:pass@institution.example.test' }], pageInfo },
     { items: [{ ...item, canUseCurrentHost: 'true' }], pageInfo },
@@ -429,6 +430,42 @@ describe('native global entry and scope client', () => {
       retryAfterSeconds: expected,
     });
   });
+  it.each([undefined, 'identity'])(
+    'cancels a declared oversize %s body without reading',
+    async (encoding) => {
+      const cancel = vi.fn();
+      const pull = vi.fn(() => {
+        throw new Error('unexpected read');
+      });
+      const body = new ReadableStream<Uint8Array>({ pull, cancel }, { highWaterMark: 0 });
+      const headers = new Headers({
+        'Content-Type': 'application/json',
+        'Content-Length': String(NATIVE_API_MAX_BYTES + 1),
+      });
+      if (encoding) headers.set('Content-Encoding', encoding);
+      const api = createNativeSessionApi(
+        configuration,
+        async () => new Response(body, { headers }),
+      );
+      await expect(api.self('token', binding, signal())).rejects.toMatchObject({
+        reason: 'response',
+      });
+      expect(pull).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(body.locked).toBe(false);
+    },
+  );
+
+  it('does not compare a compressed length to the decoded byte budget', async () => {
+    const api = createNativeSessionApi(configuration, async () =>
+      json({ ...active, federationAlias: null }, 200, {
+        'Content-Encoding': 'gzip',
+        'Content-Length': String(NATIVE_API_MAX_BYTES + 1),
+      }),
+    );
+    await expect(api.self('token', binding, signal())).resolves.toMatchObject({ state: 'active' });
+  });
+
   it('waits for oversize response cancellation to actually finish before rejecting', async () => {
     const entered = deferred<void>();
     const cleanup = deferred<void>();

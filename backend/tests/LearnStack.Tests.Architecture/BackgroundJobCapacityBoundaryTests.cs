@@ -62,29 +62,13 @@ public sealed partial class OutboxDispatchConventionTests
             if (!types.ContainsKey(subject)) offenders.Add("Missing closed capacity subject: " + subject.Item2);
         if (offenders.Count != 0) return offenders;
         var bodies = OwnedBodies(census).ToArray();
-        // Build only this detector invocation's views from the same fresh body
-        // population. Preserve every operand, its actual owner and its order.
-        var sites = new List<OwnedCallSite>();
-        var instructions = new List<Instruction>();
         var startStateUses = new List<(MethodDefinition Owner, Instruction Instruction)>();
-        foreach (var item in bodies)
-            foreach (var instruction in item.Body.Body.Instructions)
-            {
-                if (instruction.Operand is MethodReference target)
-                {
-                    sites.Add(new(item.Owner, target));
-                    instructions.Add(instruction);
-                }
-                if (instruction.Operand is FieldReference field && field.DeclaringType.FullName == JobCommitGate
-                    && field.Name == "_started")
-                    startStateUses.Add((item.Owner, instruction));
-            }
-        RecordDetachedTargets(offenders, sites);
-        // Removed Cecil definitions are already explicit offenders. Their missing
-        // declaration cannot safely participate in subsequent identity checks.
+        var sitesByName = IndexMethodUses(bodies, offenders, (owner, instruction, field) =>
+        {
+            if (field.Name == "_started" && field.DeclaringType.FullName == JobCommitGate)
+                startStateUses.Add((owner, instruction));
+        });
         if (offenders.Count != 0) return offenders;
-        var sitesByName = sites.ToLookup(site => site.Target.Name, StringComparer.Ordinal);
-        var instructionsByName = instructions.ToLookup(instruction => ((MethodReference)instruction.Operand).Name, StringComparer.Ordinal);
         var actual = types[(InfrastructureAssembly, CapacityActual)];
         var recovery = types[(DeliveryApplication, CapacityRecovery)];
         var candidate = types[(DeliveryApplication, CapacityCandidate)];
@@ -200,7 +184,7 @@ public sealed partial class OutboxDispatchConventionTests
             [Id(InfrastructureAssembly, CapacityOperation, ".ctor")]);
         Guard(InfrastructureAssembly, CapacityOperation, "ObserveWaitAsync", TaskOf("System.Boolean"), ["System.TimeSpan", "System.TimeProvider"], MethodAttributes.Private, false,
             [Id(InfrastructureAssembly, CapacityOperation, ".ctor")]);
-        var callback = CapacityScheduleCallback(census, offenders, sites);
+        var callback = CapacityScheduleCallback(census, offenders, sitesByName);
         Guard(InfrastructureAssembly, JobExecutorType, "ExecuteCapacityCleanupAsync", TaskOf(CapacityResult),
             [CapacityRecovery, CapacityActual, JobCommitGate, BoundaryCancellation], MethodAttributes.Assembly, false,
             [callback is null ? "missing actual checkpoint callback" : MethodId(callback)]);
@@ -221,7 +205,7 @@ public sealed partial class OutboxDispatchConventionTests
         Guard(DeliveryApplication, JobCommitGate, "TrySealUnusedExecution", "System.Boolean", [], MethodAttributes.Public, false,
             [Id(InfrastructureAssembly, OrchestrationInvocation, "PrepareCapacityCleanupCoreAsync")]);
         CheckCapacityOrder(census, offenders, bodies, startStateUses);
-        CheckRecoveryMinterSeams(census, offenders, sitesByName, instructionsByName, bodies);
+        CheckRecoveryMinterSeams(census, offenders, sitesByName, bodies);
         return offenders;
 
         string Id(string assembly, string type, string method) => JobOwner(offenders, types, assembly, type, method);
@@ -234,10 +218,10 @@ public sealed partial class OutboxDispatchConventionTests
                 || (methods[0].Attributes & MethodAttributes.MemberAccessMask) != visibility
                 || methods[0].ReturnType.FullName != result || !ParametersMatch(methods[0], parameters))
                 offenders.Add("Capacity capability requires its exact closed signature: " + typeName + "::" + name);
+            var matches = sitesByName[name].Where(site => TargetsDeclaredType(site.Target, type)).ToArray();
             CheckSet(offenders, "capacity authority callers " + typeName + "::" + name,
-                sitesByName[name].Where(site => TargetsDeclaredType(site.Target, type) && site.Target.Name == name).Select(site => MethodId(site.Owner)), owners);
-            foreach (var instruction in instructionsByName[name].Where(instruction => instruction.Operand is MethodReference target
-                         && TargetsDeclaredType(target, type) && target.Name == name))
+                matches.Select(site => MethodId(site.Owner)), owners);
+            foreach (var instruction in matches.Select(site => site.Instruction))
                 if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt
                     && !(name == ".ctor" && instruction.OpCode == OpCodes.Newobj))
                     offenders.Add("Capacity capability cannot escape as a delegate: " + typeName + "::" + name);
@@ -369,7 +353,7 @@ public sealed partial class OutboxDispatchConventionTests
         && target.DeclaringType.FullName.Contains("Await", StringComparison.Ordinal);
 
     private static MethodDefinition? CapacityScheduleCallback(ProductionCensus census, SortedSet<string> offenders,
-        IEnumerable<OwnedCallSite>? sites = null)
+        ILookup<string, MethodUse>? sites = null)
     {
         var type = census.Types[(InfrastructureAssembly, CapacityOperation)];
         var schedulers = type.Methods.Where(method => method.Name == "Schedule").ToArray();
@@ -382,7 +366,9 @@ public sealed partial class OutboxDispatchConventionTests
         { offenders.Add("Capacity scheduling cannot accept another task factory"); return null; }
         var callback = methods[0];
         var callbackId = MethodId(callback);
-        CheckSet(offenders, "actual capacity scheduling callback callers", (sites ?? OwnedCallSites(census))
+        var candidates = sites is null ? OwnedCallSites(census)
+            : sites[callback.Name].Select(site => new OwnedCallSite(site.Owner, site.Target));
+        CheckSet(offenders, "actual capacity scheduling callback callers", candidates
             .Where(site => site.Target.Name == callback.Name && MethodId(site.Target) == callbackId)
             .Select(site => MethodId(site.Owner)), [MethodId(schedulers[0])]);
         return callback;

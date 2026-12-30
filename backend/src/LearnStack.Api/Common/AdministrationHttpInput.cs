@@ -19,11 +19,14 @@ internal static class AdministrationHttpInput
     internal const int MaxBodyBytes = 16 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal static ProblemDetailsActionResult Invalid() => new(new Error(LocalizedMessage.Of("lockey_validation_failed")));
+    internal static ProblemDetailsActionResult Invalid(string? field = null) =>
+        new(new Error(LocalizedMessage.Of("lockey_validation_failed"), field is null ? null
+            : new Dictionary<string, IReadOnlyList<LocalizedMessage>>
+            { [field] = [LocalizedMessage.Of(ModelBindingProblemDetails.FieldMessageKey)] }));
 
     internal static bool TryId(string? text, out Guid id) => Guid.TryParseExact(text, "D", out id)
-        && id.Version == 7 && id != Guid.Empty && id != UserId.SystemActor.Value && id != TenantId.PlatformSentinel.Value
-        && string.Equals(text, id.ToString("D"), StringComparison.Ordinal) && text![19] is '8' or '9' or 'a' or 'b';
+        && UuidV7.IsResourceId(id)
+        && string.Equals(text, id.ToString("D"), StringComparison.Ordinal);
 
     internal static async Task<byte[]> ReadBodyBytesAsync(HttpContext http)
     {
@@ -170,23 +173,33 @@ internal static class AdministrationHttpInput
     internal static async Task<bool> ReadHasNoBodyAsync(HttpContext http) =>
         (await ReadBodyBytesAsync(http)).Length == 0;
 
-    internal static bool TryPage(HttpRequest request, out string? cursor, out int limit)
+    internal static bool TryPage(HttpRequest request, out string? cursor, out int limit, out string? invalidField)
     {
+        invalidField = null;
         cursor = null;
         limit = CursorPagination.DefaultLimit;
         foreach (var (name, values) in request.Query)
         {
-            if (name is not ("cursor" or "limit") || values.Count != 1 || string.IsNullOrWhiteSpace(values[0])) return false;
+            if (name is not ("cursor" or "limit")) return false;
+            invalidField = name;
+            if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0])) return false;
             var text = values[0]!;
             if (name == "cursor")
             {
                 if (text.Length > 1024) return false;
                 cursor = text;
             }
-            else if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit)
-                || limit <= 0 || limit.ToString(CultureInfo.InvariantCulture) != text) return false;
+            else
+            {
+                // Validate every digit even after the limit saturates. No
+                // Int32 overflow or arbitrary-precision conversion is needed.
+                if (text[0] == '0' || text.AsSpan().ContainsAnyExceptInRange('0', '9')) return false;
+                limit = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                    ? Math.Min(parsed, CursorPagination.MaxLimit)
+                    : CursorPagination.MaxLimit;
+            }
+            invalidField = null;
         }
-        limit = Math.Min(limit, CursorPagination.MaxLimit);
         return true;
     }
 

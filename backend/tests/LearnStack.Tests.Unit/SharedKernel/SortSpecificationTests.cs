@@ -25,6 +25,14 @@ public sealed class SortSpecificationTests
     }
 
     [Fact]
+    public void TryParse_TruncationAcrossSurrogatePair_ReturnsCompleteCharacters()
+    {
+        var prefix = new string('a', SortSpecification.MaxFieldLength - 1);
+        SortSpecification.TryParse(prefix + "\U0001F600", out _, out var offending).Should().BeFalse();
+        offending.Should().Be(prefix);
+    }
+
+    [Fact]
     public void A_Bare_Field_Sorts_Ascending()
     {
         SortSpecification.TryParse("title", out var specification, out _).Should().BeTrue();

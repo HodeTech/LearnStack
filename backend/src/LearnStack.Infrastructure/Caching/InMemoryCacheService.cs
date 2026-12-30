@@ -72,6 +72,11 @@ public sealed class InMemoryCacheService : ICacheService
 
     private long _lastSweepTicks;
     private long _sequence;
+    private long _observedFactoryFaults;
+    private long _observedFlightFaults;
+
+    internal long ObservedFactoryFaults => Interlocked.Read(ref _observedFactoryFaults);
+    internal long ObservedFlightFaults => Interlocked.Read(ref _observedFlightFaults);
 
     /// <param name="factoryTimeout">
     /// How long a single factory may run before the service gives up on it.
@@ -204,7 +209,7 @@ public sealed class InMemoryCacheService : ICacheService
                 }
                 else
                 {
-                    flight = new Flight(_factoryTimeout) { Waiters = 1 };
+                    flight = new Flight(_factoryTimeout, this) { Waiters = 1 };
                     _inFlight[registration] = flight;
                     owner = true;
                 }
@@ -403,8 +408,8 @@ public sealed class InMemoryCacheService : ICacheService
         }
         catch (Exception)
         {
-            // Observed so it never surfaces as an uncorrelated process-wide
-            // event. Every caller has already been answered.
+            // The abandoned factory and its terminal flight are separate tasks.
+            if (overrunning.IsFaulted) Interlocked.Increment(ref _observedFactoryFaults);
         }
         finally
         {
@@ -652,14 +657,19 @@ public sealed class InMemoryCacheService : ICacheService
         private readonly TaskCompletionSource<object?> _completion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Flight(TimeSpan timeout)
+        public Flight(TimeSpan timeout, InMemoryCacheService owner)
         {
             _factoryCancellation.CancelAfter(timeout);
 
             // A fault can arrive after every caller has left. Observe it here so
             // it never surfaces later as an uncorrelated process-wide event.
             _ = _completion.Task.ContinueWith(
-                static completed => _ = completed.Exception,
+                static (completed, state) =>
+                {
+                    if (completed.Exception is not null)
+                        Interlocked.Increment(ref ((InMemoryCacheService)state!)._observedFlightFaults);
+                },
+                owner,
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);

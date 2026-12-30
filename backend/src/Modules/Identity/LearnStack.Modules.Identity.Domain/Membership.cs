@@ -17,14 +17,14 @@ public sealed class Membership : AuditableEntity<MembershipId>, IAggregateRoot<M
     public const int MaximumRoleAssignments = 8;
 
     private readonly List<MembershipRoleAssignment> _roleAssignments = [];
-    private Membership() { Profile = null!; }
+    private Membership() { RoleAssignments = _roleAssignments.AsReadOnly(); Profile = null!; }
 
     public TenantId TenantId { get; private set; }
     public OrganizationId? OrganizationId { get; private set; }
     public UserId UserId { get; private set; }
     public MembershipStatus Status { get; private set; }
     public MembershipProfile Profile { get; private set; }
-    public IReadOnlyCollection<MembershipRoleAssignment> RoleAssignments => _roleAssignments.AsReadOnly();
+    public IReadOnlyCollection<MembershipRoleAssignment> RoleAssignments { get; }
 
     public static Result<Membership> Create(MembershipId id, TenantId tenantId, OrganizationId? organizationId,
         UserId userId, Role role, DateTimeOffset at, UserId actor)

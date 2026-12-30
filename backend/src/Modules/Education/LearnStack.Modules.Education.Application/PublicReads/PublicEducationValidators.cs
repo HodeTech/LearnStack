@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using LearnStack.Modules.Education.Application.Contracts.PublicReads;
 using LearnStack.Modules.Education.Domain;
 using LearnStack.SharedKernel.Localization;
+using LearnStack.SharedKernel.Pagination;
 using LearnStack.SharedKernel.Tenancy;
 
 namespace LearnStack.Modules.Education.Application.PublicReads;
@@ -23,14 +24,14 @@ public static class PublicReadValidation
     }
     public static bool TryLimit(string? raw, out int limit)
     {
-        limit = 20;
+        limit = CursorPagination.DefaultLimit;
         if (raw is null) return true;
         limit = 0;
         if (raw.Length == 0) return false;
         foreach (var character in raw)
         {
             if (!char.IsAsciiDigit(character)) return false;
-            limit = Math.Min(100, limit * 10 + character - '0');
+            limit = Math.Min(CursorPagination.MaxLimit, limit * 10 + character - '0');
         }
         return limit > 0;
     }
@@ -49,7 +50,7 @@ public static class PublicReadValidation
         if (input.Cursor is { } raw)
         {
             var scope = localeValid ? Scope(tenantContext, input, locale, outline) : null;
-            if (outline ? !PublicCursorCodec.TryOutline(raw, scope, out _) : !PublicCursorCodec.TryCatalog(raw, scope, out _))
+            if (outline ? !PublicCursorCodec.ValidOutline(raw, scope) : !PublicCursorCodec.TryCatalog(raw, scope, out _))
                 Invalid(outline ? "lessonCursor" : "cursor");
         }
     }

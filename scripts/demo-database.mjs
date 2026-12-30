@@ -3,43 +3,54 @@ import { parseEnv } from 'node:util';
 
 const invalidConfiguration = () => new Error('Local demo database configuration is invalid');
 
+/** Shared private-source bounds for the realm and managed API launchers. */
+export function validAccountRemovalSecret(value) {
+  return typeof value === 'string' && !!value.trim() && value.length >= 16
+    && Buffer.byteLength(value) <= 256 && !/[\x00-\x1f\x7f]/.test(value)
+    && value !== '**********' && !value.startsWith('${');
+}
+
 /** Compare decoded bytes, including retained versions and equivalent base64 spellings. */
-function distinctFromEncryptionKeys(witness, ringText) {
+function distinctFromEncryptionKeys(used, ringText) {
   if (ringText === undefined) return true; // Deployment owners may hold the ring separately.
   if (typeof ringText !== 'string' || Buffer.byteLength(ringText) > 8192) return false;
   const ring = JSON.parse(ringText);
-  if (!ring?.keys || typeof ring.keys !== 'object' || Array.isArray(ring.keys)
+  if (!ring?.keys || Object.keys(ring).length !== 2 || typeof ring.keys !== 'object' || Array.isArray(ring.keys)
       || typeof ring.active !== 'string' || !Object.hasOwn(ring.keys, ring.active)) return false;
-  const keys = Object.values(ring.keys);
+  const keys = Object.entries(ring.keys);
   // The closed ring has two root properties plus one per label. Its strings
   // contain no colons. Refuse duplicate members that JSON.parse would collapse.
   if (keys.length > 4 || ringText.split(':').length !== keys.length + 3) return false;
-  for (const encoded of keys) {
-    if (typeof encoded !== 'string') return false;
+  for (const [label, encoded] of keys) {
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(label) || typeof encoded !== 'string') return false;
     const compact = encoded.replace(/[ \t\r\n]/g, '');
     if (!/^[A-Za-z0-9+/]{43}=$/.test(compact)) return false;
     const key = Buffer.from(compact, 'base64');
-    try { if (timingSafeEqual(witness, key)) return false; }
-    finally { key.fill(0); }
+    const reused = used.some(other => timingSafeEqual(other, key));
+    used.push(key);
+    if (reused) return false;
   }
   return true;
 }
 
 /** Reject a malformed deployment selection before any build, migration or stack action. */
-export function validAuditWitnessKey(value, ringText) {
+export function validAuditWitnessKey(value, exportRing, invitationRing) {
   if (typeof value !== 'string' || value.length !== 44) return false;
   const bytes = Buffer.from(value, 'base64');
+  const used = [bytes];
   try {
     return bytes.length === 32 && bytes.toString('base64') === value
-      && distinctFromEncryptionKeys(bytes, ringText);
+      && distinctFromEncryptionKeys(used, exportRing)
+      && distinctFromEncryptionKeys(used, invitationRing);
   } catch { return false; } // JSON parse errors may contain private input.
-  finally { bytes.fill(0); }
+  finally { for (const key of used) key.fill(0); }
 }
 
 // parseEnv accepts aliases and silently trims or replaces assignments. The local
 // API requires exact single-line assignments, even in its optional projection.
-function exactExportSettings(source, values) {
-  for (const key of ['DataExport__AuditWitnessKey', 'DataExport__KeyRing']) {
+const rings = ['DataExport__KeyRing', 'InvitationEmail__KeyRing'];
+function exactCustodySettings(source, values) {
+  for (const key of ['DataExport__AuditWitnessKey', ...rings]) {
     const assignments = [...source.matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=.*$`, 'gm'))];
     const value = values[key];
     if (assignments.length !== (value === undefined ? 0 : 1)) return false;
@@ -49,16 +60,26 @@ function exactExportSettings(source, values) {
   return true;
 }
 
+// Seed only needs the witness. Both managed API launchers also need the full rings.
+export function requireApiCustody(values) {
+  if (rings.some(key => !values[key]) || !validAuditWitnessKey(values.DataExport__AuditWitnessKey,
+      values.DataExport__KeyRing, values.InvitationEmail__KeyRing))
+    throw invalidConfiguration();
+}
+
 /** Seed and demo share one explicit private-file setting with the deployment child. */
-export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '') {
+export function auditWitnessEnvironment(source, values, ambient = process.env, webSource = '', { api = false } = {}) {
   const key = 'DataExport__AuditWitnessKey';
   if (source.includes('\0') || webSource.includes('\0')) throw invalidConfiguration();
   const projection = parseEnv(webSource);
-  const rings = [values, ambient, projection].map(input => input.DataExport__KeyRing)
-    .filter(value => value !== undefined);
-  if (!exactExportSettings(source, values) || !exactExportSettings(webSource, projection)
+  const selected = rings.map(name => {
+    const present = [values, ambient, projection].map(input => input[name]).filter(value => value !== undefined);
+    if (new Set(present).size > 1) throw invalidConfiguration();
+    return present[0];
+  });
+  if ((api && selected.some(value => !value)) || !exactCustodySettings(source, values) || !exactCustodySettings(webSource, projection)
       || [ambient, projection].some(input => input[key] !== undefined && input[key] !== values[key])
-      || new Set(rings).size > 1 || !validAuditWitnessKey(values[key], rings[0])) throw invalidConfiguration();
+      || !validAuditWitnessKey(values[key], ...selected)) throw invalidConfiguration();
   return { [key]: values[key] };
 }
 

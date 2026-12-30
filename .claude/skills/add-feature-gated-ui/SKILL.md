@@ -1,238 +1,85 @@
 ---
 name: add-feature-gated-ui
 description: >
-  Wire entitlement-aware UI in `apps/web` using `useFeatureFlag(FeatureKey)` and
-  `useLimit(LimitKey)` hooks that read the LearnStack entitlement projection.
-  USE FOR: hiding / showing a tab, button, or screen based on plan-level features;
-  showing `current/limit` usage with soft / hard enforcement signalling; upgrade
-  nudges that link to Hub-side plan management. DO NOT USE FOR: client-side
-  authorisation (the API enforces; UI mirrors), greying-out features instead of
-  hiding (always hide), or in-app upgrade forms (storefront billing is Hub-side).
+  Plan Phase 06 UI for effective feature flags, limit displays and localized
+  recovery in apps/web. Use for entitlement-aware navigation and actions.
+  The SDK has no entitlement hooks today. Use the existing authentication and
+  permission workflow for protected pages.
 ---
 
-# Adding feature-gated UI
+# Planning feature-gated UI
 
 ## Purpose
 
-Render entitlement-aware UI correctly: plan-projected `FeatureKey` toggles hide
-features; `LimitKey` usage visualisations surface `current/limit` plus soft/hard
-semantics; upgrade nudges link out to the Hub plan-management page (or fall back
-to a `mailto:` on Self-Hosted). All of this lives in
-[14-frontend-architecture.md § Entitlement-Aware UI](../../../docs/architecture/14-frontend-architecture.md)
-+ [21-feature-flags.md](../../../docs/architecture/21-feature-flags.md).
+Plan the [Phase 06 UI](../../../docs/architecture/14-frontend-architecture.md#entitlement-aware-ui)
+against the [feature catalogue](../../../docs/architecture/21-feature-flags.md).
+The current [SDK exports](../../../frontend/packages/sdk/package.json)
+provide no entitlement read, hooks or change stream.
 
 ## When to use
 
-- A tab / nav item / screen / button is conditional on a plan-projected feature.
-- A workflow has a numeric limit the user should see (concurrent live sessions,
-  classroom minutes per month, storage GB).
-- A blocked action should surface an upgrade hint.
+- A feature or numeric allowance changes which controls a user can see.
+- An authorized operator needs guidance after a hard limit blocks an action.
 
 ## When not to use
 
-- Authentication or authorization. The current app-local
-  `@/server/auth/auth` helper returns only a safe session projection, with no
-  permissions/roles. Phase 03 owns permission-aware UI, backed by API enforcement;
-  a feature flag never grants a permission.
-- Greying-out a feature instead of hiding. Three UI patterns the project picked:
-  **hide** for missing features, **visualise** for limits, **block-then-link** for
-  exceeded hard limits.
-- Embedding an upgrade-now form inline. The tenant's *own* LearnStack plan is
-  managed on the Hub side, not in `apps/web`.
+- For authentication or permission checks, follow the
+  [protected route workflow](../add-frontend-route/SKILL.md#step-5-authentication--permission-gating).
+- For a new backend key, follow [add-feature-key](../add-feature-key/SKILL.md).
+- A protected page alone creates no requirement for an entitlement transport.
 
 ## Inputs
 
-| Input | Required | Description |
-|-------|----------|-------------|
-| Key | Yes | `FeatureKey` from `@learnstack/sdk/feature-keys` or `LimitKey` from `@learnstack/sdk/limit-keys`. |
-| UI surface | Yes | Tab, button, screen, banner. |
-| Behaviour on missing | Yes | Hide (default) for FeatureKey; `current/limit` visualisation for LimitKey. |
+| Input | Required evidence |
+|-------|-------------------|
+| Feature or limit | Registry entry, source, fallback and any named killswitch |
+| Operation | Consumer, API enforcement and applicable permissions |
+| Surface | Affected navigation, action or usage display and recovery destination |
 
 ## Workflow
 
-The hook/package examples below describe the Phase 06 entitlement-aware UI
-target, not exports in the current SDK. P02b-7 supplies session UI only; do not
-invent entitlement hooks, a permissions array or SSE transport while adding a
-session-protected page. Follow
-[add-frontend-route](../add-frontend-route/SKILL.md#step-5-authentication--permission-gating)
-for the implemented authentication boundary.
+### Step 1 — Verify the read contract
 
-### Step 1: Feature gating with `useFeatureFlag`
+Check the [Phase 06 plan](../../../docs/roadmap/phase-06-renderer-admin-studio.md)
+and the actual API, SDK and BFF operations. Require the approved contract
+before implementing a consumer. Use the server's effective answer through
+`IFeatureFlags`. The provider owns the plan projection and storage.
+A descriptor can name a killswitch that overrides an enabled feature.
+See [ADR-0045](../../../docs/decisions/0045-entitlement-and-feature-flag-socket.md).
 
-```tsx
-import { useFeatureFlag } from "@learnstack/sdk/hooks";
-import { FeatureKeys } from "@learnstack/sdk/feature-keys";
+### Step 2 — Choose a display
 
-export function StudioNav() {
-  const customDomainEnabled = useFeatureFlag(FeatureKeys.CustomDomain);
-  const ssoSamlEnabled = useFeatureFlag(FeatureKeys.SsoSaml);
+- Hide unavailable features. A false result alone cannot tell the user
+  which policy or switch caused it.
+- For an unlimited allowance (`-1`), omit a percentage meter. For a denied
+  allowance (`0`), show the applicable restriction. For a positive allowance,
+  display the current value and maximum with an accessible label. Pair the
+  warning at 80% and danger at 95% with text.
+- Allow the operation at a soft limit and explain the usage. Each feature
+  owns enforcement and tests for its hard limit at the API.
 
-  return (
-    <nav>
-      <NavItem href="/dashboard">Dashboard</NavItem>
-      <NavItem href="/users">Users</NavItem>
-      {customDomainEnabled && <NavItem href="/settings/domains">Custom domain</NavItem>}
-      {ssoSamlEnabled && <NavItem href="/settings/sso">SSO</NavItem>}
-    </nav>
-  );
-}
-```
+### Step 3 — Handle the response
 
-Rule: **hide, don't disable**. A disabled tab teases the user with a feature they
-don't have; a missing tab is honest.
+Use the selected SDK operation's typed result. Map a verified HTTP 403
+`limit_exceeded` to local translations. Keep a permission refusal and a
+temporary outage distinct. Offer plan management only to an authorized
+operator using an approved Hub link or Self-Hosted support channel.
+Keep the user's work available on refusal.
 
-### Step 2: Limit visualisation with `useLimit`
-
-```tsx
-import { useLimit } from "@learnstack/sdk/hooks";
-import { LimitKeys } from "@learnstack/sdk/limit-keys";
-
-export function UsageMeter() {
-  const { current, limit, soft } = useLimit(LimitKeys.MaxUsers);
-  if (limit === -1) return null;  // -1 = unlimited: nothing to meter
-  if (limit === 0) return <DeniedNotice />;   // 0 = denied, not "no limit"
-
-  const pct = (current / limit) * 100;
-  const tone =
-    pct >= 95 ? "danger" :
-    pct >= 80 ? "warning" :
-    "neutral";
-
-  return (
-    <div className={`usage-meter usage-meter--${tone}`}>
-      <span>{current} / {limit}</span>
-      <progress value={current} max={limit} />
-      {soft && pct >= 100 && (
-        <p>You've exceeded the included quota — usage continues but extra charges may apply.</p>
-      )}
-    </div>
-  );
-}
-```
-
-**The sentinel is normative and it is not symmetrical**
-([ADR-0045 § 3](../../../docs/decisions/0045-entitlement-and-feature-flag-socket.md)):
-`-1` is unlimited, `0` is **denied — the plan grants no allowance at all**, and `> 0` is
-the allowance. Rendering `0` as "no limit" shows an unrestricted meter to exactly the
-tenant the plan means to stop, and it is the reading ADR-0021 Amendment 2 corrects.
-
-Tone:
-
-- < 80% — neutral.
-- 80–95% — warning.
-- > 95% — danger.
-- 100% + soft — banner, action allowed.
-- 100% + hard — blocked at the API (the action returns
-  `403 ProblemDetails type=urn:learnstack:errors:limit-exceeded`). The frontend
-  renders the Problem Details message inline.
-
-### Step 3: Blocked action handling
-
-When the API returns a hard-limit error, render the message and surface an
-upgrade link:
-
-```tsx
-async function onCreateLearner() {
-  const result = await sdk.identity.createLearner(payload);
-  if (result.errorType === "urn:learnstack:errors:limit-exceeded") {
-    showUpgradeBanner({
-      message: result.detail,
-      cta: deploymentMode === "SelfHosted"
-        ? { label: "Contact your administrator", href: "mailto:support@learnstack.dev" }
-        : { label: "Manage subscription", href: hubManagementUrl() },
-    });
-    return;
-  }
-  // success path
-}
-```
-
-Rule: **never** render an in-app form to change the plan. The tenant's plan lives
-on the Hub side; LearnStack only displays read-only state.
-
-### Step 4: Killswitch behaviour
-
-Killswitches show as feature flags but their semantics differ — they can be off
-even for a tenant whose plan enables the feature. Always render the unhappy path
-honestly:
-
-```tsx
-const recordingEnabled = useFeatureFlag(FeatureKeys.ClassroomRecording);
-// useFeatureFlag returns the *effective* answer: the overlay for the killswitch this
-// key's descriptor names is already applied. A key that names none has no overlay —
-// the correspondence is declared in the catalogue, never derived from the string.
-if (!recordingEnabled) {
-  return <p>Recording is currently disabled platform-wide. Please try again later.</p>;
-}
-```
-
-The killswitch overlay logic lives in the hook, not in the page — don't replicate.
-
-### Step 5: Cache + invalidation
-
-The hooks read the API's entitlement answer — the backend's `IFeatureFlags`, which
-composes over `IEntitlementProvider` and applies the killswitch overlay. They do **not**
-read a table, and `platform_entitlement_cache` is not a client-side concept: the provider
-owns that storage and is the only component allowed to touch it
-([ADR-0045 § 2](../../../docs/decisions/0045-entitlement-and-feature-flag-socket.md)).
-
-The client-side cache:
-
-- 60s TTL.
-- Eagerly invalidated when the SDK receives a server-sent entitlement-changed event
-  (the BFF translates the backend's `IEventBus` notification into SSE —
-  `InProcessEventBus` today, the Dapr/Kafka adapter on its
-  [ADR-0035](../../../docs/decisions/0035-demand-gated-infrastructure.md) trigger).
-
-Plan upgrades reflect within seconds, not 60s; the TTL is the safety net.
-
-### Step 6: Tests
-
-```tsx
-test("Custom domain tab is hidden when feature is off", async () => {
-  const { queryByText } = renderWithEntitlement(<StudioNav />, {
-    features: { "tenancy.custom_domain": false },
-  });
-  expect(queryByText("Custom domain")).toBeNull();
-});
-
-test("User limit shows danger tone at 96%", async () => {
-  const { container } = renderWithEntitlement(<UsageMeter />, {
-    limits: { "limits.max_users": 100 },
-    state: { current: 96 },
-  });
-  expect(container.querySelector(".usage-meter--danger")).not.toBeNull();
-});
-```
+Follow the [server freshness contract](../../../docs/architecture/24-learnstack-hub.md#cache-ttl).
+A stale client view cannot authorize an action.
 
 ## Validation
 
-- The Studio nav matches the tenant's plan: features absent on the plan are
-  absent in the UI.
-- Limit visualisations correctly transition through neutral / warning / danger
-  tones at the documented thresholds.
-- Hard-limit errors render the Problem Details message + upgrade CTA.
-- The CTA URL is **Hub-side** for SaaS / Dedicated, and a `mailto:` (or
-  customer-defined channel) for Self-Hosted.
-- A killswitch flip overrides the projection within seconds (test via the SSE
-  notification path).
+- Prove a disabled feature is absent from navigation and keyboard order.
+- Exercise the named killswitch independently of the plan and the permission.
+- Check both sentinels, warning thresholds, soft and hard outcomes and
+  localized recovery with and without a plan link.
+- Test an already-open page when the server refuses a previously available action.
 
 ## Common pitfalls
 
-- **Greying-out instead of hiding.** Wrong UX pattern.
-- **In-app upgrade form.** The tenant's plan belongs on the Hub side; LearnStack
-  shows read-only state. Even on Self-Hosted there's no in-app upgrade UI.
-- **Calling `useFeatureFlag` outside a Client Component.** The hook depends on
-  React context; Server Components fetch via the SDK directly
-  (`sdk.entitlement.isEnabled(...)`).
-- **Hardcoding the Hub URL.** The deployment mode determines it; use
-  `useDeployment()`.
-- **Per-locale branching on entitlement copy.** The hook returns booleans /
-  numbers; locale rendering is the i18n bundle's job.
-- **Skipping the killswitch case.** A killswitch can disable a feature the user's
-  plan otherwise includes; show a clear "temporarily disabled" message, not the
-  same UI as missing feature.
-- **Re-rendering on every entitlement change.** The hooks memoise; don't wrap in
-  extra state.
-- **Treating `limit === 0` as unlimited.** `0` is denied. `-1` is unlimited. Inverting
-  them shows an open meter to a tenant with no allowance.
+- Inferring effective access from the purchased plan or an SDK session.
+- Computing a percentage with zero or a negative denominator.
+- Rendering a server-supplied detail string or trusting an arbitrary upgrade URL.
+- Assuming a browser event stream, a fixed refresh delay or an unexported SDK hook.

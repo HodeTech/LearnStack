@@ -70,13 +70,13 @@ public sealed class SeedIdentityFoundationRunner(Func<ITenantContext?, ServicePr
             var before = (await SendAsync(context, query, cancellationToken)).State;
             if (!MatchesMembership(before, declaration)) throw Refused();
             // A committed later version is retained history, including an edited empty profile.
-            if (before!.Version > 0) continue;
+            if (before.Version > 0) continue;
             await SendAsync(context, new SetSeedMembershipProfileCommand(declaration.MembershipId,
                 declaration.Identity.UserId, declaration.Role.RoleId, declaration.Scope, declaration.DisplayName, declaration.PreferredLocale, Manifest.Version,
                 Manifest.ProfileFingerprint(declaration.Identity.Tenant.TenantId, declaration.OrganizationId,
                     declaration.MembershipId, declaration.DisplayName, declaration.PreferredLocale)), cancellationToken);
             var after = (await SendAsync(context, query, cancellationToken)).State;
-            if (!MatchesMembership(after, declaration) || !MatchesProfile(after!, declaration)) throw Refused();
+            if (!MatchesMembership(after, declaration) || !MatchesProfile(after, declaration)) throw Refused();
         }
     }
 
@@ -89,7 +89,7 @@ public sealed class SeedIdentityFoundationRunner(Func<ITenantContext?, ServicePr
         return true;
     }
 
-    private static bool MatchesMembership(MembershipSeedDto? row, SeedFoundationMembership declaration)
+    private static bool MatchesMembership([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] MembershipSeedDto? row, SeedFoundationMembership declaration)
     {
         if (row is null) return false;
         if (!SeedIdentityInstallationEvidence.MembershipIsInstalled(row, declaration.MembershipId,
@@ -175,7 +175,7 @@ public sealed class SeedIdentityFoundationRunner(Func<ITenantContext?, ServicePr
 
     private static SeedIdentityFoundationAct Act(ITenantContext context, SeedIdentityFoundationOperation operation,
         Guid rootId, UserId? target, Guid? roleId, BuiltInRoleKey? key, PermissionScope scope, int version, string fingerprint) =>
-        new(operation, context.TenantId, context.OrganizationId, context.UserId!.Value, rootId,
+        new(operation, context.TenantId, context.OrganizationId, context.UserId ?? throw Refused(), rootId,
             target, roleId, key, scope, version, fingerprint);
 
     private static InvalidOperationException Refused() => new("Development identity foundation was refused.");

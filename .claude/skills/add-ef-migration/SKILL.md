@@ -50,19 +50,17 @@ and survive forward-only deploy rules
 
 ### Step 1: Generate the migration
 
-```bash
-# The design-time factory reads ConnectionStrings__Migration from the ENVIRONMENT
-# and nothing else — `--connection` does not satisfy it, because EF consumes that
-# option in its own parser and applies it only after the factory has returned.
-# Read it out of .env the way the `migrate` target does, one key at a time: a
-# connection string contains semicolons, so `. ./.env` parses them as statement
-# separators, and .env.example single-quotes the value.
-export ConnectionStrings__Migration=$(sed -n "s/^ConnectionStrings__Migration=//p" .env \
-  | tail -1 | tr -d "\r" | sed "s/^['\"]//; s/['\"]$//")
+Run from the repository root. The design-time factory reads
+`ConnectionStrings__Migration` before EF processes `--connection`. For offline
+generation, scope the credential-free value below to the EF command. Replace
+`<intent>` and `<Module>` before running it. Use Step 9 to apply migrations.
 
+```bash
+(cd backend && dotnet tool restore)
 # Pass the INTENT only, in snake_case. EF prepends the UTC timestamp itself, so
 # the file lands as <UTC_yyyyMMddHHmmss>_<intent>.cs — the format Standards 05
 # specifies. Typing the timestamp as well produces it twice.
+ConnectionStrings__Migration='Host=127.0.0.1;Port=1;Database=model_only;Username=learnstack_migration' \
 dotnet ef migrations add <intent> \
   --project backend/src/Modules/<Module>/LearnStack.Modules.<Module>.Infrastructure \
   --startup-project backend/src/LearnStack.Api \
@@ -170,9 +168,10 @@ migrationBuilder.Sql("""
 **Session variable names** are canonical: `app.tenant_id` / `app.organization_id` /
 `app.scope` / `app.resolving_host`. Always pass the second `true` argument so an unset
 context filters the row out instead of raising on a pooled connection. Write the
-`app.scope` term into the policy. Only the operation-bound live-authorized read
-witness may announce tenant-wide read authority; an actor Role, endpoint field
-or successful Organization clause alone cannot. Follow the current
+`app.scope` term into the policy. Human tenant-wide reads require the live
+[operation witness](../../../docs/standards/05-database.md#operation-bound-read-authority).
+An actor role, endpoint field or Organization grant alone cannot widen scope.
+Follow the current
 [Security contract](../../../docs/standards/11-security.md#live-authorization-contract)
 and qualify the two restrictive write guards through real app-role controls.
 
@@ -311,43 +310,23 @@ changes, leave the `Down(...)` empty with a comment explaining why
 ### Step 9: Test the migration
 
 ```bash
-# Build the migration's SQL without applying
+# Generate SQL offline for review.
+ConnectionStrings__Migration='Host=127.0.0.1;Port=1;Database=model_only;Username=learnstack_migration' \
 dotnet ef migrations script \
   --project backend/src/Modules/<Module>/LearnStack.Modules.<Module>.Infrastructure \
   --startup-project backend/src/LearnStack.Api
-
-# Apply against a local test DB. NOTE THE CONNECTION STRING: migrations connect as
-# learnstack_migration, which OWNS every table. Running this through the API's
-# runtime configuration would connect as learnstack_app and either fail with
-# "permission denied for schema public" or — worse, if someone "fixes" that with a
-# grant — make the runtime role the table owner, which is the arrangement
-# FORCE ROW LEVEL SECURITY exists to defeat. ConnectionStrings:Migration must never
-# appear in API or worker runtime configuration
-# (docs/standards/05-database.md § Database roles).
-(
-  migration_cs="$ConnectionStrings__Migration"
-  unset ConnectionStrings__Migration
-  dotnet build backend/src/LearnStack.Api --configuration Release --nologo || exit "$?"
-  ConnectionStrings__Migration="$migration_cs" dotnet ef database update \
-    --project backend/src/Modules/<Module>/LearnStack.Modules.<Module>.Infrastructure \
-    --startup-project backend/src/LearnStack.Api \
-    --configuration Release --no-build
-)
 ```
 
-`ConnectionStrings__Migration` is the environment spelling of
-`ConnectionStrings:Migration`. It is in `.env.example` from Packet 6, and
-`make migrate` is its only sanctioned carrier per Standards 05 — **prefer that
-target over this command**, which is shown for the case where you need one
-module rather than all of them.
+Review the SQL first. To apply the migration, confirm the selected local test
+database and run `make migrate`.
 
-Two things `make migrate` does that a hand-run does not. It reads the value out
-of `.env` with `sed` rather than sourcing the file, because a connection string
-contains semicolons and `. ./.env` on an unquoted row parses them as statement
-separators — measured, the value arrived as `Host=localhost`. And it refuses a
-value that does not name `learnstack_migration`, because the failure mode is not
-an empty variable but a truncated or wrong-role one, whose obvious local fix is
-the ownership mistake the role split exists to prevent.
+[`make migrate`](../../../Makefile) delegates to [scripts/migrate.mjs](../../../scripts/migrate.mjs).
+It selects one configuration source, parses file input with Node's `parseEnv`
+and separately checks the username is `learnstack_migration` before applying
+the chains. Never source `.env` in a shell. Semicolons in unquoted connection
+strings can terminate shell commands and truncate the value. Keep migration
+credentials out of API and worker configuration per
+[Database roles](../../../docs/standards/05-database.md#database-roles).
 
 Then run the architecture + integration test suite. The Testcontainers integration
 tests automatically apply migrations on a fresh Postgres; a green run means the

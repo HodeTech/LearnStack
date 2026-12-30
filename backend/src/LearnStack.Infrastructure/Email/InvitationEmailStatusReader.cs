@@ -1,6 +1,7 @@
 using LearnStack.SharedKernel.Email;
 using LearnStack.SharedKernel.Errors;
 using LearnStack.SharedKernel.Jobs;
+using LearnStack.SharedKernel.Pagination;
 using LearnStack.SharedKernel.Persistence;
 using Npgsql;
 using NpgsqlTypes;
@@ -9,7 +10,7 @@ namespace LearnStack.Infrastructure.Email;
 
 public sealed class InvitationEmailStatusReader(IUnitOfWork unit) : IInvitationEmailStatusReader
 {
-    internal const int MaximumBatch = 100;
+    internal const int MaximumBatch = CursorPagination.MaxLimit;
 
     // One scope predicate for both reads, so a page can never classify a job differently from its detail.
     private const string Scope = """

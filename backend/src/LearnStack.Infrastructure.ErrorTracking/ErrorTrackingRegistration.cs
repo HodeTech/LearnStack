@@ -29,7 +29,8 @@ public static class ErrorTrackingRegistration
         this IServiceCollection services,
         ISecretProvider secretProvider,
         IConfiguration configuration,
-        DeploymentMode deploymentMode)
+        DeploymentMode deploymentMode,
+        string? hostEnvironment = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(secretProvider);
@@ -40,6 +41,15 @@ public static class ErrorTrackingRegistration
 
         var options = configuration.GetSection(ErrorTrackingOptions.SectionName)
             .Get<ErrorTrackingOptions>() ?? new ErrorTrackingOptions();
+
+        // The bare Sentry SDK does not know ASP.NET's selected environment.
+        void UseHostDefault(ErrorTrackingOptions settings)
+        {
+            if (string.IsNullOrWhiteSpace(settings.Sentry.Environment))
+                settings.Sentry.Environment = hostEnvironment;
+        }
+        UseHostDefault(options);
+        services.PostConfigure<ErrorTrackingOptions>(UseHostDefault);
 
         // ADR-0032 § Sub-decision 9 binds DSN lookup to the secret provider.
         // ConfigurationSecretProvider falls through to IConfiguration so

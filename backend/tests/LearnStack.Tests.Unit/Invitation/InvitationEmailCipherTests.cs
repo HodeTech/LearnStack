@@ -9,6 +9,20 @@ namespace LearnStack.Tests.Unit;
 
 public sealed class InvitationEmailCipherTests
 {
+    [Fact]
+    public void Disposal_is_idempotent_and_closes_both_directions()
+    {
+        var cipher = Cipher();
+        var envelope = cipher.Encrypt(Binding(), Message());
+        cipher.Dispose();
+        cipher.Dispose();
+
+        var encrypt = () => cipher.Encrypt(Binding(), Message());
+        var decrypt = () => cipher.Decrypt(Binding(), envelope);
+        encrypt.Should().Throw<ObjectDisposedException>();
+        decrypt.Should().Throw<ObjectDisposedException>();
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -17,7 +31,7 @@ public sealed class InvitationEmailCipherTests
     public void Bounded_Keyring_RoundTrips_With_Its_Active_Key(int count)
     {
         var keys = Enumerable.Range(1, count).ToDictionary(index => "key" + index, index => Key(index));
-        var cipher = Cipher("key" + count, keys);
+        using var cipher = Cipher("key" + count, keys);
 
         var envelope = cipher.Encrypt(Binding(), Message());
 
@@ -62,7 +76,7 @@ public sealed class InvitationEmailCipherTests
     [Fact]
     public void Plaintext_ByteBudget_Is_Inclusive_At_32KiB_And_Refuses_One_More_Byte()
     {
-        var cipher = Cipher();
+        using var cipher = Cipher();
         var empty = Message() with { TextBody = string.Empty };
         var overhead = JsonSerializer.SerializeToUtf8Bytes(empty).Length;
         var exact = empty with { TextBody = new string('x', InvitationEmailCipher.MaximumBytes - overhead) };
@@ -88,7 +102,7 @@ public sealed class InvitationEmailCipherTests
     [InlineData("job")]
     public void Every_Bound_Scope_And_Identifier_Rejects_Ciphertext_Reassignment(string changed)
     {
-        var cipher = Cipher();
+        using var cipher = Cipher();
         var binding = Binding();
         var envelope = cipher.Encrypt(binding, Message());
         var replacement = Guid.Parse("019712ac-1234-7000-8000-000000000099");
@@ -113,7 +127,7 @@ public sealed class InvitationEmailCipherTests
     [Fact]
     public void TenantWide_Ciphertext_Cannot_Be_Reassigned_To_Organization_Scope()
     {
-        var cipher = Cipher();
+        using var cipher = Cipher();
         var tenantWide = Binding() with { OrganizationId = null };
         var envelope = cipher.Encrypt(tenantWide, Message());
 
@@ -125,9 +139,10 @@ public sealed class InvitationEmailCipherTests
     [Fact]
     public void KeyVersion_Is_Authenticated_Even_When_The_New_Version_Has_Identical_Key_Bytes()
     {
-        var envelope = Cipher().Encrypt(Binding(), Message());
+        using var cipher = Cipher();
+        var envelope = cipher.Encrypt(Binding(), Message());
         // Separate valid singleton rings isolate AAD from wrong-key decryption.
-        var renamed = Cipher("key2", new Dictionary<string, string> { ["key2"] = Key(1) });
+        using var renamed = Cipher("key2", new Dictionary<string, string> { ["key2"] = Key(1) });
 
         var act = () => renamed.Decrypt(Binding(), envelope with { KeyVersion = "key2" });
 
@@ -140,7 +155,7 @@ public sealed class InvitationEmailCipherTests
     [InlineData("tag")]
     public void Ciphertext_And_Authentication_Material_Tampering_Fails_Closed(string changed)
     {
-        var cipher = Cipher();
+        using var cipher = Cipher();
         var envelope = cipher.Encrypt(Binding(), Message());
         static byte[] Flip(byte[] original)
         {
@@ -165,8 +180,9 @@ public sealed class InvitationEmailCipherTests
     [Fact]
     public void Active_Key_Rotation_Preserves_Old_Ciphertext_Decryption()
     {
-        var old = Cipher().Encrypt(Binding(), Message());
-        var rotated = Cipher("key2", new Dictionary<string, string> { ["key1"] = Key(1), ["key2"] = Key(2) });
+        using var cipher = Cipher();
+        var old = cipher.Encrypt(Binding(), Message());
+        using var rotated = Cipher("key2", new Dictionary<string, string> { ["key1"] = Key(1), ["key2"] = Key(2) });
 
         rotated.Decrypt(Binding(), old).Should().Be(Message());
         var current = rotated.Encrypt(Binding(), Message());
@@ -178,13 +194,14 @@ public sealed class InvitationEmailCipherTests
     [Fact]
     public void Missing_Old_Key_Refuses_Without_Fallback_And_Restored_Key_Recovers_Original_Message()
     {
-        var envelope = Cipher().Encrypt(Binding(), Message());
-        var missing = Cipher("key2", new Dictionary<string, string> { ["key2"] = Key(2) });
+        using var cipher = Cipher();
+        var envelope = cipher.Encrypt(Binding(), Message());
+        using var missing = Cipher("key2", new Dictionary<string, string> { ["key2"] = Key(2) });
 
         var act = () => missing.Decrypt(Binding(), envelope);
 
         act.Should().Throw<InvalidOperationException>().WithMessage("Invitation email custody unavailable.");
-        var restored = Cipher("key2", new Dictionary<string, string> { ["key1"] = Key(1), ["key2"] = Key(2) });
+        using var restored = Cipher("key2", new Dictionary<string, string> { ["key1"] = Key(1), ["key2"] = Key(2) });
         restored.Decrypt(Binding(), envelope).Should().Be(Message());
     }
 
@@ -192,7 +209,8 @@ public sealed class InvitationEmailCipherTests
     public void Ciphertext_And_Message_String_Representations_Reveal_No_Content()
     {
         var message = Message();
-        var envelope = Cipher().Encrypt(Binding(), message);
+        using var cipher = Cipher();
+        var envelope = cipher.Encrypt(Binding(), message);
 
         message.ToString().Should().Be(nameof(EmailSubmission));
         envelope.ToString().Should().Be(nameof(InvitationEmailCiphertext));

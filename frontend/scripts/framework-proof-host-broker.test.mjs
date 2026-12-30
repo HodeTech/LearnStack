@@ -25,9 +25,13 @@ async function fixture(kind = 'production') {
   const copyFrontend = join(root, 'fixture-frontend');
   const app = join(copyFrontend, 'apps/web');
   const guardLink = join(copyFrontend, 'scripts');
-  mkdirSync(join(guardFrontend, 'scripts'), { recursive: true });
+  mkdirSync(join(guardFrontend, 'scripts/next-response-patch'), { recursive: true });
   mkdirSync(join(app, 'scripts'), { recursive: true });
-  for (const name of ['framework-installation.mjs', 'framework-process-family.mjs'])
+  for (const name of [
+    'framework-installation.mjs',
+    'framework-process-family.mjs',
+    'next-response-patch/patch-hash.mjs',
+  ])
     copyFileSync(resolve(sourceApp, '../../scripts', name), join(guardFrontend, 'scripts', name));
   for (const name of [
     'framework-proof-host-broker.mjs',

@@ -14,7 +14,9 @@ LearnStack targets **WCAG 2.2 AA** across all user-facing surfaces.
 
 ## Why
 
-LearnStack is an education platform; learners with disabilities are a first-class audience. Accessibility is also a regulatory baseline (KVKK, EAA in EU jurisdictions). It is **never** a future improvement.
+Learners with disabilities must be able to use each surface from its first
+release. Apply the platform target regardless of whether the European
+Accessibility Act (EAA) applies to a particular deployment.
 
 ## Targets
 

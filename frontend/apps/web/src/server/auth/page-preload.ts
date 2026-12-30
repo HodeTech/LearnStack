@@ -624,6 +624,10 @@ export async function preloadPage(
           cursor: plan.cursor,
           limit: 20,
         });
+        // The API resolves the selected revision to a concept. Sibling
+        // revisions have distinct IDs but must share its concept key.
+        if (revisions.items.some((revision) => revision.key !== definition.key))
+          throw new PageReadFailure('unavailable', 503);
         const active = definition.activeRevision;
         view = {
           kind: 'custom_field',

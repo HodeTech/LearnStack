@@ -22,6 +22,7 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 
 import { loadQualifiedResponseSources } from './next-response-patch/control-sources.mjs';
 import { protectPageResponse } from '../apps/web/src/server/auth/page-response.ts';
+import { bodylessInstallationFailure } from '../apps/web/src/test/framework-finite-diagnostic.ts';
 import { joinResponseCompression } from '../framework/next-response-cleanup/owner.mjs';
 
 const frontendRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -50,8 +51,8 @@ try {
     join(frontendRoot, 'framework/next-response-cleanup/owner.mjs'),
     join(appRoot, 'src/server/auth/page-response.ts'),
   ].map((path) => ({ path, digest: sha(readFileSync(path)) }));
-} catch {
-  process.stderr.write('Framework bodyless proof failed: installation\n');
+} catch (error) {
+  process.stderr.write(bodylessInstallationFailure(error));
   process.exit(1);
 }
 

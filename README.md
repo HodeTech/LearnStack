@@ -43,11 +43,12 @@ publish, teach and get paid. Expansion depends on what the pilot proves.
 - **Available in the local demo.** Explore the English school and yoga studio,
   each with its own branding, locales, catalog, course pages and lesson pages.
   [Two-site delivery](docs/roadmap/phase-02d-walking-skeleton.md)
-- **Tenant account and admin foundations.** Tenant isolation, identity and initial
-  Studio and account workflows are implemented. See the
-  [Phase 03 status](docs/roadmap/phase-03-identity-admin.md) for delivery details.
-- **On the roadmap.** Shared portals, booking, the in-app classroom and paid
-  marketplace checkout are planned.
+- **Account and administration.** [Phase 03](docs/roadmap/phase-03-identity-admin.md)
+  delivers tenant membership, roles, invitations, Studio administration,
+  personal data requests and account closure.
+- **Next decision.** [Marketplace pilot feasibility](docs/roadmap/phase-09a-course-marketplace-pilot.md)
+  covers one paid, scheduled one-to-one lesson and the seller and payment
+  arrangements needed to deliver it. Booking, classroom and checkout remain planned.
   [Execution order](docs/roadmap/README.md#execution-order-after-phase-03)
 
 ## Quickstart
@@ -57,7 +58,7 @@ and web app locally and prints working links to the demo pages.
 
 ### 1. Prepare the tools
 
-Install Docker with **Compose V2**, Git, Make, Bash, Python 3, curl, OpenSSL and
+Install Docker with **Compose 2.24.4 or newer**, Git, Make, Bash, Python 3, curl, OpenSSL and
 [mkcert](https://github.com/FiloSottile/mkcert).
 
 | Tool | Repository requirement |
@@ -188,14 +189,23 @@ run `make demo DEMO_MODE=ci` from the root.
 
 ### Everyday commands
 
+On a fresh checkout, `make install` also creates a private root `.env`.
+It generates the account removal credential, audit witness key and separate
+encryption keys for exports and invitations. Development invitation mail goes
+to local Mailpit. Preserve existing files and keys. For an older checkout,
+follow the [configuration guide](.claude/skills/local-dev-setup/SKILL.md)
+before starting the API.
+
 | Command | Purpose |
 |---|---|
 | `make help` | List available tasks. |
+| `make install` | Enable repository hooks and restore .NET tools, backend dependencies and frontend packages. |
 | `make hooks` | Install the optional repository Git hooks. |
 | `make demo` | Build/start the seeded production sites; Ctrl+C preserves local data. |
 | `make dev` | Start the default local infrastructure. |
 | `make migrate` | Apply platform/module migrations and install or verify an explicitly configured [identity authority](docs/modules/identity/README.md#global-implementation-and-deployment). |
-| `make test` | Restore dependencies and run backend and frontend suites; Docker is required. |
+| `make test` | Restore dependencies and run backend, frontend and script checks. Requires Docker. |
+| `make test-scripts` | Check local demo setup, connection strings, CLI execution and seed administration. |
 | `make lint` | Check backend formatting, frontend lint and documentation. |
 | `make down` | Stop infrastructure while preserving its data volumes. |
 
@@ -344,7 +354,7 @@ docs/             Architecture, decisions, standards, roadmap and module specs
 ## Conventions
 
 <p align="center">
-  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=development" alt="Development branch CI status"></a>
+  <a href="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml"><img src="https://github.com/HodeTech/LearnStack/actions/workflows/ci.yml/badge.svg?branch=main" alt="Main branch CI status"></a>
 </p>
 
 Documentation is **English**; diagrams use **Mermaid** with a text fallback.

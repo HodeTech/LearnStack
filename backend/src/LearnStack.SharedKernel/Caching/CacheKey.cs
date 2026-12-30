@@ -1,3 +1,5 @@
+using LearnStack.SharedKernel.Identifiers;
+
 namespace LearnStack.SharedKernel.Caching;
 
 /// <summary>
@@ -66,8 +68,8 @@ public static class CacheKey
     /// strings. With all three factories naming their scope, choosing one is a
     /// decision rather than a habit.
     /// </remarks>
-    public static string ForTenant(Guid tenantId, string module, params string[] logicalName) =>
-        Compose(Canonical(tenantId, nameof(tenantId)), module, logicalName);
+    public static string ForTenant(TenantId tenantId, string module, params string[] logicalName) =>
+        Compose(Canonical(tenantId.IsInitialized() ? tenantId.Value : Guid.Empty, nameof(tenantId)), module, logicalName);
 
     /// <summary>
     /// Composes a key for a value scoped to one organization within a tenant:
@@ -84,10 +86,10 @@ public static class CacheKey
     /// rather than being left to each call site to spell.
     /// </remarks>
     public static string ForOrganization(
-        Guid tenantId, Guid organizationId, string module, params string[] logicalName) =>
+        TenantId tenantId, OrganizationId organizationId, string module, params string[] logicalName) =>
         Compose(
-            Canonical(tenantId, nameof(tenantId)),
-            Canonical(organizationId, nameof(organizationId)),
+            Canonical(tenantId.IsInitialized() ? tenantId.Value : Guid.Empty, nameof(tenantId)),
+            Canonical(organizationId.IsInitialized() ? organizationId.Value : Guid.Empty, nameof(organizationId)),
             module,
             logicalName);
 

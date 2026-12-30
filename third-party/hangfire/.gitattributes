@@ -1,3 +1,5 @@
 # Preserve the exact upstream bytes used by the embedded-dependency verifier.
 cronos/LICENSE -text
 cronos/corresponding-source.tar.gz -text
+dependency-notices/Npgsql-10.0.0-LICENSE.txt -text
+dependency-notices/Microsoft.Extensions-LICENSE.txt -text

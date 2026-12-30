@@ -168,7 +168,7 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
                 return;
             }
 
-            var at = clock.UtcNow;
+            var at = await invitations.DatabaseNowAsync(cancellationToken).ConfigureAwait(false);
             foreach (var invitation in page)
             {
                 Require(invitation.RevokeForErasure(witness, at));
@@ -180,7 +180,7 @@ public sealed class DataErasureService(IDataRequestStore requests, IDataExportAr
                 designated = true;
             }
 
-            await invitations.UpdateAsync(page[0], cancellationToken).ConfigureAwait(false);
+            await invitations.SaveRevocationsAsync(page, cancellationToken).ConfigureAwait(false);
             if (page.Count < InvitationPage)
             {
                 return;

@@ -46,6 +46,7 @@ internal sealed class FixedSeedPrerequisiteSource : SeedPrerequisiteReadWitness.
         if (_attempted) return null;
         _attempted = true;
         var invocation = _execution.CurrentInvocation;
+        // HasInvocation verifies that the active invocation exists before identity comparison.
         if (!HasInvocation(invocation) || !ReferenceEquals(invocation!.Operation, request)
             || !_unit.HasActiveTransaction || _unit.IsRollbackOnly || _unit.Mode != TransactionMode.ReadWrite
             || _unit is IGlobalIdentityUnitOfWork { IsGlobalIdentityTransaction: true }
@@ -93,7 +94,8 @@ internal sealed class FixedSeedPrerequisiteSource : SeedPrerequisiteReadWitness.
             // Recreate every record and collection; later observations never consult mutable runner inputs.
             var roles = SeedData.IdentityRoles.Where(role => role.Tenant.TenantId == tenant.TenantId)
                 .Select(role => new FixedSeedRoleDeclaration(role.RoleId, role.BuiltInKey, role.Scope,
-                    [.. manifest.FindTemplate(role.BuiltInKey, role.Scope)!.Grants.Select(grant => new PermissionDefinition(grant.Scope, grant.Key))]))
+                    [.. (manifest.FindTemplate(role.BuiltInKey, role.Scope)
+                        ?? throw new InvalidOperationException("Unknown seed role template.")).Grants.Select(grant => new PermissionDefinition(grant.Scope, grant.Key))]))
                 .ToImmutableArray();
             var members = SeedData.IdentityMemberships.Where(member => member.Identity.Tenant.TenantId == tenant.TenantId)
                 .OrderByDescending(member => member.IsFirstAdmin)

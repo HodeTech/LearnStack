@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
-[ADR 0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR 0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md).
+[ADR-0003 — Tenant Isolation Defense in Depth](../decisions/0003-tenant-isolation-defense-in-depth.md), [ADR-0010 — Cross-Module Communication](../decisions/0010-cross-module-communication.md).
 Public-read additions derive from
 [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md). Public-renderer
 controls derive from [ADR-0053](../decisions/0053-trusted-public-server-rendering.md)
@@ -78,6 +78,8 @@ flowchart TB
 Text fallback (for renderers without Mermaid support — pyramid base → top):
 
 - **Unit tests** (base layer, widest) — domain + application + UI logic.
+  The Unit assembly also carries the isolated analyzer build proofs marked
+  `Category=Build`. These launch the SDK on disposable projects and run in CI.
 - **Architecture tests** — module boundaries + tenant invariants.
 - **Integration tests** — Testcontainers **Postgres** and pinned Keycloak issuance.
   Other providers arrive with their actual consumers
@@ -94,7 +96,7 @@ We invest most at **unit + integration**. Architecture tests are zero-flake. E2E
 | Unit | `LearnStack.Tests.Unit` | xUnit, FluentAssertions |
 | Integration | `LearnStack.Tests.Integration` | xUnit + `WebApplicationFactory` (Docker-free host tests) and, from Packet 6, Testcontainers marked `[Trait("Requires","Docker")]` — CI runs the two halves in separate jobs by that trait |
 | Architecture | `LearnStack.Tests.Architecture` | xUnit with NetArchTest (Mono.Cecil), reflection and source scans |
-| API contract | `LearnStack.Tests.Contract` | The published OpenAPI document; the snapshot-diff gate activates in Phase 02d, per § API Contract Tests |
+| API contract | `LearnStack.Tests.Contract` | The published OpenAPI document; the required snapshot and compatibility checks run in CI under [API Contract Tests](#api-contract-tests) |
 | End-to-end | Shared demo lifecycle (P02d-7) | Playwright library + Lighthouse; Phase 06 owns the broader golden-flow suite, per § End-to-End Tests |
 
 ### Unit Tests
@@ -102,7 +104,7 @@ We invest most at **unit + integration**. Architecture tests are zero-flake. E2E
 - Cover domain aggregates, use cases (with mocked repos), value objects, pure helpers.
 - No I/O. No `HttpClient`. No database.
 - One scenario per test. Arrange / Act / Assert.
-- Naming: `MethodName_Scenario_ExpectedOutcome`.
+- [Name tests like specifications](#test-names-read-like-specs).
 
 ### Integration Tests
 
@@ -142,9 +144,12 @@ belongs to is decided by what it needs, not by what it is about:
   `SharedKeycloakRealm` shares a baseline provider, not an immutable or read-only
   store: real login changes provider sessions, and the actual reconciler runs
   against it with independently checked zero-write expectations. Cases in that
-  collection serialize. Warm/mutated realm variants own private providers;
-  tests changing shared owner state restore it before returning. The provider
-  uses owned HTTPS with a generated
+  collection serialize. The collection starts its baseline once on first use.
+  A shard containing only private realms never starts that baseline. A startup
+  failure remains a failure for all consumers. Collection disposal joins any
+  pending startup and propagates cleanup failures. Warm/mutated realm variants
+  own private providers. Tests changing shared owner state restore it before
+  returning. The provider uses owned HTTPS with a generated
   fixture CA, explicit custom-root trust and normal hostname verification; no
   host trust-store mutation or certificate-validation bypass is allowed.
   Code/S256 login and signed tokens are real;
@@ -154,7 +159,10 @@ belongs to is decided by what it needs, not by what it is about:
   failure output. These cases carry the Docker trait and enter ordinary shards.
   `TenantRealmApiTestGroup` separately combines the provider with the actual
   `PublicReadFixture` and preserves its physical read-only/application-role
-  observations. It is nonparallel within its process; do not add that database
+  observations. The parent database starts for the collection. Its legacy
+  scoped-bearer provider and child database start together on first use.
+  Warm qualification needs the parent and its own provider and child database.
+  The collection is nonparallel within its process. Do not add that database
   fixture to the provider-only collection. `TenantRealmProfileProtectionTests`
   owns a class fixture rather than changing the shared baseline's profile.
   Offline realm tooling controls run in meta with
@@ -168,17 +176,14 @@ belongs to is decided by what it needs, not by what it is about:
   provider transaction is credited. Source outcomes/time are not processing
   outcomes/time or evidence of a login in one tenant.
 
-**Where a Docker-bound test lives, and what it takes, is what routes it.**
-`Every_Database_Test_Carries_The_Docker_Trait` scans the whole of
-`LearnStack.Tests.Integration` and requires the trait on every test class under
-`Database/` and on every one elsewhere that takes a container fixture —
-`SchemaFixture`, `PostgresFixture`, `PublicReadFixture`, `KeycloakFixture`, or the
-`SharedSchema` / `SharedKeycloakRealm` / `TenantRealmApiTestGroup` collections, as
-`ApiHandlerCompositionTests` does. It scanned `Database/` alone until Packet 9's fifth
-review, which left a class beside the HTTP suites unchecked. A missing trait does not fail
-the class, it runs it in the `backend` job: the hosted runners also
-carry a Docker socket, so the container starts and the test passes — nothing goes red,
-and the Docker suite stops being where the Docker tests live. Its companion,
+**Routing Docker-bound tests.**
+[`Every_Database_Test_Carries_The_Docker_Trait`](21-architecture-tests-catalogue.md#every_database_test_carries_the_docker_trait)
+requires the Docker trait on every test class under `Database/` and on tests
+elsewhere in `LearnStack.Tests.Integration` using any fixture or collection
+listed in the catalogue. Before Packet 9’s fifth review, the scan covered
+only `Database/` and missed a class beside the HTTP suites. Without the
+trait a test can run in the non-Docker job and still pass because the
+hosted runner has a Docker socket. Its companion,
 `The_Docker_Trait_Sweep_Can_Actually_Fail`, feeds the predicate the shapes it must and must
 not flag. Both backend aggregates reject an empty or incomplete assigned population.
 All Docker executions and their aggregate additionally require their exact
@@ -254,6 +259,21 @@ does not count base's non-Docker cases in its Docker union. Base also requires
 the actual Release build, format and Hangfire distribution/source/replacement gates.
 Matching worker digests alone cannot replace API or result evidence.
 
+The workflow offers the eighteen long shards, frontend and three short checks
+to the runner pool first. Base follows meta, native follows secret scan and
+public demo follows OpenAPI. These edges order work only. Each successor
+runs after a failed check, unless the workflow was cancelled. No predecessor
+supplies build output, state or a passing result. Both aggregates still run
+after failures and refuse missing producers. Queue delay depends on available
+runners and is separate from the job deadlines.
+
+When recalibrating, compare both assignments against the same discovery
+manifest with `assignment_diff`. Check individual filter sizes, fixture
+distribution and shared-fixture co-membership. Preserve the exact timing
+source and unit in the plan. A change in runner speed or one-time startup
+can move many case durations together. Replaying a second run helps expose
+that variation. Verify actual wall time on both layouts.
+
 Base/Architecture use only the approved non-root child and owned systemd/cgroup
 boundary on exclusive Ubuntu 24.04 VMs: no Docker census/disposal, collector
 access or crash inventory. Ordinary retains Docker ownership; native alone
@@ -323,10 +343,6 @@ one complete assignment. The
 [CI follow-up record](../roadmap/phase-02b-delivery-log.md#adr-0063-step-3--workflow-and-aggregate-enforcement-2026-10-19)
 owns actual hosted fit and the two complete attempts; local controls do not
 establish either.
-
-**An isolation test connects as `learnstack_app`.** One that runs as
-`learnstack_migration`, `learnstack_platform` or `learnstack_outbox_admin`
-passes even when every policy is inert, and therefore proves nothing.
 
 ### Architecture Tests
 
@@ -454,7 +470,7 @@ or Lighthouse delivery.
 | Component | Testing Library + Vitest |
 | Server actions | Vitest + Next.js test helpers |
 | E2E | P02d-7: Playwright library; Phase 06: broader Playwright Test harness |
-| Visual regression | Chromatic / Playwright snapshot |
+| Visual regression | [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) target for renderer and block snapshots |
 | Accessibility | P02d-7: Lighthouse automated score; Phase 06: full axe-core via Playwright suite |
 
 Rules:
@@ -689,7 +705,9 @@ in [Phase 03](../roadmap/phase-03-identity-admin.md).
 
 ## Tenant Isolation Tests
 
-**Mandatory** for every PR touching tenant-owned data:
+**Mandatory** for every PR touching tenant-owned data. Run the isolation
+assertions as `learnstack_app`. An owner or `BYPASSRLS` connection cannot
+establish the runtime role's isolation.
 
 Use the shipped examples:
 
@@ -743,7 +761,10 @@ coverage "blocks" anything is false.
 
 - Unit suite < 30 s locally.
 - Single-module integration suite < 2 min locally.
-- Full CI < 15 min.
+- Aim for < 15 min wall time from the start of CI to the last required check.
+  This is a performance target. The [workflow](../../.github/workflows/ci.yml)
+  enforces separate per-job timeout ceilings, including longer windows for
+  browser and integration work. A green run alone does not prove the target.
 
 If a test gets slow, fix the test before the suite.
 
@@ -764,7 +785,8 @@ controls prove refusal.
 
 ### Frontend guarded execution
 
-**Derives from:** [ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
+**Derives from:** [ADR-0114](../decisions/0114-web-test-and-ownership-matrix-deadlines.md),
+[ADR-0092](../decisions/0092-sdk-completion-and-frontend-job-windows.md),
 [ADR-0090](../decisions/0090-sdk-cold-prefix-proof-settings.md),
 [ADR-0089](../decisions/0089-provenance-control-timer-settings.md),
 [ADR-0088](../decisions/0088-frontend-ci-completion-windows.md),
@@ -780,21 +802,21 @@ separate narrower checks. Backend case-ID discovery/reconciliation is unchanged.
 
 | Test owner | Timer / observation setting |
 |---|---:|
-| Canonical `apps/web` aggregate, two file workers | 900 s |
+| Canonical `apps/web` aggregate, two file workers | 1,140 s |
 | Canonical `packages/sdk` aggregate | 360 s |
 | Other package aggregates | 180 s |
 | SDK cold typecheck/lint stop-request timer | 150 s |
 | Its asynchronous Vitest failure threshold | 160 s |
-| Selected ownership matrix outer and private group timers | 180 s each, distinct starts |
-| `runFrameworkOwnershipGroupCore` subprocess | 210 s |
-| Startup/workers/recovery Vitest cases | 220 s |
+| Selected ownership matrix outer and private group timers | 240 s each, distinct starts |
+| `runFrameworkOwnershipGroupCore` subprocess | 270 s |
+| Startup/workers/recovery Vitest cases | 280 s |
 | Per-runtime event observation schema | inclusive 0–120,000 ms from that process's start |
 | Closed 31-control router Node subprocess signal threshold | 20 s; five siblings retain 10 s |
 | Its combined synchronous Vitest failure threshold | 90 s |
 | Provenance 112-case Node subprocess signal threshold | 90 s |
 | Its synchronous Vitest failure threshold | 100 s |
 | Two sequential pnpm discovery probe signal thresholds | 15 s each |
-| Frontend CI job cancellation allowance | 30 min |
+| Frontend CI job cancellation allowance | 40 min |
 
 `execFileSync`/`spawnSync` timeout settings request a signal and may keep waiting
 for child exit; they are not synchronous return-time maxima. Vitest cannot
@@ -807,17 +829,18 @@ physical-cleanup credit. No hard inner watchdog is implied.
 The SDK cold-prefix stop request begins after private preparation; Vitest counts
 the whole case. Two stop settings total 300 seconds and two case thresholds total
 320 before preparation, joins and other work. The SDK aggregate of 360 seconds
-reserves neither sum nor a forty-second cleanup interval. With today's two tested
-packages, 900 + 360 = 1,260 leaves 540 nominal seconds inside the 1,800-second
-frontend job for setup/build/other proofs; neither sum guarantees fit. The uncached guard must accept; the cache-enabled counterfactual
+reserves neither sum nor a forty-second cleanup interval. With three tested
+packages, 1,140 + 360 + 180 = 1,680 leaves 720 nominal seconds inside the
+2,400-second frontend job for setup, build and other proofs. Each clock has
+its own start. The uncached guard must accept. The cache-enabled counterfactual
 must refuse `output_unowned`, with the same source/ownership/cleanup assertions
 ([direct control owner](21-architecture-tests-catalogue.md#next_response_cleanup_is_installed_and_owned)).
 
 All unlisted settings remain, including other Node controls, initialized-router
 proofs, separate initial/router 120-second drivers, provider startup and runtime
-HTTP/readiness/shutdown. Three 180-second group settings sum to 540 before
-router/source controls and wrapper work; 900 seconds is not a reservation of
-every nested maximum or a hosted-fit claim. Canonical paths select the package
+HTTP/readiness/shutdown. Three 240-second group settings sum to 720 before
+router/source controls and wrapper work. The 1,140 seconds do not reserve every
+nested maximum or guarantee completion. Canonical paths select the package
 setting, not manifest names/environment.
 
 Package expiry invokes its existing owned-process-group SIGKILL and fails.
@@ -878,9 +901,19 @@ lists them.
 
 ## Test Names Read Like Specs
 
-Good:
-- `PublishCourse_WhenDraftHasNoLessons_ReturnsValidationError`
-- `JoinSession_WhenLearnerNotEnrolled_Returns403`
+Name ordinary tests for the method, scenario and expected outcome. Reserve
+[canonical rule identifiers](21-architecture-tests-catalogue.md#naming-convention)
+for catalogued tests.
 
-Bad:
-- `Test1`, `ShouldWork`, `CourseTests_Publish`
+```text
+MethodName_Scenario_ExpectedOutcome
+
+Good
+  PublishCourse_WhenDraftHasNoLessons_ReturnsValidationError
+  JoinSession_WhenLearnerNotEnrolled_Returns403
+
+Bad
+  Test1
+  ShouldWork
+  CourseTests_Publish
+```

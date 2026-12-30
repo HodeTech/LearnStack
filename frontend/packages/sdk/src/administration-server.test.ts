@@ -13,7 +13,11 @@ const profile = { displayName: 'İpek', preferredLocale: 'tr' };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
+    headers: {
+      'Content-Type':
+        status >= 400 ? 'application/problem+json' : 'application/json; charset=utf-8',
+      ...headers,
+    },
   });
 const version = (status = 200, headers: Record<string, string> = {}) =>
   json({ version: rowVersion }, status, { ETag: '"' + rowVersion + '"', ...headers });
@@ -32,6 +36,49 @@ const problem = (status: number, code: string) =>
   );
 
 describe('closed administration server SDK', () => {
+  it.each(['00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002'])(
+    'rejects reserved resource %s before constructing a request',
+    async (id) => {
+      const transport = vi.fn<AdministrationFetch>();
+      const sdk = createAdministrationServerSdk(transport);
+      expect(await sdk.getMembership(id)).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([2147483647, 2147483648, Number.MAX_SAFE_INTEGER])(
+    'clamps safe integral page size %i before transmission',
+    async (limit) => {
+      const transport = vi.fn<AdministrationFetch>(async () => problem(403, 'forbidden'));
+      await createAdministrationServerSdk(transport).listOrganizationMemberships({ limit });
+      expect(transport.mock.calls[0]?.[0]).toBe(
+        '/api/v1/identity/organization-memberships?limit=100',
+      );
+    },
+  );
+
+  it.each([0, -1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects non-positive or unsafe page size %s without transmission',
+    async (limit) => {
+      const transport = vi.fn<AdministrationFetch>();
+      expect(
+        await createAdministrationServerSdk(transport).listOrganizationMemberships({ limit }),
+      ).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['3&scope=other', '2', null, 0, 4, 2.5, 1 + Number.EPSILON])(
+    'refuses an untyped release version %j before I/O',
+    async (sourceReleaseVersion) => {
+      const transport = vi.fn<AdministrationFetch>();
+      const sdk = createAdministrationServerSdk(transport);
+      expect(
+        await Reflect.apply(sdk.getPermissions, undefined, [{ sourceReleaseVersion }]),
+      ).toEqual({ kind: 'invalid-request' });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
   it('checks runtime release semantics even when a response keeps the same schema shape', async () => {
     const pairs = [
       ['Tenant', 'identity.membership.admin'],
@@ -64,6 +111,8 @@ describe('closed administration server SDK', () => {
     body = registry(true);
     expect((await sdk.getPermissions({ sourceReleaseVersion: 2 })).kind).toBe('success');
     expect(transport.mock.calls[1]![0]).toBe('/api/v1/identity/permissions?sourceReleaseVersion=2');
+    // An otherwise valid v3 reply is not the v2 registry requested by default.
+    expect((await sdk.getPermissions()).kind).toBe('invalid-response');
     body = { ...registry(false), release: { ...registry(false).release, version: 3 } };
     expect((await sdk.getPermissions()).kind).toBe('invalid-response');
     const federation = { scope: 'Tenant', key: 'identity.federation.admin' };
@@ -296,6 +345,12 @@ describe('closed administration server SDK', () => {
       '/api/v1/identity/roles/' + member + '/manifest-adoptions',
       'POST',
       [member, 2, 'a'.repeat(64), options],
+    ],
+    [
+      'adoptRoleManifest',
+      '/api/v1/identity/roles/' + member + '/manifest-adoptions',
+      'POST',
+      [member, 4, 'a'.repeat(64), options],
     ],
     [
       'renameOrganization',
@@ -536,6 +591,23 @@ describe('closed administration server SDK', () => {
       await sdk.getOwnContexts(),
     ])
       expect(result.kind).toBe('success');
+    const misrouted = createAdministrationServerSdk(async (path) =>
+      json(
+        path.includes('/memberships/')
+          ? detail
+          : path.includes('/roles/')
+            ? role
+            : organizationDetail,
+        200,
+        { ETag: '"' + rowVersion + '"' },
+      ),
+    );
+    for (const result of [
+      await misrouted.getMembership(organization),
+      await misrouted.getRole(organization),
+      await misrouted.getOrganization(member),
+    ])
+      expect(result).toEqual({ kind: 'invalid-response', reason: 'invalid-success' });
   });
 
   it('validates the exact revoked Membership erasure target before disclosure', async () => {

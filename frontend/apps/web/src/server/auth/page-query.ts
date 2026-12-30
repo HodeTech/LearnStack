@@ -1,6 +1,6 @@
 import { BffInputError } from './input-error.js';
 import type { DataRequestAdministrationResult } from './page-contract.js';
-import { isNativeReturnPath } from './session-path.js';
+import { isNativeReturnPath, isScreenId } from './session-path.js';
 
 export const MAX_TARGET_BYTES = 8192;
 
@@ -83,9 +83,10 @@ export function bffCursor(value: string | null): string | undefined {
 export function bffPageQuery(fields: URLSearchParams) {
   const cursor = bffCursor(fields.get('cursor'));
   const raw = fields.get('limit');
-  if (raw !== null && (!/^[1-9][0-9]{0,9}$/.test(raw) || Number(raw) > 2147483647))
-    throw new BffInputError();
-  return Object.freeze({ cursor, limit: raw === null ? undefined : Math.min(Number(raw), 100) });
+  if (raw === null) return Object.freeze({ cursor, limit: undefined });
+  // AdministrationHttpInput validates the entire decimal and saturates at 100.
+  if (!/^[1-9]\d*$/.test(raw)) throw new BffInputError();
+  return Object.freeze({ cursor, limit: raw.length > 2 ? 100 : Number(raw) });
 }
 
 /** One grammar for public admission and native protected-page preparation. */
@@ -117,11 +118,7 @@ export function bffDocumentQuery(target: string, nativeFlight = false) {
   const selectedFieldId = fields.get('field');
   const membership = fields.get('membership');
   for (const value of [selectedFieldId, membership])
-    if (
-      value !== null &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-    )
-      throw new BffInputError();
+    if (value !== null && !isScreenId(value)) throw new BffInputError();
   fields.delete('membership');
   const consentCursor = bffCursor(fields.get('consentCursor'));
   const result = fields.get('result');

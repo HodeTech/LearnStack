@@ -1,11 +1,29 @@
+import '#server-only';
+
 import type { ApiResult } from './api-result.js';
 import type {
   AUTHENTICATED_GET_CONTRACTS,
   GetContractOwnership,
 } from './authenticated-contract.js';
 import type { operations, paths } from './generated/schema.js';
+import {
+  exceedsDeclaredLimit,
+  admittedJsonMedia,
+  publicResponseLimits,
+  readJsonResponse,
+} from './response-body.js';
 import { appError, isSuccess, parseProblem } from './response-policy.js';
 import type { PublicGetOperation, PublicSuccess } from './response-policy.js';
+
+// The first network reader and the SDK parser enforce the same header and byte policy.
+export function publicResponseByteLimit(response: Response): number | null {
+  const success = response.status === 200;
+  const limit = success ? publicResponseLimits.successBytes : publicResponseLimits.problemBytes;
+  return admittedJsonMedia(response.headers, success) &&
+    !exceedsDeclaredLimit(response.headers, limit)
+    ? limit
+    : null;
+}
 
 export type { ApiProblem, AppError } from './response-policy.js';
 
@@ -82,7 +100,7 @@ function queryString(query: Record<string, string | undefined>): string {
   const parameters = new URLSearchParams();
   for (const [name, value] of Object.entries(query))
     if (value !== undefined) parameters.set(name, value);
-  return '?' + parameters.toString();
+  return parameters.size ? '?' + parameters.toString() : '';
 }
 
 // URL-resolving transports normalize these instead of preserving a resource segment.
@@ -119,19 +137,10 @@ export function createServerSdk(transport: PublicFetch): ServerSdk {
         ? { kind: 'invalid-request' }
         : { kind: 'transport-error' };
     }
+    const result = await readJsonResponse(response, 200, options?.signal, publicResponseLimits);
     if (options?.signal?.aborted) return { kind: 'cancelled' };
-    if (response.status < 400 && response.status !== 200)
-      return { kind: 'invalid-response', reason: 'unexpected-status' };
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch (error) {
-      if (options?.signal?.aborted) return { kind: 'cancelled' };
-      return error instanceof SyntaxError
-        ? { kind: 'invalid-response', reason: 'malformed-json' }
-        : { kind: 'transport-error' };
-    }
-    if (options?.signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const body = result.value;
     if (response.status === 200)
       return isSuccess(operation, body)
         ? { kind: 'success', status: 200, data: body }

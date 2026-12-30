@@ -310,7 +310,7 @@ describe('Bff_Credentials_And_Projections_Are_Confined', () => {
         timeout: 10_000,
       }),
     ).toBe('');
-  });
+  }, 15_000);
   it('the minimal production-mode Next protocol harness preserves native session authority through HTTP', () => {
     const script = new URL('../../scripts/verify-bff-protocol.mjs', import.meta.url);
     expect(

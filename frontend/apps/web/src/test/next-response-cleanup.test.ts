@@ -185,6 +185,7 @@ describe('actual response compression ownership', () => {
         if (directory) rmSync(directory, { recursive: true, force: true });
       }
     },
+    10_000,
   );
 
   it('executes every qualified pipe copy and both exact router join expressions', () => {

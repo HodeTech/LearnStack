@@ -103,8 +103,10 @@ confined functions and the fifth database login. Targets are framework delivery
 metadata, not a Membership mutation or human action. Source event time does not
 establish a tenant login; recipient tenants are selected at durable acceptance.
 The API's bounded `ProviderEventMirrorService` drives the fixed
-`IIdentityEventProvider` port, scanner and target publisher. The required Audit
-consumer uses the ordinary inbox and central typed-evidence writer. The
+`IIdentityEventProvider` port, scanner and target publisher. Shutdown requests
+cancellation and waits for the active read, publisher scope and cleanup to finish
+even if the host's grace period expires. The required Audit consumer uses the
+ordinary inbox and central typed-evidence writer. The
 [provider specification](providers.md#retained-user-event-reader) owns adapter and
 deployment configuration; the phase Status owns final qualification.
 
@@ -191,10 +193,20 @@ owns the decision. The following defines the P03-4 boundary. The
 |---|---|
 | Invitation root | Tenant-owned, org-scoped typed `InvitationId`; immutable normalized recipient email, inviter `UserId`, nullable OrganizationId, one compatible RoleId and offered Role version; no invitee UserId selector |
 | Pending uniqueness | One Pending offer per tenant/org/normalized email, null-safe, including an expired Pending offer awaiting explicit reissue |
-| Lifecycle | Pending → Accepted or Revoked; Prepare and acceptance evaluate expiry from database UTC after waits; Accepted/Revoked are terminal |
+| Lifecycle | Pending → Accepted or Revoked. Creation, reissue, revocation (including erasure), email finalization, expiry display and acceptance use PostgreSQL `clock_timestamp()`. Prepare and acceptance recheck expiry after waits. Accepted/Revoked are terminal. |
 | Accepted disposition | Immutable accepted actor, original MembershipId and `created`/`already_member`; retained consumed verifier permits only own-result recovery |
 | Generation | Create stages generation 1; explicit reissue advances generation, token and job, using the current TTL; old codes are invalid immediately |
 | Email and verifier | Email is personal data; current/consumed domain-separated SHA-256 token verifiers are sensitive credential material; all raw values are excluded from audit/diagnostic sinks |
+
+The email and confirmation screen use the same single-line tenant label.
+They retain U+200C and U+200D for scripts and joined emoji, and replace
+controls, line separators and other formatting marks with word breaks.
+If a stored nonblank name contains only such marks or join controls, the
+recipient sees the complete approved entry host. Creation and reissue
+check both the tenant and any branch label before staging. If either
+needs a fallback and the host exceeds the 200-character label budget,
+the command returns a business rule error. Inspection rechecks both
+labels and withholds an offer whose labels cannot be displayed.
 
 `CreateInvitationCommand` automatically uses `IInvitationEmailStager` to enroll
 its encrypted envelope and identifier-only typed external job on the Invitation's
@@ -729,6 +741,15 @@ new drift or an enabled broker the state does not admit begin a corrective disab
 write, which the runner applies and completes before returning. That write keeps the
 configuration the provider holds and changes only the enabled flag
 ([ADR-0099 Amendment 4](../../decisions/0099-confined-tenant-federation.md#amendment-4--corrective-disable-writes-and-gated-rotate-and-activate-2026-11-14)).
+The detail response compares the latest definitive provider read with the
+tenant's saved configuration, display name and expected enabled state.
+When a load records new drift, the owner sees `Drift` even if that load also
+corrects it. The next load reports `Matches` if the provider agrees. Disabling
+a broker that still holds a different configuration leaves `Drift` visible
+until the configurations agree. A refused correction preserves the last
+observed mismatch. An unknown outcome or a superseding version reports
+`Unavailable`. This comparison uses the existing readbacks within the
+operation budget.
 Every read selects the live connection through `FederationConnectionReads.Live`, so a
 `Deleted` tombstone is never returned. Configure, Rotate secret, test start and
 Activate require the protocol's entitlement (`identity.sso.oidc` or
@@ -1497,8 +1518,32 @@ sequenceDiagram
 
 Text fallback: Roles commit separately; first admin/children commit with audit.
 Failure leaves no partial Membership; earlier Role acts are verified on resume.
-There is no published primary integration-event flow in this foundation; see
-the empty [catalogue](#integration-event-catalogue).
+
+### Provider observation delivery
+
+```mermaid
+sequenceDiagram
+    participant I as Identity
+    participant DB as PostgreSQL
+    participant D as Outbox and delivery workers
+    participant A as Audit
+    I->>DB: Verify recipient claim
+    I->>DB: Commit target enqueue mark and outbox event together
+    D->>DB: Accept event and claim subscription inbox
+    D->>A: Deliver UserProviderEventObservedIntegrationEventV1
+    A->>I: Read exact target facts
+    alt Subject Active
+        A->>DB: Commit inbox and MUST observation through central owner
+    else Subject no longer Active
+        A->>DB: Commit inbox with observation withheld
+    end
+```
+
+Identity commits the enqueue mark and [event](#integration-event-catalogue)
+atomically. On delivery, Audit verifies the target, tenant and event. The
+delivery owner commits the inbox entry with a MUST observation for an Active
+subject. For an inactive subject it completes the inbox without an observation
+([Audit coverage](../audit/audit.md)).
 
 ## Component diagram
 

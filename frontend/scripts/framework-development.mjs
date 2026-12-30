@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   FrameworkAdmissionError,
-  frameworkDevelopmentRestartGraph,
+  createFrameworkRestartGuard,
   verifyFrameworkDevelopment,
 } from './framework-installation.mjs';
 
@@ -63,10 +63,9 @@ export function createFrameworkDevelopmentPlugin({ appRoot, kind }) {
   };
 }
 export function createFrameworkDevelopmentAdmission({ identity }) {
-  const restart = frameworkDevelopmentRestartGraph(identity);
+  const assertRestartInputs = createFrameworkRestartGuard(identity);
   const assert = () => {
-    if (JSON.stringify(frameworkDevelopmentRestartGraph(identity)) !== JSON.stringify(restart))
-      refuse();
+    assertRestartInputs();
     for (const kind of ['client', 'server', 'edge']) {
       const path = statePath(identity.appRoot, kind);
       if (!existsSync(path)) continue; // A lazy compiler has not produced code yet.

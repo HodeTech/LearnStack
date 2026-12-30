@@ -382,7 +382,12 @@ export function DataRequestDetails({
       {snapshot.capabilities?.canManageMemberships &&
         (administratorMayCancel(item, view.preparedAt) ? (
           <form action="/api/studio/data-request-cancel" method="post">
-            <MutationFields snapshot={snapshot} index={0} version={item.version} target={target} />
+            <MutationFields
+              snapshot={snapshot}
+              form="cancelRequest"
+              version={item.version}
+              target={target}
+            />
             <p id="data-request-cancel-hint">{admin('data_requests.cancel.hint')}</p>
             <button type="submit" aria-describedby="data-request-cancel-hint">
               {dataRequest('action.cancel')}
@@ -404,7 +409,7 @@ export function DataRequestDetails({
           <form action="/api/studio/data-request-revoke" method="post">
             <MutationFields
               snapshot={snapshot}
-              index={1}
+              form="revokeExport"
               version={artifact.version}
               target={target}
             />
@@ -487,7 +492,7 @@ export function MemberDataRequests({
               <p>{dataRequest('refusal.subject_export_available')}</p>
             ) : (
               <form action="/api/studio/data-request-export" method="post">
-                <FormIdentityFields snapshot={snapshot} index={32} />
+                <FormIdentityFields snapshot={snapshot} form="requestExport" />
                 <input type="hidden" name={subject[0]} value={subject[1]} />
                 <button type="submit">{admin('data_requests.export.action')}</button>
               </form>
@@ -587,7 +592,7 @@ export function DataRequestErasure({
             <p>{dataRequest('erasure.kept_partial')}</p>
             <p id="data-erasure-timing">{admin('data_requests.erasure.timing')}</p>
             <form action="/api/studio/data-request-erasure" method="post">
-              <FormIdentityFields snapshot={snapshot} index={0} />
+              <FormIdentityFields snapshot={snapshot} form="requestErasure" />
               <input type="hidden" name="membershipId" value={view.target.membershipId} />
               <fieldset className="auth-data-request-confirm">
                 <legend>{admin('data_requests.erasure.legend')}</legend>

@@ -64,9 +64,17 @@ public sealed class CustomFieldDefinitionIsolationTests(SchemaFixture schema)
 
     private async Task<NpgsqlConnection> OpenAsync()
     {
-        var app = new NpgsqlConnection(schema.Postgres.AppConnectionString);
-        await app.OpenAsync();
-        return app;
+        var app = (NpgsqlConnection)await PostgresFixture.OpenAsync(schema.Postgres.AppConnectionString);
+        try
+        {
+            await SchemaQueries.AssertApplicationRoleAsync(app);
+            return app;
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<Guid> InsertAsync(NpgsqlConnection app, NpgsqlTransaction transaction, Guid tenant, bool acquireFence = true)

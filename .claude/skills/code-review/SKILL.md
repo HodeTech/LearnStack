@@ -79,17 +79,17 @@ Walk every change against the project's
 | Concern | What to check |
 |---------|---------------|
 | **Tenant + organization isolation** | New tenant-owned entity has `[TenantOwned]` + EF filter + RLS policy + canonical `app.tenant_id` session var. `[OrganizationScoped]` covered the same way. Any `IgnoreQueryFilters` outside platform-admin paths is a zero-tolerance blocker per [17-code-review.md § Zero Tolerance](../../../docs/standards/17-code-review.md). |
-| **4-step auth order** | Every write use case checks in order: (1) Authn → (2) Tenant membership → (3) Role / permission → (4) Resource scope. Failure at each step returns the right Problem Details code (`unauthorized` / `tenant_mismatch` / `forbidden` / `resource_scope_violation`). Source: [11-security.md § Authorization](../../../docs/standards/11-security.md), [19-permissions.md § Enforcement Points](../../../docs/standards/19-permissions.md). |
-| **Authn / authz** | Every new endpoint has `[Authorize(Policy=…)]` or `[AllowAnonymous]` with a comment. Policy keys exist in the permission registry. Resource-scope handlers (`instructor` edits own course only) present where needed. |
+| **4-step auth order** | For operator, self-service and trusted-source acts verify their declared admission policies. Check protected tenant acts in order: (1) Authn → (2) Tenant membership → (3) Role / permission → (4) Resource scope. Match [Security 11](../../../docs/standards/11-security.md) on 401, 403 and masked 404 outcomes. |
+| **Authn / authz** | Verify endpoint classification, operation policy and separate scoped permission checks under [Standard 19](../../../docs/standards/19-permissions.md#enforcement-points). Exercise denial and resource ownership on the live path. |
 | **Tenant id from the resolved context only** | Resolved per [ADR-0036](../../../docs/decisions/0036-tenant-resolution-trusted-inputs.md): from the host lookup of the effective host, or on a platform host from validated claims confirmed by live membership; off HTTP, from the validated authoritative job row or the integration-event envelope. ADR-0078 adds only the separately credentialed native tuple with live API Membership/lifecycle and real-host checks; follow [Security 11](../../../docs/standards/11-security.md#native-scope-and-global-self-admission) and verify runtime qualification. Browser body/query/cookie fields never select it; `X-Tenant-Id` and `X-Organization-Id` remain refusal-only assertions on every hop. Check command and DTO surfaces. |
 | **SQL injection** | EF Core LINQ or `FromSqlInterpolated`; never raw string concatenation. Raw SQL has parameters. |
-| **XSS** | No `dangerouslySetInnerHTML` outside a sanitisation wrapper; CSP nonces in place; markdown via allowlist. Nothing sets a CSP today: the [standards index](../../../docs/standards/README.md#honest-status-today) row for Security Standards carves § HTTP Headers out to [Phase 11](../../../docs/roadmap/phase-11-production-hardening.md#security), so a missing nonce is not a Blocker until that phase sets one. Accepted P02d-6 G42 requires atomic four-color validation and a fixed style element, with whole-palette fallback; output must be safe without CSP. [The accepted package](../../../docs/roadmap/phase-02d-delivery-log.md#p02d-6-accepted-answers) owns its proof obligations; acceptance alone is not delivery. |
+| **XSS** | No `dangerouslySetInnerHTML` outside a sanitisation wrapper; markdown via allowlist. Preserve the native invitation, consent and data-request CSPs. Check [the header policy](../../../docs/standards/11-security.md#http-headers) on each surface. Accepted P02d-6 G42 requires atomic four-color validation and a fixed style element, with whole-palette fallback; output must be safe without CSP. [The accepted package](../../../docs/roadmap/phase-02d-delivery-log.md#p02d-6-accepted-answers) owns its proof obligations; acceptance alone is not delivery. |
 | **CSRF** | ADR-0070's closed BFF POSTs require the exact verified Origin and explicit CSRF proof; OIDC callbacks require their bound state/nonce/PKCE transaction. Server Actions remain unadmitted until their owning phase authorizes them. |
 | **Secrets** | No secret in source / appsettings / env-file-committed; reads through `ISecretProvider`. No log of token / password / national id. |
 | **PII redaction** | `[PiiSensitive]` fields carry `SensitiveTokenCatalog.RedactedValue` in audit snapshots — the property stays, so the diff still records *that* it changed; logs don't carry raw PII. |
 | **File upload** | MIME sniff + extension allowlist + size limit + EXIF strip + tenant-scoped key. |
 | **Webhook receivers** | HMAC verification + replay protection + tenant id from stored provider account, never from payload. |
-| **Hub HTTPS surface** | The 4-endpoint set unchanged unless a new ADR added a 5th. mTLS + JWT + HMAC verifications all run. |
+| **Hub HTTPS surface** | Apply [ADR-0034](../../../docs/decisions/0034-hub-contract-surface-invariant.md). The Hub stores no tenant content, each crossing uses a named adapter and every new endpoint has an ADR. Check mTLS, JWT and HMAC verification. |
 | **Two Keycloak realms** | `learnstack-hub` realm tokens rejected on tenant-facing endpoints; `learnstack` realm tokens rejected on `/api/internal/*`. |
 | **CORS** | Default deny; explicit allow-list per environment. |
 
@@ -157,7 +157,8 @@ This is the lens that generic reviewers miss. Walk:
 - Four sanctioned cross-module mechanisms only. No fifth.
 - Module registration updated consistently: the module's DI extension, its
   `IAuditCatalogSource` (every request type classified — an unregistered one is
-  rejected at runtime), and its permission registration when Phase 03 lands one.
+  rejected at runtime), and its `IOperationPolicySource` registrations. Verify
+  `OperationPolicyCatalog` resolves the policy and its required permissions.
   There is no `IModule` type in `backend/src`; a diff that names one is writing
   against a contract nobody has built.
 - `docs/modules/<m>/audit.md` / `permissions.md` updated.
@@ -172,7 +173,7 @@ This is the lens that generic reviewers miss. Walk:
   Check private carrier/secret exclusion and the real Client Component import control.
 - For customization changes: data-only, no domain term in core code.
 
-If the change is doc-only, the equivalent checks: no `docs/analysis/` refs,
+If the change is doc-only, the equivalent checks: no references to private research,
 correct cross-links, glossary present for new terms, ADR cited where rules
 change.
 
@@ -310,7 +311,7 @@ Author intent: <one-paragraph restatement>
   `IEntitlementProvider.RefreshAsync`.
 - **Two Keycloak realms** (`learnstack` for tenants, `learnstack-hub` for
   operators) — tokens must not cross.
-- **No `docs/analysis/` paths in committed files.**
+- **No private research paths in committed files.**
 
 ## Output format
 

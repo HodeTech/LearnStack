@@ -146,8 +146,8 @@ public sealed class OperationAuthorizationCoordinator(
         var invocation = ForInvocation(operation, policy, context, candidate, trusted, cancellationToken, entryKind);
         var previous = _current.Value;
         var frame = new Frame(invocation, previous);
-        _current.Value = frame;
         await using var evidenceScope = evidence.BeginExecution();
+        _current.Value = frame;
         try
         {
             if (sourceFailure is not null)

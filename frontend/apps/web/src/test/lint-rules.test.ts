@@ -58,7 +58,7 @@ describe('the lint rules the architecture-test catalogue names', () => {
     );
 
     expect(rules).toContain(RESTRICTED_SYNTAX);
-  });
+  }, 15_000); // The first real lint loads the complete preset and plugins from disk.
 
   it('refuses it in an object passed to createElement too', async () => {
     // The attribute is the common spelling; the property is the one a helper writes.

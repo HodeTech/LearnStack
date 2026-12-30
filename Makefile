@@ -1,8 +1,7 @@
 # LearnStack — repo-root orchestrator.
 #
-# Run `make help` for the target list. Every recipe runs from the repo root,
-# so `${VAR:-default}` interpolation in `infra/compose/dev.yml` reads the
-# repo-root `.env` (the developer's copy of `.env.example`).
+# Use `make help` for targets. The Compose launcher explicitly selects the
+# private environment file. First setup generates keys from the root template.
 
 # /bin/bash, not `/usr/bin/env bash`: GNU Make execs SHELL without splitting
 # it on whitespace, so the two-word form makes every recipe die with
@@ -61,7 +60,7 @@ public-env: .env ## Generate the private local renderer secret (no hosts/trust e
 	(cd frontend && pnpm --filter @learnstack/web build:ingress)
 	node scripts/public-local.mjs prepare
 
-public-api: ## Start the loopback API with the paired trusted-hop configuration.
+public-api: .env ## Start the loopback API with the paired trusted-hop configuration.
 	(cd frontend && pnpm --filter @learnstack/web build:ingress)
 	node scripts/public-local.mjs api
 
@@ -146,16 +145,16 @@ sdk: ## Regenerate @learnstack/sdk types from the committed v1 snapshot.
                 # prerequisites would start together, and the first thing to fail would be
                 # a restore racing the build that needs it.
 
-test: install test-backend test-frontend ## Run all test suites (backend + frontend).
-	@# `install` first, and it is not belt and braces: on a clean checkout
-	@# `test-frontend` runs vitest out of `frontend/apps/web/node_modules`, which does
-	@# not exist until `pnpm install` has run — the failure is a missing binary rather
-	@# than a red test, which reads as "the repository is broken". Both halves of
-	@# `install` are idempotent and fast once warm.
+# Restore first so a fresh checkout has the local Vitest binary.
+test: install test-backend test-frontend test-scripts ## Run backend, frontend and local tooling tests.
+
+.PHONY: test-scripts
+test-scripts: ## Check demo setup, connection-string handling and seed administration.
+	node --test scripts/demo-database.test.mjs scripts/demo-dotnet-owner.test.mjs scripts/seed-admin-origins.test.mjs scripts/local-tooling.test.mjs
 
 .PHONY: test-backend
-test-backend: ## `dotnet test` — every suite, INCLUDING the Docker-bound ones CI splits across two jobs.
-	(cd backend && dotnet test LearnStack.slnx --nologo)
+test-backend: ## Run all backend suites in Release, including Docker tests.
+	(cd backend && dotnet test LearnStack.slnx --configuration Release --nologo)
 
 .PHONY: test-integration
 test-integration: ## Just the LearnStack.Tests.Integration assembly (a subset of test-backend).
@@ -165,7 +164,7 @@ test-integration: ## Just the LearnStack.Tests.Integration assembly (a subset of
 	@# this target and `make test-backend` run both, because a developer's machine
 	@# has the daemon CI has to arrange for. Narrow with
 	@# `--filter "Requires!=Docker"` when Docker is down.
-	(cd backend && dotnet test tests/LearnStack.Tests.Integration/LearnStack.Tests.Integration.csproj --nologo)
+	(cd backend && dotnet test tests/LearnStack.Tests.Integration/LearnStack.Tests.Integration.csproj --configuration Release --nologo)
 
 .PHONY: test-frontend
 test-frontend: ## Guarded workspace Vitest run (nonempty, zero skips/todos).
@@ -188,6 +187,8 @@ lint-docs: ## Whole-tree Markdown fragment audit, roadmap structure and current 
 	python3 scripts/markdown-fragment-audit.py
 	python3 scripts/roadmap-structure.py
 	python3 scripts/delivery-log-index.py
+	python3 scripts/test-catalogue-references.py
+	python3 scripts/catalogue-references.py
 
 .PHONY: docs-index
 docs-index: ## Regenerate the index that opens each delivery log (ADR-0069).
@@ -218,21 +219,22 @@ wait-postgres: ## Wait for the selected stack's PostgreSQL before migrations.
 
 # ─── Seed ─────────────────────────────────────────────────────────────────
 .PHONY: seed seed-config seed-admin-origins
-seed-config: export LEARNSTACK_SEED_PREFLIGHT = 1
-seed-config: .env
+seed seed-admin-origins seed-config: export LEARNSTACK_SEED_PREFLIGHT = 1
+seed-config: .env ## Validate the selected seed configuration without starting services.
 	./scripts/seed.sh --validate-config
 
-seed: seed-config ## Start the selected stack, migrate, and converge application data and the development realm.
+seed: .env ## Start the selected stack, migrate, and converge application data and the development realm.
 	@# The Node owner runs dev/wait/migrate with a credential allowlist. Making
 	@# them prerequisites here would leak inherited Keycloak secrets into EF.
 	./scripts/seed.sh
 
-seed-admin-origins: seed-config ## Explicitly adopt the two fixed administration hosts after verified warm seed.
+seed-admin-origins: .env ## Explicitly adopt the two fixed administration hosts after verified warm seed.
 	./scripts/seed.sh --adopt-admin-origins
 
 # ─── Bootstrap ────────────────────────────────────────────────────────────
 .PHONY: install
-install: .env hooks ## Restore backend NuGet + frontend pnpm deps + activate git hooks.
+install: .env hooks ## Restore .NET tools, NuGet and frontend packages and activate git hooks.
+	(cd backend && dotnet tool restore)
 	(cd backend && dotnet restore LearnStack.slnx)
 	node frontend/scripts/install-frontend.mjs
 
@@ -243,10 +245,10 @@ hooks: ## Activate the repo's pre-commit hook (.githooks/pre-commit).
 
 # ─── Env scaffolding ──────────────────────────────────────────────────────
 # `.env` is gitignored. On first run the bootstrap creates it from the
-# template with an installation-specific account-removal credential.
-# `touch .env` afterward keeps the timestamp ahead of `.env.example` so the
-# rule does not re-fire on every invocation after a rebase shifts mtimes.
+# template with installation-specific client, audit and encryption keys.
+# Run even with a current timestamp so an interrupted link can be completed.
+.PHONY: .env
 .env: .env.example scripts/development-env.mjs
 	@node scripts/development-env.mjs
-	@touch .env
+	@test -s .env || { echo "Missing development environment. Check the pinned Node.js version." >&2; exit 1; }
 	@printf "$(CYAN).env ready.$(RESET)\n"

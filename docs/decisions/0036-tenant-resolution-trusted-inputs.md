@@ -1454,3 +1454,25 @@ sentinel and an unassigned tenant are refused before the admission is spent.
 The Decision, Status, Date and prior amendments of this record are unchanged, apart from
 the inline erratum beside Amendment 21. Acceptance of the linked records is not proof
 that anything they decide is implemented.
+
+### Amendment 23 — Separate the DNS name and authority length bounds (2026-12-30)
+
+**Decision.** This amends the input-length rule in Normalization and
+Amendment 1. Their 253-character limit applies to the DNS name. A single
+terminal dot and a port suffix can take the raw authority to 260 characters
+(253 + 1 + 6 for `.:65535`). Refuse longer raw input before parsing.
+After removing the port and the one optional terminal dot, refuse a name
+over 253 characters before IDNA conversion. Retain the normalized DNS
+and per-label bounds, including the post-conversion checks in Amendment 4.
+
+A 253-character name and its 254-character fully qualified spelling have
+the same lookup key. Adding `:65535` to the latter produces an accepted
+260-character authority. An extra character in that name fails both as a
+bare name and in the 261-character authority. The web ingress validates
+the port and keeps it for forwarding. The API strips a numeric port for
+lookup. The extra space confers no additional tenant authority.
+
+**Verification.** EffectiveHostTests and the web ingress tests exercise the
+same four boundaries. No lookup or storage migration is required. The Status,
+Date and earlier entries are unchanged. All other normalization decisions
+stand.

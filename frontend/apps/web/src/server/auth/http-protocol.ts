@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { isPlatformId } from '@learnstack/sdk/administration-server';
 import type { MembershipCustomFields } from '@learnstack/sdk/administration-server';
 
 import {
@@ -826,11 +827,7 @@ export function createBffHttpProtocol(store: BffSessionStore, preparation?: Nati
           } catch (error) {
             if (Object.hasOwn(CUSTOM_FIELD_FORMS, path) && error instanceof BffInputError) {
               const selected = fields.get('membershipId') ?? fields.get('definitionId');
-              const safeId =
-                selected !== null &&
-                /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-                  selected,
-                );
+              const safeId = isPlatformId(selected);
               const destination = path.startsWith('/api/account/')
                 ? '/portal/profile'
                 : path === '/api/studio/membership-custom-fields'
@@ -1120,6 +1117,9 @@ export function createBffHttpProtocol(store: BffSessionStore, preparation?: Nati
             status,
           );
         }
+        // No other registered POST may inherit sign-out semantics if a native handler is absent.
+        if (path !== '/api/auth/signout' && path !== '/api/auth/extend')
+          return result(request, { code: 'not_found' }, 404);
         const fields = await bffForm(request, ['csrfToken']);
         const session = current && store.peek(current);
         if (

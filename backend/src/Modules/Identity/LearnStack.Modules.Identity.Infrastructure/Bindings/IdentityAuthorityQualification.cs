@@ -25,7 +25,12 @@ public sealed class IdentityAuthorityQualification(
 
     public Task QualifyAsync(CancellationToken cancellationToken = default)
     {
-        lock (_gate) return _qualification ??= QualifyCoreAsync(cancellationToken);
+        lock (_gate)
+        {
+            // Concurrent callers share one attempt. Only a completed success is permanent.
+            if (_qualification is { IsFaulted: true } or { IsCanceled: true }) _qualification = null;
+            return _qualification ??= QualifyCoreAsync(cancellationToken);
+        }
     }
 
     private async Task QualifyCoreAsync(CancellationToken cancellationToken)

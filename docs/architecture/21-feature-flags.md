@@ -186,8 +186,8 @@ CREATE TABLE tenant_feature_flags (
 -- One row per tenant. Despite the name this is a DURABLE projection store, not a
 -- cache: it is the layer that makes the grace window real. Written only by
 -- `IEntitlementProvider.RefreshAsync`, from PUT /api/internal/tenants/{id}/entitlements
--- or from a signed licence key. The `learnstack.hub.entitlement` event is the eager
--- INVALIDATION signal for the L1/L2 caches in front of it, not the write path.
+-- or from a signed licence key. On its ADR-0035 trigger, Phase 11 adds
+-- learnstack.hub.entitlement for eager L1/L2 invalidation only.
 CREATE TABLE platform_entitlement_cache (
     tenant_id        uuid PRIMARY KEY,
     plan_code        varchar(100) NOT NULL, -- wire field `tier`
@@ -248,8 +248,8 @@ Rules:
 - The Hub is the **owner** of `platform_entitlement_cache`; the LearnStack core only
   reads + invalidates. Writes happen through `IEntitlementProvider.RefreshAsync`
   only, driven by the HTTP push (`PUT /api/internal/tenants/{id}/entitlements`) or by a
-  signed licence key. The inbound `learnstack.hub.entitlement` event invalidates the
-  L1 / L2 layers; it is not the write path
+  signed licence key. On its ADR-0035 trigger, Phase 11 adds
+  `learnstack.hub.entitlement` for [L1/L2 invalidation](24-learnstack-hub.md#cache-ttl)
   ([ADR-0034](../decisions/0034-hub-contract-surface-invariant.md)). See
   [ADR-0021](../decisions/0021-feature-based-entitlement.md) and
   [29-dapr-integration.md](29-dapr-integration.md).
@@ -352,8 +352,8 @@ The soft-limit reporting path remains
 `IUsageReporter` and `POST /api/v1/usage/report` exist for it. Each individual gate
 ships with the feature it gates, never speculatively.
 
-The frontend's `useLimit(key)` hook surfaces both `current` / `limit` and the
-enforcement mode so the UI can present the right message.
+The [Phase 06 UI design](14-frontend-architecture.md#entitlement-aware-ui)
+shows usage, allowance and enforcement mode.
 
 ## Killswitch Pattern
 
@@ -413,8 +413,8 @@ CREATE TABLE platform_killswitches (
   logs at `Error`. A cache outage must not disable every gated path platform-wide, and
   the default is per key even though the entry is one.
 - **The toggle is eventually consistent** across instances, bounded by the cache TTL and
-  the invalidation event. A flip is not instantaneous, which is worth knowing before the
-  incident the killswitch exists for.
+  the Phase 11 invalidation event on its replica trigger. Plan for the delay
+  during an incident.
 
 **Packet 9 shipped the table and the read path, and no writer**
 ([ADR-0045 Amendment 1 § 4](../decisions/0045-entitlement-and-feature-flag-socket.md)).
@@ -512,9 +512,9 @@ Both surfaces are MUST-audit security-events (see
   pairs with a flippable switch.
 - **Phase 02c** (parallel Hub Foundation) — `HubEntitlementProvider` and the HTTPS
   projection push (`PUT /api/internal/tenants/{id}/entitlements`) that drives
-  `RefreshAsync`. Limit **enforcement** lands here too — the `403` refusal and the
-  `usage.alert.soft_limit_reached` signal — alongside `IUsageReporter` and
-  `POST /api/v1/usage/report`. `IEntitlementAdminQuery` ships with the operator surface
+  `RefreshAsync`. [Soft-limit reporting](../roadmap/phase-02c-hub-foundation.md#limit-enforcement)
+  uses `IUsageReporter` and `POST /api/v1/usage/report`. Each feature owns
+  its hard gate and tests using the shared `403 limit_exceeded` mapping. `IEntitlementAdminQuery` ships with the operator surface
   that needs it. `SignedLicenseKeyEntitlementProvider` lands here as a skeleton; its
   operational hardening is [Phase 11](../roadmap/phase-11-production-hardening.md).
 - **Phase 06** — Admin Studio surface for editing per-tenant flag overrides and

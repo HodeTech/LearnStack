@@ -172,6 +172,7 @@ export async function startPublicRuntime(control) {
         PUBLIC_ENV_KEYS,
         PUBLIC_HTTPS_PORT,
         INGRESS_HEADER,
+        MAX_REQUEST_HEADERS,
         publicServerConfiguration,
         refuseIngress,
         verifyProvenance,
@@ -361,9 +362,19 @@ export async function startPublicRuntime(control) {
         cert: readFileSync(configuration.certificate),
         key: readFileSync(configuration.privateKey),
         minVersion: 'TLSv1.2',
+        handshakeTimeout: 10_000,
+        headersTimeout: 15_000,
+        requestTimeout: 30_000,
+        connectionsCheckingInterval: 1_000,
+        maxHeaderSize: 16 * 1024,
       },
       (request, response) => {
-        if (stopping || control.stopRequested()) return refuseIngress(response);
+        if (
+          stopping ||
+          control.stopRequested() ||
+          request.rawHeaders.length > MAX_REQUEST_HEADERS * 2
+        )
+          return refuseIngress(response);
         if (request.url?.split('?')[0] === BACKCHANNEL_PATH) {
           if (backchannel) return backchannel.handle(request, response);
           response.writeHead(404, { 'cache-control': 'no-store', 'content-length': '0' });
@@ -405,6 +416,9 @@ export async function startPublicRuntime(control) {
       },
     );
     assertStarting();
+    // Node truncates headers beyond maxHeadersCount. Retain one extra pair so
+    // both request and upgrade admission can refuse overflow before using headers.
+    server.maxHeadersCount = MAX_REQUEST_HEADERS + 1;
     server.on('upgrade', (request, socket, head) => {
       if (
         stopping ||

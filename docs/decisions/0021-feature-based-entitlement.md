@@ -548,3 +548,12 @@ speculatively. No key is invented, and a key the contract does not name is not a
 ### 2026-11-13 — SSO key names
 
 The SSO feature keys are `identity.sso.saml` and `identity.sso.oidc`. Both are plan-projected, default false and fail-closed in both repositories. The `sso.saml.enabled` and `sso.oidc.enabled` spellings in the sketch above were never the implemented names; the inline erratum records that. [ADR-0099](../decisions/0099-confined-tenant-federation.md) gates OIDC connections on `identity.sso.oidc`, and no Hub plan row carries that key yet.
+
+### Amendment 6 — Feature vocabulary in examples (2026-12-29)
+
+The registry sketch and plan payload predate the current vocabulary.
+Use the [registry](../../backend/src/LearnStack.SharedKernel/Entitlements/FeatureKeys.cs)
+when interpreting both, including `classroom.recording` and
+`identity.sso.saml`. Removing the historical `.enabled` suffix alone cannot
+recover all names. [ADR-0045](0045-entitlement-and-feature-flag-socket.md)
+records the wire alignment. The entitlement decision is unchanged.

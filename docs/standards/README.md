@@ -9,6 +9,21 @@ This directory contains the engineering rules that apply across the LearnStack c
 - **Newcomer-side:** read [00-principles.md](00-principles.md) first; the rest is reference material.
 - **Disagreement:** propose a change via PR against the standard itself. Standards are versioned documents, not folklore.
 
+## Reading a rule
+
+Imperatives, **must**, **must not**, **required** and **forbidden** are binding.
+**Should** or **recommended** calls for judgment and an explained deviation.
+**May** or **optional** permits a choice. In an audit matrix, MUST, SHOULD and
+MAY classify the operation under [Audit Coverage](18-audit-coverage.md#classification-matrix-template).
+The obligations for that class still apply.
+
+Use the applicable Accepted ADR and its amendments for a decision, including
+the scope of any replacement under [ADR-0112](../decisions/0112-decision-record-lifecycle.md).
+Use [Principles](00-principles.md) to resolve conflicts between a principle
+and a derived standard. Correct conflicting standards in the same PR. Changing
+an accepted decision requires a successor ADR. A proposed decision or an
+implementation gap grants no exception.
+
 ## Index
 
 | # | Document | Scope |
@@ -67,32 +82,10 @@ bookkeeping pass.
 
 ### Honest status today
 
-The table below records delivered enforcement and its owning evidence:
-[Phase 02a](../roadmap/phase-02a-kernel-tenancy.md) and P02d-1–6 are complete and
-merged. P02d-5's ingress, configured server caller, dynamic entry and frontend
-guards are delivered through PR #26; the
-[merge closeout](../roadmap/phase-02d-delivery-log.md#p02d-5-merge-and-closeout-2026-10-09)
-owns its final review and CI evidence.
-P6's [decision package](../roadmap/phase-02d-delivery-log.md#p02d-6-decision-package-2026-10-09)
-and [ADR-0027](../decisions/0027-frontend-i18n.md) are Accepted — 2026-10-09;
-P6 Step 1 implements the pinned i18n/document foundation, shared request-local
-loaders, chrome/states and atomic theme injection. Its
-[delivery record](../roadmap/phase-02d-delivery-log.md#p02d-6-step-1-localization-and-document-foundation)
-owns foundation validation and review evidence. Steps 2–3 implement actual
-catalog/course/lesson views, pagination/metadata and blocking JSX accessibility
-controls. Step 4 implements automated product HTML/Flight proofs and completes
-manual accessibility, including maintainer-reported VoiceOver. P7 delivers
-demo/browser/Lighthouse. ADR-0055 remediation delivers single-bootstrap admission
-and passing production replacement proofs. All three steps completed both
-independent review rounds. The
-[Step 3 record](../roadmap/phase-02d-delivery-log.md#adr-0055-step-3--production-admission-proof-and-closeout)
-owns completed Step 3 reviews, verified fixes and delivery evidence; its five rules
-are Implemented. P6's
-[merge closeout](../roadmap/phase-02d-delivery-log.md#p02d-6-merge-and-closeout-2026-10-10)
-records PR #27's merge and final verification. P7 delivers the shared demo,
-G20 fences and seeded browser/Lighthouse enforcement. Its
-[Step 4 record](../roadmap/phase-02d-delivery-log.md#p02d-7-step-4--ci-enforcement-and-phase-exit-2026-10-11)
-owns review, real CI and protection receipts. Acceptance alone promotes no status.
+The table identifies the checks that enforce each standard. The
+[Phase 02d delivery log](../roadmap/phase-02d-delivery-log.md) records the
+public-page, accessibility and CI evidence for the walking skeleton. An
+accepted decision alone never promotes a standard to Active.
 
 **The documents and this table say the same thing, and a test holds them to it.**
 [Phase 02a Packet 10](../roadmap/phase-02a-kernel-tenancy.md) reconciled the twenty-two
@@ -114,7 +107,7 @@ included.
 | 08 | [Localization](08-localization.md) | **Active** | Packet 6 shipped `tenant_locales` and the slug schema. The partial unique default index enforces at most one default, not existence of a default for every enabled set; P02d-2 ships supported-write validation and the default-enabled CHECK constraint; raw deletes can still leave an enabled locale set without a default. `LocalizedText` and `LocalizedMessage` ship with their own cases, and API errors are keyed. P02d-1 shipped Education Pattern A satellites, canonical locales and flat localized-slug uniqueness; P02d-4 Step 3 delivers exact enabled public locale admission and response labels. P02d-5 Step 3 delivers membership-first redirect G36. P02d-6 Step 1 implements Accepted ADR-0027/G39's next-intl 4.14.9 plugin/request runtime, app-local `src/i18n/messages/{en,tr}/public.json` and catalogue controls. Phase 04 inherits the foundation for CMS/Studio. |
 | 09 | [Error Handling](09-error-handling.md) | **Active** | L1 `IExceptionHandler`, the exception hierarchy, `ProblemDetailsFactory` and `HttpStatusMap` shipped in Packet 3. |
 | 10 | [Observability](10-observability.md) | **Active** | Serilog → OTLP, OpenTelemetry SDK, `TenantContextSpanProcessor` and the redaction enrichers shipped in Packet 3. |
-| 11 | [Security](11-security.md) | **Active** | P02b-5 delivers tenant bearer authentication and the closed AccountSite boundary; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-5-merge-and-closeout-2026-10-20) owns final verification. The isolation half is live and mechanical: Row Level Security with the four roles and the isolation suite that runs as `learnstack_app`; the tenancy edge, the trusted-hop predicate and the anonymous rate limiter from Packet 4; and, since Packet 10, § The out-of-band setters — every announcer of a session variable is one the table names and each reader opens its transaction read-only, with `App_Role_Cannot_Enumerate_Tenants`, `App_Role_Cannot_Enumerate_Host_Map` and `Tenant_A_Cannot_Repoint_Tenant_B_Host` proving the role cannot read or repoint what the policies bar. [Tenant BFF sessions](11-security.md#tenant-bff-sessions) have their own custody and admission boundary; application membership and permission enforcement belong to [Phase 03](../roadmap/phase-03-identity-admin.md). Three sections retain the document's enforcement carve-out: § Transport, § HTTP Headers and § CORS — HSTS, `nosniff`, CSP and the production origin policy remain [Phase 11 § Secure headers](../roadmap/phase-11-production-hardening.md) work, at APISIX and in the ASP.NET layer beside it. |
+| 11 | [Security](11-security.md) | **Active** | P02b-5 delivers tenant bearer authentication and the closed AccountSite boundary; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-5-merge-and-closeout-2026-10-20) owns final verification. The isolation half is live and mechanical: Row Level Security with the four roles and the isolation suite that runs as `learnstack_app`; the tenancy edge, the trusted-hop predicate and the anonymous rate limiter from Packet 4; and, since Packet 10, § The out-of-band setters — every announcer of a session variable is one the table names and each reader opens its transaction read-only, with `App_Role_Cannot_Enumerate_Tenants`, `App_Role_Cannot_Enumerate_Host_Map` and `Tenant_A_Cannot_Repoint_Tenant_B_Host` proving the role cannot read or repoint what the policies bar. [Tenant BFF sessions](11-security.md#tenant-bff-sessions) have their own custody and admission boundary; application membership and permission enforcement belong to [Phase 03](../roadmap/phase-03-identity-admin.md). ASP.NET applies the [browser response headers](11-security.md#http-headers), including HSTS on production HTTPS. Production edge transport, header coordination and CORS remain [Phase 11 work](../roadmap/phase-11-production-hardening.md). |
 | 12 | [Infrastructure](12-infrastructure.md) | **Active** | Compose stack, `Makefile`, CI workflow, pre-commit hooks and secret scanning all live since Phase 01. |
 | 13 | [Documentation](13-documentation.md) | **Active** | Governs this corpus; the CI link audit walks changed Markdown. |
 | 14 | [Git Workflow](14-git-workflow.md) | **Active** | Conventional Commits, hooks and required checks are live. Two branch-protection settings — `Require approvals` and `Do not allow bypassing` — are **deferred by maintainer decision (2026-08-10)** while the repository has one active contributor; the trigger and what activating them involves are recorded in [CONTRIBUTING § Branch protection](../../.github/CONTRIBUTING.md). P02d-1 repaired and re-read the live required-check list on 2026-09-14: all five active jobs, including the current meta name and Docker integration, are required with GitHub Actions attribution and strict up-to-date checking. P02d-4 activates the sixth `openapi diff` context after a successful real job and verifies every other setting unchanged. P02d-7 activates the seventh `public demo + lighthouse` context after complete real PR success and verifies all six prior contexts, strict mode and every unrelated setting preserved; its [CI and exit closeout](../roadmap/phase-02d-delivery-log.md#p02d-7-ci-and-phase-exit-closeout-2026-10-11) records the receipts. [CONTRIBUTING § Branch protection](../../.github/CONTRIBUTING.md#branch-protection-settings-on-main) owns the current list; the [P02d-4 delivery record](../roadmap/phase-02d-delivery-log.md#p02d-4-step-4-contract-sdk-and-ci) records activation verification. |
@@ -124,36 +117,21 @@ included.
 | 18 | [Audit Coverage](18-audit-coverage.md) | **Active** | Packet 9 lit the write path under [ADR-0033](../decisions/0033-audit-durability-model.md) and [ADR-0044](../decisions/0044-audit-write-path.md): classification at step 3, MUST rows on the business transaction before `COMMIT`, `audit_log` / `audit_config` with their append-only layers, and the catalogue ↔ matrix join enforced in both directions and per request/concrete integration-handler identity by `AuditCoverageTests`; actual API/Seeder catalogue parity includes Off coordinators. Retention and partitioning are [Phase 11](../roadmap/phase-11-production-hardening.md)'s. |
 | 19 | [Permissions](19-permissions.md) | **Active** | The finite scoped registry, Role templates and seed command declarations implement the [Identity foundation contract](19-permissions.md#identity-foundation-contract). HTTP and application dispatch enforce live Membership, scoped permissions and finite trusted-source admission under the [live contract](19-permissions.md#live-permission-enforcement-contract). API composition denies seed authority; [Phase 03](../roadmap/phase-03-identity-admin.md) owns source-bound qualification. |
 | 20 | [Infrastructure Stack](20-infrastructure-stack.md) | **Active** | `ISecretProvider` shipped in Packet 3, the foundation ports and their defaults in Packet 5, and the entitlement socket in Packet 9; `DeploymentMode` branching happens once, at the composition root. P02b-2 delivers producer dispatch; P02b-3 Steps 1–5 add durable acceptance, shared inbox and independently scheduled default consumers. P02b-3 is complete and merged through PR #31; its [merge closeout](../roadmap/phase-02b-delivery-log.md#p02b-3-merge-and-closeout-2026-10-15) owns final verification. Packet 10 made the bans this document states mechanical: no module reaches a cache client, a Hub namespace, `audit_log` or `platform_entitlement_cache`, and every entitlement key a call site names is a registry member. The adapters themselves — Dapr, Kafka, Valkey, Vault, APISIX — arrive on [ADR-0035](../decisions/0035-demand-gated-infrastructure.md)'s triggers, which is the model rather than a gap in it. |
-| 21 | [Architecture Tests Catalogue](21-architecture-tests-catalogue.md) | **Active** | The catalogue's own § Implemented today carries the counts, and `The_Catalogue_Counts_Its_Own_Rules` recomputes them, so this row does not keep a third copy. Rules run in the architecture assembly and beside it in the unit, integration and frontend suites — each where it can actually fail, against an applied schema, a real host or a real ESLint configuration. `Every_Implemented_Rule_Names_A_Test_That_Exists` holds each Implemented entry to a method of that name. `No_Architecture_Test_Is_Skippable` governs backend suites; P02d-5 delivers G38(d)'s guarded frontend runner and planted skip/todo, empty-report and omitted-workspace controls. |
+| 21 | [Architecture Tests Catalogue](21-architecture-tests-catalogue.md) | **Active** | The catalogue's own § Implemented today carries the counts, and `The_Catalogue_Counts_Its_Own_Rules` recomputes them, so this row does not keep a third copy. Rules run in the architecture assembly and beside it in the unit, integration and frontend suites — each where it can actually fail, against an applied schema, a real host or a real ESLint configuration. `Every_Implemented_Rule_Names_A_Test_That_Exists` checks exact method names in the compiled architecture assembly. [The source check](../../scripts/catalogue-references.py) also verifies named backend test methods, composite witnesses and cited frontend or script test paths for Implemented and Partial rules. `No_Architecture_Test_Is_Skippable` governs backend suites; P02d-5 delivers G38(d)'s guarded frontend runner and planted skip/todo, empty-report and omitted-workspace controls. |
 
-P02d-4's [accepted decision package](../roadmap/phase-02d-delivery-log.md#p02d-4-accepted-answers)
-adds bootstrap, exact locale/public response, read-only mode, SDK and OpenAPI proof
-obligations to the relevant Active standards.
-[Step 1](../roadmap/phase-02d-delivery-log.md#p02d-4-step-1-authority-and-read-only-foundation)
-delivers host provenance/admission and read-only transaction proofs. Step 2 adds
-site bootstrap, all-status no-store/HEAD behavior and Off/dispatch/controller guards.
-Step 3 adds Education eligibility, scoped seek pages and bounded content/label
-projections with HTTP/database proof. Step 4 adds served/snapshot equality,
-recursive DTO guards, generated SDK/drift and breaking-policy CI controls.
-
-Twenty-two `Active`, zero `Adopted`. Packet 10 moved five: the frontend rules, the one-
-app rule, the locale invariants, the out-of-band setters and the port bans are all
-mechanical now, and a standard whose rules a test enforces is `Active` by this
-document's own definition. P02d-6 promotes Accessibility with blocking lint/semantic
-controls and recorded manual evidence. P02d-7 promotes Performance with the hard checks
-above; this does not make advisory or future production measurements enforced.
-P03-2 implements the finite permission registry and live enforcement under the
-[accepted contract](19-permissions.md#live-permission-enforcement-contract);
-[Phase 03](../roadmap/phase-03-identity-admin.md) owns source-bound qualification.
+Twenty-two `Active`, zero `Adopted`. An active standard can include
+advisory budgets and production requirements that apply on a named
+trigger. For implementation evidence, follow the [phase index](../roadmap/README.md)
+to the relevant Status block and decision register.
 
 ## Relationship to ADRs
 
 | Document type | Purpose |
 |---------------|---------|
-| ADR (`docs/decisions/`) | A one-time decision with status, context, decision, consequences. Immutable history, corrected only by the two bounded mechanisms in [13-documentation.md § Correcting and Amending ADRs](13-documentation.md). |
+| ADR (`docs/decisions/`) | A one-time decision with status, context, decision, consequences. [Documentation Standards](13-documentation.md#correcting-and-amending-adrs) govern lifecycle transitions, amendments and corrections. |
 | Standard (`docs/standards/`) | An ongoing rule that the team applies day to day. Editable as the team learns. |
 
-When a standard is established, an ADR records the moment of adoption. The ADR then points at the standard for the living detail.
+[Anchored Standards](13-documentation.md#anchored-standards) identifies the source of each rule. Cite the governing ADR when changing a standard and record new decisions before applying them.
 
 ## Tooling
 
@@ -161,8 +139,10 @@ Where a standard can be enforced by automation, it must be:
 
 - Roslyn analyzers / `.editorconfig` for backend.
 - ESLint / TypeScript strict mode for frontend.
-- Custom architecture tests (NetArchTest / ArchUnitNET) for module-boundary rules.
+- Custom architecture tests (NetArchTest, reflection and source checks) for module-boundary rules.
 - Test conventions enforced by CI.
-- Commit / PR rules enforced by GitHub Actions and CODEOWNERS.
+- [Git hooks and CI](14-git-workflow.md#checks) for commit and PR rules.
+  [Branch protection](../../.github/CONTRIBUTING.md#branch-protection-settings-on-main)
+  records which checks and approvals are active.
 
-Manual-only rules are flagged in each document.
+Reviewers enforce rules without a mechanical check. Mark planned enforcement with its owning phase.

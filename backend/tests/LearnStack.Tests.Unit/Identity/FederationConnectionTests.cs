@@ -46,6 +46,8 @@ public sealed class FederationConnectionTests
         Assert.True(first.BeginRename("Renamed", Digest('c'), Operation(), At.AddMinutes(1), Actor).IsSuccess);
         Assert.True(first.BeginConfigure(FederationOperationKind.Configure, Config(digest: 'd'), Operation(), At.AddMinutes(2), Actor).IsFailure,
             "a pending rename blocks another Begin");
+        Assert.True(first.RecordDrift(Digest('e'), At.AddMinutes(2), Actor).IsFailure);
+        Assert.True(first.HasPendingOperation);
         Assert.Equal(alias, first.Alias);
     }
 

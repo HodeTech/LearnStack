@@ -48,6 +48,10 @@ public sealed class LocalizedMessageTests
     }
 
     [Theory]
+    [InlineData("lockey_")]
+    [InlineData("lockey_two words")]
+    [InlineData("lockey_error\n")]
+    [InlineData("lockey_Ü")]
     [InlineData("validation_failed")]
     [InlineData("lockEY_wrong_case")]
     [InlineData("LOCKEY_uppercase")]

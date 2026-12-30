@@ -4,6 +4,8 @@
     <RootNamespace>LearnStack.Tools.IdentityAuthorityInstaller</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../LearnStack.Infrastructure/LearnStack.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Identity/LearnStack.Modules.Identity.Infrastructure/LearnStack.Modules.Identity.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

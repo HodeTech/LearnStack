@@ -413,12 +413,12 @@ public sealed class DataRequestServiceTests
         var request = harness.Completed();
         var subject = harness.Caller(Subject, DataRequestRole.Subject);
         var ticket = (await harness.Download.MintTicketAsync(subject, request.Id.Value, CancellationToken.None)).Value!.Ticket;
-        harness.Clock.Now = At + DataRequestLimits.TicketLifetime;
+        harness.Clock.SetUtcNow(At + DataRequestLimits.TicketLifetime);
 
         Code(await harness.Download.ReadChunkAsync(subject, request.Id.Value, ticket, 1, CancellationToken.None)).Should().Be("not_found");
         harness.Artifacts.Served.Should().BeEmpty("an expired ticket never reaches the plaintext");
 
-        harness.Clock.Now = At;
+        harness.Clock.SetUtcNow(At);
         harness.Store.FailConsumption = true;
         await FluentActions.Awaiting(() => harness.Download.ReadChunkAsync(subject, request.Id.Value, ticket, 1, CancellationToken.None))
             .Should().ThrowAsync<InvalidOperationException>();
@@ -512,7 +512,7 @@ public sealed class DataRequestServiceTests
         var dead = harness.Store.Requests.Single();
         harness.Phases.Phase[dead.Id] = DataRequestJobPhase.Dead;
         var lagging = new Harness(harness.Store, harness.Phases);
-        lagging.Clock.Now = At - TimeSpan.FromMinutes(3);
+        lagging.Clock.SetUtcNow(At - TimeSpan.FromMinutes(3));
 
         (await lagging.Service.CreateExportAsync(lagging.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None))
             .IsSuccess.Should().BeTrue();
@@ -573,6 +573,54 @@ public sealed class DataRequestServiceTests
             "1:operation=mint,outcome=limit", "1:operation=mint,outcome=refused",
             "1:operation=chunk,outcome=served", "1:operation=chunk,outcome=refused", "1:operation=chunk,outcome=custody_failed",
             "1:operation=mint,outcome=custody_failed");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task A_nonpositive_page_limit_is_refused_before_reading(int limit)
+    {
+        var harness = new Harness();
+        var caller = harness.Caller(Subject, DataRequestRole.Subject);
+        var result = await harness.Service.ListAsync(caller, "identity.data_request.list_own", null, limit, CancellationToken.None);
+        Code(result).Should().Be("validation_failed");
+        harness.Store.LastTake.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(101)]
+    [InlineData(int.MaxValue)]
+    public async Task An_oversized_page_clamps_before_the_extra_row_and_continues_after_the_last_visible_request(int limit)
+    {
+        var harness = new Harness();
+        for (var index = 0; index < 101; index++) harness.Completed();
+        var caller = harness.Caller(Subject, DataRequestRole.Subject);
+        var page = (await harness.Service.ListAsync(caller, "identity.data_request.list_own", null, limit, CancellationToken.None)).Value!;
+        harness.Store.LastTake.Should().Be(101);
+        page.Items.Should().HaveCount(100);
+        page.PageInfo.HasNext.Should().BeTrue();
+        page.PageInfo.NextCursor.Should().NotBeNullOrEmpty();
+        var tail = (await harness.Service.ListAsync(caller, "identity.data_request.list_own", page.PageInfo.NextCursor, limit, CancellationToken.None)).Value!;
+        tail.Items.Should().ContainSingle();
+        tail.PageInfo.HasNext.Should().BeFalse();
+        tail.PageInfo.NextCursor.Should().BeNull();
+        page.Items.Concat(tail.Items).Select(item => item.RequestId).Should().OnlyHaveUniqueItems().And.BeInDescendingOrder();
+    }
+
+    [Fact]
+    public async Task A_missing_membership_snapshot_refuses_the_administrator_but_is_expected_for_the_subject()
+    {
+        var harness = new Harness();
+        harness.Completed();
+        harness.Store.OmitSnapshot = true;
+        var admin = harness.Caller(Administrator, DataRequestRole.Administrator);
+        var refused = await harness.Service.ListAsync(admin, "identity.data_request.list", null, 1, CancellationToken.None);
+        Code(refused).Should().Be("dependency_unavailable");
+
+        var subject = harness.Caller(Subject, DataRequestRole.Subject);
+        var personal = await harness.Service.ListAsync(subject, "identity.data_request.list_own", null, 1, CancellationToken.None);
+        personal.IsSuccess.Should().BeTrue();
+        personal.Value!.Items.Should().ContainSingle().Which.MembershipIds.Should().BeNull();
     }
 
     [Fact]
@@ -731,13 +779,13 @@ public sealed class DataRequestServiceTests
         view.ExecuteAt.Should().Be(At + DataRequestLimits.CancellationWindow);
 
         var early = new Harness(harness.Store, harness.Phases);
-        early.Clock.Now = At.AddHours(1);
+        early.Clock.SetUtcNow(At.AddHours(1));
         var refused = await early.Service.CreateErasureAsync(early.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None);
         refused.Error!.Details!["$"].Single().Key.Should().Be("lockey_request_already_active");
         dead.Status.Should().Be(DataRequestStatus.Scheduled, "a scheduled erasure cannot start, so cannot fail, before its window ends");
 
         var due = new Harness(harness.Store, harness.Phases);
-        due.Clock.Now = At + DataRequestLimits.CancellationWindow + TimeSpan.FromMinutes(1);
+        due.Clock.SetUtcNow(At + DataRequestLimits.CancellationWindow + TimeSpan.FromMinutes(1));
         (await due.Service.CreateErasureAsync(due.Caller(Subject, DataRequestRole.Subject), Subject, CancellationToken.None))
             .IsSuccess.Should().BeTrue();
         dead.Status.Should().Be(DataRequestStatus.Failed);
@@ -899,7 +947,7 @@ public sealed class DataRequestServiceTests
         view.ExecuteAt.Should().Be(At + DataRequestLimits.CancellationWindow);
         harness.Phases.Read.Should().NotContain(request.Id);
 
-        harness.Clock.Now = At + DataRequestLimits.CancellationWindow + TimeSpan.FromHours(1);
+        harness.Clock.SetUtcNow(At + DataRequestLimits.CancellationWindow + TimeSpan.FromHours(1));
         var cancelled = await harness.Service.CancelAsync(harness.Caller(Subject, DataRequestRole.Subject), request.Id.Value, 0, CancellationToken.None);
         cancelled.IsSuccess.Should().BeTrue("a closure stays cancellable after its execution time until its Begin commits");
         request.Status.Should().Be(DataRequestStatus.Cancelled);
@@ -990,7 +1038,7 @@ public sealed class DataRequestServiceTests
         public ArtifactCustody Artifacts { get; } = new();
         public SessionBinding Sessions { get; } = new() { Binding = Binding('a') };
         public RecordingAudit Audit { get; } = new();
-        public FixedClock Clock { get; } = new();
+        public FixedClock Clock { get; } = new(At);
         public DataRequestService Service { get; }
         public DataExportDownloadService Download { get; }
         public int Rechecks { get; private set; }
@@ -1109,13 +1157,20 @@ public sealed class DataRequestServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<DataRequestReceiptRow>> ListAsync(UserId? subject, Guid? before, int take, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<DataRequestReceiptRow>>(Requests
+        public int? LastTake { get; private set; }
+        public bool OmitSnapshot { get; set; }
+
+        public Task<IReadOnlyList<DataRequestReceiptRow>> ListAsync(UserId? subject, Guid? before, int take, CancellationToken cancellationToken)
+        {
+            LastTake = take;
+            return Task.FromResult<IReadOnlyList<DataRequestReceiptRow>>(Requests
                 .Where(request => (subject is null ? request.Kind != DataRequestKind.Closure : request.SubjectUserId == subject)
                     && (before is null || request.Id.Value.CompareTo(before.Value) < 0))
                 .OrderByDescending(request => request.Id.Value).Take(take)
-                .Select(request => DataRequestReceiptRow.From(request) is var row && subject is null ? row : row with { MembershipSnapshotJson = null })
+                .Select(DataRequestReceiptRow.From)
+                .Select(row => subject is null && !OmitSnapshot ? row : row with { MembershipSnapshotJson = null })
                 .ToList());
+        }
 
         public Task<DataExportTicketCounts> CountAsync(DataExportArtifactId artifactId, string sessionBindingDigest,
             CancellationToken cancellationToken) =>
@@ -1269,12 +1324,6 @@ public sealed class DataRequestServiceTests
         public List<object> Designated { get; } = [];
 
         public void Designate<TId>(IAggregateRoot<TId> aggregate) where TId : struct, IStronglyTypedId<Guid> => Designated.Add(aggregate);
-    }
-
-    private sealed class FixedClock : IClock
-    {
-        public DateTimeOffset Now { get; set; } = At;
-        public DateTimeOffset UtcNow => Now;
     }
 
     private sealed class Ids : IGuidFactory

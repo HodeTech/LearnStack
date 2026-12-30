@@ -11,7 +11,9 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publicApiEnvironment } from './public-runtime.mjs';
+import { localTool } from './local-tool.mjs';
+import { requireApiCustody } from './demo-database.mjs';
+import { publicApiEnvironment, validAccountRemovalSecret } from './public-runtime.mjs';
 
 import {
   loadLocalEnvironment,
@@ -39,7 +41,7 @@ try {
         (state.mode & 0o077) !== 0 ||
         state.size > maximumBytes
       )
-        throw new Error();
+        throw new Error('Invalid private file');
       // Qualify the held file before its first read; growth cannot bypass the cap.
       const bytes = Buffer.alloc(maximumBytes + 1);
       let size = 0;
@@ -48,10 +50,16 @@ try {
         if (count === 0) break;
         size += count;
       }
-      if (size > maximumBytes) throw new Error();
-      let source = bytes.subarray(0, size).toString('utf8');
-      if (Buffer.byteLength(source) > maximumBytes) throw new Error();
+      if (size > maximumBytes) throw new Error('Configuration too large');
+      let source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size));
+      if (Buffer.byteLength(source) > maximumBytes) throw new Error('Configuration too large');
       const values = parseLocalEnvironment(source);
+      const accountRemoval = values.AccountRemoval__ClientSecret;
+      if (accountRemoval !== undefined && accountRemoval !== '' &&
+          (!validAccountRemovalSecret(accountRemoval) ||
+            (values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET !== undefined &&
+              accountRemoval !== values.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)))
+        throw new Error('Invalid account removal settings');
       const defaults = {
         LEARNSTACK_PUBLIC_API_ORIGIN: 'http://127.0.0.1:5080',
         LEARNSTACK_PUBLIC_TLS_CERT: '.data/tls/public.pem',
@@ -69,15 +77,17 @@ try {
             /^LEARNSTACK_PUBLIC_HOP_SECRET=.*$/m,
             'LEARNSTACK_PUBLIC_HOP_SECRET=' + generated,
           );
-      } else if (!validSecret(secret)) throw new Error();
+      } else if (!validSecret(secret)) throw new Error('Invalid hop secret');
       publicServerConfiguration(parseLocalEnvironment(source), root);
-      const prepared = Buffer.from(source.replace(/\n*$/, '\n'));
-      if (prepared.length > maximumBytes) throw new Error();
+      let end = source.length;
+      while (end > 0 && source[end - 1] === '\n') end--;
+      const prepared = Buffer.from(source.slice(0, end) + '\n');
+      if (prepared.length > maximumBytes) throw new Error('Configuration too large');
       // Reads advance the descriptor; explicit write positions replace from byte zero.
       let written = 0;
       while (written < prepared.length) {
         const count = writeSync(descriptor, prepared, written, prepared.length - written, written);
-        if (count === 0) throw new Error();
+        if (count === 0) throw new Error('Private write stalled');
         written += count;
       }
       ftruncateSync(descriptor, prepared.length);
@@ -87,11 +97,12 @@ try {
     console.warn('Private renderer configuration prepared; TLS and hosts remain manual.');
   } else if (operation === 'api') {
     const values = loadLocalEnvironment(root, process.env, { apiAuthentication: true });
+    requireApiCustody(values);
     const configuration = publicServerConfiguration(values, root);
-    if (!values.ConnectionStrings__Default) throw new Error();
+    if (!values.ConnectionStrings__Default) throw new Error('Missing application connection');
     const environment = publicApiEnvironment(values, configuration);
     const child = spawn(
-      'dotnet',
+      localTool('dotnet', environment),
       ['run', '--no-launch-profile', '--project', 'src/LearnStack.Api'],
       { cwd: resolve(root, 'backend'), env: environment, stdio: 'inherit' },
     );
@@ -101,7 +112,7 @@ try {
     });
     child.on('exit', (code) => process.exit(code ?? 1));
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
-  } else throw new Error();
+  } else throw new Error('Unknown operation');
 } catch {
   console.error('Local public configuration or launch failed');
   process.exit(1);

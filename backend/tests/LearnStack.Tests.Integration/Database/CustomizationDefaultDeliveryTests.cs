@@ -364,7 +364,11 @@ public sealed class CustomizationDefaultDeliveryTests(SchemaFixture schema)
             var conceptKey = taxonomy ? "plain" : "card";
             _gateOwner = (NpgsqlConnection)await PostgresFixture.OpenAsync(_database.MigrationConnectionString);
             await using (var setup = new NpgsqlCommand($"""
-                CREATE FUNCTION default_definition_insert_gate() RETURNS trigger LANGUAGE plpgsql AS $$
+                -- The real tenant lock is already held. A cold subscriber may take longer
+                -- to start than the transaction's two-second lock timeout. Bound only this
+                -- artificial wait and restore the production setting on function return.
+                CREATE FUNCTION default_definition_insert_gate() RETURNS trigger LANGUAGE plpgsql
+                SET lock_timeout = '15s' AS $$
                 BEGIN
                     IF NEW.tenant_id = '{_tenant.TenantId.Value:D}'::uuid AND NEW.key = '{conceptKey}' THEN
                         PERFORM pg_advisory_xact_lock({_gateKey});

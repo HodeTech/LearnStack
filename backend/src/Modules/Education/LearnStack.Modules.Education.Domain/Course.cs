@@ -27,7 +27,8 @@ public sealed class Course : AuditableEntity<CourseId>, IAggregateRoot<CourseId>
     public string? LevelBandKey { get; private set; }
     public PublicationStatus Status { get; private set; }
     public CourseContentAccess ContentAccess { get; private set; }
-    public IReadOnlyCollection<CourseTranslation> Translations => _translations.AsReadOnly();
+    private System.Collections.ObjectModel.ReadOnlyCollection<CourseTranslation>? _translationView;
+    public IReadOnlyCollection<CourseTranslation> Translations => _translationView ??= _translations.AsReadOnly();
 
     /// <summary>Builds a draft from validated application input, with no definition lookup.</summary>
     public static Course Create(

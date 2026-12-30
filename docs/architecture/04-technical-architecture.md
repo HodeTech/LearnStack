@@ -102,7 +102,7 @@ flowchart LR
   egress --> seaweedfs
   lk --> egress
 
-  hubapi -- "mTLS + signed JWT + HMAC<br/>POST /api/internal/*" --> api
+  hubapi -- "mTLS + signed JWT + HMAC<br/>/api/internal/*" --> api
   api -- "mTLS + JWT + HMAC<br/>POST /api/v1/internal/license/verify" --> hubapi
   hubapi --> kc_hub
   hubapi --> pg

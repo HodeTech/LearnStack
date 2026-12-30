@@ -38,7 +38,12 @@ function fixture() {
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'frontend/apps/web/.server'), { recursive: true });
   writeFileSync(join(root, 'package.json'), '{"type":"module"}\n');
-  for (const name of ['public-local.mjs', 'public-runtime.mjs', 'demo-database.mjs'])
+  for (const name of [
+    'public-local.mjs',
+    'public-runtime.mjs',
+    'demo-database.mjs',
+    'local-tool.mjs',
+  ])
     writeFileSync(
       join(root, 'scripts', name),
       readFileSync(new URL(`../../../../../scripts/${name}`, import.meta.url)),
@@ -78,7 +83,7 @@ function prepare(root: string) {
 function refused(f: ReturnType<typeof fixture>) {
   const result = prepare(f.root);
   expect(result.error).toBeUndefined();
-  expect(result.signal).toBe(null);
+  expect(result.signal).toBeNull();
   expect(result.status).toBe(1);
   expect(result.stdout).toBe('');
   expect(result.stderr).toBe('Local public configuration or launch failed\n');
@@ -87,6 +92,62 @@ function refused(f: ReturnType<typeof fixture>) {
 }
 
 describe('public-local prepare private file ownership', () => {
+  it('never replaces malformed bytes while preparing the held file', () => {
+    const f = fixture();
+    const original = Buffer.concat([
+      Buffer.from('AccountRemoval__ClientSecret=' + canary),
+      Buffer.from([0xff, 10]),
+    ]);
+    writeFileSync(f.path, original, { mode: 0o600 });
+    refused(f);
+    expect(readFileSync(f.path).equals(original)).toBe(true);
+  });
+
+  it('refuses mismatched account removal settings before modifying the held file', () => {
+    const f = fixture();
+    const original =
+      'KEYCLOAK_ACCOUNT_REMOVAL_SECRET=' +
+      canary +
+      '\nAccountRemoval__ClientSecret=' +
+      secret +
+      '\n';
+    writeFileSync(f.path, original, { mode: 0o600 });
+    const result = prepare(f.root);
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).not.toContain(canary);
+    expect(readFileSync(f.path, 'utf8')).toBe(original);
+  });
+
+  it.each(['short', '**********', '${vault.account-removal}'])(
+    'rejects invalid provider input before modifying the private source (%#)',
+    (value) => {
+      const f = fixture();
+      const original = 'AccountRemoval__ClientSecret=' + value + '\n';
+      writeFileSync(f.path, original, { mode: 0o600 });
+      const result = prepare(f.root);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toBe('Local public configuration or launch failed\n');
+      expect(readFileSync(f.parsed, 'utf8')).toBe('parsed\n');
+      expect(readFileSync(f.path, 'utf8')).toBe(original);
+    },
+  );
+
+  it.each([256, 257])('checks the API account removal limit before writing (%i bytes)', (bytes) => {
+    const f = fixture();
+    const value = 'é'.repeat(128) + (bytes === 257 ? 'x' : '');
+    const source = `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${value}\nAccountRemoval__ClientSecret=${value}\n`;
+    writeFileSync(f.path, source, { mode: 0o600 });
+    const result = prepare(f.root);
+    expect(result.status).toBe(bytes === 256 ? 0 : 1);
+    expect((result.stdout + result.stderr).includes(value)).toBe(false);
+    const after = readFileSync(f.path, 'utf8');
+    if (bytes === 256) {
+      expect(after.startsWith(source)).toBe(true);
+      expect(after.includes('LEARNSTACK_PUBLIC_HOP_SECRET=')).toBe(true);
+    } else expect(Buffer.compare(Buffer.from(after), Buffer.from(source))).toBe(0);
+  });
+
   it.each(['absent', 'empty'])(
     'prepares a private file with an %s hop secret through the actual copied CLI',
     (state) => {

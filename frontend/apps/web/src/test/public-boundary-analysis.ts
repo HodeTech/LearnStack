@@ -686,6 +686,8 @@ export function resolutionCensusFindings(
             !(
               directory === 'packages/sdk' &&
               [
+                'index',
+                'server',
                 'authenticated-server',
                 'administration-server',
                 'invitation-entry-server',

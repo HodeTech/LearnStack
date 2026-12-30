@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Protected views use freshly admitted full document navigation. */
 import type { AdminCopy } from '@/i18n/administration-catalogues';
 import type { NativePageSnapshot, PageGrant, PageView } from '@/server/auth/page-contract';
+import { grantCount } from '@/server/auth/page-form-keys';
 
 import { MutationFields } from './admin-forms';
 import { permissionLabel, roleLabel } from './admin-labels';
@@ -96,7 +97,8 @@ export function RoleDetails({
                     </p>
                   </li>
                 );
-              if (!exists && (!permission.canGrant || role.grants.length >= 8)) return null;
+              if (!exists && (!permission.canGrant || role.grants.length >= grantCount))
+                return null;
               const desired = exists
                 ? role.grants.filter((grant) => !sameGrant(grant, permission))
                 : [...role.grants, { scope: permission.scope, key: permission.key }];
@@ -105,7 +107,7 @@ export function RoleDetails({
                   <form action="/api/studio/role-grants" method="post">
                     <MutationFields
                       snapshot={snapshot}
-                      index={index}
+                      form={['roleGrant', index]}
                       version={role.version}
                       target={target}
                     />
@@ -139,7 +141,7 @@ export function RoleDetails({
             <form action="/api/studio/role-manifest-adoption" method="post">
               <MutationFields
                 snapshot={snapshot}
-                index={8}
+                form="adoptRelease"
                 version={role.version}
                 target={target}
               />

@@ -198,13 +198,28 @@ def workflow_topology(documents, plan):
     jobs = workflow['jobs']
     require(workflow.get('permissions') == {'contents': 'read'}, 'workflow_permissions_invalid')
     require(set(jobs) == {*REQUIRED, *JOB_IDS.values()}, 'workflow_jobs_invalid')
-    realm_node_gates(jobs['meta'])
+    # Queue ordering may neither skip a gate on upstream failure nor
+    # launch a new wave after cancellation. No other job may join a wave.
+    previous = {'backend-base': 'meta', 'backend-native': 'secret-scan', 'public-demo': 'openapi-diff'}
+    for job_id, job in jobs.items():
+        if job_id == 'meta':
+            # The census owner already rejects if, needs and continue-on-error.
+            realm_node_gates(job)
+            continue
+        if job_id in ('backend', 'backend-integration'):
+            continue
+        if job_id in previous:
+            require(job.get('needs') == [previous[job_id]] and job.get('if') == '${{ !cancelled() }}',
+                    'execution_schedule_invalid')
+        else:
+            require('if' not in job and 'needs' not in job, 'execution_schedule_invalid')
+        require('continue-on-error' not in job, 'execution_topology_invalid')
     for scope, job_id in JOB_IDS.items():
         job = jobs[job_id]
         owner = scope + '-0' if scope in ('architecture', 'ordinary') else scope
         require(job.get('runs-on') == 'ubuntu-24.04'
                 and job.get('timeout-minutes') == producer_seconds(owner, plan) // 60
-                and not any(key in job for key in ('if', 'permissions', 'continue-on-error', 'container', 'services')),
+                and not any(key in job for key in ('permissions', 'container', 'services')),
                 'execution_topology_invalid')
         if scope in ('architecture', 'ordinary'):
             require(job.get('strategy') == {'fail-fast': False, 'matrix': {
@@ -647,8 +662,7 @@ def validate_outputs(outputs, context, plan, scope):
     # current-attempt immutable base artifact. Its full manifest/toolchain binds
     # the two otherwise disjoint scopes transitively across all twenty workers.
     manifest = read_json(outputs['base'] / 'discovery.json')['population']
-    assignment = PLAN.assign(manifest, plan, context['runAttempt'])
-    PLAN.different_layouts(manifest, plan)
+    assignment = PLAN.assign(manifest, plan, context['runAttempt'], require_distinct=True)
     provided, identities, images = {}, {}, {}
     for owner, output in outputs.items():
         _, selected, identity = verify_receipt(output, context, owner, plan, assignment)
@@ -662,9 +676,9 @@ def validate_outputs(outputs, context, plan, scope):
         for assembly, adapter in identity['adapters'].items():
             require(assembly not in identities or identities[assembly] == adapter, 'cross_job_adapter_mismatch')
             identities[assembly] = adapter
-    PLAN.validate_union(manifest, plan, context['runAttempt'], provided, scope)
+    PLAN.validate_assigned_union(manifest, assignment['owners'], provided, scope)
     return {'protocol': 1, 'identity': context, 'success': True, 'scope': scope,
-            'variant': PLAN.variant(context['runAttempt']), 'planDigest': PLAN.digest(plan),
+            'variant': assignment['variant'], 'planDigest': assignment['planDigest'],
             'manifestDigest': assignment['manifestDigest'],
             'toolchain': identities, 'images': images, 'cases': sum(len(cases) for cases in provided.values())}
 

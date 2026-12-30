@@ -48,8 +48,12 @@ const problem = (status = 404, code = 'not_found') => ({
   messageKey: 'lockey_' + code,
   correlationId: 'request-123',
 });
-const json = (value: unknown, status = 200, headers?: HeadersInit) =>
-  new Response(JSON.stringify(value), { status, headers });
+function json(value: unknown, status = 200, headers?: HeadersInit) {
+  const fields = new Headers(headers);
+  if (status >= 400 && !fields.has('content-type'))
+    fields.set('content-type', 'application/problem+json');
+  return Response.json(value, { status, headers: fields });
+}
 const calls: [string, (sdk: ServerSdk, options?: RequestOptions) => Promise<unknown>, unknown][] = [
   ['getSite', (sdk, options) => sdk.getSite(options), site],
   ['getCourses', (sdk, options) => sdk.getCourses({ locale: 'en' }, options), catalog],
@@ -220,6 +224,34 @@ describe('public GET transport', () => {
       },
     });
   });
+  it.each([
+    null,
+    'text/plain',
+    'application/json',
+    'application/problem+json-extra',
+    'application/problem+json; charset=utf-8, text/plain',
+  ])('rejects a valid public problem with media type %s', async (media) => {
+    const response = new Response(
+      new TextEncoder().encode(JSON.stringify(problem(404, 'not_found'))),
+      {
+        status: 404,
+        headers: media === null ? {} : { 'content-type': media },
+      },
+    );
+    expect(await createServerSdk(async () => response).getSite()).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-problem',
+    });
+  });
+  it('accepts a problem media type with parameters irrespective of case', async () => {
+    const response = json(problem(404, 'not_found'), 404, {
+      'Content-Type': 'Application/Problem+JSON; charset=utf-8',
+    });
+    expect(await createServerSdk(async () => response).getSite()).toMatchObject({
+      kind: 'api-error',
+      status: 404,
+    });
+  });
   it.each([35, { hidden: 'raw' }, null])(
     'refuses non-string localization parameters %j',
     async (value) => {
@@ -347,7 +379,11 @@ describe('public GET transport', () => {
     });
   });
   it('distinguishes malformed JSON, failed transport, unexpected status and pre-cancelled calls', async () => {
-    expect(await createServerSdk(async () => new Response('{')).getSite()).toEqual({
+    expect(
+      await createServerSdk(
+        async () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
+      ).getSite(),
+    ).toEqual({
       kind: 'invalid-response',
       reason: 'malformed-json',
     });
@@ -375,6 +411,7 @@ describe('public GET transport', () => {
             stream.error(new Error('Stream failed'));
           },
         }),
+        { headers: { 'Content-Type': 'application/json' } },
       );
     expect(await createServerSdk(async () => broken()).getSite()).toEqual({
       kind: 'transport-error',
@@ -394,6 +431,7 @@ describe('public GET transport', () => {
           stream.error(new DOMException('Aborted', 'AbortError'));
         },
       }),
+      { headers: { 'Content-Type': 'application/json' } },
     );
     expect(
       await createServerSdk(async () => response).getSite({ signal: duringBody.signal }),

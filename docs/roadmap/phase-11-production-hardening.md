@@ -44,10 +44,29 @@ Two consequences follow, and both are stated plainly rather than implied:
 
 ## Scope
 
+### First marketplace exposure
+
+At [P09a-0](phase-09a-course-marketplace-pilot.md#pilot-brief), identify which
+capabilities will reach real people first. Apply the corresponding M10 checks
+to that release even if checkout is disabled. Include the applicable host,
+sign-in, data handling, localization and accessibility proofs for the exposed
+tasks. When the pilot opens everything together, collect this evidence in
+the same launch review.
+
+- **Seller intake or staff review.** Verify the admitted identities and roles,
+  scoped application visibility, correction and appeal routes, support coverage,
+  rollback and [rights handling](#marketplace-data-rights-readiness) before
+  collecting real applications.
+- **Public discovery.** Trace one listing through approval, change, withdrawal
+  and a delayed replay. Check search, details, previews and any caches or media
+  against the agreed M3/M6 limits. Rehearse a misleading-offer report and staff
+  removal. Verify that direct hold and checkout requests remain closed before
+  live admission, including for a signed-in eligible buyer.
+
 ### Marketplace pilot production readiness
 
 Start qualification planning with [P09a-0](phase-09a-course-marketplace-pilot.md).
-Before **any real marketplace sale**, Phase 11 and P09a-4 verify evidence for the
+Before **any real marketplace sale**, Phase 11 and P09a-7 verify evidence for the
 selected installation, region, provider accounts, deployed topology and bounded
 offer. The decision package records each applicable requirement, responsible owner,
 evidence reference and tested release configuration. A changed topology or provider
@@ -60,6 +79,23 @@ triggers requalification of the affected controls.
 | Commerce and capacity safety | Exercise provider binding and recovery, late or failed confirmation, refunds and disputes with the selected provider. An authorized operator stops new sales while holds, confirmed bookings and financial remedies follow the accepted M9 policy. Reopening requires the recorded authority and disposition. |
 | Classroom and support | Verify join and reconnect across expected networks, including already issued tokens and active connections after revocation. Prove how missing or conflicting attendance is resolved for delivery and settlement. Exercise support, cancellation, failed delivery, refund and escalation runbooks. |
 | Product and operational evidence | Run [the critical localized and accessible journeys](phase-09a-course-marketplace-pilot.md#pre-live-journey-proof) on the release under test. Prove monitoring, alerts, bounded pilot capacity, measurement capture and recovery for failed jobs, uncertain payments and bookings, and classroom outages. |
+
+Before opening the first sales, set the maximum exposure for this release,
+the staffed teaching hours, acknowledgement and escalation targets, and the
+authority to pause or resume. Match the number of invited learners to usable
+slots and support capacity. Rehearse the following incident with test orders.
+
+1. A classroom outage begins while a buyer is paying and other lessons are
+   already confirmed or in progress. Identify affected bookings, halt new
+   sales under M9 and preserve access to help and existing order status.
+2. A staff member follows a case through handoff, attempted contact, agreed
+   replacement or financial remedy and reconciliation. Show how each party
+   learns the outcome if email also fails. Protect reports and private data
+   when the complaint concerns the instructor or an institution administrator.
+3. Restore service, reconcile outstanding obligations and record an explicit
+   reopen or continued pause decision. Recheck the first live purchases under
+   [P09a-8](phase-09a-course-marketplace-pilot.md#live-pilot-evidence) before
+   increasing exposure.
 
 The applicable portions of the security, data, observability, deployment and classroom
 sections below supply that evidence. The pilot uses only qualified capabilities.
@@ -85,6 +121,12 @@ who has both marketplace and institution data. Tenant requests remain bounded to
 their scope. Apply applicable financial holds across the authorized closure scope,
 preserve the authorized records needed to resolve outstanding liabilities and
 prove that a late financial callback cannot reopen the account or restore access.
+Exercise pending offers, scheduled lessons, feedback, support reports and
+delayed reminders against account closure. Agree the disposition and permitted
+contact path for outstanding obligations before their first writer. Verify
+the point at which each new action checks eligibility. The two current
+[ADR-0111 commitments](../decisions/0111-closure-job-eligibility-and-erasure-receipts.md#eligibility-at-the-two-commitments)
+cover invitation preparation and export publication only.
 The [privacy contract](../architecture/34-course-marketplace-scoping.md#privacy-residency-and-media)
 owns the policy choices and the relationship to the Phase 03 boundary.
 
@@ -103,7 +145,8 @@ from [Phase 02a Packet 5](phase-02a-kernel-tenancy.md), with a trigger condition
 in [ADR-0035 § The gated set](../decisions/0035-demand-gated-infrastructure.md), which is
 the authority for those rows. Three items are gated work with no port and no row there —
 the `audit_log` partition conversion (a migration, not a swap), the air-gapped OTLP file
-target, and the deployment-mode integration suites — and their triggers are stated inline
+target, and the deployment-mode integration suites — and their
+triggers are stated inline
 below. `IVideoTranscoder`'s default ships in [Phase 04](phase-04-cms-media-pages.md)
 rather than Packet 5. What follows is the work each one turns into once its trigger
 fires.
@@ -130,7 +173,8 @@ a producer. See [15-event-and-outbox.md](../architecture/15-event-and-outbox.md)
 application instance runs concurrently.* The `InMemoryCacheService` from Packet 5 is
 correct for exactly one process and silently wrong for two, so this adapter lands the
 moment a second replica does. Includes the L1/L2 layering used by the entitlement read
-path, and the cross-instance invalidation topic. It does **not** carry generation counters:
+path, and the cross-instance invalidation topic. It does **not**
+carry generation counters:
 Packet 5 removed `RemoveByPrefixAsync` rather than redesigning it, and the generation
 pattern that replaces it is a caller-side convention over durable domain state, which no
 cache adapter can own. See [ADR-0030](../decisions/0030-redis-compatible-store-valkey.md).
@@ -146,7 +190,8 @@ Vault client; the swap happens once at the composition root.
 routing or JWT pre-validation.* Standalone file-driven configuration promoted to a
 reviewed production artefact: the route allow-list, plugin ordering, CORS and
 rate-limit plugins, and the priorities that keep public routes above the
-authenticated catch-all. Exercise the separate Hub mTLS listener independently. Until this
+authenticated catch-all. Exercise the separate Hub mTLS listener
+independently. Until this
 lands, the equivalent controls run as ASP.NET middleware in the application itself. See
 [ADR-0015](../decisions/0015-api-gateway-apisix.md) and
 [30-api-gateway.md](../architecture/30-api-gateway.md).
@@ -179,7 +224,8 @@ See [26-hybrid-license-model.md](../architecture/26-hybrid-license-model.md).
 
 **Custom-domain TLS automation** — *trigger: a tenant needs its own domain in
 production.* Certificate issuance, renewal and revocation, the ACME client and DNS
-provider adapters, the gateway-side certificate installation path, and the renewal job at
+provider adapters, the gateway-side certificate installation path,
+and the renewal job at
 scale. The `PUT /api/internal/tenants/{id}/host-mappings` endpoint and its LearnStack-side
 handler are **not** in this phase — they ship in
 [Phase 02c](phase-02c-hub-foundation.md), because host resolution is a one-way door while
@@ -187,7 +233,8 @@ the automation that populates the mapping is additive
 ([27-custom-domain-tls.md § 11](../architecture/27-custom-domain-tls.md)). Certificate
 material
 moves between the Hub-owned and LearnStack-owned secret stores by secret-store
-replication and is referenced from the host-mapping payload by path, never by value. Host
+replication and is referenced from the host-mapping payload by
+path, never by value. Host
 resolution itself never calls the Hub in any deployment mode: `IHostToTenantResolver`
 reads `platform_host_to_tenant` and nothing else, and that is already true from
 [Phase 02a Packet 7](phase-02a-kernel-tenancy.md). See
@@ -202,7 +249,8 @@ unpartitioned** table with the composite primary key `(id, timestamp)` from
 by that migration
 ([ADR-0028 Amendment, 2026-09-07](../decisions/0028-audit-log-partition-management.md)).
 This phase creates the partitioned parent, attaches the Packet 9 table to it, and
-recreates the indexes and the Row Level Security policy on the parent — the operation the
+recreates the indexes and the Row Level Security policy on the
+parent — the operation the
 composite key exists to keep cheap, since PostgreSQL has no `ALTER TABLE … PARTITION BY`.
 It also lands the two Hangfire jobs
 [ADR-0028](../decisions/0028-audit-log-partition-management.md) specifies:
@@ -251,7 +299,8 @@ cost-comparison record against the in-house baseline. See
 No earlier phase owns resource fairness.
 [25-deployment-models.md § 2](../architecture/25-deployment-models.md#2-saas-mode) draws
 the correctness / contention split and states why Row Level Security cannot close the
-second half: RLS is a visibility predicate, and a filtered query consumes exactly as much
+second half: RLS is a visibility predicate, and a filtered query
+consumes exactly as much
 of the database as an unfiltered one. A single tenant running a pathological query
 degrades every other tenant on the instance while all four isolation layers stay green.
 That document names the gap; this phase closes it.
@@ -266,14 +315,16 @@ Resource fairness is a separate mechanism and this phase builds it.
   not as an unhandled 500. See
   [Database Standards § Connection Management](../standards/05-database.md).
 - **Per-tenant connection-pool partitioning.** One shared Npgsql pool means one tenant's
-  slow queries can hold every connection in it. The pool is partitioned so that no single
+  slow queries can hold every connection in it. The pool is
+  partitioned so that no single
   tenant occupies more than a bounded share, with the remainder reserved so that a
   saturated tenant cannot make the platform unreachable. The partitioning must preserve
   PgBouncer **transaction**-pooling mode, which is a hard prerequisite for RLS —
   `SET LOCAL app.tenant_id` is transaction-scoped, and statement-mode pooling would reset
   it mid-transaction. `Db_Connection_String_Is_TransactionPooled` stays green through this
   work.
-- **Query cost ceiling.** A planner-cost threshold above which a query is rejected before
+- **Query cost ceiling.** A planner-cost threshold above which a
+  query is rejected before
   execution rather than cancelled after it has already consumed resources. This applies
   first and hardest to queries the platform did not write — see the `data_source` limit
   below — and second to any endpoint that accepts a caller-supplied filter or sort.
@@ -283,22 +334,24 @@ Resource fairness is a separate mechanism and this phase builds it.
   wakeups contain opaque references. P02b-4 already supplies tenant capacity
   reservations and independent pools. A tenant that enqueues fifty thousand
   notification jobs
-  must not delay every other tenant's jobs behind them. The work: a per-tenant concurrency
-  cap, a fair-share dispatch order across tenants rather than strict FIFO across the whole
+  must not delay every other tenant's jobs behind them. The work: a
+  per-tenant concurrency cap, a fair-share dispatch order across tenants
+  rather than strict FIFO across the whole
   queue, a bounded per-tenant queue depth with a defined rejection behaviour when it is
   exceeded, and separate queues for latency-sensitive and bulk work so a bulk backlog
   cannot starve an interactive job.
 - **A limit on the `data_source` query surface.**
   [ADR-0018](../decisions/0018-tenant-driven-customization-model.md) grants tenants a
   query surface inside `TenantPageBlock.data_source` — a content type, a filter, a limit
-  and an ordering — and that surface currently has no ceiling. A tenant author can request
+  and an ordering — and that surface currently has no ceiling. A
+  tenant author can request
   `order_by: random` with a large limit over the tenant's whole content set on a page that
   every anonymous visitor loads. The bounds this phase sets: a maximum `limit` per query, a
   maximum number of `data_source` queries a single page render may issue, a requirement
   that filter fields be indexed, an explicit cost treatment for random ordering, and a
   render-time budget after which the block degrades to a cached or empty result rather
-  than holding the request. This is the tenant-facing half of the query cost ceiling, and
-  it sits inside the genericity boundary
+  than holding the request. This is the tenant-facing half of the query cost ceiling,
+  and it sits inside the genericity boundary
   ([ADR-0018 Amendment, 2026-08-08](../decisions/0018-tenant-driven-customization-model.md)):
   the tenant declares *what* to fetch, the platform decides *how much*.
 
@@ -315,7 +368,9 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
 - Qualify the operator API boundary under
   [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) and prove
   the unmapped Hangfire dashboard stays unavailable at the gateway and backend.
-- Secure headers (HSTS, CSP with nonces, COOP/CORP, Permissions-Policy).
+- Verify the [secure headers](../standards/11-security.md#http-headers) on
+  success and failure, including HSTS on the public HTTPS response when
+  the gateway terminates TLS.
 - CORS policy enforced at APISIX (`cors` plugin) + per-handler ASP.NET layer.
 - CSRF strategy for non-Action mutating routes.
 - Rate limiting at APISIX (`limit-req` / `limit-count`) + per-handler ASP.NET layer
@@ -348,8 +403,8 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
   UserInfo, SAML SSO). Required deployment control under
   [ADR-0099](../decisions/0099-confined-tenant-federation.md#bounded-egress); this phase
   owns its production qualification.
-- Tenant brokered-account delegation: the controller of a linked tenant IdP can add local
-  credentials to the linked account inside Keycloak
+- Tenant brokered-account delegation: the controller of a linked tenant IdP can add
+  local credentials to the linked account inside Keycloak
   ([ADR-0099 § Linking](../decisions/0099-confined-tenant-federation.md#linking-email-trust-and-mfa)).
   This phase decides whether a Keycloak extension or another enforcement control is
   built; if none is, the residual stays accepted and documented.
@@ -391,13 +446,14 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
   `Error` — not on the audit health check, which answers only whether a MUST-class row can
   be written ([ADR-0033 § Fail-closed, stated precisely, and Amendment 6](../decisions/0033-audit-durability-model.md)).
   What fails closed is an unclassified operation, and a MUST-class row that cannot be
-  written durably for an operation that would otherwise have **succeeded** — a standalone
+  written durably for an operation that would otherwise have
+  **succeeded** — a standalone
   row recording an operation already being refused keeps its own 403 / 404
   ([ADR-0033 Amendment 1](../decisions/0033-audit-durability-model.md)).
 - Tenant + **organization** isolation regression suite (expansion of the Phase 02a
   CI gate to cover every module from Phases 04–09). The suite runs as `learnstack_app`,
-  the non-owning application role — a suite that runs as the table owner passes even when
-  every policy is inert
+  the non-owning application role — a suite that runs as the table owner
+  passes even when every policy is inert
   ([ADR-0003 Amendment 3](../decisions/0003-tenant-isolation-defense-in-depth.md)).
 - File upload security (MIME sniff, size limits, AV scan hook, key scoping).
 - Live classroom token expiration and permission review.
@@ -414,7 +470,8 @@ bounds request *cost* once a request is inside. Neither substitutes for the othe
   backend mTLS listener for `/api/internal/*`.
 - **Dependency automation and locked restores** — the three
   [Security Standards § Dependency Hygiene](../standards/11-security.md) rules the backend
-  does not meet yet: an update bot (Renovate or Dependabot) opening version PRs, NuGet lock
+  does not meet yet: an update bot (Renovate or Dependabot) opening
+  version PRs, NuGet lock
   files (`RestorePackagesWithLockFile`), and `dotnet restore --locked-mode` in CI against
   them. Until they land, the backend's gate is the one Phase 02a Packet 9 shipped: NuGet
   audit over the whole graph, at any severity, failing CI.
@@ -502,7 +559,8 @@ not a request to add an unused module, adapter or port.
   common 30-second helper. Existing retained subjects keep their quota service.
   Qualify the accepted implementation's live/idle pressure, actual cleanup,
   4224 retained-plus-retiring resource bound and multiple-instance behavior here;
-  measure supported sizing and publish refusal thresholds. Evaluate retained occupancy/headroom signals, actual live/idle retirement
+  measure supported sizing and publish refusal thresholds. Evaluate retained
+  occupancy/headroom signals, actual live/idle retirement
   cost and the timer-only full-rotation horizon when selecting those thresholds;
   current rejection counters alone are not proactive capacity evidence.
   Production operations must route `learnstack_tenant_subject_admission_rejected_total{reason}` for
@@ -564,12 +622,14 @@ counters continue during suppression; their volume and retention need sizing too
   phase before this one — the API maps `/healthz` only — so this is where it lands, with
   the `audit` check [Packet 9](phase-02a-kernel-tenancy.md) registers as one of its
   entries.
-- **Connection-pool sizing for the short second connection.** A request holds the unit of
-  work's connection for its whole scope, and several reads and writes take a second, short
+- **Connection-pool sizing for the short second connection.** A request
+  holds the unit of work's connection for its whole scope, and several
+  reads and writes take a second, short
   one from the same application data source while it does: a flag, killswitch or
   audit-override cache miss, an organization-scope check, and the audit reconcile's
   standalone write — the last on exactly the requests that are already failing. A pool
-  sized for one connection per request exhausts under a burst of those at half the load it
+  sized for one connection per request exhausts under a burst of
+  those at half the load it
   was sized for, so the pool size and its saturation alert are set here, against that
   count. ADR-0076 authorization and ADR-0077 denial evidence use separately
   confined sources; they are not additional borrowers from this business pool.
@@ -615,7 +675,8 @@ counters continue during suppression; their volume and retention need sizing too
   and `grace_until`) → Hub. The distributed-cache TTL is a refresh cadence; the durable
   projection and its grace window are the degradation buffer, and a cold cache during an
   outage falls through to the projection rather than throwing out of a feature-flag
-  check. Each feature key declares fail-open or fail-closed explicitly, on the descriptor
+  check. Each feature key declares fail-open or fail-closed
+  explicitly, on the descriptor
   [Phase 02a Packet 9](phase-02a-kernel-tenancy.md) ships; the classes themselves, and
   the key families that carry each one, are the table in
   [Hybrid License Model § Failure policy by key class](../architecture/26-hybrid-license-model.md).
@@ -647,13 +708,16 @@ counters continue during suppression; their volume and retention need sizing too
   metrics, once the Dapr adapter lands.
 - **APISIX gateway metrics** (route hit rate, plugin latency and errors).
 - **Hub-side metrics** (entitlement projection push lag, license-verify success
-  rate, custom-domain pipeline state), consumed from the same backend the Hub exports to.
+  rate, custom-domain pipeline state), consumed from the same
+  backend the Hub exports to.
 - **Outbox lag** (`learnstack_outbox_pending_count`) alerts above threshold per
   module.
-- **Per-tenant resource metrics** — statement duration percentiles, connection-pool
-  occupancy, job queue depth and `data_source` render cost, all keyed by tenant. Without
-  these, the fairness controls above are untunable: an operator cannot set a ceiling they
-  cannot observe being approached.
+- **Resource fairness.** Track statement duration percentiles,
+  connection-pool occupancy, job queue depth and `data_source` render
+  cost with the [permitted metric labels](../standards/10-observability.md#required-metrics).
+  Diagnose a tenant approaching a ceiling through access-controlled
+  traces and structured logs with centrally supplied context. Keep tenant
+  and organization identifiers off metrics.
 - **Air-gapped OTLP file target** — wire the `SelfHostedAirGapped` telemetry
   path ([Phase 02a Packet 3](phase-02a-kernel-tenancy.md) left it as a documented seam)
   to a local file exporter under `/var/learnstack/otel/`, the contract target in
@@ -684,7 +748,8 @@ counters continue during suppression; their volume and retention need sizing too
 - Pagination enforcement.
 - Search indexing optimization.
 - Public page rendering performance, including the customization runtime's cost model —
-  schema validation timing, block resolution caching, and the N+1 risk in a page composed
+  schema validation timing, block resolution caching, and the N+1
+  risk in a page composed
   of many `data_source` blocks.
 - Classroom bandwidth profile testing.
 - Recording and egress cost testing.
@@ -710,12 +775,20 @@ production delivery.
 - Validate the selected deployment under expected pilot load, and the self-hosted
   deployment under its target load before offering that production configuration.
 - Define the first production region strategy.
-- Configure TURN/STUN: Coturn capacity, UDP/TCP ports, TLS for TURNS, network review when TURN traffic exceeds ~30% of total bandwidth.
-- Confirm the LiveKit Cloud fallback path is still configurable in one switch (provider registration), even if not active.
+- For self-hosting, qualify Coturn capacity, UDP/TCP ports and TLS for TURNS.
+  Review the network when TURN traffic exceeds roughly 30% of total bandwidth.
+- Demonstrate that changing the LiveKit endpoint and credentials selects
+  the other target through the same adapter.
 - Define recording storage and retention rules.
 - Define session recording consent workflow if recordings are enabled.
+- Before launch, refresh vendor prices, recalculate the break-even point
+  with measured pilot use and exercise budget alerts at their thresholds.
+  Follow the [cost model recheck cadence](../architecture/08-livekit-cost-model.md#recheck-cadence).
 - Monitor participant minutes, outbound data transfer, and recording/transcoding usage per [08-livekit-cost-model.md](../architecture/08-livekit-cost-model.md).
-- Define fallback behavior when classroom provider is unavailable (graceful error, retry queue, optional manual-link fallback when explicitly configured).
+- Define fallback behavior when the classroom provider is unavailable.
+  Use the [standalone delivery rules](phase-08c-classroom.md#standalone-session-delivery-readiness)
+  for the marketplace pilot. A separate institution workflow may use an
+  explicitly configured manual link under its own delivery contract.
 
 ### Data Operations
 
@@ -868,7 +941,8 @@ new erasure permission.
   policies, with crash-loop alerting and a recovery runbook. Record the worker-process
   topology decision against measured shared-failure/scaling triggers.
 - Security baseline and the expanded tenant + organization isolation regression suite.
-- Observability baseline: dashboards, alerts, and per-tenant resource metrics.
+- Observability baseline: aggregate dashboards, alerts and tenant-scoped
+  diagnosis through traces and logs.
 - [Tenant authentication activation](#tenant-authentication-production-activation)
   evidence, explicit diagnostic/readiness decisions, and exercised IdP, key,
   subject-capacity and assertion-suppression runbooks.
@@ -905,7 +979,8 @@ new erasure permission.
   replayed, and actual settlement governs cleanup. Restart/failover, credentials
   and provider-event retention have explicit evidence; sticky routing or the
   existing volatile store alone cannot establish continuity.
-- When the Dapr trigger fires, an integration event crosses a process boundary and is delivered
+- When the Dapr trigger fires, an integration event crosses a process
+  boundary and is delivered
   **at-least-once** to a subscriber in another process, with tenant context restored on
   the consumer side — and a forced redelivery of the same envelope produces exactly one
   effective business side effect, absorbed by `IInboxGuard`. That contract is stated by
@@ -937,7 +1012,8 @@ new erasure permission.
   racing it is absorbed by `IInboxGuard`; and a terminal job has no operator requeue,
   because ADR-0103 admits none until a provider can prove quiescence, so its recovery is
   the domain's own, for example invitation reissue. Each case names the single effect it
-  expects. A multi-pod qualification also runs each case while a second pod holds the lease.
+  expects. A multi-pod qualification also runs each case while a
+  second pod holds the lease.
 - Each asynchronous-store purge writer satisfies its bounded decision and exact
   migration/grant contract, using a named principal admitted by the required
   audited gate. Existing Platform outbox DELETE is not inbox, delivery or job
@@ -968,19 +1044,22 @@ new erasure permission.
 - Tenant + organization isolation regression tests exist, are not skippable, and run as
   `learnstack_app`.
 - **A single tenant cannot degrade another tenant's request latency beyond a stated
-  bound.** Demonstrated, not asserted: a load test that runs a pathological query pattern
+  bound.** Demonstrated, not asserted: a load test that runs a
+  pathological query pattern
   and a large job burst on tenant A while measuring tenant B's p95 on the public read
   path.
 - After the partition trigger fires, partitions exist for the current and next two
   months, the retention purge runs on schedule, and dropping a partition never removes
   a row still inside its retention class.
 - Qualification of `SelfHostedAirGapped` includes an automated no-egress telemetry test.
-- Critical flows have sufficient logging and tracing, including the Hub contract surface.
+- Critical flows have sufficient logging and tracing, including
+  the Hub contract surface.
 - Every [tenant authentication activation task](#tenant-authentication-production-activation)
   has deployment-specific evidence. Cold/warm cache, failing refresh, key withdrawal,
   capacity refusal, assertion suppression and real audit-store failure have distinct
   operational controls; no liveness success substitutes for them.
-- Public site performance meets the stated budgets, with the customization runtime's cost
+- Public site performance meets the stated budgets, with the
+  customization runtime's cost
   measured on a page composed of multiple `data_source` blocks.
 - File uploads are safely constrained.
 - In-app classroom flows are load-tested for the expected MVP usage, and classroom cost
@@ -1008,19 +1087,18 @@ new erasure permission.
   [ADR-0035](../decisions/0035-demand-gated-infrastructure.md), so that the person
   scaling the deployment is the person who reads them.
 - **Fairness controls are set once and never tuned.** A `statement_timeout` chosen
-  without production percentile data is either useless or an outage. The per-tenant
-  metrics are a prerequisite for the ceilings, not a companion to them.
+  without production percentile data is either useless or an outage. Tune ceilings with aggregate
+  metrics and tenant-scoped trace and log evidence.
 - **Tenant isolation tested only manually,** or tested as the owning role where every
   policy is inert.
 - **Backups taken without testing restore.**
-- **Production launched without observability**, or with dashboards that show platform
-  aggregates and no per-tenant breakdown — the shape that hides exactly the problem this
-  phase exists to prevent.
+- **Production launched without observability**, or without a way to diagnose
+  a tenant’s resource use from protected logs and traces.
 - **Missing idempotency in payment or webhook flows.**
 - **In-app classes launched without bandwidth, region, TURN, recording and cost
   controls.**
-- **The support claim outruns the suites.** Announcing five deployment modes before their
-  integration suites are green reintroduces the problem
+- **The support claim outruns the suites.** Announcing five deployment modes before
+  their integration suites are green reintroduces the problem
   [ADR-0035](../decisions/0035-demand-gated-infrastructure.md) was written to remove.
 
 ## Phase Exit Decision
@@ -1034,10 +1112,10 @@ is production-ready when all of the following hold:
 - Every demand-gated building block whose trigger has fired has shipped its adapter;
   every block whose trigger has not fired still has a working default, a named phase and
   a written trigger.
-- A load test shows one tenant's worst-case behaviour leaving another tenant's p95 inside
-  a stated bound, on both the request path and the job queue.
-- A backup has been restored to a fresh instance and the integration suite passed against
-  it, within the last quarter.
+- A load test shows one tenant's worst-case behaviour leaving another tenant's p95
+  inside a stated bound, on both the request path and the job queue.
+- A backup has been restored to a fresh instance and the integration suite passed
+  against it, within the last quarter.
 - The isolation regression suite covers every shipped module, including marketplace data
   boundaries when that capability ships, runs as `learnstack_app`, and is not skippable.
 - ADR-0026 is Accepted and the release process follows it.

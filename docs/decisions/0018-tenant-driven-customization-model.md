@@ -564,6 +564,14 @@ Nothing about the decision changes. The aggregates are still the whole
 customization surface, they are still tenant data rather than code, and the
 Option A model this ADR chose is what every one of them is delivered under.
 
+### Amendment 4 — First sandbox consumer (2026-12-29)
+
+[Phase 05](../roadmap/phase-05-education-learning-content.md) needs the
+completion evaluator before Phase 08a uses scoring. The
+[ADR-0025 reservation](README.md#open-adr-drafts) therefore governs engine
+selection for both. The Phase 08a references describe scoring. The decision
+to isolate pure rule evaluation is unchanged.
+
 ## References
 
 - **Supersedes** ADR-0011 (Extension Points).

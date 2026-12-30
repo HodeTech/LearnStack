@@ -53,12 +53,14 @@ public sealed class CustomizationGenerationStore(CustomizationDbContext db, Cust
     public async Task<long> BumpAsync(
         TenantId tenantId, CancellationToken cancellationToken = default)
     {
+        var transaction = db.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("A generation bump requires the customization write transaction.");
         reads.MarkDirty();
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
 
         await using var command = new NpgsqlCommand(BumpSql, connection)
         {
-            Transaction = (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction(),
+            Transaction = (NpgsqlTransaction)transaction.GetDbTransaction(),
         };
 
         command.Parameters.AddWithValue("tenant_id", tenantId.Value);

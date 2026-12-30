@@ -9,7 +9,7 @@ export const realmPassMilliseconds = 120000;
 
 /** Internal core for the owned launcher and isolated provider tests; no CLI overrides. */
 export async function reconcileRealm({ baseUrl, expectedIssuer, adminUsername, adminPassword,
-  webSecret, eventReaderSecret, federationSecret, accountRemovalSecret, manifest, desired, backchannel, signal, ca, transport = realmRequest, afterVerified }) {
+  webSecret, demoPassword, eventReaderSecret, federationSecret, accountRemovalSecret, manifest, desired, backchannel, signal, ca, transport = realmRequest, afterVerified }) {
   let base;
   try { base = new URL(baseUrl); }
   catch { refuse('preflight', 'configuration'); }
@@ -115,6 +115,17 @@ export async function reconcileRealm({ baseUrl, expectedIssuer, adminUsername, a
         return { status: result.status, ...(path === 'partialImport' && result.status === 200 ? { body: document(result, stage) } : {}) };
       },
     };
+    // Keycloak substitutes variables at first import. Admin partialImport needs
+    // the selected create-only password explicitly, never the placeholder text.
+    if (demoPassword !== undefined) {
+      if (typeof demoPassword !== 'string' || demoPassword.length < 12 || demoPassword.includes('${'))
+        refuse('preflight', 'configuration');
+      desired = structuredClone(desired);
+      for (const user of desired.users.filter(user => !user.serviceAccountClientId)) {
+        if (user.credentials?.[0]?.value !== '${KEYCLOAK_DEMO_PASSWORD}') refuse('plan', 'unsupported');
+        user.credentials[0].value = demoPassword;
+      }
+    }
     const reader = eventReaderSecret === undefined ? null : await planEventReader(admin, eventReaderSecret);
     const preparation = await buildRealmPreparation({ admin, desired, manifest, webSecret, backchannel });
     if (preparation) {

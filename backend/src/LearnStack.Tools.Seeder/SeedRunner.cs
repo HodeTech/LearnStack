@@ -53,7 +53,7 @@ public sealed class SeedRunner(Func<ITenantContext?, ServiceProvider> compose, I
         var existingSecond = (await ReadAsync(context, new GetOrganizationSeedStateQuery(tenant.SecondOrganization.OrganizationId), ct)).State;
         var existingHost = (await ReadAsync(context, new GetHostMappingSeedStateQuery(tenant.Host), ct)).State;
         var tenantInstalled = SeedVerification.Tenant(existingTenant, tenant);
-        if (tenantInstalled && existingTenant!.AdoptedSeedOriginVersion == 2)
+        if (tenantInstalled && existingTenant?.AdoptedSeedOriginVersion == 2)
             _qualifiedOriginsObserved.Add(tenant.TenantId);
         var defaultInstalled = SeedVerification.Organization(existingDefault, tenant.DefaultOrganization, tenant, "default organization");
         var secondInstalled = SeedVerification.Organization(existingSecond, tenant.SecondOrganization, tenant, "second organization");
@@ -135,12 +135,12 @@ public sealed class SeedRunner(Func<ITenantContext?, ServiceProvider> compose, I
             var courseContext = new SeedTenantContext(tenant.TenantId, course.OrganizationId);
             var row = (await ReadAsync(courseContext, new GetCourseSeedStateQuery(course.Id), ct)).State;
             var exists = SeedVerification.Course(row, course, tenant);
-            complete &= exists && row!.Status == course.Status && row.Translations.Length == course.Translations.Length;
+            complete &= exists && row is not null && row.Status == course.Status && row.Translations.Length == course.Translations.Length;
             foreach (var lesson in course.Lessons)
             {
                 var lessonRow = (await ReadAsync(courseContext, new GetLessonSeedStateQuery(lesson.Id), ct)).State;
                 exists = SeedVerification.Lesson(lessonRow, course, lesson, tenant);
-                complete &= exists && lessonRow!.Status == lesson.Status && lessonRow.Translations.Length == lesson.Translations.Length;
+                complete &= exists && lessonRow is not null && lessonRow.Status == lesson.Status && lessonRow.Translations.Length == lesson.Translations.Length;
             }
         }
         return complete;

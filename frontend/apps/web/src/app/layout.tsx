@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
 
+import { AccountFeedback } from '@/components/auth/account-feedback';
 import { BFF_HISTORY_SOURCE } from '@/components/auth/history';
 import { AuthSkipLink } from '@/components/auth/skip-link';
 import { PublicTheme } from '@/components/public/theme';
@@ -44,7 +45,9 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       </head>
       <body className="bg-ls-bg text-ls-fg font-sans antialiased">
         {protectedShell && <AuthSkipLink locale={locale} />}
-        {children}
+        <AccountFeedback locale={locale} defaultLocale={prepared?.snapshot.site.defaultLocale}>
+          {children}
+        </AccountFeedback>
       </body>
     </html>
   );

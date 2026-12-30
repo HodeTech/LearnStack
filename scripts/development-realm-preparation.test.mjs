@@ -93,6 +93,9 @@ test('new definitions must remain the separately declared admin-only scalar prof
     value.desired.components['org.keycloak.userprofile.UserProfileProvider'][0].config['kc.user.profile.config'][0] = JSON.stringify(profile);
     await assert.rejects(buildRealmPreparation(value), refusal('prepare', 'identity_conflict'));
     assert.deepEqual(fixture.writes, []);
+    const ordinary = provider();
+    await assert.rejects(buildRealmPlan({ ...value, admin: ordinary.admin }), refusal('plan', 'identity_conflict'));
+    assert.deepEqual(ordinary.writes, []);
   }
 });
 
@@ -228,4 +231,15 @@ test('preparation verifier rejects complete-field and ordered-array changes with
   changed.attributes.at(-1).permissions.view = ['admin', 'user'];
   assert.throws(() => preparation.verify(changed), refusal('prepare', 'readback_conflict'));
   preparation.verify(expected);
+});
+
+test('both full planning and missing-definition preparation classify a malformed profile without provider writes', async () => {
+  for (const [build, fixture] of [[buildRealmPlan, provider()], [buildRealmPreparation, hiddenProfile()]]) {
+    const value = input(fixture);
+    for (const raw of ['private-malformed-profile', '{}', '{"attributes":[]}', '{"attributes":[null]}']) {
+      value.desired.components['org.keycloak.userprofile.UserProfileProvider'][0].config['kc.user.profile.config'][0] = raw;
+      await assert.rejects(build(value), error => error.message === 'realm: plan/unsupported');
+    }
+    assert.deepEqual(fixture.writes, []);
+  }
 });

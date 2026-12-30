@@ -414,7 +414,7 @@ flight can re-store the mapping it just dropped, bounded by the same positive-TT
 [ADR-0036](../decisions/0036-tenant-resolution-trusted-inputs.md) already accepts for a
 deactivated mapping.
 
-`platform_host_to_tenant` is the one **platform-scoped** table — the row is what
+`platform_host_to_tenant` is a **platform-scoped** table — the row is what
 *determines* the tenant, so it cannot be filtered by a tenant context that does not
 exist yet. That does **not** make the read unscoped: row security is enabled and forced
 here as everywhere else, and the read is keyed on `app.resolving_host`, which the
@@ -568,7 +568,7 @@ instead of just `tenant_id`.
 - `CustomDomain_PublicSuffixList_Enforced` — unit test asserts validator rejects PSL
   TLDs.
 - `Cert_PrivateKey_NeverLeavesVault_To_Logs` — log redaction filter strips
-  `-----BEGIN PRIVATE KEY-----` blocks before log emission.
+  `-----BEGIN PRIVATE KEY-----` blocks before log emission. <!-- leakwatch:ignore -->
 - `CustomDomain_TenantId_NeverReadFrom_RequestBody` — controller test asserts tenant_id is
   always derived from authenticated session, never from request body / query.
 - `CustomDomain_Revocation_RemovesTenantResolverMapping` — integration test ends with the
@@ -602,7 +602,7 @@ the secret store by hand. What Phase 11 removes is the operator, not the capabil
 
 ## 12. Operational runbook (Phase 11)
 
-`docs/operations/custom-domain-flow.md` will cover:
+`docs/runbooks/custom-domain-flow.md` will cover:
 
 - Tenant-facing submission walkthrough.
 - Hub operator review queue.

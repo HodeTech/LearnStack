@@ -4,25 +4,6 @@ using LearnStack.SharedKernel.Results;
 
 namespace LearnStack.SharedKernel.Pagination;
 
-/// <summary>Which way one sort key orders.</summary>
-public enum SortDirection
-{
-    Ascending,
-    Descending,
-}
-
-/// <summary>
-/// One term of an ordered sort, already parsed.
-/// </summary>
-/// <remarks>
-/// Named <c>SortTerm</c> rather than the more obvious <c>SortKey</c> because
-/// <c>System.Globalization.SortKey</c> exists: any file importing both
-/// namespaces — and the API layer already imports
-/// <c>System.Globalization</c> — would fail to compile on an ambiguous
-/// reference. Cheap to avoid now, impossible once anything consumes it.
-/// </remarks>
-public sealed record SortTerm(string Field, SortDirection Direction);
-
 /// <summary>
 /// The parsed form of the <c>sort</c> query parameter that
 /// <see href="../../../../docs/standards/04-api-design.md">Standards 04
@@ -230,8 +211,12 @@ public sealed record SortSpecification
     /// The most of a rejected value this type will quote back. Nothing the
     /// client sent leaves here longer than a single field is allowed to be.
     /// </summary>
-    private static string Bounded(string value) =>
-        value.Length > MaxFieldLength ? value[..MaxFieldLength] : value;
+    private static string Bounded(string value)
+    {
+        if (value.Length <= MaxFieldLength) return value;
+        var end = char.IsSurrogatePair(value, MaxFieldLength - 1) ? MaxFieldLength - 1 : MaxFieldLength;
+        return value[..end];
+    }
 
     private static bool IsWellFormedField(string field)
     {

@@ -110,6 +110,12 @@ describe('configured exact AccountSite capability', () => {
           response(problem, status, 'application/problem+json'),
         )('token', binding, signal()),
       ).rejects.toMatchObject({ reason: 'identity', message: 'BFF provider: identity' });
+      // A conflicting Content-Type must never be upgraded to an identity refusal.
+      await expect(
+        createAccountSiteCaller(configuration, async () =>
+          response(problem, status, 'application/problem+json; charset=utf-8, text/plain'),
+        )('token', binding, signal()),
+      ).rejects.toMatchObject({ reason: 'response' });
     },
   );
   it.each([400, 401, 405, 409, 422, 429, 500, 502, 503, 504])(
@@ -151,6 +157,7 @@ describe('configured exact AccountSite capability', () => {
   it.each([
     response(account, 201),
     response(account, 200, 'text/html'),
+    response(account, 200, 'application/json; charset=utf-8, text/plain'),
     response({ ...account, actorId: '00000000-0000-0000-0000-000000000000' }),
     response({}, 503, 'application/problem+json'),
     response({}, 401, 'application/problem+json'),

@@ -121,8 +121,11 @@ const catalogues = ['en', 'tr'].map((locale) => `apps/web/src/i18n/messages/${lo
 const publicGraph = reachable(production, renderRoots);
 const clean = (findings: readonly Finding[], fix: string) =>
   expect(findings, fix + '\n' + JSON.stringify(findings, null, 2)).toEqual([]);
+// Keep the production baseline independent. Only mutations in this file share
+// unchanged path/text syntax. Every census rebuilds its checker and edges.
+const evaluateMutation = createSourceGraphEvaluator();
 const graphWith = (file: string, source: string) =>
-  buildSourceGraph({ ...sources, [file]: source });
+  evaluateMutation({ ...sources, [file]: source });
 const probe = 'apps/web/src/app/(public)/probe.ts';
 
 function resolutionCensus() {
@@ -490,7 +493,7 @@ describe('ADR-0053 production public boundaries', () => {
       const name = 'apps/web/src/lib/' + directory;
       expect(omittedProductionDirectory(name)).toBe(false);
       const helper = name + '/transport.ts';
-      const graph = buildSourceGraph({
+      const graph = evaluateMutation({
         ...sources,
         [probe]: `import "@/lib/${directory}/transport";`,
         [helper]: 'export const transport = fetch;',
@@ -672,14 +675,8 @@ describe('ADR-0053 production public boundaries', () => {
         expect(production.resolveModule(specifier, MIDDLEWARE)).toBe(
           directory +
             '/' +
-            (directory === 'packages/sdk' &&
-            [
-              './authenticated-server',
-              './administration-server',
-              './invitation-entry-server',
-              './public-server',
-            ].includes(key)
-              ? 'src/' + key.slice(2) + '.ts'
+            (directory === 'packages/sdk' && value.startsWith('./dist/')
+              ? 'src/' + (key === '.' ? 'index' : key.slice(2)) + '.ts'
               : value.slice(2)),
         );
       }
@@ -745,7 +742,7 @@ describe('ADR-0053 production public boundaries', () => {
       );
       expect(clientBoundaryFindings(graph).some((item) => item.file === probe)).toBe(true);
     }
-  }, 60_000); // Rebuilds the complete TypeScript graph for every planted installer variant; ~4x slower on the hosted runner.
+  }, 60_000); // Each planted installer variant gets its own complete graph.
   it('Public_Renderer_Uses_Trusted_Ingress_And_Server_Only_Transport', () => {
     const missingMarker: Finding[] = hasServerOnlyMarker(production.files.get(ADAPTER)!)
       ? []
@@ -953,7 +950,7 @@ describe('ADR-0053 production public boundaries', () => {
         ),
       ).some((item) => item.file === probe),
     ).toBe(true);
-  }, 60_000); // Rebuilds the complete graph for each planted native transport and bundle edge; 24 s on the hosted runner (6 s local) once Step 4 grew the graph.
+  }, 60_000); // Rebuild the complete graph for each planted transport and bundle edge.
   it('selected protected RSCs consume prepared pages without creating later IO or framework work', () => {
     const evaluate = createSourceGraphEvaluator();
     clean(
@@ -1225,7 +1222,7 @@ describe('server boundary planted controls', () => {
     'const load = () => import("@/server/configured-public-client");',
     'const path = "@/server/configured-public-client"; const load = () => import(path);',
   ])('detects a client reaching the adapter through a helper: %s', (edge) => {
-    const graph = buildSourceGraph({
+    const graph = evaluateMutation({
       ...sources,
       [probe]: '"use client"; import "./helper"; export const View = () => null;',
       'apps/web/src/app/(public)/helper.ts': edge,
@@ -1260,7 +1257,7 @@ describe('server boundary planted controls', () => {
       const emitted = ts.transpileModule(source, { compilerOptions: options }).outputText;
       expect(emitted.includes(specifier)).toBe(runtime);
 
-      const graph = buildSourceGraph({ ...sources, [probe]: source });
+      const graph = graphWith(probe, source);
       expect(reachable(graph, [probe]).includes(ADAPTER)).toBe(runtime);
       if (runtime)
         expect(clientBoundaryFindings(graph)).toEqual(

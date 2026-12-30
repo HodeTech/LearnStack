@@ -41,7 +41,7 @@ internal sealed class ListInvitationsValidator : AbstractValidator<ListInvitatio
 {
     public ListInvitationsValidator()
     {
-        RuleFor(request => request.Limit).InclusiveBetween(1, 100).WithErrorCode("lockey_invalid_value");
+        RuleFor(request => request.Limit).GreaterThan(0).WithErrorCode("lockey_invalid_value");
         RuleFor(request => request.Cursor).Must(value => value is null || value.Length is > 0 and <= 1024).WithErrorCode("lockey_invalid_value");
     }
 }

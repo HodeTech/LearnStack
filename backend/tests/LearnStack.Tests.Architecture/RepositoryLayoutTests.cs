@@ -125,9 +125,39 @@ public sealed class RepositoryLayoutTests
         var (admitted, admittedOutput) = repository.RunCommitHygiene(baseSha, good);
         admitted.Should().Be(0, "{0}", admittedOutput);
 
-        var (unresolved, unresolvedOutput) = repository.RunCommitHygiene(new string('0', 40), good);
+        var created = new string('0', 40);
+        var (newBranch, newOutput) = repository.RunCommitHygiene(created, good, "push");
+        newBranch.Should().Be(0, "{0}", newOutput);
+        var (badTip, badOutput) = repository.RunCommitHygiene(created, bad, "push");
+        badTip.Should().Be(1, "{0}", badOutput);
+        badOutput.Should().Contain($"::error::{bad[..7]}");
+        repository.RunCommitHygiene(new string('1', 40), good, "push").ExitCode.Should().Be(1);
+
+        var (unresolved, unresolvedOutput) = repository.RunCommitHygiene(created, good);
         unresolved.Should().Be(1, "{0}", unresolvedOutput);
         unresolvedOutput.Should().Contain("::error::could not read");
+    }
+
+    [Fact]
+    public void First_push_accepts_a_single_valid_root_commit()
+    {
+        using var repository = new ScratchRepository(Path.Combine(RepositoryPaths.RepoRoot(), ".githooks", "commit-msg"));
+        var root = repository.Commit("feat: create the branch");
+        var (exitCode, output) = repository.RunCommitHygiene(new string('0', 40), root, "push");
+        exitCode.Should().Be(0, "{0}", output);
+    }
+
+    [Fact]
+    public void First_push_checks_every_reachable_non_merge_commit()
+    {
+        using var repository = new ScratchRepository(Path.Combine(RepositoryPaths.RepoRoot(), ".githooks", "commit-msg"));
+        var root = repository.Commit("Invalid root");
+        var middle = repository.Commit("Invalid earlier commit");
+        var tip = repository.Commit("fix: submit a valid tip");
+        var (exitCode, output) = repository.RunCommitHygiene(new string('0', 40), tip, "push");
+        exitCode.Should().Be(1, "{0}", output);
+        output.Should().Contain($"::error::{root[..7]}").And.Contain($"::error::{middle[..7]}").And.NotContain(tip[..7]);
+        repository.RunCommitHygiene(middle, tip, "push").ExitCode.Should().Be(0);
     }
 
     /// <summary>A message, and the hook's exit code for it locally and in CI.</summary>
@@ -288,12 +318,13 @@ public sealed class RepositoryLayoutTests
             return Git("rev-parse", "HEAD").Trim();
         }
 
-        public (int ExitCode, string Output) RunCommitHygiene(string baseSha, string headSha)
+        public (int ExitCode, string Output) RunCommitHygiene(string baseSha, string headSha, string eventName = "pull_request")
         {
             var temp = Directory.CreateDirectory(Path.Combine(_directory.FullName, ".runner-temp"));
 
             var environment = new Dictionary<string, string?>(_identity)
             {
+                ["EVENT_NAME"] = eventName,
                 ["BASE_SHA"] = baseSha,
                 ["HEAD_SHA"] = headSha,
                 ["RUNNER_TEMP"] = temp.FullName,

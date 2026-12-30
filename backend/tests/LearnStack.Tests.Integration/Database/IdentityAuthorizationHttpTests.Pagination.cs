@@ -44,9 +44,12 @@ public sealed partial class IdentityAuthorizationHttpTests
         page.GetRawText().Should().NotContain("revoked-profile-canary")
             .And.NotContain(IdentityPublicReadFixture.FoundationSubject(EnglishAdmin));
 
-        using var capped = await SendAsync(client, token, path: DirectoryPath + "?limit=1000");
-        await PageAsync(capped);
-        proof.Observation.LastTake.Should().Be(101, "a clamped 100-row page requests one lookahead");
+        foreach (var size in new[] { "1000", "2147483648", new string('9', 256) })
+        {
+            using var capped = await SendAsync(client, token, path: DirectoryPath + "?limit=" + size);
+            await PageAsync(capped);
+            proof.Observation.LastTake.Should().Be(101, "a clamped 100-row page requests one lookahead");
+        }
 
         using var first = await SendAsync(client, token, path: DirectoryPath + "?limit=1");
         var firstPage = await PageAsync(first);
@@ -73,7 +76,7 @@ public sealed partial class IdentityAuthorizationHttpTests
             using var refused = await SendAsync(client, differentScope, path: replayPath);
             await ProblemAsync(refused, HttpStatusCode.BadRequest, "validation_failed");
         }
-        foreach (var suffix in new[] { "?limit=0", "?cursor=not-a-cursor", "?sort=displayName", "?limit=1&limit=2",
+        foreach (var suffix in new[] { "?limit=0", "?limit=01", "?limit=2147483648a", "?cursor=not-a-cursor", "?sort=displayName", "?limit=1&limit=2",
             "?cursor=" + new string('a', 1025) })
         {
             using var refused = await SendAsync(client, token, path: DirectoryPath + suffix);

@@ -30,6 +30,13 @@ describe('fixed protected history lifecycle', () => {
       '/studio/members/019a154b-0000-7000-8000-000000000011',
       '/studio/members/019a154b-0000-7000-8000-000000000011',
     ],
+    ['/studio/custom-fields', '/studio/custom-fields'],
+    [
+      '/studio/custom-fields/019a154b-0000-7000-8000-000000000041',
+      '/studio/custom-fields/019a154b-0000-7000-8000-000000000041',
+    ],
+    ['/studio/custom-fields/019a154b-0000-4000-8000-000000000041', '/api/auth/signin'],
+    ['/studio/custom-fields/019a154b-0000-7000-8000-000000000041?edit=1', '/api/auth/signin'],
     ['/studio/data-requests', '/studio/data-requests'],
     [
       '/studio/data-requests/019a154b-0000-7000-8000-000000000041',

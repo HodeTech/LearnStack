@@ -142,7 +142,6 @@ flowchart LR
     InstructorAvailability
     LiveSession
     LiveBooking
-    LiveAttendance
     LiveSessionMaterial
   end
 
@@ -152,6 +151,7 @@ flowchart LR
     LiveRoomProvider
     LiveRecording
     LiveSessionEvent
+    LiveAttendance
   end
 
   subgraph billing["Billing"]
@@ -191,6 +191,7 @@ flowchart LR
   LiveBooking -.referencesId.-> LiveSession
   LiveBooking -.referencesId.-> User
   LiveRoom -.referencesId.-> LiveSession
+  LiveAttendance -.referencesId.-> LiveSession
   TenantContentType -.referencesId.-> Tenant
   TenantPageBlock -.referencesId.-> Tenant
   TenantLessonItemType -.referencesId.-> Tenant
@@ -282,9 +283,9 @@ per ADR-0018, not on `Membership` extension tables.
 
 > **Course vs. CourseVersion.** `Course` carries identity, catalog metadata, SEO, public visibility. `CourseVersion` carries the structure (modules, lessons, items) and is what enrollments and progress bind to. Editing a course never breaks a learner currently progressing through a published version.
 
-> **Phase 02d interim model — Accepted 2026-09-14.** `Course` and `Lesson` are
-> independent roots; no `CourseVersion` or `Module` exists in the walking skeleton.
-> [ADR-0048](../decisions/0048-walking-skeleton-publication.md) gives each root its own
+> **Phase 02d interim model.** `Course` and `Lesson` are independent roots.
+> The walking skeleton has no `CourseVersion` or `Module`.
+> [ADR-0050](../decisions/0050-publication-and-course-content-access.md) retains each root's
 > `draft → published` lifecycle. Course publication does not freeze or snapshot its
 > independently published lesson set. The catalog/version split above is Phase 05's
 > target model; the [Education spec](../modules/education/README.md) records the
@@ -374,7 +375,6 @@ Lifecycle interactions:
 | `InstructorAvailability` | Yes | Available teaching windows. |
 | `LiveSession` | Yes | Scheduled live event. Owns time, role mix, and lifecycle (scheduled → opened → in-progress → ended → archived). |
 | `LiveBooking` | Yes | Reservation that ties a learner or cohort to a `LiveSession`. |
-| `LiveAttendance` | Inside LiveSession | Per-participant attendance record computed from classroom events. |
 | `LiveSessionMaterial` | Inside LiveSession | Files, links, or content entries attached to the session. |
 
 ## Live Classroom Runtime
@@ -385,8 +385,9 @@ These entities cover the **runtime** of a Live Session: actual rooms, tokens, re
 |--------|-----------------|-------|
 | `LiveRoom` | Yes | Runtime room created via `ILiveClassProvider`. Lives for the duration of a `LiveSession`. |
 | `LiveRoomToken` | Inside LiveRoom | Short-lived join token; scoped to user + room + role. |
-| `LiveRoomProvider` | Reference | The provider implementation that owns this room. |
+| `LiveRoomProvider` | Discriminator | Records which provider target served the room. |
 | `LiveRecording` | Yes | Recording metadata, consent state, retention. File lives in SeaweedFS/S3. |
+| `LiveAttendance` | Projection | Per-participant attendance computed from classroom events. References the scheduled `LiveSession` by ID. |
 | `LiveSessionEvent` | Append-only | join / leave / screen-share / recording started / network drop. Feeds `ClassroomEvent` analytics. |
 
 See [In-App Live Classroom](07-in-app-live-classroom.md) for the provider abstraction.
@@ -454,7 +455,7 @@ classified.
 | Entity | Aggregate root? | Notes |
 |--------|-----------------|-------|
 | `AuditEntry` | Yes (append-only — inherits `Entity<TId>` NOT `AuditableEntity<T>`) | One row per audited `(resource, operation)`: a command, sensitive query or security event may declare several on one transaction (`ProvisionTenantCommand` declares two). Tenant-owned and organization-scoped — it implements `ITenantOwned`, through `IOrganizationScoped` since the row carries an organization — and takes the ordinary tenant policy plus ADR-0072's accepted global-identity departure from [Database Standards](../standards/05-database.md#global-central-audit-branch), implemented in Step 3. Fields: `id` (`AuditEntryId`, minted app-side by `AuditLogBehavior` so a commit-in-doubt pair shares one identity — [ADR-0023 Amendment 9](../decisions/0023-strongly-typed-id-source-generator.md)), `tenant_id` (`TenantId`; the tenant the ambient transaction announced, or `TenantId.PlatformSentinel` for the distinct platform/global-identity populations — and **no foreign key** to `tenants`, because the sentinel has no row there and the record outlives the tenant), `organization_id?` (`OrganizationId?`), `actor_user_id?` (`UserId?`), `actor_email?`, `module`, `operation` (the dotted slug `{module}.{resource}.{verb}`), `operation_type`, `operation_class`, `entity_type?`, `entity_id?`, `outcome` (`success` \| `denied` \| `failed` \| `indeterminate`), `error_key?`, `before_state` (jsonb), `after_state` (jsonb), `changes` (jsonb), `correlation_id?`, `ip_address?`, `user_agent?`, `reason?`, `timestamp`, `metadata?`. Stored in the `audit_log` table — a single plain table with the composite key `(id, timestamp)` in Phase 02a; partitioned by month from [Phase 11](../roadmap/phase-11-production-hardening.md) per [ADR-0035](../decisions/0035-demand-gated-infrastructure.md). |
-| `AuditConfig` | Yes | Per-tenant override of per-(module, operation) audit enablement, keyed `(tenant_id, module, operation)`. Tenant-owned and **tenant-wide** — it carries no `organization_id`, so it takes the tenant term only and none of the restrictive write guards ([ADR-0044 Amendment 1](../decisions/0044-audit-write-path.md)); `audit_log` is the org-scoped half of the pair. Tenant-overridable within MUST/SHOULD/MAY classification. Classification overrides only: it carries no retention column, and retention arrives with the purge job in [Phase 11](../roadmap/phase-11-production-hardening.md). Packet 9 ships the aggregate, the table and the read path, but **no writer**: `learnstack_app` and `learnstack_platform` hold `SELECT` and nothing else, so the table stays empty until the Studio tenant-settings editor in [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) lands it together with the DML grant, gated by a permission key the audit registry Phase 03 brings from the audit permission registry [Phase 03](../roadmap/phase-03-identity-admin.md) owns. |
+| `AuditConfig` | Yes | Per-tenant override of per-(module, operation) audit enablement, keyed `(tenant_id, module, operation)`. Tenant-owned and **tenant-wide** — it carries no `organization_id`, so it takes the tenant term only and none of the restrictive write guards ([ADR-0044 Amendment 1](../decisions/0044-audit-write-path.md)); `audit_log` is the org-scoped half of the pair. Tenant-overridable within MUST/SHOULD/MAY classification. Classification overrides only: it carries no retention column, and retention arrives with the purge job in [Phase 11](../roadmap/phase-11-production-hardening.md). Packet 9 ships the aggregate, the table and the read path, but **no writer**: `learnstack_app` and `learnstack_platform` hold `SELECT` and nothing else, so the table stays empty until the Studio tenant-settings editor in [Phase 06](../roadmap/phase-06-renderer-admin-studio.md) introduces the writer, DML grant and [audit permissions](../modules/audit/permissions.md) on the shared Phase 03 registry. |
 
 `AuditEntry`, `AuditConfig` and `AuditDbContext` live in the Audit module, in a
 migration chain of their own. The capture pipeline is split by layer:
@@ -479,7 +480,7 @@ mirrors only a minimal subset for runtime entitlement reads.
 |---------------------------|----------------|--------------------|
 | `Plan` | `learnstack-hub` repo | No |
 | `HubSubscription` | `learnstack-hub` repo | No |
-| `Entitlement` | `learnstack-hub` repo | **Yes** — projected into `platform_entitlement_cache` (15-min cache TTL; eager-invalidated on `learnstack.hub.entitlement` Dapr pub/sub event). |
+| `Entitlement` | `learnstack-hub` repo | **Yes** — the durable `platform_entitlement_cache` projection. [Cache lifetimes and invalidation](24-learnstack-hub.md#cache-ttl) apply separately. |
 | `HubInvoice` / `HubInvoiceLine` | `learnstack-hub` repo | No |
 | `WebhookLedger` | `learnstack-hub` repo | No |
 | `LicenseKey` | `learnstack-hub` repo | Air-gapped: signed `.lic` file on disk (read by `SignedLicenseKeyEntitlementProvider`). |
@@ -487,11 +488,8 @@ mirrors only a minimal subset for runtime entitlement reads.
 | `CompliancePolicy` | `learnstack-hub` repo | Embedded in entitlement projection's `compliance.caps` field. |
 | `UsageAggregate` | `learnstack-hub` repo | No (LearnStack reports usage to Hub via `POST /api/v1/usage/report`; Hub aggregates). |
 
-The LearnStack ↔ Hub contract surface is narrow:
-`POST /api/v1/internal/license/verify`, `POST /api/v1/usage/report`,
-`PUT /api/internal/tenants/{id}/entitlements` (Hub→LearnStack),
-`POST /api/internal/tenants` (Hub→LearnStack tenant create). See
-[24-learnstack-hub.md §3](24-learnstack-hub.md).
+The [Hub communication contracts](24-learnstack-hub.md#3-communication-contracts)
+identify the inbound and outbound operations and the adapter for each crossing.
 
 ## Cross-module references
 

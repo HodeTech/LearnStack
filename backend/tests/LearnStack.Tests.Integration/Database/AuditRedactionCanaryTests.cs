@@ -378,7 +378,9 @@ public sealed partial class AuditRedactionCanaryTests(SchemaFixture schema)
         var sentinel = SensitiveTokenCatalog.RedactedValue;
 
         var entity = Guid.CreateVersion7().ToString("D");
-        var (before, after, changes) = Payload(declaration, entity, own, own.ToUpperInvariant(), other, own);
+        var mixed = own.Replace("c0de", "c0De", StringComparison.Ordinal);
+        mixed.Should().NotBe(own).And.NotBe(own.ToUpperInvariant());
+        var (before, after, changes) = Payload(declaration, entity, mixed, own.ToUpperInvariant(), other, own);
         var (expectedBefore, expectedAfter, expectedChanges) = Payload(declaration, entity, sentinel, sentinel, other, own);
         yield return new CanaryRow(label + " (subject)", tenant, null, ThirdPerson, declaration.EntityName, entity,
             before, after, changes, null, Selected: true, expectedBefore, expectedAfter, expectedChanges);

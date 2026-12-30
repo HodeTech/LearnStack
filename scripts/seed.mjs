@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
+import { localTool } from './local-tool.mjs';
 import { composeProcessEnvironment, composeSelection, composeSelectionFailure, readLocalWebProjection, repositoryRoot } from './compose.mjs';
 import { DemoCommandError, DemoProcesses, installDemoCancellation } from './demo-process.mjs';
 import { publicSeederEnvironment, developmentSeederRuntimeEnvironment, authorizationSourceEnvironment, auditWitnessEnvironment } from './demo-database.mjs';
 import { RealmError, realmFailureNotice, refuse } from './development-realm-errors.mjs';
-import { eventReaderEnvironment, readRealmEnvironmentFile, realmEnvironment, seedAuthorityEnvironment, validateLocalDockerContext } from './development-realm-owner.mjs';
+import { readRealmEnvironmentFile, realmCredentials, seedAuthorityEnvironment, validateLocalDockerContext, validateRealmModel } from './development-realm-owner.mjs';
 import { reconcileDevelopmentRealm } from './reconcile-development-realm.mjs';
 import { waitCompose } from './wait-compose.mjs';
 import { developmentBackchannelConfiguration } from './development-backchannel.mjs';
@@ -15,6 +15,12 @@ import { seedAdministrationOriginTenantIds, adoptSeedAdministrationOrigins } fro
 const backendRoot = join(repositoryRoot, 'backend');
 const seederDll = join(backendRoot,
   'src/LearnStack.Tools.Seeder/bin/Release/net10.0/LearnStack.Tools.Seeder.dll');
+
+class SeedRoleError extends Error {
+  constructor() {
+    super('seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.');
+  }
+}
 
 async function selectedConfiguration(selected) {
   const source = await readRealmEnvironmentFile(selected.file);
@@ -27,33 +33,34 @@ async function selectedConfiguration(selected) {
   // reaches only stdin, never argv, logs or the parser's environment.
   let role;
   try {
-    role = execFileSync('awk', ['-f', join(repositoryRoot, 'scripts/connection-string.awk'), '-v', 'field=user'], {
+    const env = publicSeederEnvironment();
+    role = execFileSync(localTool('awk', env), ['-f', join(repositoryRoot, 'scripts/connection-string.awk'), '-v', 'field=user'], {
       input: values.ConnectionStrings__Default ?? '', encoding: 'utf8', timeout: 5000,
-      maxBuffer: 2048, env: publicSeederEnvironment(), stdio: ['pipe', 'pipe', 'pipe'],
+      maxBuffer: 2048, env, stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
   } catch { refuse('preflight', 'configuration'); }
-  if (role !== 'learnstack_app')
-    throw new Error('seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.');
-  realmEnvironment(source);
-  eventReaderEnvironment(source);
+  if (role !== 'learnstack_app') throw new SeedRoleError();
+  const realm = realmCredentials(source, process.env, webSource);
   seedAuthorityEnvironment(source);
   await developmentBackchannelConfiguration({ source });
   for (const key of ['ConnectionStrings__Default', 'ConnectionStrings__Migration'])
     if (!values[key] || (process.env[key] !== undefined && process.env[key] !== values[key]))
       refuse('preflight', 'configuration');
   authorizationSourceEnvironment(values);
-  return values;
+  return { values, realm };
 }
 
 /** One selected stack and cancellation owner for readiness, application seed and identity. */
 export async function seedDevelopment({ selected, signal, adoptAdministrationOrigins = false }) {
-  const values = await selectedConfiguration(selected);
+  const { values, realm } = await selectedConfiguration(selected);
   const prerequisites = { ...publicSeederEnvironment(), ...composeProcessEnvironment(selected.env) };
   const selectedPrerequisites = { ...prerequisites,
     LEARNSTACK_COMPOSE_PROJECT: selected.project, LEARNSTACK_COMPOSE_ENV_FILE: selected.file,
     LEARNSTACK_COMPOSE_MODE: selected.mode };
   const processes = new DemoProcesses(signal);
   let preparationDispatched = false;
+  let result;
+  let failure;
   const run = (command, args, options) => {
     console.log(`seed: ${options.label}`);
     return processes.run(command, args, options);
@@ -65,6 +72,10 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
     validateLocalDockerContext(selected.env, JSON.parse(await run('docker', ['context', 'inspect'], {
       cwd: repositoryRoot, env: selected.env, label: 'Local Docker context', capture: true, timeout: 5000,
     })));
+    const model = await run('docker', [...selected.args, 'config', '--format=json'], {
+      cwd: selected.cwd, env: selected.env, label: 'Selected realm configuration', capture: true, timeout: 15000,
+    });
+    validateRealmModel(JSON.parse(model), realm.values);
     await run('make', ['dev'], {
       cwd: repositoryRoot,
       env: selectedPrerequisites, label: 'Selected stack startup', timeout: 600000,
@@ -88,23 +99,25 @@ export async function seedDevelopment({ selected, signal, adoptAdministrationOri
       cwd: backendRoot, env: developmentSeederRuntimeEnvironment(values), label: 'Application seed', timeout: 180000, capture: true,
     });
     const originTenants = seedAdministrationOriginTenantIds(seedOutput);
-    const result = await reconcileDevelopmentRealm({ selected, signal, seedIdentityFoundation: true });
+    result = await reconcileDevelopmentRealm({ selected, signal, seedIdentityFoundation: true });
     preparationDispatched = result.preparationDispatched === true;
     await adoptSeedAdministrationOrigins(processes, values, adoptAdministrationOrigins ? 'all' : originTenants, preparationDispatched);
-    return result;
   } catch (error) {
     preparationDispatched ||= error instanceof RealmError && error.preparationDispatched === true;
-    throw error;
-  } finally {
-    try { await processes.dispose(); }
-    catch (error) {
-      if (preparationDispatched) throw new RealmError('cleanup', 'cleanup', true);
-      throw error;
-    }
+    failure = { error };
   }
+  // A failed cleanup takes precedence because ownership may still be live.
+  // Preserve the durable preparation notice even if a later step failed.
+  try { await processes.dispose(); }
+  catch (error) {
+    if (preparationDispatched) throw new RealmError('cleanup', 'cleanup', true);
+    throw error;
+  }
+  if (failure) throw failure.error;
+  return result;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const controller = new AbortController();
   const removeCancellation = installDemoCancellation(() => controller.abort());
   try {
@@ -125,12 +138,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.error(realmFailureNotice(error));
     } else if (selectionNotice !== undefined) {
       console.error(`seed: ${selectionNotice}`);
-    } else {
-      console.error(error instanceof DemoCommandError
-        ? `${error.message.replace(/^demo:/, 'seed:')} (${error.reason})`
-        : error?.message === 'seed: ConnectionStrings__Default must name learnstack_app; credentials were not used.'
-          ? error.message : 'seed: setup or convergence failed; verify configuration and migrations.');
-    }
+    } else if (error instanceof DemoCommandError)
+      console.error(`${error.message.replace(/^demo:/, 'seed:')} (${error.reason})`);
+    else if (error instanceof SeedRoleError) console.error(error.message);
+    else console.error('seed: setup or convergence failed; verify configuration and migrations.');
     process.exitCode = controller.signal.aborted ? 130 : 1;
   } finally {
     removeCancellation();

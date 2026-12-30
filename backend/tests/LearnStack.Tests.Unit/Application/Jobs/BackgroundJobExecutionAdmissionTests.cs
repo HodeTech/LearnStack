@@ -396,6 +396,13 @@ public sealed class BackgroundJobExecutionAdmissionTests
         BackgroundJobExecutionAdmission.ModeFor(typeof(Nested), fixture.Catalog).Should().Be(TransactionMode.ReadWrite);
         BackgroundJobExecutionAdmission.ModeFor(typeof(Unlisted), fixture.Catalog).Should().Be(TransactionMode.ReadWrite);
         typeof(FrameworkRead).IsDefined(typeof(PublicSurfaceAttribute), false).Should().BeFalse();
+        foreach (var declaration in BackgroundJobFrameworkRequests.All)
+        {
+            var expected = declaration.Classification == BackgroundJobRequestClassification.FrameworkReadOnly
+                ? TransactionMode.ReadOnly : TransactionMode.ReadWrite;
+            BackgroundJobExecutionAdmission.ModeFor(declaration.RequestType, fixture.Catalog)
+                .Should().Be(expected, "the framework declaration for {0} must match the exact type gate", declaration.RequestType);
+        }
     }
 
     [Fact]

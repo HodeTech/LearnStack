@@ -305,7 +305,7 @@ public sealed partial class OpenApiContractTests(DevelopmentWebApplicationFactor
             "locale" => new JsonObject { ["type"] = "string", ["minLength"] = 2, ["maxLength"] = 35 },
             "cursor" or "lessonCursor" => new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 1024 },
             "limit" when directory => new JsonObject
-            { ["type"] = "integer", ["format"] = "int32", ["minimum"] = 1, ["maximum"] = int.MaxValue, ["default"] = 20 },
+            { ["type"] = "integer", ["minimum"] = 1, ["default"] = 20 },
             "limit" or "lessonLimit" => new JsonObject { ["type"] = "string" },
             _ => null,
         };

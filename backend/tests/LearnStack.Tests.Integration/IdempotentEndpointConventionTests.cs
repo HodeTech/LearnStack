@@ -36,11 +36,7 @@ public sealed class IdempotentEndpointConventionTests(ProductionHostFixture fixt
     [Fact]
     public void The_Rule_Sees_A_Violation_When_There_Is_One()
     {
-        // The production surface has no [Idempotent] endpoint yet — the first
-        // one lands with the payment work in Phase 09 — so the rule above passes
-        // whether or not it works. This is the positive control that says it
-        // does: without it, the guard would be indistinguishable from an empty
-        // assertion for as long as the surface stays empty.
+        // Prove the production predicate detects a deliberately keyed read.
         using var host = new ProbeHostFixture(typeof(IdempotentReadProbeController));
 
         SafeIdempotentEndpoints(host.Services)

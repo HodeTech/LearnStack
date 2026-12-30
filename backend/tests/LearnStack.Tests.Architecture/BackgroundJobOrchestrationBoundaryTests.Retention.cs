@@ -35,7 +35,8 @@ public sealed partial class OutboxDispatchConventionTests
     ];
 
     private static void CheckExternalAsyncRetention(ProductionCensus census, SortedSet<string> offenders,
-        Dictionary<string, TypeDefinition> subjects, (MethodDefinition Body, MethodDefinition Owner)[] bodies,
+        Dictionary<string, TypeDefinition> subjects,
+        ILookup<MethodDefinition, (MethodDefinition Body, MethodDefinition Owner)> bodiesByOwner,
         ILookup<string, (MethodDefinition Owner, Instruction Instruction, FieldReference Field)> fieldSites,
         Func<MethodReference, string> identity)
     {
@@ -61,7 +62,7 @@ public sealed partial class OutboxDispatchConventionTests
             foreach (var slot in group.Where(slot => slot.Name is "scope" or "retained"))
                 if (state.Fields.Count(field => field.FieldType.FullName == slot.FieldType) != 1)
                     offenders.Add("An actual external scope/task has no extra resource carrier: " + group.Key + ":" + slot.Name);
-            var calls = bodies.Where(item => item.Owner == method).SelectMany(item => MethodOperands(item.Body)).ToArray();
+            var calls = bodiesByOwner[method].SelectMany(item => MethodOperands(item.Body)).ToArray();
             if (calls.Count(target => target.DeclaringType.FullName == OrchestrationExecutor
                     && target.Name == "CleanupScopeAsync") != 1
                 || calls.Count(target => target.DeclaringType.FullName == "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions"
@@ -320,7 +321,7 @@ public sealed partial class OutboxDispatchConventionTests
             .Where(instruction => instruction.Operand is FieldReference)
             .Select(instruction => (Owner: MethodId(item.Owner), Instruction: instruction,
                 Field: (FieldReference)instruction.Operand))).ToLookup(item => item.Field.Name, StringComparer.Ordinal);
-        var actual = OrchestrationFieldSites(bodies);
+        var actual = OrchestrationSites(bodies, new(StringComparer.Ordinal)).Fields;
         expected.Should().NotBeEmpty();
         actual.Select(group => group.Key).Should().Equal(expected.Select(group => group.Key));
         foreach (var group in expected)

@@ -2,6 +2,7 @@ using System.Globalization;
 using LearnStack.Api.Authentication;
 using LearnStack.Api.Common;
 using LearnStack.Api.Idempotency;
+using LearnStack.Modules.Identity.Application;
 using LearnStack.Modules.Identity.Application.Contracts.Invitations;
 using LearnStack.SharedKernel.Tenancy;
 using MediatR;
@@ -14,12 +15,12 @@ namespace LearnStack.Api.Identity;
 public sealed class InvitationsController(ISender sender, ITenantContext tenant) : ApiControllerBase
 {
     [HttpGet(Name = "ListInvitations")]
-    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme, Policy = OperationPolicyRequirement.Prefix + "identity.invitation.list")]
+    [Authorize(AuthenticationSchemes = TenantAuthenticationRegistration.Scheme, Policy = OperationPolicyRequirement.Prefix + IdentityOperationPolicySource.InvitationListOperation)]
     [OperationPolicy(typeof(ListInvitationsQuery))]
     [ProducesResponseType<InvitationPage>(200)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit) || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField) || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         var result = await sender.Send(new ListInvitationsQuery(cursor, limit), cancellationToken);
         return result.IsFailure ? result.ToActionResult() : Ok(new InvitationPage(result.Value.Items.Select(Project).ToArray(), result.Value.PageInfo));
     }
@@ -70,8 +71,8 @@ public sealed class InvitationsController(ISender sender, ITenantContext tenant)
         return await ProtectedAdministrationResult.ExecuteAsync(HttpContext, sender, tenant, new ReissueInvitationCommand(target, version), cancellationToken);
     }
     private static InvitationResponse Project(InvitationDto row) => new(row.InvitationId.ToString("D"), row.Email, row.OrganizationId?.Value.ToString("D"),
-        row.RoleId.ToString("D"), AdministrationHttpInput.Version(row.RoleVersion), row.Status, row.ExpiresAt.ToString("O", CultureInfo.InvariantCulture),
-        AdministrationHttpInput.Version(row.Version), row.DeliveryStatus, row.AcceptanceDisposition);
+        row.RoleId.ToString("D"), AdministrationHttpInput.Version(row.RoleVersion), row.Status.ToString(), row.ExpiresAt.ToString("O", CultureInfo.InvariantCulture),
+        AdministrationHttpInput.Version(row.Version), row.DeliveryStatus.ToString(), row.AcceptanceDisposition);
 }
 
 [Route("identity/invitable-roles")]

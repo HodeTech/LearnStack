@@ -24,9 +24,9 @@ about — which is the arrangement that makes them answerable rather than merely
 Packet 9 ships the table, store, capture, classifier and pipeline. The provider
 observation below uses that pipeline under
 [ADR-0097](../../decisions/0097-retained-provider-events-and-tenant-audit-mirror.md).
-The query API and export job remain in
-[Phase 03](../../roadmap/phase-03-identity-admin.md), the override editor in
-[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md), and retention in
+[Phase 06](../../roadmap/phase-06-renderer-admin-studio.md) owns the protected
+query API, override editor and decisions on administrative export.
+Retention belongs to
 [Phase 11](../../roadmap/phase-11-production-hardening.md). Those future rows carry
 `(planned)`, a claim `Every_Matrix_Row_Whose_Command_Exists_Is_Registered`
 re-checks on every run: a `(planned)` row whose command has since shipped fails.
@@ -57,8 +57,8 @@ each, rather than two more verbs on `event`, which is the resource a tenant read
 | Resource | Operation | Class | Notes |
 |---|---|---|---|
 | `provider_event` | `audit.provider_event.observe` | **MUST** (`security-event`) | `ProviderEventObservationHandler` consumes the required transport-owned inbox. Closed typed evidence records a retained account-history observation, with SystemActor separate from the affected User and processing outcome/time separate from provider outcome/time. No tenant-login or human-G13 proof is inferred. A delivery whose affected person's User is no longer Active, as the Identity fact reader judges it under that person's User fence ([ADR-0107](../../decisions/0107-data-request-fulfillment-and-account-closure.md) §§ 7, 9), withholds the observation: the intent is withdrawn before anything is written, so the delivery completes as a recorded no-op with its inbox row and no row naming a closing or closed person; only this subscriber withholds, with the evidence it alone mints. |
-| `event` | `audit.event.read` `(planned)` | **SHOULD** (`read-sensitive`) | Someone read a tenant's audit trail. SHOULD rather than MUST because a tenant admin reading their own log is ordinary administration, and a MUST here would make every page of the audit screen write a row into the table it is paging — which is the one place a self-referential write compounds. The tenant may narrow it; the platform-scope read below cannot be narrowed |
-| `event_export` | `audit.event_export.write` `(planned)` | **MUST** | An export produces a file containing the log, outside every policy in this schema and outliving the request that asked for it. The row records who asked and for what range; the file's own retention is [Phase 03](../../roadmap/phase-03-identity-admin.md)'s to settle |
+| `event` | `audit.event.read` `(planned)` | **SHOULD** for ordinary views | The proposed tenant-local summary excludes sensitive fields. Before exposure, [Phase 06](../../roadmap/phase-06-renderer-admin-studio.md) must delimit those views and confirm the classification. A read exposing sensitive data defaults to MUST under [Standard 18](../../standards/18-audit-coverage.md). Platform reads remain MUST |
+| `event_export` | `audit.event_export.write` `(planned)` | **MUST** | An export produces a file containing the log, outside every policy in this schema and outliving the request that asked for it. The row records who asked and for what range; the administrative export decision must set file retention before delivery |
 | `event_export` | `audit.event_export.read` `(planned)` | **MUST** | Collecting the file is a separate act from asking for it, often by a different principal and always at a different time. Two grants in [permissions.md](permissions.md), two rows here |
 | `config` | `audit.config.write` `(planned)` | **MUST** | A tenant narrowed its own SHOULD/MAY coverage. Recording it is what keeps the narrowing itself visible — an override that could be set without a trace would be the first move of anyone reducing what the log will show. The floor holds regardless: `ClassifyAsync` re-applies the catalogue's MUST after the override ([ADR-0033](../../decisions/0033-audit-durability-model.md)) |
 | `config` | `audit.config.delete` `(planned)` | **MUST** | The override removed, restoring baseline coverage. Recorded for the same reason and with the same weight as setting it: a reader of the log must be able to reconstruct what coverage was in force at any moment |
@@ -85,26 +85,17 @@ produced.
 
 ## The two directions of the catalogue join
 
-Per [ADR-0044 Amendment 3](../../decisions/0044-audit-write-path.md), and stated here
-because this module's matrix is all `(planned)` and a reader will ask what the rule can
-possibly be checking.
+[ADR-0044 Amendment 3](../../decisions/0044-audit-write-path.md) governs the join.
 
-**Catalogue → matrix is total.** Every entry this module's `IAuditCatalogSource`
-registers has a row here carrying the same slug, and one that does not fails. **This
-module registers nothing in Packet 9**, and saying so is the point: every operation
-below belongs to a surface that lands later, and declaring a slug the moment its writer
-exists is what keeps the marker honest. A module with an empty registration is not a
-module the rule skips — it is one whose obligations are all still on the matrix side.
+**Catalogue → matrix.** Each registered operation needs a matching row.
+Packet 9 registered no Audit operations. `ProviderEventAuditCatalogSource` now
+registers `audit.provider_event.observe` for `ProviderEventObservationHandler`.
 
-**Matrix → catalogue binds only to a slug whose request type exists.** The five rows
-above that are not `(off-path)` name commands nobody has written, so there is nothing to
-join them to yet; each becomes a two-directional obligation the day its command lands.
-That is what keeps `(planned)` from being an exemption: the marker says "no request type
-yet", the rule re-derives whether that is true, and a row still marked `(planned)` after
-its command ships fails. The two `(off-path)` rows sit outside the join in both
-directions and are joined by neither — their writers are not requests: the GDPR erasure
-handler Phase 03 lands and the retention purge Phase 11 lands, and each registers its slug
-when it does.
+**Matrix → catalogue.** The five planned query, export and configuration rows
+must acquire registrations when their request types ship. The
+`(off-path)` redaction and purge rows have no request type. Tenancy registers
+the [operator's redaction](../tenancy/permissions.md) under the Audit module
+segment. Phase 11 owns the retention purge.
 
 ## Retention
 

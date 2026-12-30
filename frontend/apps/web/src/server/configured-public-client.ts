@@ -2,11 +2,16 @@ import { randomBytes } from 'node:crypto';
 
 import 'server-only';
 
-import { createServerSdk, PublicRequestRefusalError } from '@learnstack/sdk/server';
+import {
+  createServerSdk,
+  PublicRequestRefusalError,
+  publicResponseByteLimit,
+} from '@learnstack/sdk/server';
 import type { ServerSdk } from '@learnstack/sdk/server';
 
+import { readBoundedBody } from './bounded-response';
 import { publicServerConfiguration, verifyProvenance } from './ingress';
-import { MAX_PUBLIC_RESPONSE_BYTES, PUBLIC_API_DEADLINE_MS } from './public-api-limits';
+import { PUBLIC_API_DEADLINE_MS } from './public-api-limits';
 import { canonicalRouteLocale } from './public-entry';
 
 type ClientOptions = {
@@ -82,32 +87,15 @@ async function boundedResponse(
     })();
     const response = await Promise.race([pending, interrupted]);
     reader = response.body?.getReader();
-    const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
-    const expectedMediaType = response.ok ? 'application/json' : 'application/problem+json';
-    if (mediaType !== expectedMediaType) {
+    const limit = publicResponseByteLimit(response);
+    if (limit === null) {
       controller.abort();
-      throw new Error('Invalid public API response media type');
+      throw new Error('Invalid public API response headers');
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    if (reader) {
-      while (true) {
-        const chunk = await Promise.race([reader.read(), interrupted]);
-        if (chunk.done) break;
-        size += chunk.value.byteLength;
-        if (size > MAX_PUBLIC_RESPONSE_BYTES) {
-          controller.abort();
-          throw new Error('Public API response exceeds the consumer limit');
-        }
-        chunks.push(chunk.value);
-      }
-    }
-    const body = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
+    const source = reader;
+    const body = source
+      ? await Promise.race([readBoundedBody(limit, () => source.read()), interrupted])
+      : null;
     const responseHeaders = new Headers();
     for (const name of ['content-type', 'retry-after']) {
       const value = response.headers.get(name);

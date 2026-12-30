@@ -104,6 +104,25 @@ public sealed class PublicEducationDisplayTests
     }
 
     [Fact]
+    public async Task Read_failures_preserve_unavailable_presentation_and_log_only_the_dependency_code()
+    {
+        var logger = new CapturingLogger();
+        var display = new PublicEducationDisplay(new Reader(Fields, "failure"), logger);
+        var row = new PublicCourseReadRow(Lesson.CourseId, DateTimeOffset.UtcNow, "private-slug", "Private title", null,
+            CourseContentAccess.Public, "private-levels", 9, "private-band");
+        var summaries = await display.SummariesAsync([row], Locale, CancellationToken.None);
+        summaries.Single().Level?.State.Should().Be(PublicDisplayState.Unavailable);
+        (await display.ContentAsync(Lesson, Locale, CancellationToken.None)).Should().BeOfType<PublicUnavailableContent>();
+        logger.Entries.Should().HaveCount(2);
+        foreach (var warning in logger.Entries)
+        {
+            warning.Event.Id.Should().Be(3);
+            warning.State.Keys.Should().BeEquivalentTo("ErrorCode", "{OriginalFormat}");
+            warning.State["ErrorCode"].Should().Be("dependency_unavailable");
+        }
+    }
+
+    [Fact]
     public async Task A_broken_configuration_contract_with_an_enabled_locale_and_no_default_is_refused()
     {
         var input = new PublicReadInput("en", null, null, "", []);
@@ -137,6 +156,8 @@ public sealed class PublicEducationDisplayTests
         {
             Request = request;
             Calls++;
+            if (mode == "failure")
+                return Task.FromResult(Result.Fail<DefinitionProjection>(new Error(LocalizedMessage.Of("lockey_dependency_unavailable"))));
             var types = ImmutableDictionary<DefinitionRevision, ContentTypeDisplayDefinition>.Empty;
             if (mode != "missing") types = types.Add(Pin, new ContentTypeDisplayDefinition(Guid.NewGuid(), Pin, DefinitionStatus.Deprecated,
                 new ResolvedLocalizedText("Content", "en"), mode == "unsupported" ? "other" : "default-card", fields));

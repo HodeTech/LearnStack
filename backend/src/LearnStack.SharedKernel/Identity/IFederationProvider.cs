@@ -87,7 +87,7 @@ public sealed class FederationClientSecret
 
     private FederationClientSecret(string value) => _value = value;
 
-    /// <summary>Refuses an empty value, more than 1,024 UTF-8 bytes, the mask literal and a <c>${</c> vault reference.</summary>
+    /// <summary>Refuses an empty value, more than 1,024 UTF-8 bytes, the mask literal and the <c>${</c> prefix reserved by ADR-0099.</summary>
     public static bool TryCreate(string? value, out FederationClientSecret? secret)
     {
         secret = null;

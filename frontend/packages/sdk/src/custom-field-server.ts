@@ -36,6 +36,7 @@ import {
   positive,
   scope,
 } from './custom-field-policy.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 export type * from './custom-field-contract.js';
 export { parseCustomFieldJson, parseCustomFieldNumber } from './custom-field-json.js';
@@ -90,55 +91,13 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
     const expected = mutation?.creation ? 201 : 200;
-    if (response.status !== expected && response.status < 400) {
-      await response.body?.cancel().catch(() => undefined);
-      return { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let value: unknown;
-    const reader = response.body?.getReader();
-    if (!reader) return { kind: 'invalid-response', reason: 'malformed-json' };
-    let cancellation: Promise<void> | undefined;
-    const cancel = () => {
-      cancellation ??= reader.cancel().catch(() => undefined);
-    };
-    signal?.addEventListener('abort', cancel, { once: true });
-    try {
-      let bytes = 0;
-      const chunks: Uint8Array[] = [];
-      for (;;) {
-        if (signal?.aborted) {
-          cancel();
-          return { kind: 'cancelled' };
-        }
-        const next = await reader.read();
-        if (next.done) break;
-        bytes += next.value.byteLength;
-        if (bytes > 256 * 1024) {
-          cancel();
-          return { kind: 'invalid-response', reason: 'invalid-success' };
-        }
-        chunks.push(next.value);
-      }
-      const result = new Uint8Array(bytes);
-      let offset = 0;
-      for (const chunk of chunks) {
-        result.set(chunk, offset);
-        offset += chunk.length;
-      }
-      value = parseCustomFieldJson(
-        new TextDecoder('utf-8', { fatal: true }).decode(result),
-        256 * 1024,
-      );
-    } catch {
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'malformed-json' };
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-      if (cancellation) await cancellation;
-      reader.releaseLock();
-    }
+    const result = await readJsonResponse(response, expected, signal, {
+      parse: parseCustomFieldJson,
+      clearChunks: true,
+    });
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const value = result.value;
     if (response.status !== expected) {
       const problem = parseProblem(value, response.status);
       if (!problem) return { kind: 'invalid-response', reason: 'invalid-problem' };
@@ -147,7 +106,7 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
         kind: 'api-error',
         status: response.status,
         problem,
-        error: error.code === 'concurrency_conflict' ? { code: 'concurrency_conflict' } : error,
+        error,
       };
     }
     const etag = response.headers.get('ETag');
@@ -155,8 +114,6 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
     const replayed = response.headers.get('Idempotency-Replayed');
     const versioned = object(value) && Object.hasOwn(value, 'version');
     if (
-      response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-        'application/json' ||
       !valid(value) ||
       (versioned ? !object(value) || etag !== '"' + value.version + '"' : etag !== null) ||
       (mutation?.creation
@@ -252,7 +209,11 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
         options,
       ),
     getCustomFieldDefinition: (id: string, options?: AdministrationReadOptions) =>
-      request<CustomFieldDefinition>(resource(definitions, id), definition, options),
+      request<CustomFieldDefinition>(
+        resource(definitions, id),
+        (value) => definition(value) && object(value) && value.definitionId === id,
+        options,
+      ),
     listCustomFieldRevisions: (id: string, options?: AdministrationPageOptions) =>
       request<CustomFieldPage>(
         identifier(id)
@@ -320,7 +281,7 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
     getMembershipCustomFields: (id: string, options?: AdministrationReadOptions) =>
       request<MembershipCustomFields>(
         resource('/api/v1/identity/memberships', id)?.concat('/custom-fields'),
-        membershipFields,
+        (value) => membershipFields(value) && object(value) && value.membershipId === id,
         options,
       ),
     getOwnCustomFields: (options?: AdministrationReadOptions) =>
@@ -352,7 +313,14 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
                 definitionVersion: String(definitionVersion),
               })
           : undefined,
-        (value) => fields(value, ['consent']) && (value.consent === null || consent(value.consent)),
+        (value) =>
+          fields(value, ['consent']) &&
+          (value.consent === null ||
+            (consent(value.consent) &&
+              object(value.consent) &&
+              value.consent.membershipId === membershipId &&
+              value.consent.definitionId === definitionId &&
+              value.consent.definitionVersion === definitionVersion)),
         options,
       ),
     listOwnConsentScopes: (options?: AdministrationPageOptions) =>
@@ -366,7 +334,11 @@ export function createCustomFieldServerSdk(transport: AdministrationFetch) {
         identifier(membershipId)
           ? page(consents + '/own/history', options, { membershipId })
           : undefined,
-        (value) => customPage(value, consent),
+        (value) =>
+          customPage(
+            value,
+            (item) => consent(item) && object(item) && item.membershipId === membershipId,
+          ),
         options,
       ),
     grantOwnFieldConsent: (body: ConsentGrant, write: AdministrationCreateOptions) =>

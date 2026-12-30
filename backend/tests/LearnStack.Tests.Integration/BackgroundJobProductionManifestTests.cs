@@ -110,7 +110,9 @@ public sealed class BackgroundJobProductionManifestTests
             var dirtyServices = dirty.Services;
             try
             {
-                AssertRoot(dirtyServices, dirty.ProductionDescriptors);
+                Action replacedOwner = () => AssertRegistryOwner(dirty.ProductionDescriptors);
+                replacedOwner.Should().Throw<Xunit.Sdk.XunitException>();
+                AssertRoot(dirtyServices, dirty.ProductionDescriptors, definitions);
                 var offenders = ManifestOffenders(dirtyServices);
                 offenders.Should().Contain(value => value.StartsWith("definition:", StringComparison.Ordinal));
                 if (includeRecurrence)
@@ -149,11 +151,26 @@ public sealed class BackgroundJobProductionManifestTests
         typeof(BackgroundJobRuntime), typeof(BackgroundJobHostedService), typeof(BackgroundJobHealthCheck),
     ];
 
-    private static void AssertRoot(IServiceProvider services, IReadOnlyList<ServiceDescriptor> descriptors)
+    private static void AssertRegistryOwner(IReadOnlyList<ServiceDescriptor> descriptors)
+    {
+        var registry = descriptors.Single(d => d.ServiceType == typeof(BackgroundJobDefinitionRegistry));
+        (registry.ImplementationFactory?.Method.DeclaringType?.Assembly).Should().BeSameAs(
+            typeof(LearnStack.Modules.Identity.Infrastructure.Invitations.InvitationEmailRegistration).Assembly,
+            "a second module must compose definitions explicitly before replacing the Identity registry");
+    }
+
+    private static void AssertRoot(IServiceProvider services, IReadOnlyList<ServiceDescriptor> descriptors,
+        BackgroundJobDefinitionRegistry? fixtureDefinitions = null)
     {
         foreach (var type in RequiredServices)
             descriptors.Count(descriptor => descriptor.ServiceType == type).Should().Be(1,
                 "the actual production root must register exactly one {0}", type.FullName);
+        var registry = descriptors.Single(d => d.ServiceType == typeof(BackgroundJobDefinitionRegistry));
+        registry.Lifetime.Should().Be(ServiceLifetime.Singleton);
+        if (fixtureDefinitions is null)
+            AssertRegistryOwner(descriptors);
+        else
+            registry.ImplementationInstance.Should().BeSameAs(fixtureDefinitions);
         var aliases = descriptors.Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
             .Select(descriptor => descriptor.ImplementationType ?? descriptor.ImplementationFactory?.Method.ReturnType).ToArray();
         foreach (var owner in new[] { typeof(OutboxProcessor), typeof(DeliveryProcessor), typeof(BackgroundJobHostedService) })

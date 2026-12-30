@@ -1,5 +1,7 @@
+import { isPlatformId } from '@learnstack/sdk/administration-server';
+
 import { FEDERATION_ALIAS } from './federation-alias.js';
-import { canonicalUuid, createNativeApiTransport, exactFields } from './native-api-transport.js';
+import { createNativeApiTransport, exactFields } from './native-api-transport.js';
 import type { NativeApiConfiguration } from './native-api-transport.js';
 import { NativeApiError } from './native-contract.js';
 import type { NativeBinding, NativeScope } from './native-contract.js';
@@ -59,11 +61,11 @@ export function createNativeFederationTestApi(
   function receipt(value: unknown) {
     if (
       !exactFields(value, ['connectionId', 'version', 'outcome', 'reason', 'testAttemptId']) ||
-      !canonicalUuid(value.connectionId) ||
+      !isPlatformId(value.connectionId) ||
       !version(value.version) ||
       !outcomes.includes(value.outcome as (typeof outcomes)[number]) ||
       !(value.reason === null || typeof value.reason === 'string') ||
-      !(value.testAttemptId === null || canonicalUuid(value.testAttemptId))
+      !(value.testAttemptId === null || isPlatformId(value.testAttemptId))
     )
       throw new NativeApiError('response');
     return value as Readonly<{
@@ -96,7 +98,7 @@ export function createNativeFederationTestApi(
         typeof connection.alias !== 'string' ||
         !FEDERATION_ALIAS.test(connection.alias) ||
         !version(connection.version) ||
-        !canonicalUuid(connection.connectionId)
+        !isPlatformId(connection.connectionId)
       )
         throw new NativeApiError(connection === null ? 'provider_refused' : 'response', 404);
       // Only a Draft connection begins a window; anything else is a conflict the page explains.
@@ -127,7 +129,7 @@ export function createNativeFederationTestApi(
       if (
         !exactFields(input, ['version', 'attemptId', 'passed']) ||
         !version(input.version) ||
-        !canonicalUuid(input.attemptId) ||
+        !isPlatformId(input.attemptId) ||
         typeof input.passed !== 'boolean'
       )
         throw new NativeApiError('configuration');

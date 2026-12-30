@@ -47,8 +47,10 @@ public sealed class ProviderEventActionTests
             (await resetProof.AuthorizeAsync(email, changed, callback)).Authorized.Should().BeTrue("the actual email-reset path changed the credential");
         using (var actions = fixture.Browser())
         {
-            await actions.ChangeProviderPasswordAsync(email, changed, original, callback);
-            await actions.ConfigureProviderTotpAsync(email, original, callback);
+            // The realm retains the previous five passwords, including the one reset above.
+            var replacement = Guid.NewGuid().ToString("N") + "cC9!";
+            await actions.ChangeProviderPasswordAsync(email, changed, replacement, callback);
+            await actions.ConfigureProviderTotpAsync(email, replacement, callback);
         }
         var actionUser = await admin.UserAsync(email);
         var credentials = await admin.GetAsync("users/" + actionUser.GetProperty("id").GetString() + "/credentials");

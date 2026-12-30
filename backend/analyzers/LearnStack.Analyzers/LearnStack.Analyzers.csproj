@@ -28,11 +28,6 @@
              Link="Secrets\SensitiveTokenMatcher.cs" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Roslyn release-tracking rule (RS2008) requires these markdown files
-         to live alongside the analyzer assembly. -->
-    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
-    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
-  </ItemGroup>
-
+  <!-- Microsoft.CodeAnalysis.Analyzers adds both AnalyzerReleases markdown
+       files as AdditionalFiles for RS2008. Keep one copy of each. -->
 </Project>

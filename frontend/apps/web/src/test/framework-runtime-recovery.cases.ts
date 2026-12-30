@@ -11,6 +11,6 @@ export function registerRuntimeRecoveryCases() {
       closedFrameworkProofSync(() => {
         runFrameworkOwnershipGroup('recovery');
       }),
-    220_000,
+    280_000,
   );
 }

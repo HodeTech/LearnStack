@@ -118,10 +118,12 @@ Rules:
 
 ### Reindex
 
-Full reindex is a platform-admin operation:
+Full reindex is a planned operator action outside the tenant OpenAPI document.
+It requires a Platform-scope permission under
+[ADR-0101](../decisions/0101-platform-operator-authority.md).
 
 ```
-POST /v1/platform/search/reindex
+POST /api/platform/v1/search/reindex
 { "kind": "course", "locale": "en", "tenantId": null }
 ```
 
@@ -202,7 +204,7 @@ Public site (no auth):
 ```mermaid
 sequenceDiagram
     Visitor->>Edge: GET /tr/kurslar?q=ingilizce
-    Edge->>API: GET /v1/search/courses?q=ingilizce&locale=tr
+    Edge->>API: GET /api/v1/search/courses?q=ingilizce&locale=tr
     API->>ITenantSearch: SearchAsync(course, tr, "ingilizce")
     ITenantSearch->>Meili: { filter: "tenant_id = '...'", q: "ingilizce" }
     Meili-->>ITenantSearch: hits
@@ -228,7 +230,10 @@ Slow searches (> 500 ms) are logged with `slow_search=true` and reviewed weekly.
 - Meilisearch master key in the platform secret manager; rotation is documented per provider.
 - Index storage is on the same disk class as PostgreSQL; large-volume kinds (recordings, lessons) get their own volume if the index exceeds ~50% of host RAM.
 - Backups: indexes are rebuildable from source-of-truth tables. The nightly reconciliation job is the disaster-recovery path, not a Meilisearch dump.
-- Health check: `/healthz` includes a Meilisearch ping; the readiness probe (`/readyz`) requires every active index to respond.
+- [The API](../../backend/src/LearnStack.Api/Program.cs) maps `/healthz` for
+  liveness only. It has no `/readyz` route. Verify search availability separately
+  when [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md)
+  activates the Meilisearch adapter.
 
 ## Risks
 

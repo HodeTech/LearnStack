@@ -3,6 +3,8 @@ using LearnStack.Modules.Customization.Application.Contracts.Customization;
 using LearnStack.Modules.Tenancy.Application.Contracts.Locales;
 using LearnStack.Modules.Tenancy.Application.Contracts.Tenant;
 using LearnStack.SharedKernel.Audit;
+using LearnStack.SharedKernel.Localization;
+using LearnStack.SharedKernel.Persistence;
 using LearnStack.SharedKernel.Results;
 using LearnStack.Tools.Seeder;
 using MediatR;
@@ -318,8 +320,8 @@ public sealed class AuditPipelineTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A refused second run leaves the first run's rows alone and puts its own refusal on
-    /// the record, written standalone after the transaction went away.
+    /// A refusal after both aggregates have been flushed must roll back both writes
+    /// and leave exactly one independent failed row for each declared MUST intent.
     /// </summary>
     /// <remarks>
     /// The catalogue's canonical name. The fresh-instant half of the rule — the
@@ -330,6 +332,54 @@ public sealed class AuditPipelineTests : IAsyncLifetime
     /// </remarks>
     [Fact]
     public async Task Audit_Survives_Transaction_Rollback()
+    {
+        await using var dataSource = NpgsqlDataSource.Create(_database.AppConnectionString);
+        await using var provider = SeedComposition.Build(dataSource, null, NullLoggerFactory.Instance);
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var request = new ProvisionTenantCommand(Tenant.TenantId, Tenant.Slug, Tenant.DisplayName,
+            Tenant.DefaultOrganization.OrganizationId, Tenant.DefaultOrganization.Slug, Tenant.DefaultOrganization.DisplayName);
+        var failure = new Error(new LocalizedMessage("lockey_business_rule_violation"));
+
+        // Keep the registered behaviors in their real order. Only the innermost
+        // delegate changes the handler's answer, after observing both inserts on
+        // the live application-role transaction (not EF's tracked objects).
+        RequestHandlerDelegate<Result<ProvisionedTenantDto>> run = async () =>
+        {
+            var handler = services.GetRequiredService<IRequestHandler<ProvisionTenantCommand, Result<ProvisionedTenantDto>>>();
+            (await handler.Handle(request, CancellationToken.None)).IsSuccess.Should().BeTrue();
+            var unit = services.GetRequiredService<IUnitOfWork>();
+            await using var probe = unit.Connection.CreateCommand();
+            probe.Transaction = unit.Transaction;
+            probe.CommandText = """
+                SELECT count(*) FROM tenants t
+                JOIN organizations o ON o.tenant_id = t.id AND o.id = t.default_organization_id
+                WHERE t.id = @tenant AND o.id = @org
+                """;
+            probe.Parameters.Add(new NpgsqlParameter("tenant", Tenant.TenantId.Value));
+            probe.Parameters.Add(new NpgsqlParameter("org", request.DefaultOrganizationId.Value));
+            (await probe.ExecuteScalarAsync()).Should().Be(1L);
+            return Result.Fail<ProvisionedTenantDto>(failure);
+        };
+        foreach (var behavior in services.GetServices<IPipelineBehavior<ProvisionTenantCommand, Result<ProvisionedTenantDto>>>().Reverse())
+        {
+            var next = run;
+            run = () => behavior.Handle(request, next, CancellationToken.None);
+        }
+
+        (await run()).Error.Should().BeSameAs(failure);
+        var rows = await RowsAsync(Tenant.TenantId.Value);
+        rows.Should().HaveCount(2).And.OnlyContain(row => row.Outcome == "failed");
+        rows.Should().ContainSingle(row => row.Operation == "tenancy.tenant.create"
+            && row.EntityId == Tenant.TenantId.Value.ToString());
+        rows.Should().ContainSingle(row => row.Operation == "tenancy.organization.create"
+            && row.EntityId == request.DefaultOrganizationId.Value.ToString());
+        (await ScalarAsync("SELECT count(*) FROM tenants WHERE id = @tenant", Tenant.TenantId.Value)).Should().Be(0L);
+        (await ScalarAsync("SELECT count(*) FROM organizations WHERE tenant_id = @tenant", Tenant.TenantId.Value)).Should().Be(0L);
+    }
+
+    [Fact]
+    public async Task Repeated_seed_commands_record_each_refusal_without_changing_committed_rows()
     {
         // Completed seed acts skip writers. Explicitly repeat the commands to prove
         // real refusals retain audit intents after their business transaction rolls back.

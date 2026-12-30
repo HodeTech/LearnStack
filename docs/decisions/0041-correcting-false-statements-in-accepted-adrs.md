@@ -380,6 +380,23 @@ prohibition has today, which is what let `a1ad5fb` through.
 
 None yet.
 
+### Amendment 1 — Lifecycle and disclosure conventions (2026-12-29)
+
+[ADR-0112](0112-decision-record-lifecycle.md) distinguishes a lifecycle
+transition from delivery navigation. Existing Status banners are snapshots,
+including the ones described in ADR-0050 and ADR-0051 Amendment 2. Keep
+later delivery history in the phase records. A date and title identify a
+legacy unnumbered amendment wherever the erratum format calls for N.
+
+“None yet” above records the state at acceptance. This first amendment
+covers that historical marker and the implementation inventory. The
+inventory's introductory counts combine sentences, files and edits.
+For a reproducible count, distinguish the nine rows of the
+Rewrites table from Additions, Reversals and retroactive
+disclosure. The listed sites include multiple edits within a file. The
+summary's sentence count cannot serve as a file or edit census. The
+Decision and the two evidence gates are unchanged.
+
 ## References
 
 - [Documentation Standards](../standards/13-documentation.md) — the rule this ADR

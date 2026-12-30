@@ -38,8 +38,13 @@ def squashed_fixture(*, broken_change=False, broken_legacy=False):
         git(work, 'config', 'user.name', 'Link audit fixture')
         git(work, 'config', 'user.email', 'fixture@example.invalid')
         git(work, 'config', 'core.hooksPath', os.devnull)
+        scripts = work / 'scripts'
+        scripts.mkdir()
+        script = 'markdown-fragment-audit.py'
+        (scripts / script).write_bytes((ROOT / 'scripts' / script).read_bytes())
         docs = work / 'docs'
         docs.mkdir()
+        (docs / 'setup guide.md').write_text('# Setup\n')
         (docs / 'target.md').write_text('# Target\n')
         (docs / 'changed.md').write_text('# Before\n')
         (docs / 'legacy.md').write_text('[legacy](missing-legacy.md)\n' if broken_legacy else '# Legacy\n')
@@ -49,6 +54,7 @@ def squashed_fixture(*, broken_change=False, broken_legacy=False):
         target = 'missing-changed.md' if broken_change else 'target.md'
         (docs / 'changed.md').write_text(
             '# After\n[changed](' + target + ')\n[external](https://example.invalid/external)\n'
+            '[guide](setup%20guide.md?mode=dev#setup)\n'
             '[anchor](#section)\n```md\n[example](missing-fenced.md)\n```\n'
             'Sample: `[inline](missing-inline.md)` is code, not a link.\n')
         git(work, 'add', '.')
@@ -85,6 +91,13 @@ class MarkdownLinkAuditTests(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn('Auditing 1 file(s)', result.stdout)
             self.assertNotIn('No changed Markdown', result.stdout)
+
+    def test_percent_encoded_path_checks_the_decoded_file(self):
+        with squashed_fixture() as (run, _, _, checkout, _):
+            (checkout / 'docs/setup guide.md').unlink()
+            result = run()
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertIn('setup%20guide.md', result.stdout)
 
     def test_closed_pr_rerun_still_refuses_a_broken_changed_link(self):
         with squashed_fixture(broken_change=True) as (run, *_):

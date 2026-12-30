@@ -282,6 +282,8 @@ public sealed class UserReferenceCatalog
         var entries = redactable.Select(declaration => (declaration.EntityType, declaration.Path))
             .Concat(retained.Select(reference => (reference.EntityType, reference.Path)))
             .ToList();
+        // Of("X") and Elements("X") describe incompatible shapes of the same
+        // stored property. Refuse both together, even across retention classes.
         var paths = entries.Select(entry => (entry.EntityType.Name, entry.Path.Navigation, entry.Path.Property)).ToList();
         if (paths.Distinct().Count() != paths.Count)
         {

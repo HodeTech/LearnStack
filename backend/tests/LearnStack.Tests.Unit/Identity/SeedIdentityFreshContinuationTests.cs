@@ -1,3 +1,4 @@
+using LearnStack.Modules.Identity.Application.Contracts.Memberships;
 using FluentAssertions;
 using LearnStack.Modules.Identity.Application.Abstractions;
 using LearnStack.Modules.Identity.Application.Contracts.Seeding;
@@ -40,7 +41,7 @@ public sealed class SeedIdentityFreshContinuationTests
     public async Task Tenant_locale_edit_observed_under_the_fence_refuses_the_remaining_profile_act()
     {
         var fixture = new Fixture();
-        fixture.Continuation.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(false);
+        fixture.Continuation.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(false);
         (await fixture.Handler().Handle(Command(), CancellationToken.None)).IsFailure.Should().BeTrue();
         await fixture.Locks.Received(1).AcquireAsync(Arg.Is<IdentityMutationLockPlan>(plan =>
             plan.TenantMode == IdentityTenantLockMode.Exclusive && plan.UserIds.SequenceEqual(new[] { User })), Arg.Any<CancellationToken>());
@@ -64,7 +65,7 @@ public sealed class SeedIdentityFreshContinuationTests
             rootLocked = true;
             return Task.CompletedTask;
         });
-        fixture.Continuation.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
+        fixture.Continuation.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 Assert.Same(request, call[0]);
@@ -98,7 +99,7 @@ public sealed class SeedIdentityFreshContinuationTests
     {
         var fixture = new Fixture();
         var reader = Substitute.For<ISeedStateReader>();
-        var row = new MembershipSeedDto(Member.Value, Tenant, null, User, "Revoked", 2, At, User,
+        var row = new MembershipSeedDto(Member.Value, Tenant, null, User, ManagedMembershipStatus.Revoked, 2, At, User,
             null, null, [], new(At, UserId.SystemActor, At, User), GraphIsValid: true);
         reader.ReadMembershipAsync(Member, Arg.Any<CancellationToken>()).Returns(row);
         var handler = new GetMembershipSeedStateQueryHandler(reader, fixture.Context, fixture.Admission, fixture.Lifecycle);
@@ -126,7 +127,7 @@ public sealed class SeedIdentityFreshContinuationTests
                 .Returns(_ => ValueTask.FromResult(true));
 #pragma warning restore CA2012
             Lifecycle.ReadAsync(Tenant, null, Arg.Any<CancellationToken>()).Returns(new IdentityScopeLifecycle(true, true, false, false));
-            Continuation.VerifyAsync(Arg.Any<object>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
+            Continuation.VerifyAsync(Arg.Any<IFixedSeedPrerequisiteRequest>(), Arg.Any<IdentityMutationLockPlan>(), Arg.Any<CancellationToken>()).Returns(true);
             Roles.ReadAsync(RoleId, Arg.Any<CancellationToken>()).Returns(NewRole());
             Membership = LearnStack.Modules.Identity.Domain.Membership.Create(Member, Tenant, null, User, NewRole(), At, UserId.SystemActor).Value!;
             Store.FindAsync(Member, Arg.Any<CancellationToken>()).Returns(Membership);

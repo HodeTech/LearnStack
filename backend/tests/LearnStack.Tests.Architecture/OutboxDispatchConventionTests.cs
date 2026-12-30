@@ -720,6 +720,12 @@ public sealed partial class OutboxDispatchConventionTests
         public IEnumerable<DetectorFieldInstruction> FieldInstructions(string name) => InstructionSnapshot.Fields[name];
         public IEnumerable<DetectorFieldInstruction> FieldInstructionsByFullName(string name) => InstructionSnapshot.FieldsByFullName[name];
 
+        public System.Collections.ObjectModel.ReadOnlySet<string> StoreConsumers(string store)
+        {
+            var index = _scan is { } scan ? scan.Consumers ??= IndexStoreConsumers(this) : IndexStoreConsumers(this);
+            return new(index[store]);
+        }
+
         public DetectorInstructionIndex InstructionSnapshot =>
             _scan is { } scan ? scan.Instructions ??= BuildInstructions() : BuildInstructions();
 
@@ -753,6 +759,7 @@ public sealed partial class OutboxDispatchConventionTests
             internal IReadOnlyList<(string Owner, MethodReference Target)>? CallSites { get; set; }
             internal IReadOnlyList<OwnedCallSite>? OwnedCallSites { get; set; }
             internal IReadOnlyList<(MethodDefinition Body, MethodDefinition Owner)>? OwnedBodies { get; set; }
+            internal Dictionary<string, HashSet<string>>? Consumers { get; set; }
             internal DetectorInstructionIndex? Instructions { get; set; }
 
             public void Dispose()
@@ -763,6 +770,7 @@ public sealed partial class OutboxDispatchConventionTests
                 OwnedCallSites = null;
                 OwnedBodies = null;
                 Instructions = null;
+                Consumers = null;
             }
         }
 

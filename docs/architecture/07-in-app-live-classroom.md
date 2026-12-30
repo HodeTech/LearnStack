@@ -1,8 +1,10 @@
 # In-App Live Classroom
 
-LearnStack supports live online education **inside the product experience**, not as a detached external meeting link. Learners and instructors join from the LearnStack portal; the platform owns access control, session lifecycle, attendance, recording metadata, and learning events. Media transport (audio, video, screen share, data channels) is delegated to a provider behind a stable adapter interface.
-
-External meeting links (Zoom, Google Meet) are accepted **only as a temporary fallback** during very early development. They are not the target architecture.
+[Phase 08c](../roadmap/phase-08c-classroom.md) owns the planned in-app
+classroom. Learners and instructors join from their portals. LearnStack owns
+admission, lifecycle, attendance, recording metadata and learning events.
+A provider transports the media. A configured manual link is a separate
+institution fallback and cannot prove marketplace delivery.
 
 ## Decision Summary
 
@@ -10,13 +12,16 @@ External meeting links (Zoom, Google Meet) are accepted **only as a temporary fa
 |---|---|
 | Realtime transport | WebRTC |
 | Topology | SFU (Selective Forwarding Unit) |
-| Server | **LiveKit OSS, self-hosted** by default |
-| Hosted option | LiveKit Cloud is supported but optional |
+| Initial production target | LiveKit Cloud |
+| Self-hosted LiveKit OSS | Local development and production once measured usage crosses break-even |
 | Core platform coupling | Provider-agnostic via `ILiveClassProvider` |
 | Recording | Server-side composite via LiveKit Egress, written to S3-compatible storage |
 | Custom WebRTC stack | Explicitly out of scope. See ADR 0005. |
 
-The full reasoning behind selecting LiveKit OSS over a custom Mediasoup/Pion stack or LiveKit Cloud as the default is captured in [ADR 0005](../decisions/0005-live-classroom-media-stack.md).
+[ADR-0005](../decisions/0005-live-classroom-media-stack.md) selects LiveKit.
+[Phase 08c](../roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+owns target selection and the [cost model](08-livekit-cost-model.md) supplies
+the break-even scenarios.
 
 ## Why In-App, Not External Links
 
@@ -42,6 +47,9 @@ A frequently asked question is whether we should build the WebRTC stack ourselve
 - Vendor lock-in concern is misplaced: the lock-in is to the WebRTC SDK shape, not to LiveKit Cloud. We can run LiveKit on our own servers and migrate to a different SFU later behind the same `ILiveClassProvider` interface.
 
 ## Target Topology
+
+This diagram details the self-hosted target. Cloud manages the transport
+infrastructure for the initial production deployment.
 
 ```mermaid
 flowchart LR
@@ -88,7 +96,8 @@ The flow:
    for the session type and issues a **scoped, short-lived LiveKit join token**.
    Standalone admission uses the approved booking and current participant authority.
    Course-linked admission also checks the applicable course grant.
-3. The client connects to LiveKit OSS via WebRTC (`wss://livekit.<tenant-domain>`), using TURN relay only when direct connectivity is blocked.
+3. The client connects to the selected LiveKit server over WebRTC and uses
+   a TURN relay when direct connectivity is blocked.
 4. LiveKit emits webhooks. LearnStack verifies them, binds them to the stored room
    and participant and records admitted facts as `LiveSessionEvent` rows under the
    [Phase 08c callback contract](../roadmap/phase-08c-classroom.md#provider-webhooks).
@@ -123,7 +132,7 @@ LiveKit owns:
 | `LiveBooking` | The act of reserving a slot, with status (`pending`, `confirmed`, `cancelled`, `no_show`). |
 | `LiveAttendance` | Computed participation record per `LiveSessionParticipant`. |
 | `LiveRoom` | A provider room instance (e.g. LiveKit room name + sid), bound 1:1 to a `LiveSession` while open. |
-| `LiveRoomProvider` | Adapter discriminator (`livekit_self_hosted`, `livekit_cloud`, `manual_link`). |
+| `LiveRoomProvider` | Provider target discriminator (`livekit_self_hosted`, `livekit_cloud`, `manual_link`). |
 | `LiveRoomToken` | A short-lived join token, issued per participant, never persisted long-term. |
 | `LiveRecording` | Metadata for a stored recording file (storage key, duration, status, retention). |
 | `LiveSessionMaterial` | Files or links surfaced inside the classroom (lesson plan, slides, vocab list). |
@@ -131,6 +140,9 @@ LiveKit owns:
 | `InstructorAvailability` | Recurring or one-off teaching windows. |
 
 ## Provider Interface
+
+Illustrative shape for [Phase 08c](../roadmap/phase-08c-classroom.md#provider-abstraction).
+The port and its adapters have no implementation in the current backend.
 
 ```csharp
 public interface ILiveClassProvider
@@ -157,11 +169,12 @@ public interface ILiveClassProvider
 }
 ```
 
-Initial implementations:
+Planned adapters:
 
-- `LiveKitSelfHostedProvider` — primary, used in development and production.
-- `LiveKitCloudProvider` — same SDK, different endpoint and credentials; one configuration switch.
-- `ManualMeetingLinkProvider` — fallback only, for environments where WebRTC cannot run.
+- `LiveKitProvider` selects Cloud or the self-hosted server by endpoint and
+  credentials. Rooms retain their original provider target.
+- `ManualMeetingLinkProvider` supplies an explicitly configured external link
+  without integrated attendance, recording or room events.
 
 ## Token Issuance
 
@@ -186,7 +199,9 @@ Defaults:
 - A tenant administrator can enable it for the entire tenant, for a course, or for a specific session.
 - Composite (single-file) recording is the default mode. Track-based recording is available for advanced post-processing scenarios.
 - Recordings are written to S3/SeaweedFS; retention defaults to **30 days** and is configurable per tenant up to a tenant-wide retention cap. See [16-media-pipeline.md](16-media-pipeline.md) § Recordings for the storage pipeline and [23-data-protection.md](23-data-protection.md) § Right to Erasure for deletion under KVKK / GDPR.
-- Recordings require consent: the classroom UI shows a "Recording" indicator while active, and the tenant onboarding agreement covers consent.
+- [Phase 08c consent](../roadmap/phase-08c-classroom.md#recording-and-consent)
+  requires per-participant consent before admission to a recorded session.
+  The classroom shows a recording indicator while capture is active.
 
 ## MVP Scope for the Classroom
 
@@ -225,7 +240,9 @@ A working self-hosted deployment needs:
 7. **Webhooks** — configure the target and signing key against the
    [Phase 08c verification and room-binding contract](../roadmap/phase-08c-classroom.md#provider-webhooks).
 
-The local development setup runs all of these in `infra/compose/livekit.yml`. Production hardening is covered in [Phase 11](../roadmap/phase-11-production-hardening.md).
+[Development Compose](../../infra/compose/dev.yml) includes LiveKit OSS and
+Coturn. [Phase 11](../roadmap/phase-11-production-hardening.md) qualifies
+the selected production deployment.
 
 ## Architecture-Level Risks
 
@@ -238,11 +255,12 @@ The local development setup runs all of these in `infra/compose/livekit.yml`. Pr
 ## Roadmap Touchpoints
 
 - Phase 01 — local LiveKit OSS in Docker Compose for development.
-- Phase 02b — `ILiveClassProvider` interface declared (no implementation yet); architecture test enforces provider-SDK boundary.
 - Phase 08b — scheduling and booking primitives (`LiveSession`, `LiveBooking`, materials) — no WebRTC yet.
-- Phase 08c — in-app classroom MVP: room runtime, scoped join tokens, attendance, recording metadata + consent flow.
-- Phase 09 — classroom usage analytics (participant minutes, recording minutes, bandwidth) feed cost dashboards.
+- Phase 08c — `ILiveClassProvider`, the adapter boundary, room runtime, join
+  tokens, attendance, recording consent and cost counters.
+- [Phase 09](../roadmap/phase-09-billing-integrations-analytics.md#live-classroom-usage-analytics)
+  — classroom usage and cost dashboards.
 - Phase 09a — [standalone marketplace lesson delivery](../roadmap/phase-09a-course-marketplace-pilot.md#inputs-and-timing)
   consumes booking, classroom admission and attendance evidence.
-- Phase 10 — English vertical uses the classroom for speaking sessions.
-- Phase 11 — production hardening: TURN, monitoring, recording retention, bandwidth budget, cost dashboards.
+- Phase 10 — the English school uses the classroom for speaking sessions.
+- Phase 11 — TURN, monitoring, recording retention and budget alerts.

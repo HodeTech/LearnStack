@@ -217,6 +217,19 @@ public sealed class ProvisionTenantCommandTests
         createOrganization.Should().Throw<ArgumentException>();
     }
 
+    [Theory]
+    [InlineData("00000000-0000-7000-8000-000000000001")]
+    [InlineData("00000000-0000-7000-8000-000000000002")]
+    [InlineData("021af321-636a-40b3-b3c5-6acf582d9230")]
+    [InlineData("01944444-1111-7333-0111-111111111111")]
+    [InlineData("01944444-1111-7333-c111-111111111111")]
+    public void Registry_identifiers_must_be_nonreserved_version_seven(string text)
+    {
+        var legacy = Guid.Parse(text);
+        Refuse(command => command with { TenantId = TenantId.From(legacy) }).Should().Be("lockey_identifier_required");
+        Refuse(command => command with { DefaultOrganizationId = OrganizationId.From(legacy) }).Should().Be("lockey_identifier_required");
+    }
+
     [Fact]
     public void A_value_wider_than_its_column_is_refused_first()
     {
@@ -248,9 +261,8 @@ public sealed class ProvisionTenantCommandTests
     [Fact]
     public void Each_refusal_reaches_the_caller_as_its_own_key()
     {
-        // ValidationBehavior builds the response from `failure.ErrorCode ??
-        // failure.ErrorMessage`, and FluentValidation ALWAYS populates ErrorCode with the
-        // validator's own name. Measured on the first shape of this validator: a
+        // FluentValidation defaults ErrorCode to the validator's own name.
+        // Before the pipeline recognized localized messages, a
         // malformed slug and a tenant sharing its organization's id both arrived as
         // `lockey_predicatevalidator`, and every string passed to WithMessage was
         // discarded unread. Distinct keys are the whole of what a caller can act on.

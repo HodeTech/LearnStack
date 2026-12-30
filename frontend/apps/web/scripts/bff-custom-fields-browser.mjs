@@ -6,7 +6,7 @@ import {
   customFieldBrowserNoticeHash,
   customFieldBrowserExactText,
 } from './bff-custom-fields-fixture.mjs';
-import { withProofWaiters } from './bff-proof-support.mjs';
+import { withoutNavigationPrompt, withProofWaiters } from './bff-proof-support.mjs';
 
 const copies = Object.fromEntries(
   ['en', 'tr'].map((locale) => [
@@ -50,6 +50,12 @@ async function submit(
   return new URLSearchParams(request.postData());
 }
 
+// Use the same ordinal order as the schema and immutable metadata.
+function compareFieldKeys(left, right) {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 async function verifyExactTextRoundtrip(page, site, enhanced) {
   const origin = 'https://' + site.host;
   await page.goto(origin + '/portal/profile?field=' + exactTextId);
@@ -59,20 +65,28 @@ async function verifyExactTextRoundtrip(page, site, enhanced) {
   await form.waitFor({ state: 'visible' });
   assert.equal(await form.locator('textarea[name^="answer_"]').count(), 6);
   assert.equal(await form.locator('select[name^="textmode_"]').count(), 6);
-  const keys = Object.keys(customFieldBrowserExactText).sort();
+  const keys = Object.keys(customFieldBrowserExactText).sort(compareFieldKeys);
   for (const [index, key] of keys.entries()) {
-    const answer = form.locator('[name="answer_0_root_' + index + '"]');
-    if (key === 'enum') assert.equal(await answer.inputValue(), 'choice-0');
+    const answer = form.locator('[name="answer_0_' + index + '"]');
+    if (key === 'enum') assert.equal(await answer.inputValue(), 'c0');
     else {
       assert.equal(
-        await form.locator('[name="textmode_0_root_' + index + '"]').inputValue(),
+        await form.locator('[name="textmode_0_' + index + '"]').inputValue(),
         customFieldBrowserExactText[key].includes('\r') ? 'escaped' : 'plain',
       );
       if (key === 'leading')
         assert.equal(await answer.inputValue(), customFieldBrowserExactText[key]);
     }
   }
-  const fields = await submit(page, form, '/api/account/custom-fields', origin);
+  if (enhanced) {
+    const answer = form.locator('textarea[name^="answer_"]').first();
+    const original = await answer.inputValue();
+    await answer.fill('Draft');
+    await answer.fill(original);
+  }
+  const fields = await withoutNavigationPrompt(page, () =>
+    submit(page, form, '/api/account/custom-fields', origin),
+  );
   const patch = JSON.parse(fields.get('payload'));
   assert.equal(patch.set[0].definitionId, exactTextId);
   if (enhanced) assert.deepEqual(patch.set[0].envelope.value, customFieldBrowserExactText);
@@ -91,10 +105,53 @@ async function verifyExactTextRoundtrip(page, site, enhanced) {
   );
 }
 
+/** Both real editors share one page. Dismissing either native prompt must preserve both. */
+export async function verifyCancelledProfileNavigation(page, site) {
+  await page.goto('https://' + site.host + '/portal/profile?field=' + exactTextId);
+  const profile = page.locator('form[action="/api/account/profile"]');
+  const editor = page.locator('form.custom-field-editor');
+  const name = profile.locator('input[name="displayName"]');
+  const answer = editor.locator('textarea[name^="answer_"]').first();
+  await answer.waitFor({ state: 'visible' });
+  await name.fill('Pending profile edit');
+  const resetLocale = profile.locator('input[type="radio"][name="preferredLocale"][value=""]');
+  if (await resetLocale.count()) await resetLocale.check();
+  await answer.fill('Pending answer');
+  let posts = 0;
+  const observe = (request) => {
+    if (request.isNavigationRequest() && request.method() === 'POST') ++posts;
+  };
+  page.on('request', observe);
+  try {
+    for (const form of [profile, editor]) {
+      const [type] = await withProofWaiters(
+        [
+          page.waitForEvent('dialog').then(async (dialog) => {
+            await dialog.dismiss();
+            return dialog.type();
+          }),
+        ],
+        () => form.locator('button[type="submit"]').click({ noWaitAfter: true }),
+      );
+      assert.equal(type, 'beforeunload');
+      assert.equal(await name.inputValue(), 'Pending profile edit');
+      assert.equal(await answer.inputValue(), 'Pending answer');
+      assert.equal(posts, 0);
+    }
+    // Explicitly leave the edited document before the next journey.
+    await withProofWaiters([page.waitForEvent('dialog').then((dialog) => dialog.accept())], () =>
+      page.reload(),
+    );
+    assert.equal(posts, 0);
+  } finally {
+    page.off('request', observe);
+  }
+}
+
 export async function verifyCustomFieldBrowser({ page, site, mark }) {
   const origin = 'https://' + site.host;
   const copy = copies[site.locale.startsWith('tr') ? 'tr' : 'en'];
-  mark('browser-custom-field-author-boolean');
+  mark('browser-custom-field-exact-text');
   await verifyExactTextRoundtrip(page, site, true);
   for (const [type, category] of [
     ['boolean', 'None'],
@@ -311,7 +368,7 @@ export async function verifyCustomFieldNoScript({ page, site, mark, replacement 
   await page.goto(origin + '/portal/profile?field=' + complexId);
   const form = page.locator('section[aria-labelledby="custom-field-native-fallback-title"] form');
   await form.waitFor({ state: 'visible' });
-  const count = form.locator('select[name="count_0_root"]');
+  const count = form.locator('select[name="count_0"]');
   assert.equal(await count.getAttribute('id'), 'ns-0-root-count');
   assert.equal(await form.locator('label[for="ns-0-root-count"]').count(), 1);
   await count.selectOption(String(replacement.length));
@@ -320,7 +377,7 @@ export async function verifyCustomFieldNoScript({ page, site, mark, replacement 
     const item = form.locator('details').nth(index);
     if (!(await item.evaluate((details) => details.open))) await item.locator('summary').click();
     await item
-      .locator('select[name="answer_0_root_' + index + '"]')
+      .locator('select[name="answer_0_' + index + '"]')
       .selectOption(String(replacement[index]));
   }
   assert.equal(
@@ -329,11 +386,11 @@ export async function verifyCustomFieldNoScript({ page, site, mark, replacement 
     'the no-script journey uses typed controls',
   );
   const fields = await submit(page, form, '/api/account/custom-fields', origin);
-  assert.equal(fields.get('count_0_root'), String(replacement.length));
-  assert.equal(fields.get('answer_0_root_0'), String(replacement[0]));
-  assert.equal(fields.get('answer_0_root_1'), String(replacement[1]));
+  assert.equal(fields.get('count_0'), String(replacement.length));
+  assert.equal(fields.get('answer_0_0'), String(replacement[0]));
+  assert.equal(fields.get('answer_0_1'), String(replacement[1]));
   assert.equal(
-    fields.get('answer_0_root_2'),
+    fields.get('answer_0_2'),
     '',
     'unused declared controls are submitted without becoming answers',
   );

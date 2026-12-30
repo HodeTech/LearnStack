@@ -29,7 +29,7 @@ namespace LearnStack.Modules.Identity.Infrastructure.Bindings;
 /// not, anything else is reported as unknown.
 /// </para>
 /// </remarks>
-public sealed class IdentityIssuerRebind(IAuditStore audit, IClock clock)
+public sealed class IdentityIssuerRebind(IAuditStore audit, IClock clock, IGuidFactory ids)
 {
     /// <summary>The only database role the tool may use.</summary>
     public const string RoleName = "learnstack_identity_rebind";
@@ -557,7 +557,7 @@ public sealed class IdentityIssuerRebind(IAuditStore audit, IClock clock)
         PlatformAdmission admission, string operation, AuditOutcome outcome, Guid authority, string oldIssuer,
         string newIssuer, IdentityRebindContinuityResult? continuity) => new()
         {
-            Id = AuditEntryId.From(Guid.CreateVersion7()),
+            Id = AuditEntryId.From(ids.NewUuidV7()),
             TenantId = TenantId.PlatformSentinel,
             OrganizationId = null,
             ActorUserId = null,

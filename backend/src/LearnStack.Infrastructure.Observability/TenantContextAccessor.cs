@@ -14,11 +14,11 @@ namespace LearnStack.Infrastructure.Observability;
 /// </summary>
 internal sealed class TenantContextAccessor : ITenantContextAccessor
 {
-    private static readonly AsyncLocal<ITenantContext?> CurrentContext = new();
+    private readonly AsyncLocal<ITenantContext?> _currentContext = new();
 
     public ITenantContext? Current
     {
-        get => CurrentContext.Value;
-        set => CurrentContext.Value = value;
+        get => _currentContext.Value;
+        set => _currentContext.Value = value;
     }
 }

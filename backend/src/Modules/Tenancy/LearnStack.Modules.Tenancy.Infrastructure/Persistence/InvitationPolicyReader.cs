@@ -58,7 +58,7 @@ public sealed class InvitationPolicyReader(TenancyDbContext db, IUnitOfWork unit
                 row.Id == context.TenantId && row.DeletedAt == null && row.DeletedBy == null
                 && (row.Status == TenantStatus.Trial || row.Status == TenantStatus.Active), cancellationToken);
             if (tenant is null) return null;
-            var host = await db.PlatformHostMappings.AsNoTracking().Where(row => row.TenantId == context.TenantId && row.IsActive
+            var host = await db.PlatformHostMappings.AsNoTracking().Where(row => row.TenantId == context.TenantId && row.IsActive && row.IsPubliclyLive
                 && (admittedHost == null || row.Host == admittedHost)
                 && (row.OrganizationId == context.OrganizationId || row.OrganizationId == null))
                 .OrderByDescending(row => row.OrganizationId != null).ThenBy(row => row.Host).Select(row => row.Host).FirstOrDefaultAsync(cancellationToken);

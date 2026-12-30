@@ -106,6 +106,8 @@ describe('membership-first public entry', () => {
     '/studio/members/019a154b-0000-7000-8000-000000000011',
     '/studio/roles/019a154b-0000-7000-8000-000000000022',
     '/studio/members?cursor=YWJjXzEyMw&limit=100',
+    '/studio/members?limit=2147483648',
+    '/studio/invitations?limit=9007199254740993',
   ])('continues the exact live-host scaffold only: %s', (target) => {
     expect(publicEntry(target, site())).toEqual({ kind: 'continue', locale: null });
   });
@@ -127,7 +129,7 @@ describe('membership-first public entry', () => {
     '/studio/members?limit=1&limit=2',
     '/studio/members?scope=tenant',
     '/studio/members?limit=0',
-    '/studio/members?limit=2147483648',
+    '/studio/members?limit=2147483648x',
     '/studio/members/019A154B-0000-7000-8000-000000000011',
     '/studio/members/10000000-0000-4000-8000-000000000001',
     '/studio/roles/019a154b-0000-7000-8000-000000000022?limit=1',

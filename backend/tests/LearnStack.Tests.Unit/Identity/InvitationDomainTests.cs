@@ -8,7 +8,6 @@ using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Jobs;
 using LearnStack.SharedKernel.Permissions;
 using LearnStack.SharedKernel.Tenancy;
-using LearnStack.SharedKernel.Time;
 using NSubstitute;
 using RoleEntity = LearnStack.Modules.Identity.Domain.Role;
 using Xunit;
@@ -24,7 +23,12 @@ public sealed class InvitationDomainTests
     private static readonly UserId Invitee = UserId.From(Guid.CreateVersion7());
 
     [Theory]
+    [InlineData("A\u202e\u2066\u200bB\u2028C\u2029D", "A B C D")]
+    [InlineData("A\U000e0001B \U0001f600", "A B \U0001f600")]
     [InlineData("Merkez Sube", "Merkez Sube")]
+    [InlineData("کلاس\u200cهای هنر", "کلاس\u200cهای هنر")]
+    [InlineData("👩\u200d🏫 Academy", "👩\u200d🏫 Academy")]
+    [InlineData("👨\u200d👩\u200d👧\u200d👦", "👨\u200d👩\u200d👧\u200d👦")]
     [InlineData("Merkez\nSube", "Merkez Sube")]
     [InlineData("  Merkez\r\n\t Sube \u0085 ", "Merkez Sube")]
     [InlineData("\u0001A\u0007\u0007B\u007f", "A B")]
@@ -37,12 +41,41 @@ public sealed class InvitationDomainTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
+    [InlineData("\u200c \u200d")]
+    [InlineData("\u200b")]
     [InlineData("\u0001\u0002")]
     [InlineData("\n \t")]
     public void Display_label_refuses_an_empty_or_control_only_name(string? input)
     {
         InvitationDisplayLabel.TryNormalize(input, out var actual).Should().BeFalse();
         actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Control_only_stored_names_can_use_the_complete_entry_host_but_never_a_truncated_one()
+    {
+        InvitationDisplayLabel.TryForRecipient("\u200b", "school.example.test", out var label).Should().BeTrue();
+        label.Should().Be("school.example.test");
+        var longHost = string.Join('.', Enumerable.Repeat(new string('a', 60), 4));
+        InvitationDisplayLabel.TryForRecipient("\u200b", longHost, out _).Should().BeFalse();
+        InvitationDisplayLabel.TryForRecipient(new string('a', 201), "school.example.test", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_offer_with_a_joiner_only_branch_requires_the_whole_host_to_fit_the_branch_label()
+    {
+        var host = string.Join('.', Enumerable.Repeat(new string('a', 49), 4)) + "a";
+        host.Length.Should().Be(InvitationDisplayLabel.MaximumLength);
+        InvitationDisplayLabel.TryForOffer("Academy", "\u200d", host, out var tenant, out var branch).Should().BeTrue();
+        tenant.Should().Be("Academy");
+        branch.Should().Be(host);
+
+        var longerHost = host + "b";
+        EffectiveHost.Normalize(longerHost).Should().Be(longerHost);
+        InvitationDisplayLabel.TryForOffer("Academy", "\u200d", longerHost, out _, out _).Should().BeFalse();
+        InvitationDisplayLabel.TryForOffer("Academy", "Branch", longerHost, out _, out _).Should().BeTrue();
+        InvitationDisplayLabel.TryForOffer("Academy", null, longerHost, out _, out var absent).Should().BeTrue();
+        absent.Should().BeNull();
     }
 
     [Fact]
@@ -263,6 +296,75 @@ public sealed class InvitationDomainTests
     }
 
     [Fact]
+    public async Task Finalization_and_acceptance_use_the_database_instant_even_when_the_host_clock_differs()
+    {
+        var role = Role();
+        var invitation = Create(role);
+        var store = Substitute.For<IInvitationEmailJobStore>();
+        var tenant = Substitute.For<ITenantContext>();
+        tenant.TenantId.Returns(Tenant);
+        var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
+            Substitute.For<IAuditSubject>());
+        store.RequireCurrentJob().Returns(invitation.CurrentDeliveryJobId);
+        store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
+        var databaseNow = At.AddSeconds(5);
+        store.DatabaseNowAsync(CancellationToken.None).Returns(databaseNow);
+        var parameters = new InvitationEmailParameters(invitation.Id.Value, invitation.GenerationId.Value, Guid.CreateVersion7());
+        var finalization = new BackgroundJobFinalization<InvitationEmailPlan, InvitationEmailOutcome>(
+            new(parameters.InvitationId, parameters.GenerationId, parameters.SpoolId), new(Guid.CreateVersion7()),
+            BackgroundJobFinalizationStatus.Succeeded, BackgroundJobFinalizationReason.None);
+
+        var result = await handler.Handle(new FinalizeTenantInvitationEmailCommand(parameters, finalization), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        invitation.UpdatedAt.Should().Be(databaseNow);
+        invitation.Accept(Member(role), InvitationAcceptanceDisposition.Created, invitation.VerifierDigest!, databaseNow, Invitee)
+            .IsSuccess.Should().BeTrue();
+        invitation.AcceptedAt.Should().Be(databaseNow);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    public void New_mutations_cannot_predate_the_latest_offer_transition(int ticks, bool allowed)
+    {
+        var role = Role();
+        var at = At.AddMinutes(1);
+        var observed = at.AddTicks(ticks);
+        var delivered = Create(role);
+        delivered.RecordSubmission(delivered.GenerationId, delivered.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted,
+            at, Inviter).IsSuccess.Should().BeTrue();
+        delivered.Accept(Member(role), InvitationAcceptanceDisposition.Created, delivered.VerifierDigest!, observed, Invitee)
+            .IsSuccess.Should().Be(allowed);
+
+        var queued = Create(role);
+        queued.Reissue(role, Delivery('b'), at, Inviter).IsSuccess.Should().BeTrue();
+        queued.RecordWorkflowFailure(queued.GenerationId, queued.CurrentDeliveryJobId, observed, Inviter)
+            .IsSuccess.Should().Be(allowed);
+        queued.Reissue(role, Delivery('c'), observed, Inviter).IsSuccess.Should().Be(allowed);
+
+        var accepted = Create(role);
+        accepted.Accept(Member(role), InvitationAcceptanceDisposition.Created, accepted.VerifierDigest!, at, Invitee)
+            .IsSuccess.Should().BeTrue();
+        accepted.RecordSubmission(accepted.GenerationId, accepted.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted, observed, Inviter)
+            .IsSuccess.Should().Be(allowed);
+    }
+
+    [Fact]
+    public void Clock_regression_after_submission_cannot_revoke_an_invitation()
+    {
+        var invitation = Create(Role());
+        invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId,
+            InvitationEmailReceiptId.From(Guid.CreateVersion7()), InvitationSubmissionStatus.SubmissionAccepted,
+            At.AddMinutes(1), Inviter).IsSuccess.Should().BeTrue();
+        invitation.Revoke(At.AddSeconds(30), Inviter).IsFailure.Should().BeTrue();
+        invitation.Status.Should().Be(InvitationStatus.Pending);
+        invitation.Version.Should().Be(1);
+    }
+
+    [Fact]
     public void Delivery_finalization_is_write_once_and_stale_generation_does_not_mutate()
     {
         var invitation = Create(Role());
@@ -273,7 +375,8 @@ public sealed class InvitationDomainTests
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, receipt,
             InvitationSubmissionStatus.SubmissionAccepted, At.AddMinutes(1), Inviter).IsSuccess.Should().BeTrue();
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, receipt,
-            InvitationSubmissionStatus.SubmissionAccepted, At.AddMinutes(2), Inviter).IsSuccess.Should().BeTrue();
+            InvitationSubmissionStatus.SubmissionAccepted, At.AddSeconds(1), Inviter).IsSuccess.Should().BeTrue();
+        invitation.UpdatedAt.Should().Be(At.AddMinutes(1));
         invitation.RecordSubmission(invitation.GenerationId, invitation.CurrentDeliveryJobId, InvitationEmailReceiptId.From(Guid.CreateVersion7()),
             InvitationSubmissionStatus.Failed, At.AddMinutes(2), Inviter).IsFailure.Should().BeTrue();
         invitation.Version.Should().Be(1);
@@ -290,9 +393,8 @@ public sealed class InvitationDomainTests
         var store = Substitute.For<IInvitationEmailJobStore>();
         var tenant = Substitute.For<ITenantContext>();
         tenant.TenantId.Returns(Tenant);
-        var clock = Substitute.For<IClock>();
         var handler = new InvitationEmailJobHandlers(store, Substitute.For<IIdentityMutationLocks>(), tenant,
-            Substitute.For<IAuditSubject>(), clock);
+            Substitute.For<IAuditSubject>());
         store.RequireCurrentJob().Returns(reason == "stale job" ? BackgroundJobId.From(Guid.CreateVersion7()) : invitation.CurrentDeliveryJobId);
         store.FindLockedAsync(invitation.Id, CancellationToken.None).Returns(invitation);
         store.IsPrepareAllowedAsync(invitation, CancellationToken.None).Returns(reason is not ("inactive" or "expired"));
@@ -303,7 +405,7 @@ public sealed class InvitationDomainTests
 
         result.Error?.Code.Should().Be("business_rule_violation");
         result.Value.Should().BeNull();
-        _ = clock.DidNotReceive().UtcNow;
+        await store.DidNotReceive().DatabaseNowAsync(Arg.Any<CancellationToken>());
         var checks = reason is "inactive" or "expired" ? 1 : 0;
         await store.Received(checks).IsPrepareAllowedAsync(invitation, CancellationToken.None);
     }

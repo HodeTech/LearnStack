@@ -17,7 +17,11 @@ const account = {
   organizationId: null,
   site,
 };
-const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const response = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: status >= 400 ? { 'Content-Type': 'application/problem+json' } : {},
+  });
 const problem = (status: number, code: string) => ({
   type: 'https://errors.learnstack.dev/' + code,
   title: 'Refused',
@@ -53,17 +57,11 @@ describe('exact authenticated AccountSite SDK', () => {
     expect(Object.values(PUBLIC_GET_WRAPPERS)).not.toContain('getAccountSite');
     expect(createServerSdk(transport)).not.toHaveProperty('getAccountSite');
   });
-  it('accepts the API actor contract without imposing a UUID version', async () => {
-    const body = { ...account, actorId: 'FA22AEF7-7175-4CF3-8AD3-A300E2204776' };
-    expect(await createAuthenticatedServerSdk(async () => response(body)).getAccountSite()).toEqual(
-      {
-        kind: 'success',
-        status: 200,
-        data: body,
-      },
-    );
-  });
   it.each([
+    { ...account, actorId: '019a154b-0000-4000-8000-000000000011' },
+    { ...account, actorId: '00000000-0000-7000-8000-000000000001' },
+    { ...account, tenantId: '00000000-0000-7000-8000-000000000002' },
+    { ...account, organizationId: '019a154b-0000-4000-8000-000000000011' },
     { ...account, actorId: 'not-a-uuid' },
     { ...account, actorId: '00000000-0000-0000-0000-000000000000' },
     { ...account, tenantId: '00000000-0000-0000-0000-000000000000' },
@@ -126,45 +124,43 @@ describe('exact authenticated AccountSite SDK', () => {
       expect(json).not.toHaveBeenCalled();
     },
   );
-  it.each(['resolve', 'malformed JSON', 'body transport failure'] as const)(
-    'cancellation wins when JSON consumption finishes with %s after abort',
-    async (outcome) => {
-      const controller = new AbortController();
-      const held = deferred<unknown>();
-      const reached = deferred<void>();
-      const received = response(account);
-      const json = vi.spyOn(received, 'json').mockImplementation(() => {
-        reached.resolve();
-        return held.promise;
-      });
-      const pending = createAuthenticatedServerSdk(async () => received).getAccountSite({
-        signal: controller.signal,
-      });
-      await reached.promise;
-      controller.abort();
-      if (outcome === 'resolve') held.resolve(account);
-      else
-        held.reject(
-          outcome === 'malformed JSON'
-            ? new SyntaxError('private-body-syntax-canary')
-            : new Error('private-body-transport-canary'),
-        );
-      expect(await pending).toEqual({ kind: 'cancelled' });
-      expect(json).toHaveBeenCalledTimes(1);
-    },
-  );
+  it('cancels a held response read and releases the reader', async () => {
+    const controller = new AbortController();
+    const reached = deferred<void>();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          reached.resolve();
+        },
+        cancel,
+      },
+      { highWaterMark: 0 },
+    );
+    const pending = createAuthenticatedServerSdk(
+      async () => new Response(stream, { headers: { 'Content-Type': 'application/json' } }),
+    ).getAccountSite({
+      signal: controller.signal,
+    });
+    await reached.promise;
+    controller.abort();
+    expect(await pending).toEqual({ kind: 'cancelled' });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(stream.locked).toBe(false);
+  });
   it.each(['malformed JSON', 'body transport failure'] as const)(
     'distinguishes %s without caller cancellation or raw error exposure',
     async (outcome) => {
       const received =
         outcome === 'malformed JSON'
-          ? new Response('{')
+          ? new Response('{', { headers: { 'Content-Type': 'application/json' } })
           : new Response(
               new ReadableStream({
                 start(controller) {
                   controller.error(new Error('private-body-canary'));
                 },
               }),
+              { headers: { 'Content-Type': 'application/json' } },
             );
       expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual(
         outcome === 'malformed JSON'
@@ -195,7 +191,7 @@ describe('exact authenticated AccountSite SDK', () => {
         JSON.stringify({ ...payload, secret: 'private-problem-canary' }),
         {
           status,
-          headers: { 'Retry-After': '17' },
+          headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '17' },
         },
       );
       expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual({
@@ -209,7 +205,7 @@ describe('exact authenticated AccountSite SDK', () => {
   it('does not turn an unsafe retry header into an authenticated retry hint', async () => {
     const received = new Response(JSON.stringify(problem(429, 'rate_limited')), {
       status: 429,
-      headers: { 'Retry-After': '9999999999999999999' },
+      headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '9999999999999999999' },
     });
     expect(await createAuthenticatedServerSdk(async () => received).getAccountSite()).toEqual({
       kind: 'api-error',

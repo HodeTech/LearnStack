@@ -1,8 +1,7 @@
 # Phase 09b: Hub Billing (pointer)
 
-> **Pointer document.** The authoritative plan for Hub billing lives in the
-> **`learnstack-hub`** repository at `docs/roadmap/hub-billing.md`. This file records
-> only what a LearnStack reader needs: why the phase exists, where the repository
+> **Pointer document.** The [Hub billing plan](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/hub-billing.md)
+> owns platform billing. This file records why the phase exists, where the repository
 > boundary falls, what starts the work, and the one LearnStack-side dependency. The Hub
 > billing aggregates, the dunning and grace state machine, the invoice ledger and the
 > operator portal surface are Hub concerns and are described there, not here.
@@ -62,5 +61,5 @@ Phase 09a launch gate.
 Phase 09b is complete when a SaaS deployment charges a real tenant end to end: operator
 provisions the tenant, trial converts to active, an invoice is generated, payment is
 captured, and the next period rolls over — with LearnStack unchanged apart from the
-usage it was already reporting. The exit criteria in detail live in the Hub repository's
-`docs/roadmap/hub-billing.md`.
+usage it was already reporting. The [Hub exit criteria](https://github.com/HodeTech/LearnStack-Hub/blob/main/docs/roadmap/hub-billing.md#completion-criteria)
+define the full proof.

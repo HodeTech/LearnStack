@@ -5,6 +5,7 @@ using LearnStack.Infrastructure.PlatformOperator;
 using LearnStack.Modules.Identity.Application.Audit;
 using LearnStack.Modules.Identity.Infrastructure.Bindings;
 using LearnStack.SharedKernel.Audit;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Platform;
 using LearnStack.SharedKernel.Tenancy;
@@ -114,8 +115,9 @@ internal static class RebindTool
             return Refuse(output, "operator_" + Cause(admitted.Refusal), correlation);
         }
 
-        await using var store = StoreScope();
-        var outcome = await new IdentityIssuerRebind(store.ServiceProvider.GetRequiredService<IAuditStore>(), clock)
+        await using var provider = StoreProvider();
+        await using var store = provider.CreateAsyncScope();
+        var outcome = await new IdentityIssuerRebind(store.ServiceProvider.GetRequiredService<IAuditStore>(), clock, new SystemGuidFactory())
             .RunAsync(input.ConnectionString, input.Target, admitted.Admission!, realm, cancellationToken: cancellationToken);
         output.WriteLine(Line(outcome, correlation));
         return outcome.Result switch
@@ -127,7 +129,7 @@ internal static class RebindTool
     }
 
     /// <summary>The closed audit-store graph the rebind rows are written through, on the role's own connection.</summary>
-    private static AsyncServiceScope StoreScope() =>
+    private static ServiceProvider StoreProvider() =>
         new ServiceCollection()
             .AddMetrics()
             .AddLogging()
@@ -139,9 +141,7 @@ internal static class RebindTool
             .AddSingleton(new Lazy<NpgsqlDataSource>(
                 () => throw new InvalidOperationException("The rebind rows are written on the tool's own connection.")))
             .AddScoped<IAuditStore, PostgresAuditStore>()
-            .BuildServiceProvider()
-            .GetRequiredService<IServiceScopeFactory>()
-            .CreateAsyncScope();
+            .BuildServiceProvider();
 
     /// <summary>One line: the outcome class, the correlation id that finds the audit rows, and counts.</summary>
     internal static string Line(IdentityRebindOutcome outcome, string correlation)

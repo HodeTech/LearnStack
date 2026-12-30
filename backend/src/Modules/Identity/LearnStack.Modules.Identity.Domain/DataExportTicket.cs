@@ -80,8 +80,13 @@ public sealed class DataExportTicket : Entity<DataExportTicketId>, IAggregateRoo
     public bool IsUsable(DateTimeOffset now) => ConsumedAt is null && now >= CreatedAt && now < ExpiresAt;
 
     /// <summary>Compares a presented ticket digest and session binding in fixed time.</summary>
-    public bool Matches(string digest, string sessionBindingDigest) =>
-        SameDigest(Digest, digest) & SameDigest(SessionBindingDigest, sessionBindingDigest);
+    public bool Matches(string digest, string sessionBindingDigest)
+    {
+        // Always perform both comparisons, including on a ticket mismatch.
+        var ticketMatches = SameDigest(Digest, digest);
+        var bindingMatches = SameDigest(SessionBindingDigest, sessionBindingDigest);
+        return ticketMatches && bindingMatches;
+    }
 
     /// <summary>Marks the download finished when its final chunk is served; a ticket is consumed once.</summary>
     public Result<None> Consume(DateTimeOffset at)
@@ -95,8 +100,8 @@ public sealed class DataExportTicket : Entity<DataExportTicketId>, IAggregateRoo
         return Result<None>.Ok(None.Value);
     }
 
-    private static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
+    private static bool ValidDigest([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private static bool SameDigest(string actual, string? supplied) => ValidDigest(actual) && ValidDigest(supplied)
-        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual), Convert.FromHexString(supplied!));
+        && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actual), Convert.FromHexString(supplied));
 }

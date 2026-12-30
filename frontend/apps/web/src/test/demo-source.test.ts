@@ -177,6 +177,7 @@ describe('observational CI demo source checkpoints', () => {
         'wait-compose',
         'compose',
         'development-realm-owner',
+        'local-tool',
         'development-realm-errors',
         'development-backchannel',
         'development-env',
@@ -209,9 +210,19 @@ describe('observational CI demo source checkpoints', () => {
       f.git('commit', '--quiet', '-m', 'actual launcher');
       if (mode === 'local') {
         writeFileSync(join(f.root, 'source.ts'), 'local development change');
+        const ring = () =>
+          JSON.stringify({ active: 'local', keys: { local: randomBytes(32).toString('base64') } });
         writeFileSync(
           join(f.root, '.env'),
           'KEYCLOAK_ADMIN=source-control-admin\nKEYCLOAK_ADMIN_PASSWORD=source-control-private\nKEYCLOAK_WEB_CLIENT_SECRET=source-control-web-private\n' +
+            "DataExport__KeyRing='" +
+            ring() +
+            "'\nInvitationEmail__KeyRing='" +
+            ring() +
+            "'\n" +
+            'KEYCLOAK_DEMO_PASSWORD=fixture-tenant-import\nKEYCLOAK_HUB_DEMO_PASSWORD=fixture-operator-import\nKEYCLOAK_API_CLIENT_SECRET=fixture-service-import\n' +
+            `KEYCLOAK_FEDERATION_ADMIN_SECRET=${randomBytes(24).toString('hex')}\n` +
+            `KEYCLOAK_ACCOUNT_REMOVAL_SECRET=${randomBytes(24).toString('hex')}\n` +
             `IdentityEvents__ClientSecret=${randomBytes(24).toString('hex')}\n` +
             `DataExport__AuditWitnessKey=${randomBytes(32).toString('base64')}\n`,
           { mode: 0o600 },

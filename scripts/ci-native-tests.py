@@ -939,6 +939,7 @@ BFF_BROWSER_FAILURE_STAGES = {
     'browser-download-page', 'browser-download-interruption', 'browser-download-observe',
     'browser-download-rejected', 'browser-download-first-name', 'browser-download-first-url',
     'browser-download-restart', 'browser-download-digest',
+    'browser-custom-field-exact-text', 'browser-profile-cancel-navigation',
     'browser-custom-field-author-boolean', 'browser-custom-field-author-number', 'browser-custom-field-author-enum',
     'browser-custom-field-own-consent', 'browser-custom-field-retirement', 'browser-custom-field-no-script',
     'browser-invitation-capture', 'browser-invitation-confirm', 'browser-invitation-cancel',

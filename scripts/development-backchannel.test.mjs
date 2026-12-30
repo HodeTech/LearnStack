@@ -4,11 +4,21 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, copyFile, lstat, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { localTool } from './local-tool.mjs';
+import { delimiter, dirname, basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { developmentBackchannelConfiguration, developmentBackchannelUrl, initializeKeycloakTrust,
   validateKeycloakBackchannelTrust } from './development-backchannel.mjs';
 import { setupDevelopmentBackchannelTls } from './setup-development-backchannel.mjs';
+
+test('local tools require a bare name and an absolute search directory', () => {
+  const name = basename(process.execPath, '.exe');
+  const relative = ['', '.', 'bin'].join(delimiter);
+  assert.throws(() => localTool(name, { PATH: relative }), /unavailable/);
+  assert.throws(() => localTool('../bin/node', process.env), /Invalid/);
+  const path = [relative, dirname(process.execPath)].join(delimiter);
+  assert.equal(localTool(name, { PATH: path }), process.execPath);
+});
 
 let root;
 let source;
@@ -55,7 +65,7 @@ test('normal Compose up transitions disabled empty trust to the verified root id
     assert.equal(await initializeKeycloakTrust({ root: empty, configuration }), 'empty');
     assert.deepEqual(await readdir(join(empty, '.data/keycloak-trust')), []);
     for (const directory of ['scripts', 'bin', 'infra/compose', 'frontend/apps/web/scripts']) await mkdir(join(empty, directory), { recursive: true });
-    for (const name of ['compose', 'development-backchannel', 'development-realm-errors'])
+    for (const name of ['compose', 'local-tool', 'development-backchannel', 'development-realm-errors'])
       await copyFile(new URL(`./${name}.mjs`, import.meta.url), join(empty, `scripts/${name}.mjs`));
     await copyFile(new URL('../frontend/apps/web/scripts/tls-server-qualification.mjs', import.meta.url),
       join(empty, 'frontend/apps/web/scripts/tls-server-qualification.mjs'));
@@ -175,10 +185,11 @@ test('setup failure and handled interruption retire signing work without publish
     const bin = join(isolated, 'bin');
     await mkdir(bin);
     const openssl = join(bin, 'openssl');
-    const run = () => execute(process.execPath, ['--input-type=module', '-e',
-      `import {setupDevelopmentBackchannelTls} from ${JSON.stringify(new URL('./setup-development-backchannel.mjs', import.meta.url).href)};
-       try { await setupDevelopmentBackchannelTls(${JSON.stringify(isolated)}); } catch { process.exitCode = 1; }`],
-    { env: { PATH: bin }, timeout: 10000, maxBuffer: 4096 });
+    for (const name of ['local-tool.mjs', 'setup-development-backchannel.mjs', 'development-realm-errors.mjs'])
+      await copyFile(new URL(name, import.meta.url), join(bin, name));
+    const alias = join(isolated, 'setup-link.mjs');
+    await symlink(join(bin, 'setup-development-backchannel.mjs'), alias);
+    const run = () => execute(process.execPath, [alias], { env: { PATH: bin }, timeout: 10000, maxBuffer: 4096 });
     for (const signal of [undefined, 'SIGINT', 'SIGTERM']) {
       const retirement = join(bin, 'retired');
       await writeFile(openssl, `#!${process.execPath}\nrequire('node:fs').writeFileSync('ca-key.pem', 'synthetic-private-key');
@@ -186,7 +197,7 @@ test('setup failure and handled interruption retire signing work without publish
           require('node:fs').writeFileSync(${JSON.stringify(retirement)}, String(require('node:fs').existsSync(process.cwd())));
           process.exit(0);
         }, 40)); setTimeout(() => process.exit(2), 5000); process.kill(process.ppid, ${JSON.stringify(signal)});` : 'process.exitCode = 1;'}\n`, { mode: 0o700 });
-      await assert.rejects(run(), error => error.code === 1);
+      await assert.rejects(run(), error => signal ? error.signal === signal : error.code === 1);
       if (signal) {
         assert.equal(await readFile(retirement, 'utf8'), 'true', 'signing child closes before its staging directory is removed');
         await rm(retirement);

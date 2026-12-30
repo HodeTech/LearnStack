@@ -126,10 +126,8 @@ internal sealed class NativeEntryDocumentTransformer : IOpenApiDocumentTransform
             ("429", "rate_limited from visitor/subject admission; bootstrap can also exhaust the shared authority creation-attempt windows."),
             ("500", "internal_error without provider, query or credential details."),
             ("503", "dependency_unavailable for binding/lifecycle/audit storage, unknown COMMIT, permanent creation capacity or cleanup fault. No association/result payload is disclosed."),
-        ], allow);
+        ], allow, requireServiceRetry: false);
         if (bootstrap) operation.Responses!["403"] = Problem(document, "forbidden; creation is disabled for a genuinely missing binding. Existing bindings remain readable.");
-        // An indeterminate commit/permanent capacity refusal has no promised recovery window.
-        ((OpenApiResponse)operation.Responses!["503"]).Headers!.Remove("Retry-After");
     }
 
     private static OpenApiResponse Problem(OpenApiDocument document, string description) => new()

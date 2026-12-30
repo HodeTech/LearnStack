@@ -110,6 +110,126 @@ describe('closed custom-value transport', () => {
   });
 });
 
+describe('authored label and consent text', () => {
+  const schema = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    type: 'object',
+    properties: { value: { type: 'boolean' } },
+    required: ['value'],
+    additionalProperties: false,
+  };
+  const input = (label: string, notice: string) =>
+    ({
+      targetEntity: 'Membership',
+      key: 'answer',
+      schemaVersion: 1,
+      schema,
+      labels: { en: label },
+      piiCategory: 'Sensitive',
+      isRequired: false,
+      sort: 0,
+      purposeKey: 'purpose',
+      notices: { en: notice },
+      formLabels: null,
+    }) as const;
+
+  it.each(['\n', '\r', '\r\n', '\t'])(
+    'preserves %j through authoring, profile and history',
+    async (separator) => {
+      const noticeText = 'First' + separator + 'İkinci';
+      const authored = input('A' + separator + 'B', noticeText);
+      const { labels, notices, piiCategory, sort, purposeKey, formLabels } = authored;
+      const field = {
+        conceptKey: authored.key,
+        definitionId: other,
+        schemaVersion: 1,
+        state: 'Missing',
+        isRequired: false,
+        envelope: null,
+        consent: null,
+        definition: {
+          schema,
+          labels,
+          piiCategory,
+          sort,
+          purposeKey,
+          notices,
+          formLabels,
+          status: 'Active',
+          noticeHashes: null,
+        },
+      };
+      const history = {
+        items: [
+          {
+            evidenceId: '019a154b-0000-7000-8000-000000000033',
+            sequence: '1',
+            isGranted: true,
+            membershipId: id,
+            definitionId: other,
+            definitionVersion: 1,
+            purposeKey,
+            noticeLocale: 'en',
+            noticeHash: 'a'.repeat(64),
+            noticeText,
+            labels,
+          },
+        ],
+        pageInfo: { nextCursor: null, previousCursor: null, hasNext: false, hasPrevious: false },
+      };
+      const profile = { membershipId: id, version: '1', fields: [field] };
+      const transport = vi
+        .fn()
+        .mockResolvedValueOnce(response({ id: other, version: '1' }, { ETag: '"1"' }))
+        .mockResolvedValueOnce(response(profile, { ETag: '"1"' }))
+        .mockResolvedValueOnce(response(history));
+      const sdk = createCustomFieldServerSdk(transport);
+      expect((await sdk.reviseCustomFieldDefinition(other, authored, options)).kind).toBe(
+        'success',
+      );
+      expect(transport).toHaveBeenNthCalledWith(
+        1,
+        expect.any(String),
+        expect.objectContaining({ body: JSON.stringify(authored) }),
+      );
+      expect(await sdk.getOwnCustomFields()).toMatchObject({ kind: 'success', data: profile });
+      expect(await sdk.listOwnConsentHistory(id)).toMatchObject({ kind: 'success', data: history });
+      transport.mockResolvedValueOnce(response(history));
+      expect(await sdk.listOwnConsentHistory(other)).toEqual({
+        kind: 'invalid-response',
+        reason: 'invalid-success',
+      });
+      for (const [member, definition, version, expected] of [
+        [id, other, 1, 'success'],
+        [other, other, 1, 'invalid-response'],
+        [id, id, 1, 'invalid-response'],
+        [id, other, 2, 'invalid-response'],
+      ] as const) {
+        transport.mockResolvedValueOnce(response({ consent: history.items[0] }));
+        expect((await sdk.getOwnFieldConsent(member, definition, version)).kind).toBe(expected);
+      }
+    },
+  );
+
+  it('still enforces blank, Unicode, UTF-8 byte and locale key checks before I/O', async () => {
+    const transport = vi.fn();
+    const sdk = createCustomFieldServerSdk(transport);
+    for (const invalid of [
+      input(' \r\n\u0085', 'Notice'),
+      input('Label', 'a\0b'),
+      input('Label', 'a\ud800b'),
+      input('é'.repeat(64) + '\n', 'Notice'),
+      input('Label', 'é'.repeat(256) + '\n'),
+      { ...input('Label', 'Notice'), notices: { 'e\nn': 'Notice' } },
+    ]) {
+      expect((await sdk.registerCustomFieldDefinition(invalid, options)).kind).toBe(
+        'invalid-request',
+      );
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+});
+
 describe('typed integer numeric lexemes', () => {
   it.each(['1.00000000000000000001', '-1.00000000000000000001', '1e-999', '9007199254740992'])(
     'refuses integer precision loss %s',
@@ -166,6 +286,25 @@ describe('sensitive custom-value disclosure admission', () => {
         const expected = consent?.isGranted ? 'success' : 'invalid-response';
         expect((await sdk.getOwnCustomFields()).kind).toBe(expected);
         expect((await sdk.getMembershipCustomFields(id)).kind).toBe(expected);
+        if (consent?.isGranted) {
+          const withoutHashes = createCustomFieldServerSdk(async () =>
+            response(
+              {
+                membershipId: id,
+                version: '1',
+                fields: [
+                  { ...item, consent, definition: { ...item.definition, noticeHashes: null } },
+                ],
+              },
+              { ETag: '"1"' },
+            ),
+          );
+          expect((await withoutHashes.getMembershipCustomFields(id)).kind).toBe('success');
+          expect(await withoutHashes.getMembershipCustomFields(other)).toEqual({
+            kind: 'invalid-response',
+            reason: 'invalid-success',
+          });
+        }
         const withheld = createCustomFieldServerSdk(async () =>
           response(
             {

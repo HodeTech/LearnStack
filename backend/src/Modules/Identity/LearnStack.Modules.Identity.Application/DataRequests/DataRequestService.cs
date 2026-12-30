@@ -80,6 +80,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
     IDataExportArtifactStore artifacts, IIdentityMutationLocks locks, ITenantContext context, IAuditSubject audit, IGuidFactory ids,
     IClock clock)
 {
+    private const string DependencyUnavailable = "lockey_dependency_unavailable";
     private DataRequestScopeGroup Group => new(context.TenantId, context.OrganizationId);
 
     /// <summary>
@@ -180,7 +181,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
         catch (IdentityMutationLockException)
         {
-            return DataRequestRules.Fail<DataRequestMutationResult>("lockey_dependency_unavailable");
+            return DataRequestRules.Fail<DataRequestMutationResult>(DependencyUnavailable);
         }
     }
 
@@ -293,7 +294,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         var scope = DataRequestCursorCodec.Scope(operation, caller.Actor, context.TenantId, context.OrganizationId);
         Guid? before = null;
-        if (limit is < 1 or > CursorPagination.MaxLimit)
+        if (limit < 1)
         {
             return DataRequestRules.Fail<Page<DataRequestView>>("lockey_validation_failed");
         }
@@ -308,10 +309,12 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
             before = anchor;
         }
 
+        limit = new CursorPagination(null, limit).Limit;
         var rows = await reader.ListAsync(caller.Role == DataRequestRole.Subject ? caller.Actor : null, before, limit + 1, cancellationToken)
             .ConfigureAwait(false);
         var page = rows.Take(limit).ToArray();
         var views = await ViewsAsync(caller, page, cancellationToken).ConfigureAwait(false);
+        if (views is null) return DataRequestRules.Fail<Page<DataRequestView>>(DependencyUnavailable);
         var current = await caller.RecheckAsync(cancellationToken).ConfigureAwait(false);
         if (current.IsFailure)
         {
@@ -319,7 +322,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
 
         var next = rows.Count > limit ? DataRequestCursorCodec.Encode(scope, page[^1].Id.Value) : null;
-        return Result.Ok(new Page<DataRequestView>(views, new PageInfo(next, null, next is not null, false)));
+        return Result.Ok(new Page<DataRequestView>(views, PageInfo.Forward(next)));
     }
 
     /// <summary>One request's receipt, or <c>not_found</c> when the caller's role does not reach it in this group.</summary>
@@ -333,9 +336,10 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
 
         audit.Designate(request);
-        var view = (await ViewsAsync(caller, [DataRequestReceiptRow.From(request)], cancellationToken).ConfigureAwait(false))[0];
+        var views = await ViewsAsync(caller, [DataRequestReceiptRow.From(request)], cancellationToken).ConfigureAwait(false);
+        if (views is null) return DataRequestRules.Fail<DataRequestView>(DependencyUnavailable);
         var current = await caller.RecheckAsync(cancellationToken).ConfigureAwait(false);
-        return current.IsFailure ? Result<DataRequestView>.Fail(current.Error) : Result.Ok(view);
+        return current.IsFailure ? Result<DataRequestView>.Fail(current.Error) : Result.Ok(views[0]);
     }
 
     /// <summary>Disclosure of an original request a keyed replay names: the caller must still reach it.</summary>
@@ -414,7 +418,7 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
         }
         catch (IdentityMutationLockException)
         {
-            return DataRequestRules.Fail<DataRequestMutationResult>("lockey_dependency_unavailable");
+            return DataRequestRules.Fail<DataRequestMutationResult>(DependencyUnavailable);
         }
     }
 
@@ -465,13 +469,16 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
             : DataRequestRules.Fail<DataExportArtifactMutationResult>("lockey_not_found");
     }
 
-    private async Task<DataRequestView[]> ViewsAsync(DataRequestCaller caller, DataRequestReceiptRow[] requests,
+    private async Task<DataRequestView[]?> ViewsAsync(DataRequestCaller caller, DataRequestReceiptRow[] requests,
         CancellationToken cancellationToken)
     {
         if (requests.Length == 0)
         {
             return [];
         }
+
+        if (caller.Role == DataRequestRole.Administrator && requests.Any(row => row.MembershipSnapshotJson is null))
+            return null;
 
         // Only a stored requested export or scheduled erasure can be displayed failed
         // (DataRequestFailureReconciler.EffectiveStatus): every other status is never changed by its job, so the job is
@@ -528,9 +535,8 @@ public sealed class DataRequestService(IDataRequestStore store, IDataRequestRead
                 artifact.Artifact.Version, artifact.Readable),
             request.Version,
             request.RequesterUserId == caller.Actor,
-            caller.Role == DataRequestRole.Administrator
-                ? DataRequestDocuments.ReadMemberships(request.MembershipSnapshotJson
-                        ?? throw new InvalidOperationException("An administrator's receipt reads its Membership snapshot."))
+            caller.Role == DataRequestRole.Administrator && request.MembershipSnapshotJson is { } snapshot
+                ? DataRequestDocuments.ReadMemberships(snapshot)
                     .Select(member => member.Value).ToArray()
                 : null);
     }

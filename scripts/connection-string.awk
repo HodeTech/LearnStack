@@ -119,6 +119,13 @@ BEGIN {
 }
 
 END {
+    # Unsupported URI syntax has no reliable keyword or field boundaries.
+    # Discard the whole input before splitting, including raw @ and ; bytes.
+    if (field == "redacted" && index(input, "://")) {
+        print "***"
+        exit
+    }
+    if (field != "user" && field != "redacted") exit 2
     count = split_fields(input, fields)
 
     if (field == "user") {
@@ -150,13 +157,6 @@ END {
             continue
         }
 
-        # No keyword to key on in a URI-style DSN — `postgres://role:secret@host/db`
-        # keeps its password in the userinfo. Npgsql rejects that form outright, so
-        # the value is on its way to an error message either way; the userinfo goes
-        # whole rather than by halves, because a value that did not parse gives
-        # nothing to be confident about.
-        token = fields[i]
-        gsub(/:\/\/[^@]*@/, "://***@", token)
-        print token
+        print fields[i]
     }
 }

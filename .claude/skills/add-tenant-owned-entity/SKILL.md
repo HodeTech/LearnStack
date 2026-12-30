@@ -39,14 +39,11 @@ cross-tenant leak; this skill is the prevention.
   column to filter on. Use
   [Database Standards § Table classes](../../../docs/standards/05-database.md),
   not this skill.
-- `platform_host_to_tenant` and `platform_killswitches` — the **platform-scoped**
-  tables, with role-qualified per-command policies, because their rows belong to no
-  tenant: the first is read *in order to determine* the tenant, the second is one
-  global switch per key ([ADR-0045 § 5](../../../docs/decisions/0045-entitlement-and-feature-flag-socket.md)).
-  Neither takes a `[TenantOwned]` marker. Standards 05 again, and a third such table
-  is a decision rather than a convenience.
-- `users`, `plans`, `permissions` — owned by phases that have not written their
-  schema yet. Nothing here says they are exempt from row security.
+- Platform-scoped tables such as `platform_host_to_tenant`,
+  `platform_killswitches` and `identity_authority`, and global self-identity
+  tables such as `users`. Use the [table classes](../../../docs/standards/05-database.md#table-classes)
+  to select the policy. Identity's `roles` and `role_permission_grants` are
+  tenant-wide, while `memberships` are organization-scoped.
 - The audit aggregate (`AuditEntry`) — it inherits `Entity<TId>`, not
   `AuditableEntity<T>`, because it is append-only. Its **table class is ordinary**:
   `audit_log` is tenant-owned and org-scoped, `audit_config` tenant-owned and
@@ -248,34 +245,20 @@ expression as the tenant term rather than beside it — and it gates on
 
 ### Step 3: Migration — schema + RLS
 
-Generate the migration:
-
-> `dotnet ef migrations add` needs `ConnectionStrings__Migration` exported into
-> the process environment first — the design-time factory reads it and nothing
-> else, and `--connection` does not satisfy it. See
-> [add-ef-migration Step 1](../add-ef-migration/SKILL.md) for the one-line export;
-> `make migrate` does the same thing for applying them.
-
-```bash
-# EF prepends its own UTC timestamp, so pass the INTENT only. Passing a timestamp
-# too produces 20260827120000_20260827120000_add_<name>.cs.
-dotnet ef migrations add add_<name> \
-  --project backend/src/Modules/<Module>/LearnStack.Modules.<Module>.Infrastructure \
-  --startup-project backend/src/LearnStack.Api \
-  --output-dir Persistence/Migrations
-```
+Follow [add-ef-migration Step 1](../add-ef-migration/SKILL.md#step-1-generate-the-migration)
+with intent `add_<name>` and the owning module's Infrastructure project.
 
 `--output-dir` is not optional, and this is the skill that needs it most: EF
 defaults the output to `Migrations/` when the project has no sibling migration to
-reuse. Content, Identity and Media are the three module assemblies without a
-migration chain after P02d-1 Step 2. `make migrate`,
+reuse. Content and Media have no chain yet. Identity has its own. `make migrate`,
 `backend/.editorconfig` and `Migrate_Target_Covers_Every_Migration_Chain` all key
 on `Persistence/Migrations` — a chain landing one directory up is skipped by the
 Makefile loop in silence and is invisible to the architecture test written for
 exactly that hole, while the Testcontainers fixtures call `MigrateAsync()` directly
 and keep the suite green.
 
-Edit the generated migration to add the table and **one** RLS policy.
+Edit the migration to add the table, **one permissive** RLS policy and the
+required restrictive write guards for organization-scoped tables.
 
 > **The canonical template lives in
 > [05-database.md § Tenant-Owned and Organization-Scoped Tables](../../../docs/standards/05-database.md),
@@ -399,14 +382,12 @@ context raises inside a pooled connection instead of simply filtering the row ou
 The session-variable names are **canonical**: `app.tenant_id`, `app.organization_id`,
 `app.scope` and `app.resolving_host`
 ([05-database.md](../../../docs/standards/05-database.md)). Other names break RLS
-silently. Note that **nothing sets `app.scope`** — `ITenantContext` exposes no scope
-member, the flag derives from the actor's role, and roles arrive in
-[Phase 03](../../../docs/roadmap/phase-03-identity-admin.md), which is the earliest
-phase that can own the carrier — [Phase 02b](../../../docs/roadmap/phase-02b-events-auth.md)
-brings authentication, not the permission model. The cross-organization read hatch is therefore
-unreachable at runtime, which is the correct default; write the term into the policy
-anyway, because a test can set the variable and the two `AS RESTRICTIVE` guards need
-it to mean anything.
+silently. Under [operation-bound read authority](../../../docs/standards/05-database.md#operation-bound-read-authority),
+`NpgsqlUnitOfWork` sets `app.scope` to `tenant` for an authorized tenant-wide
+read with its live witness, and to empty for narrow work. A role alone cannot
+widen reads. Fixed-seed verification has its own confined path. Keep the read
+term in the policy and both restrictive write guards. Wider reads grant no
+additional writes.
 
 The runtime connects as **`learnstack_app`** (`NOBYPASSRLS`, not the table owner);
 migrations run as `learnstack_migration`, which owns the table. Integration tests for
@@ -423,15 +404,15 @@ build on a missing tenant key, a missing or non-narrowing query filter, a mapped
 plus exactly one permissive policy with both a `USING` and a `WITH CHECK` clause —
 and, for an organization-scoped table, either `AS RESTRICTIVE` write guard.
 
-Two gaps remain, and both are yours to close by hand:
+Check both inputs to these tests.
 
-- **A marker-gated rule cannot catch a missing marker.** It iterates what it
-  finds. An entity you forget to mark is invisible to both rules, and the
-  isolation test in Step 5 is the net for it.
-- **The sweep covers every module in `Modules.Scoped`** — Tenancy, Customization,
-  Audit and Education after P02d-1 Step 2. A module with a schema that is missing
-  from that list fails
-  `Every_Module_With_A_Schema_Is_Swept`, so add yours there.
+- `Every_Scoping_Interface_Carries_Its_Marker` checks the reverse direction.
+  An entity missing **both** the interface and the marker still needs review
+  and the Step 5 isolation test.
+- [Modules.Scoped](../../../backend/tests/LearnStack.Tests.Architecture/Modules.cs)
+  includes Tenancy, Customization, Audit, Education and Identity. Register a
+  new module and context in `Models` with the right scope flag when adding
+  tenant-owned entities. `Every_Module_With_A_Schema_Is_Swept` checks coverage.
 
 Also live against your migration: `Every_Foreign_Key_Has_A_Supporting_Index` and
 the schema sweeps in `TenancySchemaTests` — row security enabled *and* forced,
@@ -483,10 +464,10 @@ public sealed class <Name>IsolationTests(SchemaFixture schema)
 // Add a matching org-isolation test if the entity is [OrganizationScoped].
 ```
 
-There is no `TestFixture`, no `CreateTenantAsync` and no `AsTenant(...)` helper —
-an earlier version of this file used all three. The shipped fixtures are
-`PostgresFixture` (container + the four roles) and `SchemaFixture` (all five migration
-chains, tenant-owned tables seeded for two tenants), shared with
+Use [PostgresFixture](../../../backend/tests/LearnStack.Tests.Integration/Database/PostgresFixture.cs)
+for the container and role connections. Share
+[SchemaFixture](../../../backend/tests/LearnStack.Tests.Integration/Database/SchemaFixture.cs)
+for all migration chains and seed data through
 `[Collection(SharedSchema.Name)]`. The fixture must seed **both** tenants: a count
 of zero against a table nothing populated passes whatever the policy says.
 

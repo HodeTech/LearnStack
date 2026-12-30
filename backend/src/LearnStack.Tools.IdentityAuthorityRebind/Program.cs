@@ -33,11 +33,10 @@ internal static class Program
             Cancel(deadline);
         };
         Console.CancelKeyPress += interrupt;
-        using var terminate = Register(PosixSignal.SIGTERM, deadline);
-        using var hangUp = Register(PosixSignal.SIGHUP, deadline);
-
         try
         {
+            using var terminate = OperatingSystem.IsWindows() ? null : Register(PosixSignal.SIGTERM, deadline);
+            using var hangUp = OperatingSystem.IsWindows() ? null : Register(PosixSignal.SIGHUP, deadline);
             var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
             if (!RebindToolInput.TryRead(
                     name => Environment.GetEnvironmentVariable(name),
@@ -51,7 +50,7 @@ internal static class Program
                     : RebindTool.RefuseInput(Console.Out, field);
             }
 
-            using var meters = input!.OtlpEndpoint is null
+            using var meters = input.OtlpEndpoint is null
                 ? null
                 : Sdk.CreateMeterProviderBuilder()
                     .AddMeter(IdentityRebindMetrics.MeterName, PlatformOperatorMetrics.MeterName)

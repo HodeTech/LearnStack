@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Falsifiable controls for event selection, snapshot admission and bootstrap."""
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -10,16 +11,75 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 MODULE_SPEC = importlib.util.spec_from_file_location('openapi_ci', Path(__file__).with_name('openapi-ci.py'))
 ci = importlib.util.module_from_spec(MODULE_SPEC)
 MODULE_SPEC.loader.exec_module(ci)
+TOOL_SPEC = importlib.util.spec_from_file_location('install_oasdiff', Path(__file__).with_name('install-oasdiff.py'))
+installer = importlib.util.module_from_spec(TOOL_SPEC)
+TOOL_SPEC.loader.exec_module(installer)
 REAL_RUN = subprocess.run
 ADR_PATH = 'docs/decisions/0096-p035-administration-contract-baseline.md'
 CARRIER_PATH = 'backend/openapi/policy/transition-0096.json'
 EMPTY = {'openapi': '3.1.0', 'info': {'title': 'Fixture', 'version': '1'}, 'paths': {}}
 CURRENT = {**EMPTY, 'paths': {'/api/v1/fixture': {'get': {'responses': {'200': {'description': 'OK'}}}}}}
+
+
+class DownloadControls(unittest.TestCase):
+    @staticmethod
+    def error(code, headers=None):
+        return HTTPError(installer.URL, code, 'test response', headers or {}, io.BytesIO())
+
+    def test_gateway_recovery_uses_the_same_release_and_does_not_reset_the_clock(self):
+        busy = self.error(503, {'Retry-After': '5'})
+        gateway = self.error(502)
+        with (patch.object(installer.urllib.request, 'urlopen', side_effect=[busy, gateway, io.BytesIO(b'archive')]) as fetch,
+              patch.object(installer.time, 'monotonic', side_effect=[10, 10, 11, 16, 17, 21]),
+              patch.object(installer.time, 'sleep') as sleep):
+            self.assertEqual(b'archive', installer.download())
+        self.assertEqual([(installer.URL,)] * 3, [c.args for c in fetch.call_args_list])
+        self.assertEqual([60, 54, 49], [c.kwargs['timeout'] for c in fetch.call_args_list])
+        self.assertEqual([(5,), (4,)], [c.args for c in sleep.call_args_list])
+        self.assertTrue(busy.closed and gateway.closed)
+
+    def test_permanent_failures_and_long_backoff_do_not_retry(self):
+        for error in (self.error(404), self.error(403), self.error(503, {'Retry-After': '90'}),
+                      self.error(503, {'Retry-After': 'invalid'})):
+            with (self.subTest(error=error), patch.object(installer.urllib.request, 'urlopen', side_effect=error) as fetch,
+                  patch.object(installer.time, 'sleep') as sleep):
+                with self.assertRaises(HTTPError):
+                    installer.download()
+                fetch.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_repeated_unavailability_fails_after_three_attempts(self):
+        with (patch.object(installer.urllib.request, 'urlopen', side_effect=[self.error(504) for _ in range(3)]) as fetch,
+              patch.object(installer.time, 'sleep') as sleep):
+            with self.assertRaises(HTTPError):
+                installer.download()
+        self.assertEqual(3, fetch.call_count)
+        self.assertEqual(2, sleep.call_count)
+
+    def test_a_delayed_wakeup_cannot_start_another_download_after_expiry(self):
+        with (patch.object(installer.urllib.request, 'urlopen', side_effect=self.error(503)) as fetch,
+              patch.object(installer.time, 'monotonic', side_effect=[10, 10, 11, 70]),
+              patch.object(installer.time, 'sleep')):
+            with self.assertRaises(TimeoutError):
+                installer.download()
+            fetch.assert_called_once()
+
+    def test_retry_cannot_admit_an_archive_with_the_wrong_digest(self):
+        with (tempfile.TemporaryDirectory() as temp, patch.object(installer.sys, 'platform', 'linux'),
+              patch.object(installer.platform, 'machine', return_value='x86_64'),
+              patch.object(installer.sys, 'argv', ['install-oasdiff.py', temp]),
+              patch.object(installer.urllib.request, 'urlopen', side_effect=[self.error(503), io.BytesIO(b'bad')]) as fetch,
+              patch.object(installer.time, 'sleep')):
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                installer.main()
+            self.assertEqual(2, fetch.call_count)
+            self.assertEqual([], list(Path(temp).iterdir()))
 
 
 class SnapshotControls(unittest.TestCase):

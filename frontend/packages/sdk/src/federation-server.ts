@@ -3,7 +3,7 @@ import type {
   AdministrationReadOptions,
   AdministrationResult,
 } from './administration-contract.js';
-import { object, version } from './administration-policy.js';
+import { identifier, object, utcInstant, version } from './administration-policy.js';
 import type {
   FederationConfigurationInput,
   FederationConfigureOptions,
@@ -11,15 +11,13 @@ import type {
   FederationReceipt,
   FederationWriteOptions,
 } from './federation-contract.js';
+import { readJsonResponse } from './response-body.js';
 import { appError, parseProblem } from './response-policy.js';
 export type * from './federation-contract.js';
 
 /** One signing certificate's PEM text: the contract's `signingCertificates` item `maxLength`. */
 const MAXIMUM_CERTIFICATE_LENGTH = 6144;
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const digest = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
-const instant = (value: unknown) =>
-  typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
 const bounded = (value: unknown, max: number, nullable = false) =>
   (nullable && value === null) ||
   (typeof value === 'string' && value.length > 0 && value.length <= max);
@@ -53,8 +51,7 @@ function connection(value: unknown): boolean {
     return false;
   const pending = value.pending;
   return (
-    typeof value.connectionId === 'string' &&
-    uuid.test(value.connectionId) &&
+    identifier(value.connectionId) &&
     oneOf(value.protocol, ['oidc', 'saml']) &&
     typeof value.alias === 'string' &&
     /^lsf-[0-9a-f]{32}$/.test(value.alias) &&
@@ -77,9 +74,9 @@ function connection(value: unknown): boolean {
           'disable',
           'delete',
         ]) &&
-        instant(pending.startedAt) &&
-        instant(pending.quietUntil))) &&
-    (value.testExpiresAt === null || instant(value.testExpiresAt)) &&
+        utcInstant(pending.startedAt) &&
+        utcInstant(pending.quietUntil))) &&
+    (value.testExpiresAt === null || utcInstant(value.testExpiresAt)) &&
     version(value.version)
   );
 }
@@ -87,8 +84,7 @@ function connection(value: unknown): boolean {
 function receipt(value: unknown): boolean {
   return (
     exact(value, ['connectionId', 'version', 'outcome', 'reason', 'testAttemptId']) &&
-    typeof value.connectionId === 'string' &&
-    uuid.test(value.connectionId) &&
+    identifier(value.connectionId) &&
     version(value.version) &&
     oneOf(value.outcome, [
       'applied',
@@ -196,22 +192,10 @@ export function createFederationServerSdk(transport: AdministrationFetch) {
     } catch {
       return { kind: signal?.aborted ? 'cancelled' : 'transport-error' };
     }
-    if (response.status !== 200 && response.status < 400) {
-      await response.body?.cancel().catch(() => undefined);
-      return { kind: 'invalid-response', reason: 'unexpected-status' };
-    }
-    let value: unknown;
-    try {
-      const text = await response.text();
-      if (new TextEncoder().encode(text).length > 256 * 1024)
-        return { kind: 'invalid-response', reason: 'invalid-success' };
-      value = JSON.parse(text) as unknown;
-    } catch {
-      return signal?.aborted
-        ? { kind: 'cancelled' }
-        : { kind: 'invalid-response', reason: 'malformed-json' };
-    }
+    const result = await readJsonResponse(response, 200, signal);
     if (signal?.aborted) return { kind: 'cancelled' };
+    if (result.kind !== 'decoded') return result;
+    const value = result.value;
     if (response.status !== 200) {
       const problem = parseProblem(value, response.status);
       if (!problem) return { kind: 'invalid-response', reason: 'invalid-problem' };
@@ -220,15 +204,13 @@ export function createFederationServerSdk(transport: AdministrationFetch) {
         kind: 'api-error',
         status: response.status,
         problem,
-        error: error.code === 'concurrency_conflict' ? { code: 'concurrency_conflict' } : error,
+        error,
       };
     }
     const etag = response.headers.get('ETag');
     const detail = !mutation;
     const present = detail && object(value) && object(value.connection);
     if (
-      response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !==
-        'application/json' ||
       !valid(value) ||
       (present
         ? etag !== '"' + (value as { connection: { version: string } }).connection.version + '"'

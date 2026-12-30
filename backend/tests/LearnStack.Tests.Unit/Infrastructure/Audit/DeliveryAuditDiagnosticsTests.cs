@@ -23,6 +23,36 @@ public sealed class DeliveryAuditDiagnosticsTests
     private const string Traceparent = "00-12345678901234567890123456789012-1234567890123456-01";
 
     [Fact]
+    public async Task A_dependency_cancellation_without_request_cancellation_keeps_the_catalogue_floor()
+    {
+        var tenant = TenantId.From(Guid.CreateVersion7());
+        using var meters = new IsolatedMeterFactory();
+        var classifier = new AuditConfigService(new InMemoryCacheService(new FixedClock(DateTimeOffset.UnixEpoch), meters),
+            new Lazy<NpgsqlDataSource>(() => throw new OperationCanceledException()),
+            new CaptureLogger<AuditConfigService>(), Accessor(tenant, false));
+        var entry = new AuditCatalogEntry("tenancy", Operation, OperationType.Create, OperationClass.Should, null);
+        (await classifier.ClassifyAsync(tenant, entry)).Should().Be(AuditClassification.Should);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_propagates_without_logging_a_dependency_failure()
+    {
+        var tenant = TenantId.From(Guid.CreateVersion7());
+        using var meters = new IsolatedMeterFactory();
+        using var cancellation = new CancellationTokenSource();
+        var logger = new CaptureLogger<AuditConfigService>();
+        var classifier = new AuditConfigService(new InMemoryCacheService(new FixedClock(DateTimeOffset.UnixEpoch), meters),
+            new Lazy<NpgsqlDataSource>(() => throw new OperationCanceledException(cancellation.Token)), logger, Accessor(tenant, false));
+        var entry = new AuditCatalogEntry("tenancy", Operation, OperationType.Create, OperationClass.Should, null);
+        cancellation.Cancel();
+
+        var classify = () => classifier.ClassifyAsync(tenant, entry, cancellation.Token);
+        var failure = await classify.Should().ThrowAsync<OperationCanceledException>();
+        failure.Which.CancellationToken.Should().Be(cancellation.Token);
+        logger.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Store_requires_an_accessor_even_when_no_context_is_currently_resolved()
     {
         using var meters = new IsolatedMeterFactory();
@@ -44,7 +74,7 @@ public sealed class DeliveryAuditDiagnosticsTests
         var failure = new IOException(Canary);
         var logger = new CaptureLogger<AuditConfigService>();
         using var meters = new IsolatedMeterFactory();
-        var cache = new InMemoryCacheService(new FixedClock(), meters);
+        var cache = new InMemoryCacheService(new FixedClock(DateTimeOffset.UnixEpoch), meters);
         var attempted = 0;
         var source = new Lazy<NpgsqlDataSource>(() =>
         {
@@ -187,11 +217,6 @@ public sealed class DeliveryAuditDiagnosticsTests
         public UserId? UserId { get; } = LearnStack.SharedKernel.Identifiers.UserId.From(Guid.CreateVersion7());
         public string? CorrelationId => Traceparent;
         public string? ModuleName => "tenancy";
-    }
-
-    private sealed class FixedClock : IClock
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch;
     }
 
     private sealed class IsolatedMeterFactory : IMeterFactory

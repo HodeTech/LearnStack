@@ -18,8 +18,8 @@ public static class OutboxDispatcherDataSource
         {
             var builder = new NpgsqlDataSourceBuilder(parsed.ConnectionString);
             builder.UsePhysicalConnectionInitializer(
-                connection => RequireConfinedRole(connection, async: false).GetAwaiter().GetResult(),
-                connection => RequireConfinedRole(connection, async: true));
+                connection => RequireConfinedRole(connection, useAsync: false).GetAwaiter().GetResult(),
+                connection => RequireConfinedRole(connection, useAsync: true));
             return builder.Build();
         }
         catch (Exception failure) when (failure is ArgumentException or FormatException or InvalidOperationException)
@@ -77,7 +77,7 @@ public static class OutboxDispatcherDataSource
     private static InvalidOperationException InvalidConfiguration() => new(
         $"ConnectionStrings:{ConnectionName} is not a valid Npgsql key/value connection string. See .env.example.");
 
-    private static async Task RequireConfinedRole(NpgsqlConnection connection, bool async)
+    private static async Task RequireConfinedRole(NpgsqlConnection connection, bool useAsync)
     {
         var command = connection.CreateCommand();
         await using var ownedCommand = command.ConfigureAwait(false);
@@ -106,7 +106,7 @@ public static class OutboxDispatcherDataSource
             """;
         command.Parameters.AddWithValue("role", Role);
 
-        var confined = async
+        var confined = useAsync
             ? await command.ExecuteScalarAsync().ConfigureAwait(false)
             : command.ExecuteScalar();
 

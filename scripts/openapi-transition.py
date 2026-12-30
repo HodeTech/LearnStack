@@ -232,5 +232,8 @@ def validate_controls(root, tool, output, record):
     cases = read_json(root / 'backend/openapi/policy/fixtures/cases.json')
     expected = [{'name': x['name'], 'breaking': x['breaking'], 'scope': x['scope']} for x in cases]
     actual = read_json(output / 'fixtures.json')
-    require(len(expected) == 60 and isinstance(actual, list) and len(actual) == 60
+    # The identity-bound policy checks the approved fixture names. Compare the
+    # entire result set against that same manifest without a third census.
+    require(expected and len({item['name'] for item in expected}) == len(expected)
+            and isinstance(actual, list) and len(actual) == len(expected)
             and canonical_findings(actual) == canonical_findings(expected), 'incomplete/failed fixture controls')

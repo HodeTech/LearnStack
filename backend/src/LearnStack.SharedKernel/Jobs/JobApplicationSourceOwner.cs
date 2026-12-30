@@ -343,6 +343,9 @@ public sealed class JobApplicationAuxiliaryResources
     private bool _readerCleanupFailed;
     private bool _released;
 
+    // The helper's single owning task acquires resources, finishes the reader
+    // and calls CleanupAsync in order. Only publication of that task and release
+    // by its continuation can run concurrently with this sequence.
     internal JobApplicationAuxiliaryResources(JobApplicationSourceOwner owner) => _owner = owner;
 
     public void HoldConnection(DbConnection connection)

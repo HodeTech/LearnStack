@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LearnStack.Api.Authentication;
 using LearnStack.Api.Common;
 using LearnStack.SharedKernel.Localization;
@@ -88,7 +87,7 @@ public sealed class TenantResolverMiddleware(
                 if (scope.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, scope.Error); return; }
                 var consentIdentity = context.Features.Get<TenantCredentialFeature>()!.Identity!;
                 var resolved = TenantContextFactory.CreateForConsentSubjectScope(classification.TenantId!.Value,
-                    classification.OrganizationId, consentIdentity.ActorUserId, source.Selected, Activity.Current?.Id ?? context.TraceIdentifier);
+                    classification.OrganizationId, consentIdentity.ActorUserId, source.Selected, CorrelationHeaderMiddleware.Resolve(context));
                 if (resolved.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, resolved.Error); return; }
                 accessor.Current = resolved.Value;
                 await next(context);
@@ -108,7 +107,7 @@ public sealed class TenantResolverMiddleware(
                 if (scope.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, scope.Error); return; }
                 var dataRequestIdentity = context.Features.Get<TenantCredentialFeature>()!.Identity!;
                 var resolved = TenantContextFactory.CreateForOwnDataRequestScope(classification.TenantId!.Value,
-                    classification.OrganizationId, dataRequestIdentity.ActorUserId, source.Selected, Activity.Current?.Id ?? context.TraceIdentifier);
+                    classification.OrganizationId, dataRequestIdentity.ActorUserId, source.Selected, CorrelationHeaderMiddleware.Resolve(context));
                 if (resolved.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, resolved.Error); return; }
                 accessor.Current = resolved.Value;
                 await next(context);
@@ -125,7 +124,7 @@ public sealed class TenantResolverMiddleware(
                 if (offer.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, offer.Error); return; }
                 var resolved = TenantContextFactory.CreateForInvitationOffer(
                     classification.TenantId!.Value, classification.OrganizationId, offer.Value,
-                    Activity.Current?.Id ?? context.TraceIdentifier);
+                    CorrelationHeaderMiddleware.Resolve(context));
                 if (resolved.IsFailure) { await OperationClassificationMiddleware.RefuseAsync(context, resolved.Error); return; }
                 accessor.Current = resolved.Value;
                 await next(context);
@@ -219,7 +218,7 @@ public sealed class TenantResolverMiddleware(
             ActorUserId = evidence.Actor,
             MembershipCovers = covers,
             OrganizationBelongsToTenant = organizationBelongs,
-            CorrelationId = Activity.Current?.Id ?? context.TraceIdentifier,
+            CorrelationId = CorrelationHeaderMiddleware.Resolve(context),
         });
         if (resolved.IsFailure)
         {
@@ -271,19 +270,7 @@ public sealed class TenantResolverMiddleware(
             ClaimTenantId = identity?.TenantId,
             ClaimOrganizationId = identity?.OrganizationId,
             UserId = identity?.ActorUserId,
-            // Activity.Current.Id, not TraceIdentifier — the same expression
-            // CorrelationHeaderMiddleware, ProblemDetailsFactory and the L1 handler
-            // already use, and for the reason CorrelationHeaderMiddleware states by
-            // name: TraceIdentifier is a per-connection Kestrel string that appears in
-            // no response header and no error body. ITenantContext.CorrelationId is
-            // contractually the W3C traceparent, and this is the first writer of the
-            // accessor on an HTTP path — so the wrong value here is what every span,
-            // every Serilog line and every Sentry scope on the two live matrix rows
-            // would carry, correlating with nothing the caller was given. It also
-            // arms an ArgumentException at the first outbox enqueue, where
-            // IntegrationEventEnvelope validates with ActivityContext.TryParse —
-            // measured false for a TraceIdentifier.
-            CorrelationId = Activity.Current?.Id ?? context.TraceIdentifier,
+            CorrelationId = CorrelationHeaderMiddleware.Resolve(context),
         };
 
         if (attempt.RequiresMembershipCheck)

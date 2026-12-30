@@ -1,14 +1,23 @@
 import { randomBytes } from 'node:crypto';
 
-import { DATA_EXPORT_BATCH_RESPONSE_BYTES } from '@learnstack/sdk/administration-server';
+import {
+  admittedJsonMedia,
+  DATA_EXPORT_BATCH_RESPONSE_BYTES,
+  exceedsDeclaredLimit,
+  isTenantId,
+  isPlatformId,
+  receiptPageResponseLimit,
+} from '@learnstack/sdk/administration-server';
+import { invitationEntryResponseLimit } from '@learnstack/sdk/invitation-entry-server';
 
+import { readBoundedBody, ResponseLimitError } from '../bounded-response.js';
 import { canonicalAddress, normalizeHost, validSecret } from '../ingress.js';
 import { NativeApiError } from './native-contract.js';
 import type { NativeBinding, NativeScope } from './native-contract.js';
 
 export const NATIVE_API_MAX_BYTES = 256 * 1024;
 
-// Only the SDK's two canonical batch paths can exceed 256 KiB. Match the full wire
+// Batches and live receipt lists can exceed 256 KiB. Match the full wire
 // string, including the retained group's exact query. Problems keep the ordinary cap.
 const uuidV7 = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const liveBatch = new RegExp(
@@ -25,18 +34,10 @@ export type NativeApiConfiguration = Readonly<{
   nativeSourceSecret: string;
 }>;
 const trace = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/;
-export function canonicalUuid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value) &&
-    value !== '00000000-0000-0000-0000-000000000000'
-  );
-}
 export function nativeScope(value: NativeScope): boolean {
   return (
-    canonicalUuid(value.tenantId) &&
-    value.tenantId !== '00000000-0000-7000-8000-000000000002' &&
-    (value.organizationId === null || canonicalUuid(value.organizationId))
+    isTenantId(value.tenantId) &&
+    (value.organizationId === null || isPlatformId(value.organizationId))
   );
 }
 export function wireObject(value: unknown): value is Record<string, unknown> {
@@ -155,7 +156,6 @@ export function createNativeApiTransport(
     };
     // A data-export chunk body is decrypted plaintext. Every byte buffer read here is zeroed once the response is
     // built or refused: the returned Response holds its own copy (Fetch's body extraction copies a BufferSource).
-    const chunks: Uint8Array[] = [];
     let body: Uint8Array | undefined;
     try {
       interrupted();
@@ -172,7 +172,8 @@ export function createNativeApiTransport(
       signal.addEventListener('abort', cancel, { once: true });
       if (signal.aborted) cancel();
       interrupted();
-      const media = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+      // Validate the original headers before projecting a normalized Content-Type.
+      const media = admittedJsonMedia(response.headers, response.status < 400);
       if (
         response.redirected ||
         response.headers.has('set-cookie') ||
@@ -180,31 +181,33 @@ export function createNativeApiTransport(
         // data-request creation's acceptance (ADR-0106 § 10). It does not decide which operation expects which:
         // each SDK operation refuses any success status other than its own as `unexpected-status`.
         (response.status < 400 && ![200, 201, 202].includes(response.status)) ||
-        media !== (response.status < 400 ? 'application/json' : 'application/problem+json')
+        media === null
       )
         throw new NativeApiError('response');
+      const receiptLimit =
+        response.status === 200 && init.method === 'GET' && scope !== null
+          ? receiptPageResponseLimit(path)
+          : undefined;
       const limit =
         response.status === 200 &&
         init.method === 'POST' &&
         (scope === null ? retainedBatch : liveBatch).test(path)
           ? DATA_EXPORT_BATCH_RESPONSE_BYTES
-          : NATIVE_API_MAX_BYTES;
-      let bytes = 0;
-      while (reader) {
-        const chunk = await reader.read();
-        if (!chunk.done) chunks.push(chunk.value);
-        interrupted();
-        if (chunk.done) break;
-        bytes += chunk.value.byteLength;
-        if (bytes > limit) throw new NativeApiError('response');
-      }
-      body = new Uint8Array(bytes);
-      let offset = 0;
-      for (const chunk of chunks) {
-        body.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      const headers = new Headers({ 'content-type': media! });
+          : (receiptLimit ?? invitationEntryResponseLimit(path) ?? NATIVE_API_MAX_BYTES);
+      if (exceedsDeclaredLimit(response.headers, limit)) throw new NativeApiError('response');
+      const source = reader;
+      body = source
+        ? await readBoundedBody(
+            limit,
+            () => {
+              interrupted();
+              return source.read();
+            },
+            true,
+          )
+        : new Uint8Array(0);
+      interrupted();
+      const headers = new Headers({ 'content-type': media });
       for (const name of [
         'ETag',
         'Location',
@@ -218,9 +221,9 @@ export function createNativeApiTransport(
       return new Response(body, { status: response.status, headers });
     } catch (error) {
       interrupted();
+      if (error instanceof ResponseLimitError) throw new NativeApiError('response');
       throw error instanceof NativeApiError ? error : new NativeApiError('transport');
     } finally {
-      for (const chunk of chunks) chunk.fill(0);
       body?.fill(0);
       signal.removeEventListener('abort', cancel);
       cancel();

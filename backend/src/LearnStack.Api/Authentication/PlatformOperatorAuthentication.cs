@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LearnStack.Api.Common;
 using LearnStack.Infrastructure.PlatformOperator;
 using LearnStack.SharedKernel.Localization;
@@ -131,9 +130,7 @@ internal sealed class PlatformOperatorEvents(
 
     public override Task TokenValidated(TokenValidatedContext context)
     {
-        // The correlation id is the request's trace when one exists and the server's request
-        // id otherwise, so a result row is never recorded without a handle an operator can use.
-        var correlationId = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+        var correlationId = CorrelationHeaderMiddleware.Resolve(context.HttpContext);
         if (health.IsStale())
         {
             context.Fail(new PlatformOperatorProfileException("metadata_stale"));

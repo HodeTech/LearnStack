@@ -1455,7 +1455,7 @@ otherwise
   limiter still registered ahead of classification.
 - Every register row is closed in the form **G1** chose; every Deliverable is observed
   by at least one criterion; no catalogue row whose Phase names 02d is Registered or
-  Awaiting backfill; backend runs report zero skips (`scripts/assert-tests-ran.py`); and
+  Awaiting backfill; backend runs report zero skips ([`ci-native-tests.py`](../../scripts/ci-native-tests.py)); and
   the standards headers and index rows agree after the phase's transitions
   (`Standard_Status_Headers_Match_The_Index`, `backend`).
 - Every row in § Explicitly not in this phase names a phase whose own document carries

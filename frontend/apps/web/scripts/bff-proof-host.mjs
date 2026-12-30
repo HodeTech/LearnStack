@@ -626,6 +626,7 @@ export async function prepareBffProof({
   for (const name of [
     'ingress.ts',
     'public-api-limits.ts',
+    'bounded-response.ts',
     'public-entry.ts',
     'configured-public-client.ts',
     'public-admission.ts',
@@ -660,6 +661,7 @@ export async function prepareBffProof({
     'page-snapshot-contract',
     'page-snapshot-pool',
     'page-response',
+    'page-form-keys',
     'page-preload',
     'session-contract',
     'session-path',
@@ -1136,7 +1138,7 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
     const require = createRequire(join(app, 'package.json'));
     const sdkRoot = join(root, 'frontend/packages/sdk');
     for (const [resolved, target] of [
-      [require.resolve('@learnstack/sdk/server'), 'src/server.ts'],
+      [require.resolve('@learnstack/sdk/server'), 'dist/server.js'],
       [require.resolve('@learnstack/sdk/authenticated-server'), 'dist/authenticated-server.js'],
       [require.resolve('@learnstack/sdk/administration-server'), 'dist/administration-server.js'],
     ])
@@ -1214,10 +1216,9 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
       const ready = (async () => {
         if (isolatedProtocol || randomListener) {
           try {
-            listenerPort = await waitForBffProofListener(
-              server.proofChannel,
-              developmentDiagnostics,
-            );
+            // Matrix fixtures choose the compiler at launch. Their development
+            // startup has the same cost even when diagnostics are disabled.
+            listenerPort = await waitForBffProofListener(server.proofChannel, development);
           } catch (error) {
             const detail = bffListenerFailureDetail(error);
             if (detail && !['prepare-sigterm', 'matrix'].includes(ownershipCase))

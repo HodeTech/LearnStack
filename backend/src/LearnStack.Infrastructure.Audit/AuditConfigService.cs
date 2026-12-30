@@ -89,7 +89,7 @@ public sealed class AuditConfigService(
     /// against that table; a private composition could drift from it silently.
     /// </remarks>
     public static string CacheKeyFor(TenantId tenantId) =>
-        CacheKey.ForTenant(tenantId.Value, CacheModule, CacheName);
+        CacheKey.ForTenant(tenantId, CacheModule, CacheName);
 
     /// <inheritdoc />
     public async Task<AuditClassification> ClassifyAsync(
@@ -114,7 +114,7 @@ public sealed class AuditConfigService(
         {
             overrides = await OverridesAsync(tenantId.Value, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is not OperationCanceledException)
+        catch (Exception failure) when (failure is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Falls back to the declared tier rather than rejecting. The in-process
             // catalogue carries the same MUST floor, so nothing proceeds unaudited — and

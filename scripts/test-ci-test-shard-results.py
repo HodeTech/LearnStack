@@ -14,6 +14,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
@@ -87,8 +88,7 @@ class AggregateControls(unittest.TestCase):
             state['now'] += seconds
         output = io.StringIO()
         with mock.patch.object(RESULTS, 'Api', FixtureApi), \
-                mock.patch.object(RESULTS.time, 'monotonic', side_effect=lambda: state['now']), \
-                mock.patch.object(RESULTS.time, 'sleep', side_effect=sleep), \
+                mock.patch.object(RESULTS, 'time', SimpleNamespace(monotonic=lambda: state['now'], sleep=sleep)), \
                 mock.patch('sys.stderr', output):
             yield state, output, lambda: RESULTS.acquire_jobs(deadline, self.context(), self.plan, scope)
 
@@ -326,7 +326,11 @@ class AggregateControls(unittest.TestCase):
             for attempt in ('1', '2'):
                 with tempfile.TemporaryDirectory() as temporary:
                     paths = self.outputs(temporary, scope, attempt)
-                    result = RESULTS.validate_outputs(paths, self.context(attempt), self.plan, scope)
+                    with mock.patch.object(PLAN, 'validate_plan', wraps=PLAN.validate_plan) as validate, \
+                            mock.patch.object(PLAN, '_layout_owners', wraps=PLAN._layout_owners) as compute:
+                        result = RESULTS.validate_outputs(paths, self.context(attempt), self.plan, scope)
+                    validate.assert_called_once_with(self.plan)
+                    self.assertCountEqual(['A', 'B'], [call.args[2] for call in compute.call_args_list])
                     self.assertTrue(result['success'])
                     self.assertEqual('A' if attempt == '1' else 'B', result['variant'])
                     self.assertTrue(RESULTS.verify_jobs(self.jobs(scope, self.context(attempt)), self.context(attempt), self.plan, scope))
@@ -455,8 +459,8 @@ class AggregateControls(unittest.TestCase):
             return pull(argv, *args, **kwargs) if pull else b'PRIVATE-CANARY'
         output = io.StringIO()
         with mock.patch.dict(os.environ, environment or self.fixture_environment(), clear=True), \
-                mock.patch.object(RESULTS.time, 'time', return_value=1000 + elapsed), \
-                mock.patch.object(RESULTS.time, 'monotonic', side_effect=monotonic or (lambda: 500)), \
+                mock.patch.object(RESULTS, 'time', SimpleNamespace(time=lambda: 1000 + elapsed,
+                                  monotonic=monotonic or (lambda: 500))), \
                 mock.patch.object(RESULTS.sys, 'platform', 'linux'), \
                 mock.patch.object(RESULTS.OWNER, 'command', side_effect=command) as calls, \
                 mock.patch('sys.stdout', output):
@@ -651,8 +655,29 @@ class AggregateControls(unittest.TestCase):
             with mock.patch.object(RESULTS.subprocess, 'run', return_value=failed):
                 self.refuses('workflow_yaml_refused', RESULTS.yaml_document, path)
 
+    def test_only_short_check_successors_wait_and_upstream_failure_cannot_skip_them(self):
+        for job_id, parent in [('backend-base', 'meta'), ('backend-native', 'secret-scan'),
+                               ('public-demo', 'openapi-diff')]:
+            job = self.documents['.github/workflows/ci.yml']['jobs'][job_id]
+            self.assertEqual([parent], job['needs'])
+            self.assertEqual('${{ !cancelled() }}', job['if'])
+            for key, value in [('if', 'always()'), ('if', 'success()'), ('if', None),
+                               ('needs', None), ('needs', ['frontend']), ('needs', [parent, 'frontend'])]:
+                documents = copy.deepcopy(self.documents)
+                changed = documents['.github/workflows/ci.yml']['jobs'][job_id]
+                if value is None:
+                    del changed[key]
+                else:
+                    changed[key] = value
+                with self.subTest(job=job_id, key=key, value=value):
+                    self.refuses('execution_schedule_invalid', RESULTS.workflow_topology, documents, self.plan)
+
     def test_topology_rejects_wrong_counts_authority_gates_permissions_and_canonical_collisions(self):
         mutations = [
+            ('execution_schedule_invalid', lambda jobs: jobs['backend-architecture'].update(needs=['meta'])),
+            ('execution_schedule_invalid', lambda jobs: jobs['backend-integration-tests'].update({'if': 'always()'})),
+            ('execution_schedule_invalid', lambda jobs: jobs['frontend'].update(needs=['public-demo'])),
+            ('execution_topology_invalid', lambda jobs: jobs['public-demo'].update({'continue-on-error': True})),
             ('workflow_matrix_invalid', lambda jobs: jobs['backend-architecture']['strategy']['matrix']['index'].pop()),
             ('execution_topology_invalid', lambda jobs: jobs['backend-base'].update(permissions={'actions': 'read'})),
             ('execution_topology_invalid', lambda jobs: jobs['backend-native'].update(container='ubuntu')),
@@ -1290,13 +1315,16 @@ class AggregateControls(unittest.TestCase):
                         'path': '.github/workflows/ci.yml', 'event': 'pull_request', 'name': 'ci',
                         'repository': {'full_name': context['repository']},
                         'pull_requests': [{'number': 32, 'head': {'sha': 'c' * 40}}]}
+            # The Ruby workflow parser runs in a real subprocess. Its wait loop
+            # can also sleep on a busy host. Observe only aggregate polling.
+            clock = SimpleNamespace(time=time.time, monotonic=time.monotonic, sleep=mock.Mock())
             with mock.patch.object(RESULTS, 'ROOT', root), mock.patch.object(RESULTS, 'Api', FixtureApi), \
                     mock.patch.object(RESULTS.OWNER, 'shard_context', return_value=context), \
                     mock.patch.dict(os.environ, {'LEARNSTACK_CI_STARTED_AT': str(int(time.time()))}), \
-                    mock.patch.object(RESULTS.time, 'sleep') as sleep, \
+                    mock.patch.object(RESULTS, 'time', clock), \
                     mock.patch('sys.stdout', io.StringIO()):
                 self.assertEqual(0, RESULTS.aggregate('backend'))
-                sleep.assert_called_once_with(2)
+                clock.sleep.assert_called_once_with(2)
                 self.assertEqual(2, len(job_reads))
                 self.assertEqual(2, len(deadlines))
                 self.assertLessEqual(deadlines[1], deadlines[0])

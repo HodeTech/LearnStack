@@ -10,7 +10,7 @@ internal static class TenantAuthenticationPipelineProof
 {
     private static readonly string[] OrderedCalls =
     [
-        "UseLearnStackPublicResponsePolicy", "UseExceptionHandler", "MapLearnStackClientErrors",
+        "UseBrowserResponseHeaders", "UseLearnStackPublicResponsePolicy", "UseExceptionHandler", "MapLearnStackClientErrors",
         "UseLearnStackCorrelationHeader", "UseRateLimiter", "UseLearnStackVisitorAdmission",
         "UseLearnStackRequestBodyLimit", "UseLearnStackHostClassification", "UseAuthentication",
         "UseLearnStackTenantCredentialAdmission", "UseLearnStackTenantSubjectAdmission",
@@ -26,6 +26,7 @@ internal static class TenantAuthenticationPipelineProof
     {
         ["MapLearnStackOpenApi"] = [],
         ["MapLearnStackPlatformOperator"] = [],
+        ["UseBrowserResponseHeaders"] = ["Use"],
         ["UseLearnStackPublicResponsePolicy"] = ["Use"],
         ["MapLearnStackClientErrors"] = ["UseStatusCodePages"],
         ["UseLearnStackCorrelationHeader"] = ["UseMiddleware<CorrelationHeaderMiddleware>"],
@@ -60,6 +61,7 @@ internal static class TenantAuthenticationPipelineProof
 
         foreach (var (first, second) in new[]
                  {
+                     ("UseBrowserResponseHeaders", "UseExceptionHandler"),
                      ("UseLearnStackHostClassification", "UseAuthentication"),
                      ("UseAuthentication", "UseLearnStackTenantCredentialAdmission"),
                      ("UseLearnStackTenantCredentialAdmission", "UseLearnStackTenantResolution"),
@@ -83,6 +85,11 @@ internal static class TenantAuthenticationPipelineProof
             Inspect(reordered).Should().NotEqual(OrderedCalls,
                 "swapping real production registrations {0}/{1} must fail the same order predicate", first, second);
         }
+
+        var handler = Statement(production, "UseExceptionHandler");
+        var legacy = SyntaxFactory.GlobalStatement(SyntaxFactory.ParseStatement("app.UseExceptionHandler(branch => { });"));
+        Inspect(production.ReplaceNode(handler, legacy)).Should().NotEqual(OrderedCalls,
+            "the legacy delegate overload would replace the closed exception policy");
 
         var authentication = Statement(production, "UseAuthentication");
         Inspect(production.RemoveNode(authentication, Microsoft.CodeAnalysis.SyntaxRemoveOptions.KeepNoTrivia)!)
@@ -229,6 +236,8 @@ internal static class TenantAuthenticationPipelineProof
                 if (candidates.Length == 0 && name is "Use" or "UseMiddleware" or "UseExceptionHandler"
                     or "UseStatusCodePages" or "UseRateLimiter" or "UseAuthentication" or "UseAuthorization" or "MapControllers" or "Run")
                 {
+                    if (name == "UseExceptionHandler" && (!instance || call.ArgumentList.Arguments.Count != 0))
+                        yield return "Unexpected exception handler overload";
                     yield return member?.Name.ToString() ?? name;
                     continue;
                 }

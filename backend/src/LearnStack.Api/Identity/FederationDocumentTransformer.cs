@@ -91,8 +91,7 @@ internal sealed class FederationDocumentTransformer : IOpenApiDocumentTransforme
             ("429", "rate_limited by the existing visitor/subject admission."),
             ("500", "internal_error without provider, query, identity or submitted-value diagnostics."),
             ("503", "dependency_unavailable or audit_unavailable: the provider, egress fetcher or storage could not decide; nothing unconfirmed is reported as applied."),
-        ], string.Join(", ", path.Operations!.Keys.Select(method => method.Method).Order(StringComparer.Ordinal)));
-        if (operation.Responses["503"] is OpenApiResponse unavailable) unavailable.Headers?.Remove("Retry-After");
+        ], string.Join(", ", path.Operations!.Keys.Select(method => method.Method).Order(StringComparer.Ordinal)), requireServiceRetry: false);
         if (contract.Name == "RecordFederationTestResult")
         {
             // ADR-0099 Amendment 6 (S-B): the BFF's federation_test callback is the only caller.

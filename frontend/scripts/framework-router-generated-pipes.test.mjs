@@ -124,10 +124,15 @@ test('exact small minified fixture retains original tuple/hash provenance withou
   });
   assert.equal(provenance.fixture.bytes, fixtureBytes.length);
   assert.equal(provenance.fixture.sha256, createHash('sha256').update(fixtureBytes).digest('hex'));
+  assert.equal(
+    provenance.originScope,
+    'informational historical build output, excluded from installed distribution checks',
+  );
   assert.equal(provenance.origins.length, 2);
   for (const origin of provenance.origins) {
     assert.match(origin.sha256, /^[a-f0-9]{64}$/);
-    assert.ok(origin.bytes > fixtureBytes.length && origin.endUtf16 > origin.startUtf16);
+    assert.ok(origin.bytes > fixtureBytes.length && origin.startUtf16 >= 0);
+    assert.equal(origin.endUtf16 - origin.startUtf16, snippet.length);
   }
   assert.equal(match(snippet).length, 1);
   assert.equal(match(snippet)[0].responseName, 'a');

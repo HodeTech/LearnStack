@@ -27,7 +27,7 @@ public sealed class BackgroundJobDirectEntryTests
         // Metadata is deliberately absent: admission must refuse before any entry
         // can inspect a claim/envelope or resolve transport/module services.
         var executor = new DeliveryExecutor(scopes, accessor, partitions, null!, null!);
-        var bus = new InProcessEventBus(scopes, accessor, partitions, null!);
+        var bus = new InProcessEventBus(scopes, accessor, partitions, null!, NullLogger<InProcessEventBus>.Instance);
         var gate = new DeliveryCommitGate();
         var control = new DeliveryExecutionControl();
         using var admission = fixture.Enter();

@@ -1,7 +1,6 @@
 # LearnStack — end-to-end test compose overlay.
 #
-# Layered on top of `dev.yml`:
-#     docker compose -f infra/compose/dev.yml -f infra/compose/e2e.yml up
+# Layered on top of `dev.yml` by the managed launcher.
 # Use `make e2e-up` / `make e2e-down`, or the isolated P02d-7 CI demo
 # lifecycle. `scripts/compose.mjs` freezes project/files/env selection.
 #
@@ -54,10 +53,8 @@ services:
   seaweedfs:
     tmpfs:
       - /data
-    # Same shape: the reset drops storage AND the S3 identity file that
-    # `-s3.config=/etc/s3-identities.json` in dev.yml requires at boot.
-    volumes: !override
-      - ../seaweedfs/s3-identities.json:/etc/s3-identities.json:ro
+    # Keep the inherited Compose config at /etc/s3-identities.json.
+    volumes: !reset []
 
   # ─── Valkey — ephemeral cache + rate-limit state ────────────────────────
   # Without this the dev named volume survives between e2e runs, so cache

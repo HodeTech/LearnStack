@@ -62,6 +62,7 @@ public sealed partial class OutboxDispatchConventionTests
         public void Credential_census_rejects_generic_direct_delegate_async_and_extra_helper_resolution()
         {
             using var census = ProductionCensus.Read();
+            AssertStoreConsumerIndex(census);
             AssertInvitationCredentialMutations(census);
             var application = census.Modules.Single(module => module.Assembly.Name.Name == "LearnStack.Application");
             var extensions = typeof(ServiceProviderKeyedServiceExtensions).GetMethods()
@@ -564,7 +565,7 @@ public sealed partial class OutboxDispatchConventionTests
             CheckLiteralKeyResolver(offenders, deliveryFactory, BoundaryGuardedSource, OutboxDispatcherDataSource.Key);
         }
 
-        var sites = CallSites(census).ToArray();
+        var sites = CallSites(census);
         var routingDescriptor = services.Single(descriptor => !descriptor.IsKeyedService
             && descriptor.ServiceType == typeof(PostgresBackgroundJobRoutingStore));
         var routingFactory = routingDescriptor.ImplementationFactory is { } implementationFactory
@@ -593,10 +594,10 @@ public sealed partial class OutboxDispatchConventionTests
         }
         CheckSet(offenders, "keyed resolver callers", sites.Where(site => IsKeyedResolution(site.Target)).Select(site => site.Owner), expectedResolvers);
         CheckSet(offenders, "keyed registration callers", sites.Where(site => IsKeyedRegistration(site.Target)).Select(site => site.Owner), expectedFactories);
-        CheckSet(offenders, "outbox pool construction", sites.Where(site => site.Target.DeclaringType.FullName == BoundarySource
-            && site.Target.Name == "Build").Select(site => site.Owner), outboxBuildFactory is null ? [] : [MethodId(outboxBuildFactory)]);
-        CheckSet(offenders, "outbox configuration validation", sites.Where(site => site.Target.DeclaringType.FullName == BoundarySource
-            && site.Target.Name == "Validate").Select(site => site.Owner), [MethodId(outboxRoot)]);
+        CheckSet(offenders, "outbox pool construction", sites.Where(site => site.Target.Name == "Build"
+            && site.Target.DeclaringType.FullName == BoundarySource).Select(site => site.Owner), outboxBuildFactory is null ? [] : [MethodId(outboxBuildFactory)]);
+        CheckSet(offenders, "outbox configuration validation", sites.Where(site => site.Target.Name == "Validate"
+            && site.Target.DeclaringType.FullName == BoundarySource).Select(site => site.Owner), [MethodId(outboxRoot)]);
         var credentialReaders = new List<string> { MethodId(outboxRoot), MethodId(platformRoot), MethodId(platformRoot) };
         if (authorizationRoot is not null) credentialReaders.AddRange(Enumerable.Repeat(MethodId(authorizationRoot), 3));
         if (invitationRoot is not null) credentialReaders.Add(MethodId(invitationRoot));
@@ -635,10 +636,10 @@ public sealed partial class OutboxDispatchConventionTests
                     if (key is null || !expected.Contains(key, StringComparer.Ordinal))
                         offenders.Add(MethodId(method) + ": unauthorized connection-string read");
                 }
-                if (instruction.Operand is FieldReference field && field.DeclaringType.FullName == "Microsoft.Extensions.DependencyInjection.KeyedService"
-                    && field.Name == "AnyKey") offenders.Add(MethodId(method) + ": AnyKey reopens both credentials");
-                if (instruction.Operand is MethodReference anyKey && anyKey.DeclaringType.FullName == "Microsoft.Extensions.DependencyInjection.KeyedService"
-                    && anyKey.Name == "get_AnyKey") offenders.Add(MethodId(method) + ": AnyKey reopens both credentials");
+                if (instruction.Operand is FieldReference field && field.Name == "AnyKey"
+                    && field.DeclaringType.FullName == "Microsoft.Extensions.DependencyInjection.KeyedService") offenders.Add(MethodId(method) + ": AnyKey reopens both credentials");
+                if (instruction.Operand is MethodReference anyKey && anyKey.Name == "get_AnyKey"
+                    && anyKey.DeclaringType.FullName == "Microsoft.Extensions.DependencyInjection.KeyedService") offenders.Add(MethodId(method) + ": AnyKey reopens both credentials");
                 if (instruction.Operand is string literal && (literal.Equals("OutboxDispatcher", StringComparison.OrdinalIgnoreCase)
                         || literal.Equals("ConnectionStrings:OutboxDispatcher", StringComparison.OrdinalIgnoreCase)
                         || literal.Equals("ConnectionStrings__OutboxDispatcher", StringComparison.OrdinalIgnoreCase)) && method != outboxRoot)
@@ -700,11 +701,7 @@ public sealed partial class OutboxDispatchConventionTests
         // A caller can obtain the same bypass through the unkeyed store facade.
         // Confine typed consumers, including generic locator calls and wrappers;
         // reflection and arbitrary runtime dataflow are not claimed by this census.
-        var owners = OwnedBodies(census).Where(item => item.Owner.DeclaringType.FullName != Store
-                && ReferencesStore(item.Body)).Select(item => MethodId(item.Owner))
-            .Concat(census.Types.Values.SelectMany(type => type.Methods).Where(method => !method.HasBody
-                && method.DeclaringType.FullName != Store && ReferencesStore(method)).Select(MethodId))
-            .Distinct(StringComparer.Ordinal);
+        var owners = census.StoreConsumers(Store);
         var worker = census.Types[(BoundaryApi, BoundaryWorker)];
         var workerMethods = new[]
         {
@@ -736,27 +733,6 @@ public sealed partial class OutboxDispatchConventionTests
             if (!field.IsPrivate || !field.IsInitOnly && !(field.DeclaringType.FullName == Store + "/OwnedConnection" && field.Name == "<owner>P"))
                 offenders.Add(field.FullName + ": store capability must remain private and readonly or the exact construction-only cleanup capture");
     }
-
-    private static bool ReferencesStore(MethodDefinition method)
-    {
-        if (ContainsStore(method.ReturnType) || method.Parameters.Any(parameter => ContainsStore(parameter.ParameterType))) return true;
-        if (!method.HasBody) return false;
-        if (method.Body.Variables.Any(variable => ContainsStore(variable.VariableType))) return true;
-        return method.Body.Instructions.Any(instruction => instruction.Operand switch
-        {
-            GenericInstanceMethod generic => generic.GenericArguments.Any(ContainsStore) || ContainsStore(generic.DeclaringType)
-                || ContainsStore(generic.ReturnType) || generic.Parameters.Any(parameter => ContainsStore(parameter.ParameterType)),
-            MethodReference call => ContainsStore(call.DeclaringType) || ContainsStore(call.ReturnType)
-                || call.Parameters.Any(parameter => ContainsStore(parameter.ParameterType)),
-            FieldReference field => ContainsStore(field.FieldType),
-            TypeReference type => ContainsStore(type),
-            _ => false,
-        });
-    }
-
-    private static bool ContainsStore(TypeReference type) => type.FullName == Store
-        || (type is GenericInstanceType generic && generic.GenericArguments.Any(ContainsStore))
-        || (type is TypeSpecification specification && ContainsStore(specification.ElementType));
 
     private static void CheckSourceFieldAccess(SortedSet<string> offenders, ProductionCensus census,
         TypeDefinition type, string constructor, string[] readers)
@@ -833,7 +809,7 @@ public sealed partial class OutboxDispatchConventionTests
         && method.Name is "GetKeyedService" or "GetRequiredKeyedService" or "GetKeyedServices";
 
     private static bool IsConnectionStringRead(MethodReference method) =>
-        method.DeclaringType.FullName == "Microsoft.Extensions.Configuration.ConfigurationExtensions" && method.Name == "GetConnectionString";
+        method.Name == "GetConnectionString" && method.DeclaringType.FullName == "Microsoft.Extensions.Configuration.ConfigurationExtensions";
 
     private static bool IsConfigurationIndexer(MethodReference method) => method.Name == "get_Item"
         && method.ReturnType.FullName == "System.String" && ParametersMatch(method, ["System.String"])

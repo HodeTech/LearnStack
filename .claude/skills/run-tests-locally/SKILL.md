@@ -48,8 +48,9 @@ node --version      # 22.23.1 (frontend/.nvmrc)
 pnpm --version      # exactly 9.12.3
 
 # Restore from the repository root. The frontend wrapper checks the actual
-# manager before dependency mutation. `make install` runs these two commands
-# after its `.env` and `hooks` prerequisites.
+# manager before dependency mutation. After preparing .env and the hooks,
+# make install runs the following commands.
+(cd backend && dotnet tool restore)
 (cd backend && dotnet restore LearnStack.slnx)
 node frontend/scripts/install-frontend.mjs
 
@@ -74,6 +75,17 @@ frontend/apps/web/scripts/
   verify-public-demo.mjs           # P02d-7 Playwright library + Lighthouse proof.
                                    # Phase 06 owns full Playwright Test/axe flows.
 ```
+
+### Development scripts and configuration
+
+From the repository root, `make test-scripts` covers the demo database grammar,
+local process ownership, seed administration and CLI aliases. Run
+`python3 scripts/run-realm-node-tests.py` for the separate realm suite.
+`python3 scripts/check-compose.py` validates the effective development and
+e2e configurations for both profiles using fixture values, without starting
+services. For the full staged secret scan, use
+`python3 scripts/scan-examples.py` with the [pinned scanner](../../../.github/CONTRIBUTING.md).
+Inspect the generated `results.sarif` locally. Never commit scanner output.
 
 ### Refresh an intentional OpenAPI contract change
 
@@ -175,7 +187,10 @@ dotnet test --configuration Release backend/tests/LearnStack.Tests.Integration \
   --filter "FullyQualifiedName~Enrollment"     # subset
 ```
 
-Typical runtime: 30 s – 3 min for the full suite, depending on Docker host.
+Focused selections may finish in minutes. Budget tens of minutes or longer
+for a full Release run with database, native process and browser coverage.
+Keep the build output fixed while child-process tests are running. Use a
+separate source copy for concurrent builds or frontend production builds.
 
 Common failure shapes:
 
@@ -185,7 +200,7 @@ Common failure shapes:
 | Empty result where rows should exist | No `app.tenant_id` on this transaction, or the wrong one — RLS working as designed. Set it with `SchemaQueries.SetTenantAsync` as the transaction's first statement. |
 | `relation "<table>" does not exist` | Migration didn't apply; check the module's `Persistence/Migrations`. |
 | Docker container fails to start | Check Docker connectivity, image availability and the fixture's startup error. Testcontainers maps PostgreSQL to a random host port; a separate local 5432 listener is not a collision. |
-| `password authentication failed` | The four roles are provisioned by the fixture from `infra/compose/postgres-init/02-create-roles.sql`; a failure there fails the fixture, not one test. |
+| `password authentication failed` | Database roles are provisioned by the fixture from `infra/compose/postgres-init/02-create-roles.sql`; a failure there fails the fixture, not one test. |
 
 ### Step 6: Run frontend tests
 
@@ -212,7 +227,7 @@ pnpm lint                # workspace lint, including next lint
 
 
 Use the canonical [frontend test windows and evidence scope](../../../docs/standards/06-testing.md#frontend-guarded-execution)
-from ADR-0092 and its predecessors. The guard reconciles discovered files and
+from ADR-0114 and its predecessors. The guard reconciles discovered files and
 Vitest-reported cases;
 it is not an independent scenario-ID census. Package stop invocation does not
 prove retirement of every detached native family.
@@ -395,12 +410,12 @@ make install
 # The `backend` job — build with warnings as errors, then the Docker-free half
 (cd backend && CI=true dotnet build LearnStack.slnx --no-restore --configuration Release)
 (cd backend && dotnet test --configuration Release LearnStack.slnx \
-  --no-restore --no-build --configuration Release \
+  --no-restore --no-build \
   --filter "Requires!=Docker" --logger trx)
 
 # The complete Docker complement; CI requires both native/ordinary partitions
 (cd backend && dotnet test --configuration Release LearnStack.slnx \
-  --no-restore --no-build --configuration Release \
+  --no-restore --no-build \
   --filter "Requires=Docker" --logger trx)
 ```
 

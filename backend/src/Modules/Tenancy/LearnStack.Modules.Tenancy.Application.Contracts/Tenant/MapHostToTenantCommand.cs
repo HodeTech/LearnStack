@@ -1,3 +1,4 @@
+using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Results;
 using MediatR;
@@ -37,7 +38,7 @@ public sealed record MapHostToTenantCommand(
     string Host,
     OrganizationId? OrganizationId = null,
     bool IsActive = false,
-    bool IsPubliclyLive = false) : IRequest<Result<HostMappingDto>>;
+    bool IsPubliclyLive = false) : IRequest<Result<HostMappingDto>>, IFixedSeedPrerequisiteRequest;
 
 /// <summary>The stored mapping, with the host in the spelling the resolver compares.</summary>
 /// <remarks>

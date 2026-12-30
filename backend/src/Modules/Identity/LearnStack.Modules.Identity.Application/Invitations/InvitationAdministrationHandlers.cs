@@ -12,7 +12,6 @@ using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Pagination;
 using LearnStack.SharedKernel.Results;
 using LearnStack.SharedKernel.Tenancy;
-using LearnStack.SharedKernel.Time;
 using MediatR;
 
 namespace LearnStack.Modules.Identity.Application.Invitations;
@@ -20,7 +19,7 @@ namespace LearnStack.Modules.Identity.Application.Invitations;
 public sealed class InvitationAdministrationHandlers(IInvitationAdministrationStore store, IRoleReadStore roles,
     InvitationAdministrationAuthorization authorization, ITenantContext context, IIdentityMutationLocks locks,
     IIdentityScopeLifecycleReader lifecycle, ITenantSettingsAccessor settings, IInvitationMessageContextReader messageContext, IInvitationEntryOriginPolicy origins,
-    IInvitationEmailStager stager, IInvitationEmailStatusReader status, IAuditSubject subject, IGuidFactory ids, IClock clock, IUnitOfWork unit)
+    IInvitationEmailStager stager, IInvitationEmailStatusReader status, IAuditSubject subject, IGuidFactory ids, IUnitOfWork unit)
     : IRequestHandler<CreateInvitationCommand, Result<InvitationMutationResult>>,
       IRequestHandler<RevokeInvitationCommand, Result<InvitationMutationResult>>,
       IRequestHandler<ReissueInvitationCommand, Result<InvitationMutationResult>>,
@@ -54,11 +53,11 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
             var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
             if (check.IsFailure) return Result<InvitationMutationResult>.Fail(check.Error);
             if (!await AvailableAsync(cancellationToken)) return Fail<InvitationMutationResult>("lockey_not_found");
-            if (!withdrawal && role is null) return Fail<InvitationMutationResult>("lockey_not_found");
-            if (!withdrawal && role!.Version != roleVersion) return Fail<InvitationMutationResult>("lockey_concurrency_conflict");
             if (!withdrawal)
             {
-                var delegation = await authorization.CanDelegateAsync(request, admission.Value, role!, cancellationToken);
+                if (role is null) return Fail<InvitationMutationResult>("lockey_not_found");
+                if (role.Version != roleVersion) return Fail<InvitationMutationResult>("lockey_concurrency_conflict");
+                var delegation = await authorization.CanDelegateAsync(request, admission.Value, role, cancellationToken);
                 if (delegation.IsFailure) return Result<InvitationMutationResult>.Fail(delegation.Error);
                 if (!delegation.Value) return Fail<InvitationMutationResult>("lockey_forbidden");
             }
@@ -66,10 +65,11 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
             if (target is not null && (target.Version != expected || target.RoleId != roleId || target.PinnedRoleVersion != roleVersion
                 || target.Status != InvitationStatus.Pending)) return Fail<InvitationMutationResult>("lockey_concurrency_conflict");
             locks.RequireCurrent(plan);
+            var actor = context.UserId!.Value;
             if (request is RevokeInvitationCommand)
             {
                 subject.Designate(target!);
-                var revoked = target!.Revoke(clock.UtcNow, context.UserId!.Value);
+                var revoked = target!.Revoke(await store.DatabaseNowAsync(cancellationToken), actor);
                 if (revoked.IsFailure) return Result<InvitationMutationResult>.Fail(revoked.Error);
                 await store.UpdateAsync(target, cancellationToken);
             }
@@ -79,27 +79,32 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
                 if (policy.IsFailure) return Result<InvitationMutationResult>.Fail(policy.Error);
                 var deliveryContext = await messageContext.ReadAsync(cancellationToken);
                 if (deliveryContext.IsFailure) return Result<InvitationMutationResult>.Fail(deliveryContext.Error);
+                var labels = deliveryContext.Value;
+                if (!InvitationDisplayLabel.TryForOffer(labels.TenantLabel, labels.OrganizationLabel, labels.EntryHost, out var label, out _))
+                    return Fail<InvitationMutationResult>("lockey_business_rule_violation");
                 var id = target?.Id ?? InvitationId.From(ids.NewUuidV7());
-                var delivery = await stager.StageAsync(id, InvitationGenerationId.From(ids.NewUuidV7()), create?.Email ?? target!.RecipientEmail,
-                    origins.ForHost(deliveryContext.Value.EntryHost), deliveryContext.Value.Locale, deliveryContext.Value.TenantLabel,
+                var recipient = create?.Email ?? target!.RecipientEmail;
+                var delivery = await stager.StageAsync(id, InvitationGenerationId.From(ids.NewUuidV7()), recipient,
+                    origins.ForHost(labels.EntryHost), labels.Locale, label,
                     policy.Value.Value?.Days ?? InvitationLifetimePolicy.DefaultDays, cancellationToken);
                 // Staging qualifies server diagnostic privacy before the first recipient-bearing root INSERT.
-                if (create is not null)
+                if (target is null)
                 {
-                    var created = Invitation.Create(id, context.TenantId, context.OrganizationId, create.Email, role!, delivery, clock.UtcNow, context.UserId!.Value);
+                    var created = Invitation.Create(id, context.TenantId, context.OrganizationId, recipient, role!, delivery,
+                        await store.DatabaseNowAsync(cancellationToken), actor);
                     if (created.IsFailure) return Result<InvitationMutationResult>.Fail(created.Error);
                     target = created.Value; subject.Designate(target);
                     await store.AddAsync(target, cancellationToken);
                 }
                 else
                 {
-                    subject.Designate(target!);
-                    var reissued = target!.Reissue(role!, delivery, clock.UtcNow, context.UserId!.Value);
+                    subject.Designate(target);
+                    var reissued = target.Reissue(role!, delivery, await store.DatabaseNowAsync(cancellationToken), actor);
                     if (reissued.IsFailure) return Result<InvitationMutationResult>.Fail(reissued.Error);
                     await store.UpdateAsync(target, cancellationToken);
                 }
             }
-            return Result.Ok(new InvitationMutationResult(target!.Id.Value, target.Version));
+            return Result.Ok(new InvitationMutationResult(target.Id.Value, target.Version));
         }
         catch (IdentityFoundationStorageException failure)
         {
@@ -113,25 +118,29 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (admission.IsFailure) return Result<Page<InvitationDto>>.Fail(admission.Error);
         var scope = InvitationDirectoryCursorCodec.Scope(context.UserId!.Value, context.TenantId, context.OrganizationId);
         InvitationId? after = null;
-        if (request.Limit is < 1 or > 100 || request.Cursor is not null && !InvitationDirectoryCursorCodec.TryDecode(request.Cursor, scope, out after))
+        if (request.Limit < 1 || request.Cursor is not null && !InvitationDirectoryCursorCodec.TryDecode(request.Cursor, scope, out after))
             return Fail<Page<InvitationDto>>("lockey_validation_failed");
-        var rows = await store.ListAsync(after, request.Limit + 1, cancellationToken);
+        var limit = new CursorPagination(null, request.Limit).Limit;
+        var rows = await store.ListAsync(after, limit + 1, cancellationToken);
         var items = new List<InvitationDto>();
-        var page = rows.Take(request.Limit).ToList();
+        var page = rows.Take(limit).ToList();
         using var pageBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         pageBudget.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
             // One statement for the whole page: a statement per row multiplied database latency by the page size.
             var delivery = await status.ReadManyAsync(page.Select(row => row.CurrentDeliveryJobId).ToArray(), pageBudget.Token);
-            foreach (var row in page) items.Add(Project(row, delivery[row.CurrentDeliveryJobId]));
+            // Only pending offers can expire. Share one instant across the entire page.
+            DateTimeOffset? databaseNow = page.Exists(row => row.Status == InvitationStatus.Pending)
+                ? await store.DatabaseNowAsync(pageBudget.Token) : null;
+            foreach (var row in page) items.Add(Project(row, delivery[row.CurrentDeliveryJobId], databaseNow));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && pageBudget.IsCancellationRequested)
         { unit.MarkRollbackOnly(); throw new InfrastructureException("Invitation page delivery status unavailable."); }
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
         if (check.IsFailure) return Result<Page<InvitationDto>>.Fail(check.Error);
-        var next = rows.Count > request.Limit ? InvitationDirectoryCursorCodec.Encode(scope, rows[request.Limit - 1].Id) : null;
-        return Result.Ok(new Page<InvitationDto>(items, new PageInfo(next, null, next is not null, false)));
+        var next = rows.Count > limit ? InvitationDirectoryCursorCodec.Encode(scope, rows[limit - 1].Id) : null;
+        return Result.Ok(new Page<InvitationDto>(items, PageInfo.Forward(next)));
     }
     public async Task<Result<InvitationDto>> Handle(GetInvitationQuery request, CancellationToken cancellationToken)
     {
@@ -140,7 +149,8 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (!ValidId(request.InvitationId)) return Fail<InvitationDto>("lockey_validation_failed");
         var target = await store.ReadAsync(InvitationId.From(request.InvitationId), cancellationToken);
         if (target is null) return Fail<InvitationDto>("lockey_not_found");
-        var result = Project(target, await status.ReadAsync(target.CurrentDeliveryJobId, cancellationToken));
+        var result = Project(target, await status.ReadAsync(target.CurrentDeliveryJobId, cancellationToken),
+            target.Status == InvitationStatus.Pending ? await store.DatabaseNowAsync(cancellationToken) : null);
         var check = await authorization.RecheckAsync(request, admission.Value, cancellationToken);
         if (check.IsFailure) return Result<InvitationDto>.Fail(check.Error);
         subject.Designate(target); return Result.Ok(result);
@@ -172,10 +182,17 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
         if (target is null) return Fail<None>("lockey_not_found");
         subject.Designate(target); return Result.Ok(None.Value);
     }
-    private InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery) => new(target.Id.Value,
+    private static InvitationDto Project(Invitation target, InvitationEmailDeliveryStatus delivery, DateTimeOffset? databaseNow) => new(target.Id.Value,
         target.RecipientEmail, target.OrganizationId, target.RoleId.Value, target.PinnedRoleVersion,
-        target.IsExpired(clock.UtcNow) ? "Expired" : target.Status.ToString(), target.ExpiresAt, target.Version,
-        delivery.ToString(),
+        target.Status switch
+        {
+            InvitationStatus.Pending when databaseNow is null => throw new InvalidOperationException("Pending invitation requires database time."),
+            InvitationStatus.Pending when target.IsExpired(databaseNow.Value) => InvitationDisplayStatus.Expired,
+            InvitationStatus.Pending => InvitationDisplayStatus.Pending,
+            InvitationStatus.Accepted => InvitationDisplayStatus.Accepted,
+            InvitationStatus.Revoked => InvitationDisplayStatus.Revoked,
+            _ => throw new InvalidOperationException("Unexpected invitation state."),
+        }, target.ExpiresAt, target.Version, delivery,
         target.AcceptanceDisposition switch
         {
             InvitationAcceptanceDisposition.Created => "created",

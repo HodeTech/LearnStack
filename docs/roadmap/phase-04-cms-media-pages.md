@@ -1,16 +1,15 @@
 # Phase 04: Headless CMS, Page Builder, and Media Library
 
-> **Status (2026-12-03).** Entry preparation is complete; no implementation packet has
-> started. Phase 04 waits behind [Phase 03](phase-03-identity-admin.md)'s exit decision.
-> When Phase 03 exits, the decision register below is re-verified against `HEAD` before
-> the first decision pass, per [Decision Timing](README.md#decision-timing); gate state
-> lives in that register. The
-> [entry preparation](phase-04-delivery-log.md#entry-preparation-2026-12-03) records the
-> reconciliation and the maintainer's rendering boundary with Phase 06.
+> **Status (2026-12-12).** Entry preparation is complete. The
+> [Phase 03 exit](phase-03-identity-admin.md) satisfies the preceding phase
+> dependency. The [baseline check](phase-04-delivery-log.md#phase-03-exit-baseline-2026-12-12)
+> records the inherited contracts. No implementation packet has started.
+> Follow the [execution order](README.md#execution-order-after-phase-03) and
+> recheck the decision register against the current source when opening P04-1.
 >
 > | Packet | Title | State |
 > |---|---|---|
-> | P04-0 | Entry preparation | Complete — [reconciliation](phase-04-delivery-log.md#entry-preparation-2026-12-03) |
+> | P04-0 | Entry preparation | Complete — [reconciliation](phase-04-delivery-log.md#entry-preparation-2026-12-03) and [baseline check](phase-04-delivery-log.md#phase-03-exit-baseline-2026-12-12) |
 > | P04-1 | Customization lifecycle and protected writers | Not started |
 > | P04-2 | Tenant-defined page blocks | Not started |
 > | P04-3 | Content entries | Not started |
@@ -80,6 +79,13 @@ transcoding stays in institution-site delivery. Any later reuse of
 institution-authored content requires its source publication contract and the
 Phase 09a approval and projection handoff.
 
+For a shared listing image, test the learner view with the asset missing,
+replaced and withdrawn. Keep the instructor, lesson and booking terms legible
+without an image. Verify publication rights for the exact variant and revision,
+including preview, thumbnail and cached copies. A tenant-library upload alone
+grants no marketplace visibility. Qualify the agreed removal time with
+[Phase 09a discovery](phase-09a-course-marketplace-pilot.md#learner-discovery).
+
 [Phase 05](phase-05-education-learning-content.md#course-delivery-dependencies)
 consumes P04-1's revision lifecycle and the shared route, URL/markup, and validation
 decisions where its writers reach them. Phase 06's tenant renderer consumes the
@@ -97,7 +103,7 @@ route activation is not the only decision boundary.
 
 | Packet | Result | Dependencies | Gates before the first affected writer |
 |---|---|---|---|
-| P04-0 | Reconciled plan, rendering boundary with Phase 06, packet boundaries, decision register and proof ownership | Phase 03 in progress; re-verified at its exit | Documentation preparation only; no runtime authority |
+| P04-0 | Reconciled plan, rendering boundary with Phase 06, packet boundaries, decision register and proof ownership | Recheck the baseline at Phase 03 exit | Documentation preparation only |
 | P04-1 | Customization revision lifecycle (revise, publish, deprecate, delete, rename and stranding guards), the first protected non-Seed Customization writers and their permission keys, the closed field-type and `x-language` sets, and the content-type Studio editor | Phase 03 exit | Phase 03 G20 before the first assignable key; G1, G3, G9, G12, G13 (Customization part), G14 (Customization part), G24 (first screen) |
 | P04-2 | `TenantPageBlock` aggregate and migration, this phase's Tier-1 block keys, the page-block quota, its cache family and the page-block editor | P04-1 | G2, G13 (page-block keys), G23 (its table), G24 (its editor) |
 | P04-3 | Content module: `ContentEntry` with draft and published states, translations and references, instance migration and the validating bulk importer, DSAR participation, module spec and entry editors | P04-1 | G4, G5, G13 (Content part), G14 (Content part), G19 (content-limit part), G21 (Content part), G23 (its tables), G24 (its editors) |
@@ -127,12 +133,11 @@ acceptance and vehicle.
 **Inherited dependency.**
 [Phase 03 G20](phase-03-identity-admin.md#the-decision-register) asks how the closed
 administration grant contract grows when the pinned OpenAPI gate refuses every further
-assignable permission key. Follow the gate state and any explicit transfer at
-Phase 03 exit. The accepted answer binds the first affected writer across the CMS
-and [marketplace](phase-09a-course-marketplace-pilot.md#inputs-and-timing) lanes.
-P04-1 is the first such consumer in this phase. If Phase 03 assigns the open gate
-to Phase 04, carry its row here and publish the answer for any earlier affected
-marketplace writer before it can proceed.
+assignable permission key. The Phase 03 register retains this decision.
+The first packet across CMS and [marketplace](phase-09a-course-marketplace-pilot.md#inputs-and-timing)
+to add an assignable key or change the grant unions must obtain and apply
+the maintainer's decision before the change. P04-1 is the first such consumer
+in this phase.
 
 | Gate | Question | Existing boundary / required answer | First consumer | Vehicle | Status |
 |---|---|---|---|---|---|
@@ -146,11 +151,11 @@ marketplace writer before it can proceed.
 | G8 | What does a per-tenant locale fallback chain cover? | P02d-4's exact-locale rule: Pattern A content is exact requested-locale data, a fallback label never authorizes reading another content translation, and neither `X-Locale` nor `Accept-Language` selects content ([P02d-4 package](phase-02d-delivery-log.md#locale-and-display-applicability)). Decide whether the chain governs labels only or content, and how API-returned messages negotiate ([Error Handling § Validation Errors](../standards/09-error-handling.md#validation-errors)) | P04-4 first stored chain, or P04-5 first CMS public read | Localization Standards; ADR if the P02d-4 rule changes | Open |
 | G9 | Where does a tenant admin enter per-locale values of translatable fields, and where are untranslated gaps shown? | The question in [§ Admin Studio CMS Screens](#admin-studio-cms-screens), covering this phase's entities and the courses and lessons [Phase 02d](phase-02d-walking-skeleton.md) seeds | P04-1 first Studio screen | Phase package and a row in [Phase 06 § screen ownership](phase-06-renderer-admin-studio.md#admin-studio--screen-ownership) | Open |
 | G10 | What does the public CMS read return? | [ADR-0052](../decisions/0052-anonymous-public-read-boundary.md) adds no CMS or media API, and [API Design Standards](../standards/04-api-design.md) hold a closed public route table; P02d-4's public contracts hold (masked not-found, exact locale, `no-store`, read-only public surface); the page route keeps P02d-6's metadata baseline, with canonical URLs from the verified request host ([§ Rendering boundary](#rendering-boundary-with-phase-06)). Decide one composed page document without N+1 reads, the navigation read that omits an item whose target is unpublished in the requested locale, and server-side failure containment | P04-5 first public page, navigation or media endpoint | ADR-0052 amendment or successor; Page Builder's placeholder rules, with a dated ADR-0013 amendment if its error-boundary statement no longer holds | Open |
-| G11 | Which URL, markup and media-origin policy governs active sinks? | [ADR-0051](../decisions/0051-ordered-text-card-presentation.md) admits no active sink and requires this phase and Phase 05 to settle a shared URL/markup policy with Security Standards before their first producers; this phase owns the tenant media-origin allow-policy. Decide the rich-text format and sanitizer, schemes and hosts for navigation links, calls to action and Open Graph images, CSP ownership for public and Studio documents, SVG serving, `embed-html` (Phase 05 owns its sanitisation contract) and `data:` URLs, which Architecture 32 strips and Phase 05 admits for images | The first active URL, markup or media sink — the P04-5 renderer or a P04-6 Studio preview, whichever lands first | New ADR and Security Standards; closes jointly with Phase 05 | Open |
+| G11 | Which URL, markup and media-origin policy governs active sinks? | [ADR-0051](../decisions/0051-ordered-text-card-presentation.md) admits no active sink and requires this phase and Phase 05 to settle a shared URL/markup policy with Security Standards before their first producers; this phase owns the tenant media-origin allow-policy. Decide the rich-text format and sanitizer, schemes and hosts for navigation links, calls to action and Open Graph images, CSP ownership for public and Studio documents, SVG serving, `embed-html` (Phase 05 owns its sanitisation contract) and `data:` URLs, which Architecture 32 strips and Phase 05 admits for images | Before the first affected producer or active sink across P04-5, P04-6, Phase 05 and [Phase 09a](phase-09a-course-marketplace-pilot.md#inputs-and-timing), including seller preview | New ADR and Security Standards; closes jointly with Phase 05 | Open |
 | G12 | How does the closed field-type set map onto the renderer primitives and `x-*` keywords? | `x-renderer` resolves against twelve primitives, `x-taxonomy` against the tenant's taxonomies, and `x-language` is admitted unresolved ([Architecture 32 § 8.1](../architecture/32-tenant-customization-model.md)); `image`, `video`, `embed-html` and `link` are accepted on save today with no URL policy. Decide the closed field-type set (the candidate is in [§ Content Type System](#content-type-system--one-concept-one-aggregate)), the `x-language` set (no seed schema declares one) and how active-sink primitives wait for G11 | P04-1 first field-type admission change | ADR-0043/0051 amendments | Open |
 | G13 | Which permission keys, scopes and role defaults does CMS add? | Closed action set, with publication and preview as sub-resources (the [Customization matrix](../modules/customization/permissions.md) precedent); built-in roles exist and `Editor` holds no grant in `IdentityFoundationManifest.Version1`; content-type and taxonomy writers are Seed-only today. An assignable key needs Phase 03 G20 | Each module's first keyed endpoint: Customization P04-1, page blocks P04-2, Content P04-3, Pages P04-4, preview P04-5, Media P04-6 | Permission Standards, module matrices and a role-manifest version | Open |
 | G14 | Which Content and Media operations are audited, and how? | [Audit Coverage Standards](../standards/18-audit-coverage.md) list page publication, content-type schema change and redirect change; nothing yet covers upload, deletion, media access issuance, preview, navigation, entry publication or origin-policy change. Page publication designates its subject; bulk operations write plural intents | First writer per module (P04-1, P04-3, P04-4, P04-6) and first preview (P04-5) | Module specs and Audit Coverage Standards | Open |
-| G15 | What are the storage port and upload path? | No storage port exists. [ADR-0029](../decisions/0029-object-storage-seaweedfs.md)'s statement that `IStorageProvider` already abstracts the adapter was false when written, so an [ADR-0041](../decisions/0041-correcting-false-statements-in-accepted-adrs.md) erratum and dated Amendment are owed; [Architecture 06](../architecture/06-extension-model.md) calls the port `IFileStorageService`. [Media Pipeline](../architecture/16-media-pipeline.md) describes a presigned direct-to-storage PUT, while the API caps request bodies at 1 MiB and the native BFF caps input at 16 KiB. Decide presigned or proxied upload, CORS and `connect-src`, the object-key layout, MIME sniffing, malware scanning, source retention, `limits.media_storage_gb` enforcement at upload (Hard; a nightly computation cannot refuse a write), and whether `IDataExportArtifactStore` adopts the object-storage adapter, whose [ADR-0107 § 4](../decisions/0107-data-request-fulfillment-and-account-closure.md#4-artifact-custody-retrieval-and-expiry) trigger is this phase shipping the port | P04-6 first upload or finalise writer | New ADR; ADR-0029 erratum and amendment; ADR-0107 amendment if the trigger is not honoured as written | Open |
+| G15 | What are the storage port and upload path? | No storage port exists. [ADR-0029](../decisions/0029-object-storage-seaweedfs.md) and [Architecture 06](../architecture/06-extension-model.md) use `IStorageProvider` as the intended name. Settle its contract here. [Media Pipeline](../architecture/16-media-pipeline.md) describes a presigned direct-to-storage PUT, while the API caps request bodies at 1 MiB and the native BFF caps input at 16 KiB. Decide presigned or proxied upload, CORS and `connect-src`, the object-key layout, MIME sniffing, malware scanning, source retention, `limits.media_storage_gb` enforcement at upload (Hard; a nightly computation cannot refuse a write), and whether `IDataExportArtifactStore` adopts the object-storage adapter, whose [ADR-0107 § 4](../decisions/0107-data-request-fulfillment-and-account-closure.md#4-artifact-custody-retrieval-and-expiry) trigger is this phase shipping the port | P04-6 first upload or finalise writer | New ADR referencing the ADR-0029 correction, plus an ADR-0107 amendment if the trigger is not honoured as written | Open |
 | G16 | How are public, tenant-scoped and per-user media served? | [ADR-0050](../decisions/0050-publication-and-course-content-access.md): no protected body-derived media or bearer URL in public DTOs, previews, logs or errors, and the first protected media producer enforces access on issuance and retrieval; the protected course-content evaluator belongs to Phase 07; ADR-0107's export retrieval issues no bearer URL; public responses are `no-store`, which a CDN path must reconcile | P04-6 first media URL issuance | New ADR, which may merge with G15's | Open |
 | G17 | Which image library, variant set and processing rules? | The library and its licence (the backend has no dependency-licence policy, and Self-Hosted distributes the binary); variant set and formats; the synchronous or queued threshold; EXIF handling; SVG sanitisation and serving; alt text as authored, localized data. [Media Pipeline](../architecture/16-media-pipeline.md) describes a candidate profile, not a decision | P04-6 first variant writer | New ADR | Open |
 | G18 | Where and how does ffmpeg run? | [ADR-0047](../decisions/0047-transactional-background-job-runtime.md): this phase uses the existing API host, adds no service and owns ffmpeg's image, process and resource limits. The runtime's single job registry is composed in Identity's infrastructure with its pools hard-coded there, and no production recurrence is registered. No container image exists; [Phase 11](phase-11-production-hardening.md) owns production images. Decide the ffmpeg build, pin and acquisition for development, CI and Self-Hosted; its licence (GPL or LGPL build, codecs); sandboxing; process-tree supervision and termination evidence; stale-output rejection; the failure policy; job recovery, which [ADR-0103](../decisions/0103-operator-recovery-of-asynchronous-work.md) leaves to the phase whose adapter can supply process-tree termination evidence; CPU and memory budgets; the recurrences of ADR-0047's daily media scans and per-scope jobs | P04-7 first media job definition | New ADR; ADR-0047 and ADR-0103 amendments | Open |
@@ -159,15 +164,15 @@ marketplace writer before it can proceed.
 | G21 | How do this phase's person-referencing stores join DSAR? | [ADR-0107 § 1](../decisions/0107-data-request-fulfillment-and-account-closure.md#1-participants): every module that adds a table holding a person reference registers a participant and a locator before its first writer, and the census covers every classified module; ADR-0107's implementation notes put each new table in the durable asynchronous store inventory or its exclusion list; [Data Protection](../architecture/23-data-protection.md) expects this phase's first PII categories. Uploaded bytes, file names and EXIF/GPS need a classification and an export and erasure treatment | First person-referencing table per module (P04-3, P04-4, P04-6) | Data Protection and module specs; ADR-0107 amendment if the contract changes | Open |
 | G22 | Who owns the tenant-side custom-domain submission surface? | [ADR-0022](../decisions/0022-custom-domain-tls.md), [ADR-0034](../decisions/0034-hub-contract-surface-invariant.md) (`POST /api/v1/internal/tenants/{id}/custom-domains` through `IHubTenantSync`) and [Architecture 27](../architecture/27-custom-domain-tls.md) §§ 8 and 11 place a Studio submission screen in this phase; [Phase 06 § screen ownership](phase-06-renderer-admin-studio.md#admin-studio--screen-ownership) places registration in the operator portal and gives Studio read-only status. Neither `IHubTenantSync` nor the Hub endpoint is implemented. Decide the owner with the Hub | Any tenant custom-domain surface; answered no later than P04-6's decision pass, so that a surface assigned here lands in a named packet before exit | ADR-0022 amendment with the Hub, or a packet under the existing ADRs; the Phase 06 row | Open |
 | G23 | Which new aggregates are `[OrganizationScoped]`? | Decides columns, RLS policies ([Database Standards](../standards/05-database.md)) and query filters for every new table; slug keys stay flat ([§ Localization and Slug Uniqueness](#localization-and-slug-uniqueness)) | Each first migration, P04-2 to P04-7 | Database Standards table classes; module specs | Open |
-| G24 | How do this phase's Studio editors and uploads reach the API? | The native BFF admits closed unions (`BFF_POST_PATHS`, `NativeOperation`, `PageView`) under 16 KiB input and 256 KiB response bounds and per-visitor budgets; each earlier Studio surface was admitted by its own decision ([ADR-0078](../decisions/0078-native-session-scope-and-self-entry.md), [ADR-0079](../decisions/0079-bounded-identity-administration.md)); [Frontend Architecture § Admin Studio](../standards/07-frontend-architecture.md#admin-studio) leaves data-heavy editors to their owning phase's admission | P04-1 first CMS Studio screen; each later editor packet for its own operations (P04-2 to P04-4, P04-6); upload part P04-6 | New ADR in the ADR-0078/0079 class | Open |
+| G24 | How do this phase's Studio editors and uploads reach the API? | The native BFF admits closed unions (`BFF_POST_PATHS`, `NativeOperation`, `PageView`) with 16 KiB input, 256 KiB default responses and per-visitor budgets ([ADR-0078](../decisions/0078-native-session-scope-and-self-entry.md), [ADR-0079](../decisions/0079-bounded-identity-administration.md)). [ADR-0110](../decisions/0110-bounded-export-download-and-retained-continuation.md#download-contract) allows 1.5 MiB only for two export batch responses. [Frontend Architecture § Admin Studio](../standards/07-frontend-architecture.md#admin-studio) requires separate admission for data-heavy editors. | P04-1 first CMS Studio screen and each later editor in P04-2 to P04-4 and P04-6, including uploads | New ADR in the ADR-0078/0079 class | Open |
 | G25 | Which real subjects and journeys prove phase exit? | Every deliverable and criterion with actual subjects on both seed tenants, the [vertical-slice](../architecture/19-mvp-vertical-slice.md) re-run, inherited catalogue obligations without skips or empty censuses, accessibility evidence per UI packet and complete source-bound CI evidence, indexed in a `phase-04-exit-evidence.md`. The [seed-tenant workflow](../../.claude/skills/seed-tenant/SKILL.md) expects this phase's CMS shapes in the Seeder, which converges through the request pipeline; decide which shapes it seeds for the two tenants and which stay test fixtures | The first packet that seeds a CMS shape; P04-9; packets retain their own proof | Phase package and exit evidence index | Open |
 | G26 | How does CI absorb this phase's suites and fixtures? | [ADR-0105](../decisions/0105-ci-selector-filter-and-argument-bounds.md) records twelve ordinary shards as the Accepted upper count; fixture images are pulled inside a bounded setup window; no object-storage or ffmpeg fixture exists | The first packet whose suites exceed the accepted shard plan or add a fixture image | ADR-0063/0105 successor where a bound changes; the shard plan | Open |
 
 ### Entry and activation boundaries
 
-- P04-1 opens only after Phase 03 exits and this register is re-verified. Its first
-  commit accepts G1, G3, G9, G12, the Customization parts of G13 and G14 and the
-  first-screen part of G24; Phase 03 G20 is Accepted before its first assignable key.
+- Re-verify this register before P04-1's decision pass. Its first commit records
+  acceptance of G1, G3, G9, G12, the Customization parts of G13 and G14 and the
+  first-screen part of G24. Apply Phase 03 G20 before the first affected change.
 - No table, permission key, active sink, public route, job definition or Studio screen
   lands before its gate is Accepted. A dormant adapter or an unused migration is a first
   writer.
@@ -381,7 +386,8 @@ fit the versioned identity and published-history requirements above.
 [Phase 02d](phase-02d-walking-skeleton.md) already ships the side-table pattern for
 `Course` and `Lesson`, with the constraint below, and
 [Localization Standards § Pattern A](../standards/08-localization.md) already publishes it
-as the rule every translation table follows. This phase applies that rule to every routable
+as the rule every translation table follows. This phase applies that
+rule to every routable
 entity it introduces — `Page`, `ContentEntry`, `Redirect`, navigation items — and adds the
 one thing a per-table constraint cannot do.
 
@@ -396,15 +402,17 @@ one thing a per-table constraint cannot do.
   `UNIQUE (tenant_id, organization_id, locale, slug)` constrains no tenant-wide row at all;
   and even repaired with `NULLS NOT DISTINCT`, an organization-scoped row and a tenant-wide
   row could still claim one slug, while a host resolving to `(tenant_id, organization_id)`
-  serves **both** tiers and would have to pick a winner at render time. Preferring the more
-  specific row is an unauthored slug change at a stable URL with no redirect — the failure
+  serves **both** tiers and would have to pick a winner at render time.
+  Preferring the more specific row is an unauthored slug change at a stable
+  URL with no redirect — the failure
   [Localization § Risks](../architecture/12-localization.md) already calls breaking.
 - The per-locale primary key `(<entity>_id, locale)` stays. It expresses "one translation
   row per entity per locale" and is not the slug constraint.
 - Entity types that share one URL segment namespace — `Page` and `Redirect` both live at
   the tenant root — resolve through a single `tenant_route_slugs` registry keyed
   `UNIQUE (tenant_id, locale, path)`, on the same flat namespace and for the same reason.
-  Per-table uniqueness cannot see across tables, and a page silently shadowing a redirect
+  Per-table uniqueness cannot see across tables, and a page
+  silently shadowing a redirect
   is the same class of defect as an organization row shadowing a tenant-wide one. G7
   decides the registry's owner, its reserved segments and the slug grammar.
 - A slug collision returns `Result.Fail(business_rule_violation, …)` from the command
@@ -588,7 +596,8 @@ Marketplace discovery uses the
 - The mandatory `tenant_id` predicate is composed **inside** the implementation, not by
   callers, along with the organization term where the entity is organization-scoped.
   Direct SQL search from a handler is forbidden.
-- Cross-tenant search isolation is asserted by integration test from this phase, not from
+- Cross-tenant search isolation is asserted by integration test
+  from this phase, not from
   [Phase 09](phase-09-billing-integrations-analytics.md).
 - `IPlatformSearch`, the audited cross-tenant path for legal hold and abuse
   investigation, is Phase 09's. This phase has no consumer for it, and its authority is

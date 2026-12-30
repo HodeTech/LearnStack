@@ -174,12 +174,15 @@ function privateInboundHeader(name: string): boolean {
   );
 }
 
+export const MAX_REQUEST_HEADERS = 128;
+
 /** Called before Next, including upgrades. Never signs a forwarded peer. */
 export function admitIncomingRequest(
   request: IncomingMessage,
   secret: string,
   bffEnabled = false,
 ): boolean {
+  if (request.rawHeaders.length > MAX_REQUEST_HEADERS * 2) return false;
   const hosts: string[] = [];
   for (let i = 0; i < request.rawHeaders.length; i += 2) {
     if (request.rawHeaders[i]?.toLowerCase() === 'host')
@@ -471,8 +474,14 @@ export function loadLocalEnvironment(
     const values = [source[removalKey], projection[removalKey], environment[removalKey]].filter(
       (value): value is string => value !== undefined && value !== '',
     );
-    if (new Set(values).size > 1) throw new Error('Conflicting API account removal configuration');
     const secret = values[0];
+    if (
+      new Set(values).size > 1 ||
+      (secret !== undefined &&
+        source.KEYCLOAK_ACCOUNT_REMOVAL_SECRET !== undefined &&
+        secret !== source.KEYCLOAK_ACCOUNT_REMOVAL_SECRET)
+    )
+      throw new Error('Conflicting API account removal configuration');
     if (secret !== undefined) {
       if (!secret.trim() || containsControl(secret) || Buffer.byteLength(secret) > 256)
         throw new Error('Invalid API account removal configuration');

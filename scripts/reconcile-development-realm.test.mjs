@@ -109,7 +109,7 @@ async function ownedEntryFixture(t, scenario) {
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const directory of ['scripts', 'bin', 'tmp', 'backend', 'infra/keycloak/realms', 'frontend/apps/web/scripts'])
     await mkdir(join(root, directory), { recursive: true });
-  for (const name of ['compose', 'demo-process', 'demo-database', 'reconcile-development-realm',
+  for (const name of ['compose', 'local-tool', 'demo-process', 'demo-database', 'reconcile-development-realm',
     'development-realm-owner', 'development-realm-errors', 'development-backchannel', 'development-realm-core', 'development-realm-plan',
     'development-realm-events', 'development-event-reader', 'development-event-reader-test-fixture',
     'development-realm-account', 'development-realm-federation', 'development-realm-mappers', 'development-realm-groups', 'development-realm-test-fixture',
@@ -124,6 +124,8 @@ async function ownedEntryFixture(t, scenario) {
   await writeFile(join(root, 'package.json'), '{"type":"module"}\n');
   const { secret, federationSecret, accountRemovalSecret } = await import('./development-realm-test-fixture.mjs');
   const values = { KEYCLOAK_ADMIN: 'synthetic-admin', KEYCLOAK_ADMIN_PASSWORD: canary, KEYCLOAK_WEB_CLIENT_SECRET: secret,
+    KEYCLOAK_DEMO_PASSWORD: 'synthetic-demo-user', KEYCLOAK_HUB_DEMO_PASSWORD: 'synthetic-demo-operator',
+    KEYCLOAK_API_CLIENT_SECRET: 'synthetic-demo-service',
     KEYCLOAK_FEDERATION_ADMIN_SECRET: federationSecret,
     KEYCLOAK_ACCOUNT_REMOVAL_SECRET: accountRemovalSecret,
     IdentityEvents__ClientSecret: 'owned-event-reader-fixture-secret',
@@ -192,6 +194,10 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(events)}, JSON.stringify({ command: ${JSON.stringify(command)}, args,
   privateEnvironment: Object.keys(process.env).some(key => /keycloak|identityevents|connectionstrings|password|_pw$/i.test(key)) }) + '\\n');
 const values = ${JSON.stringify(values)};
+values.KC_BOOTSTRAP_ADMIN_USERNAME = values.KEYCLOAK_ADMIN;
+values.KC_BOOTSTRAP_ADMIN_PASSWORD = values.KEYCLOAK_ADMIN_PASSWORD;
+delete values.KEYCLOAK_ADMIN;
+delete values.KEYCLOAK_ADMIN_PASSWORD;
 let result;
 if (${JSON.stringify(command)} === 'dotnet') {
   if (args.length === 2 && args[1] === '--identity-foundation-stdin') {
@@ -443,5 +449,26 @@ catch (error) { console.error(realmFailureNotice(error)); process.exitCode = 1; 
       && event.stage !== 'authentication').map(event => [event.stage, event.method]),
     [['prepare', 'PUT'], ...(scenario.startsWith('prepare-success')
       ? [['apply', 'POST'], ['apply', 'DELETE'], ['apply', 'POST'], ['apply', 'POST']] : [])]);
+  });
+}
+
+for (const [name, args, message] of [
+  ['compose', ['dev', 'config'], /Compose environment file is missing/],
+  ['wait-compose', ['--invalid'], /Stack\/realm readiness failed/],
+  ['migrate', [], /No migration chains selected.*make migrate/],
+  ['migrate', ['missing-chain'], /No migration chains selected.*make migrate/],
+  ['seed', ['--validate-config'], /Compose environment file is missing/],
+  ['extract-development-realm-stock-console', [], /preflight\/configuration/],
+]) {
+  test(`${name} with ${args.length ? args[0] : 'no arguments'} through a symlink still executes its entry guard`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'learnstack-cli-symlink-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const alias = join(root, 'alias.mjs');
+    await symlink(fileURLToPath(new URL(`./${name}.mjs`, import.meta.url)), alias);
+    const result = await cli(args, { LEARNSTACK_COMPOSE_ENV_FILE: join(root, 'missing.env') }, alias);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.ok(!result.stderr.includes(canary));
   });
 }

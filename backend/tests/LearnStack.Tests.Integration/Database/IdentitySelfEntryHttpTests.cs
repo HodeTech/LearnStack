@@ -16,6 +16,7 @@ using LearnStack.Modules.Tenancy.Application.Contracts.IdentityLifecycle;
 using LearnStack.Modules.Tenancy.Infrastructure.Persistence;
 using LearnStack.SharedKernel.Identity;
 using LearnStack.SharedKernel.Permissions;
+using LearnStack.SharedKernel.Secrets;
 using LearnStack.SharedKernel.Time;
 using Npgsql;
 using LearnStack.Tools.Seeder;
@@ -157,7 +158,7 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
                 set_config('app.identity_subject_key', @hex, true);
             SELECT (SELECT count(*)=1 AND bool_and(id=@actor) FROM public.users
                       WHERE authority_id=@authority AND subject_key=@key)
-                AND (SELECT count(*)=1 AND bool_and(outcome='success' AND entity_id=@actor::text)
+                AND (SELECT count(*)=1 AND bool_and(outcome='success' AND entity_id=@actor::text AND correlation_id IS NOT DISTINCT FROM @handle)
                      FROM public.audit_log WHERE operation='identity.user.create'
                        AND metadata->>'identity_authority_id'=@authority::text
                        AND metadata->>'identity_subject_key'=@hex)
@@ -166,6 +167,7 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         query.Parameters.AddWithValue("key", subject.SubjectKey.ToByteArray());
         query.Parameters.AddWithValue("hex", subject.SubjectKey.Hex);
         query.Parameters.AddWithValue("actor", actor);
+        query.Parameters.AddWithValue("handle", created.Headers.GetValues("X-Correlation-Id").Single());
         await using var rows = await query.ExecuteReaderAsync();
         (await rows.NextResultAsync()).Should().BeTrue();
         (await rows.ReadAsync()).Should().BeTrue();
@@ -394,26 +396,41 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
     {
         await using var issuer = await TenantAuthenticationIssuer.StartAsync();
         await using var database = await IdentityPublicReadFixture.CreateAsync(parent, issuer.Issuer);
-        var sink = new CursorSink();
-        var traces = new ConcurrentQueue<string>();
+        const string CursorCanary = "private-self-cursor-canary-28bd79";
+        var sink = new CursorSink(CursorCanary);
+        // The loopback issuer also produces ASP.NET activities. The request can
+        // stop before or after the client receives its response headers.
+        var stopped = new ConcurrentDictionary<string, TaskCompletionSource>(StringComparer.Ordinal);
+        TaskCompletionSource StopSignal(string id) =>
+            stopped.GetOrAdd(id, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
+        var cursorInTrace = 0;
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == "Microsoft.AspNetCore",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => traces.Enqueue(activity.OperationName + " " + string.Join(" ", activity.TagObjects)),
+            ActivityStopped = activity =>
+            {
+                if (activity.OperationName.Contains(CursorCanary, StringComparison.Ordinal)
+                    || string.Join(" ", activity.TagObjects).Contains(CursorCanary, StringComparison.Ordinal))
+                    Interlocked.Exchange(ref cursorInTrace, 1);
+                if (activity.Id is { } id) StopSignal(id).TrySetResult();
+            },
         };
         ActivitySource.AddActivityListener(listener);
-        using var client = Client(database, services => services.AddSingleton<ILogEventSink>(sink));
+        // The Microsoft.AspNetCore category overrides the default log level.
+        // Exercise the same narrow opt-in as the demo without changing host defaults.
+        using var client = Client(database, services => services.AddSingleton<ILogEventSink>(sink),
+            builder => builder.UseSetting("Serilog:MinimumLevel:Override:Microsoft.AspNetCore.Hosting.Diagnostics", "Information"));
         var token = issuer.Token(issuer.Without("user_id", "tenant_id", "organization_id"));
-        const string CursorCanary = "private-self-cursor-canary-28bd79";
         using var response = await SendAsync(client, token, Self + "/contexts?cursor=" + CursorCanary);
         await TenantAuthenticationHttpTests.Problem(response, HttpStatusCode.BadRequest, "validation_failed");
-        sink.Events.Should().Contain(value => value.Contains("Request", StringComparison.Ordinal),
-            "the real hosting logger must reach the configured production sink");
-        sink.Events.Should().NotContain(value => value.Contains(CursorCanary, StringComparison.Ordinal),
+        var correlation = TenantAuthenticationReconciliationTests.Correlation(response);
+        await StopSignal(correlation).Task.WaitAsync(TimeSpan.FromSeconds(5));
+        sink.SawRedactedQuery.Should().BeTrue(
+            "the real hosting logger must emit a redacted query for the self-discovery request");
+        sink.SawCursor.Should().BeFalse(
             "raw cursor text is personal relationship input, including when malformed");
-        traces.Should().NotBeEmpty("the real ASP.NET request activity must be sampled by the control");
-        traces.Should().NotContain(value => value.Contains(CursorCanary, StringComparison.Ordinal),
+        Volatile.Read(ref cursorInTrace).Should().Be(0,
             "trace URL/query attributes must not reveal the self-discovery cursor either");
     }
 
@@ -581,11 +598,28 @@ public sealed class IdentitySelfEntryHttpTests(PublicReadFixture parent)
         };
     }
 
-    private sealed class CursorSink : ILogEventSink
+    private sealed class CursorSink(string canary) : ILogEventSink
     {
-        private readonly ConcurrentQueue<string> _events = new();
-        internal string[] Events => _events.ToArray();
-        public void Emit(LogEvent logEvent) => _events.Enqueue(logEvent.RenderMessage(System.Globalization.CultureInfo.InvariantCulture));
+        private int _redactedQuery;
+        private int _cursor;
+        internal bool SawRedactedQuery => Volatile.Read(ref _redactedQuery) != 0;
+        internal bool SawCursor => Volatile.Read(ref _cursor) != 0;
+
+        public void Emit(LogEvent logEvent)
+        {
+            using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            new Serilog.Formatting.Compact.RenderedCompactJsonFormatter().Format(logEvent, output);
+            var json = output.ToString();
+            if (json.Contains(canary, StringComparison.Ordinal))
+                Interlocked.Exchange(ref _cursor, 1);
+            if (logEvent.Properties.TryGetValue("SourceContext", out var source)
+                && source is ScalarValue { Value: "Microsoft.AspNetCore.Hosting.Diagnostics" }
+                && logEvent.Properties.TryGetValue("QueryString", out var query)
+                && query is ScalarValue { Value: SensitiveTokenCatalog.RedactedValue }
+                && logEvent.Properties.TryGetValue("Path", out var path)
+                && path is ScalarValue { Value: string value } && value == Self + "/contexts")
+                Interlocked.Exchange(ref _redactedQuery, 1);
+        }
     }
 
     private sealed class ExpiryClock(DateTimeOffset initial) : IClock

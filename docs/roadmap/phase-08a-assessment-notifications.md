@@ -118,7 +118,8 @@ and an unread template store is a schema nobody validates.
   `before` and `after` snapshots ([18-audit-coverage.md](../standards/18-audit-coverage.md)) —
   a template is the text a learner receives, and changing it silently is a support
   incident.
-- Resolution falls back locale → tenant default locale → built-in platform template, so a
+- Resolution falls back locale → tenant default locale → built-in
+  platform template, so a
   missing translation degrades to a delivered message rather than a dropped one.
 - The Studio editor for this aggregate ships **here**, built on the shared customization
   editor components [Phase 06](phase-06-renderer-admin-studio.md) consolidates. The
@@ -158,8 +159,9 @@ retry policy; P03-4 does not assume the full engine is already running.
 - Live session reminder trigger points prepared for
   [Phase 08b](phase-08b-scheduling.md), which supplies the events and template keys.
 
-Each use case is driven by an integration event consumed from the outbox, not by a direct
-call from the originating module. The producing module enqueues; Notifications consumes.
+For tenant-scoped use cases the producing module enqueues an integration event
+in the outbox. Notifications consumes it. A central marketplace notification
+needs the appropriate authority described below.
 Keycloak retains password reset and verification delivery under
 [ADR-0093](../decisions/0093-verified-invitation-acceptance-and-handoff.md#current-provider-email-and-verification).
 The transport claims the shared inbox before constructing consumers, under
@@ -187,6 +189,23 @@ platform-originated marketplace notice needs [Phase 09a's accepted purpose, reci
 and sender scope](phase-09a-course-marketplace-pilot.md#decision-register) before its
 producer. A platform-host request alone confers no access to a seller's templates or
 learner data.
+
+Before the first marketplace notice, agree the sender, verified recipient,
+language, time zone, owning event and delivery failure route for each message.
+Phase 08b owns the booking schedule. Phase 09a owns order, support and seller
+status. For a paid booking, coordinate the receipt and confirmation so neither
+claims an unconfirmed slot. A tenant-authored template cannot override the
+marketplace price, remedy or support destination. For work outside tenant scope,
+apply the [central work decision](../architecture/34-course-marketplace-scoping.md#financial-and-commercial-contract)
+before introducing an event or job.
+
+With the real producers, exercise a booking made inside the reminder window,
+a time change across zones, instructor reassignment, cancellation and closure
+between scheduling and dispatch. Check current occurrence, recipient authority
+and eligibility at the agreed send boundary. Ensure a stale notice directs
+the recipient to current, reauthorized details. Prove the affected parties can
+still find the next action in the portal after delayed, failed or uncertain
+email delivery. Keep private feedback and room credentials out of messages.
 
 Before the first person-referencing notification writer, register its participant
 and locator and classify delivery receipts, recipient references and retained copies
@@ -253,8 +272,8 @@ this phase consumes that foundation and adds no runner.
   differ in shape, with no branch on tenant identity anywhere in the Assessment module.
 - At least one email flow is driven end to end by a `TenantTemplateLibrary` template,
   including the per-organization override and the locale fallback.
-- A tenant admin creates and edits a notification template in the Admin Studio, including
-  a per-organization override, with no code change.
+- A tenant admin creates and edits a notification template in the Admin Studio,
+  including a per-organization override, with no code change.
 - Redelivery after a known accepted provider submission produces one submission
   receipt and no second send. An unknown submission outcome remains visible and
   does not trigger an automatic resend.
@@ -275,8 +294,8 @@ this phase consumes that foundation and adds no runner.
   `TenantScoringRule` rows. The architecture test
   `Core_Modules_HaveNo_DomainSpecific_Names` enforces it.
 - **Re-implementing the scoring evaluator locally.** The likely trigger is a Phase 05
-  evaluator that lacks one operator this phase wants. The fix is an operator added to the
-  Phase 05 engine, not an expression parser in Assessment.
+  evaluator that lacks one operator this phase wants. The fix is an operator added to
+  the Phase 05 engine, not an expression parser in Assessment.
 - **Rebuilding the dispatcher or the job host.** Both exist from Phase 02b. A "small
   local scheduler" for reminder emails is the classic version of this mistake, and it
   loses tenant context the first time it runs unattended.

@@ -171,9 +171,8 @@ match the change:
   for prerequisites, artifact review and cleanup. The Playwright library proof
   covers nine seeded pages and 27 audits; Phase 06 owns the full Playwright Test/
   axe suite. There is no `pnpm test:a11y` or `pnpm test:e2e` script.
-- Documentation-only → `make lint-docs` (whole-tree fragment audit and roadmap
-  structure guard) + broken-link sweep + `docs/analysis/` residual scan
-  (see Step 7's link audit).
+- Documentation-only → run `make lint-docs` from the repository root.
+  See Step 7 for the final documentation checks.
 
 A failing test is the work telling you to keep going. Fix the underlying issue;
 do not mark `[Skip]`. Architecture tests are **non-skippable** by policy.
@@ -205,25 +204,14 @@ list, update what applies, leave nothing stale:
   matrix (`docs/modules/<m>/permissions.md`).
 - **Glossary.** Did the change introduce a new project-specific term? Use
   [update-glossary](../update-glossary/SKILL.md).
-- **README.md / CHANGELOG.md.** Only if user-visible direction changed.
+- **README.md.** Only if user-visible direction changed.
 - **Skills.** Did a new mechanical workflow emerge that another agent will
   re-run? Open a follow-up issue to add a skill (don't bundle here unless
   trivial).
-- **Link audit.**
-  ```bash
-  # Broken relative-link sweep over the changed docs (run from repo root):
-  for f in $(git diff --name-only --diff-filter=AM | grep '\.md$'); do
-      grep -oE '\]\(\.\.?/[^)]+\)' "$f" \
-        | sed -E 's/.*\((.+)\).*/\1/' \
-        | while read link; do
-              target="$(dirname "$f")/$link"
-              [ -e "$target" ] || echo "BROKEN: $f → $link"
-          done
-  done
-
-  # docs/analysis/ residual scan:
-  git diff --name-only --diff-filter=AM | xargs grep -l 'docs/analysis/' 2>/dev/null
-  ```
+- **Link audit.** Run `make lint-docs` after the final edits. Its
+  [whole-tree audit](../../../scripts/markdown-fragment-audit.py) checks
+  relative Markdown targets, heading fragments and local-only links and imports.
+  Review the diff for private paths in prose and comments as well.
 
 ### Step 8 — Commit cleanly
 
@@ -292,8 +280,8 @@ The task is **not** done until every box below is checked:
 - [ ] Step 5's structural self-check is green.
 - [ ] Step 6's linter + test runs are green (or the failure is documented +
       tracked).
-- [ ] Step 7's adjacent docs are updated; broken-link audit is clean;
-      `docs/analysis/` residual scan is clean.
+- [ ] Step 7's adjacent docs are current, `make lint-docs` passes and the
+      diff contains no references to local research.
 - [ ] Step 8's commit is on the right branch with the right trailers.
 - [ ] Step 9's summary is delivered to the user — including the Turkish
       "ne işe yaradı" explanation.

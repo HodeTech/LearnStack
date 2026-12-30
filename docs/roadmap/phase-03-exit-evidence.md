@@ -1,13 +1,15 @@
 # Phase 03 exit evidence
 
-**Integrated source qualified, 12 December 2026.** This index applies the
+**Integrated source qualified and merged, 12 December 2026.** This index applies the
 [accepted G17 and G18 decisions](phase-03-delivery-log.md#p03-11-maintainer-review-and-acceptance-2026-12-12).
 The [phase status and packet closeouts](phase-03-identity-admin.md)
-own delivery state. Phase 04 waits for the [exit conditions](phase-03-identity-admin.md#phase-exit-decision).
+own delivery state. The [exit conditions](#phase-exit-conditions) map to the
+evidence below.
 The tables distinguish production subjects and test ownership from
 observed execution. The [hosted results](#hosted-qualification) cover the
 integrated source. The [human review](#human-accessibility-record) has its
-own scope. PR review and merge remain open.
+own scope. The [merge record](phase-03-delivery-log.md#p03-11-merge-and-phase-closeout-2026-12-12)
+ties the tested tree to the version on `main`.
 
 ## Source and execution record
 
@@ -333,6 +335,10 @@ shutdown. Lighthouse 13.5.0, Playwright 1.64.0 and Chromium revision
 and a minimum automated accessibility score of 1.00 in both attempts.
 
 The [documentation closeout](phase-03-delivery-log.md#p03-11-pr-49--integrated-qualification-2026-12-12)
-identifies the only files changed after this pair. PR checks on the
-documentation commit are separate. Any subsequent executable change
-needs fresh qualification.
+identifies the three roadmap files changed between the qualified pair and
+the final PR head. [Run 49010031150, attempt 1](https://github.com/HodeTech/LearnStack/actions/runs/49010031150/attempts/1)
+passed all 27 jobs and seven required checks on `c628af49` in layout A.
+It retained the same manifest, plan and 11,340 backend cases, with 5,091 web
+and 295 SDK cases. All 25 original archives (57,808,292 bytes) passed SHA-256
+and entry CRC verification. This separate run checks the final tree.
+The A/B pair remains attributed to `bd84e340`.

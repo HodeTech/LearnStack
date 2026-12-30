@@ -1,25 +1,20 @@
 ---
 name: add-tenant-completion-rule
 description: >
-  Author a `TenantCompletionRule` boolean DSL expression — "when is a lesson /
-  module / course complete?" — for a specific tenant. Data, not code. USE FOR: a
-  tenant whose completion semantics differ from the built-in default ("all
-  required lessons complete"). Examples: English tenant requires speaking session
-  attended + vocab drill ≥ 70%; yoga tenant requires session attendance + breath
-  exercise streak. DO NOT USE FOR: built-in primitive completion checks (those
-  ship with LearnStack), domain-specific completion logic in code (forbidden by
-  ADR-0018), or referencing the DSL engine before ADR-0025 is Accepted.
+  Plan tenant-specific completion expressions for the Phase 05 evaluator
+  and Phase 07 Enrollment consumer. Use only for pure tenant data.
+  Production rules require acceptance of ADR-0025.
 ---
 
 # Adding a `TenantCompletionRule`
 
 ## Purpose
 
-`TenantCompletionRule` is the per-tenant override of "is this lesson / module /
-course complete?" semantics. The Progress module evaluates the rule against the
-learner's lesson + attempt + session state via the sandboxed DSL engine (ADR-0025
-reserved). Lives in `tenant_completion_rules` per
+[Phase 05](../../../docs/roadmap/phase-05-education-learning-content.md)
+owns `TenantCompletionRule` and the shared evaluator under
 [ADR-0018](../../../docs/decisions/0018-tenant-driven-customization-model.md).
+[Phase 07](../../../docs/roadmap/phase-07-enrollment-learner-portal.md)
+plans for Enrollment to supply progress inputs and store the verdict.
 
 ## When to use
 
@@ -55,11 +50,12 @@ reserved). Lives in `tenant_completion_rules` per
 
 Same gate as
 [add-tenant-scoring-rule](../add-tenant-scoring-rule/SKILL.md). Both DSLs share
-the engine; don't ship production rules until ADR-0025 is Accepted.
+the engine. Treat the DSL, APIs and tests below as sketches pending Phase 05.
+Production rules require an Accepted ADR-0025.
 
 ### Step 2: Understand the input contract
 
-The Progress module exposes a fixed input shape to the DSL. The rule sees:
+The following sketch illustrates inputs supplied by Enrollment.
 
 ```jsonc
 {
@@ -105,7 +101,7 @@ The Progress module exposes a fixed input shape to the DSL. The rule sees:
 ```
 
 You cannot read outside this snapshot. If you need an additional signal, extend
-the input contract on the Progress module side (a core change, not a per-tenant
+the input contract in Enrollment (a core change, not a per-tenant
 rule).
 
 ### Step 3: Author the rule
@@ -162,10 +158,10 @@ return progress.lessons.values()
 The default is sufficient for tenants with no special semantics. **Add a rule only
 when the default is wrong**, not as boilerplate.
 
-### Step 6: Progress integration
+### Step 6 — Enrollment integration
 
-The Progress module's projection job evaluates the rule after each progress
-state change:
+Plan for Enrollment to call the shared evaluator when progress changes.
+This sketch illustrates the completion transition.
 
 ```csharp
 var inputs = await progress.GetCompletionInputsAsync(enrollmentId, ct);
@@ -225,7 +221,9 @@ otherwise.
 - Each conjunct of the boolean expression has its own passing/failing test.
 - `now()` is testable (the engine accepts an injected clock for tests).
 - The course / lesson-package referencing the rule has `CompletionRuleKey` set.
-- Architecture test `Completion_Rules_Are_Boolean_Pure` is green.
+- Phase 05 owns `Completion_Rules_Are_Boolean_Pure` with the evaluator.
+  The [test catalogue](../../../docs/standards/21-architecture-tests-catalogue.md#awaiting-backfill)
+  records the obligation. There is no executable proof yet.
 
 ## Common pitfalls
 
@@ -234,7 +232,7 @@ otherwise.
   centrally if you need a new signal.
 - **`now()` non-determinism in tests.** The sandbox accepts an injected clock;
   use it.
-- **Forgetting `MarkComplete()` idempotency.** Set guards on the Progress side so
+- **Forgetting `MarkComplete()` idempotency.** Set guards in Enrollment so
   re-evaluating a completed enrollment doesn't re-publish
   `EnrollmentCompletedIntegrationEvent`.
 - **Versioning skipped.** Semantic changes are a `v+1` rule; existing enrollments

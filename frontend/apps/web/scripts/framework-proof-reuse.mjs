@@ -5,21 +5,28 @@ import { basename, join, resolve } from 'node:path';
 
 import { reuseFrameworkProof } from './framework-proof-support.mjs';
 
+function requirePrivateDirectory(path) {
+  const directory = lstatSync(path);
+  assert.ok(directory.isDirectory() && !directory.isSymbolicLink());
+  assert.equal(directory.uid, process.getuid());
+  assert.equal(directory.mode & 0o7777, 0o700);
+}
+
 try {
   assert.equal(process.argv.length, 4);
   assert.equal(process.execArgv.length, 0);
   assert.equal(process.env.NODE_OPTIONS, undefined);
   const [app, template] = process.argv.slice(2);
-  assert.equal(typeof process.env.TMPDIR, 'string');
-  const fixtureRoot = realpathSync(process.env.TMPDIR);
+  // Bind the destination to the installed copy, independent of the caller's
+  // temporary-directory preference, and qualify both private owners.
+  const fixtureRoot = resolve(import.meta.dirname, '../../../..');
+  requirePrivateDirectory(fixtureRoot);
   const appRoot = realpathSync(app);
+  assert.equal(realpathSync(process.cwd()), appRoot);
   assert.equal(appRoot, join(fixtureRoot, 'frontend/apps/web'));
   const templateApp = realpathSync(template);
   const templateOwner = resolve(templateApp, '../../../..');
-  const owner = lstatSync(templateOwner);
-  assert.ok(owner.isDirectory() && !owner.isSymbolicLink());
-  assert.equal(owner.uid, process.getuid());
-  assert.equal(owner.mode & 0o777, 0o700);
+  requirePrivateDirectory(templateOwner);
   assert.ok(basename(templateOwner).startsWith('learnstack-ingress-controls-'));
   assert.equal(templateApp, join(templateOwner, 'prepared/frontend/apps/web'));
   const reused = reuseFrameworkProof({ app: appRoot, templateApp });

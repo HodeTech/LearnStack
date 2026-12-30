@@ -44,6 +44,4 @@ public sealed class OrganizationAdministrationDomainTests
             organization.UpdatedBy.Should().Be(editor);
         }
     }
-
-    private sealed record FixedClock(DateTimeOffset UtcNow) : IClock;
 }

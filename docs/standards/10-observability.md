@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Derives from:** [ADR-0070 Owned Tenant BFF Sessions](../decisions/0070-owned-tenant-bff-sessions.md),
-[ADR 0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR 0006 — Events and Outbox](../decisions/0006-events-and-outbox.md) (outbox + tenant-context propagation across async boundaries), [ADR 0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (Sentry / OTel boundary, Serilog wiring, span attribute propagation, deployment-mode branching).
+[ADR-0002 — Initial Architecture](../decisions/0002-initial-architecture.md), [ADR-0006 — Events and Outbox](../decisions/0006-events-and-outbox.md) (outbox + tenant-context propagation across async boundaries), [ADR-0032 — Exception Handling, Logging, and Observability Architecture](../decisions/0032-exception-handling-logging-and-observability.md) (Sentry / OTel boundary, Serilog wiring, span attribute propagation, deployment-mode branching).
 Producer additions derive from
 [ADR-0057](../decisions/0057-transactional-event-production-and-completion.md).
 Delivery/recovery additions derive from
@@ -122,7 +122,7 @@ Every request, job, event handler carries:
 |-------|--------|-------|
 | `trace_id` | OTel trace context | W3C `traceparent` propagated end to end |
 | `span_id` | OTel | Per operation |
-| `correlation_id` | Per request | Full W3C traceparent (`Activity.Current.Id`, `00-<trace>-<span>-<flags>`); embeds the trace id and is stable across retries. Surfaced on the Problem Details body + error-tracker captures so all three correlate |
+| `correlation_id` | Per request | The full W3C traceparent (`00-<trace>-<span>-<flags>`) captured or generated once per request. [Problem Details](09-error-handling.md#l1-exception-handler), error-tracker captures and `X-Correlation-Id` share this value. |
 | `tenant_id` | Resolved tenant | Always present where applicable |
 | `organization_id` | Resolved organization | Present where the resource is `[OrganizationScoped]` (per [ADR-0017](../decisions/0017-tenant-organization-hierarchy.md)); nullable for tenant-wide resources |
 | `user_id` | Authenticated user | Present where applicable |
@@ -181,7 +181,7 @@ Structured JSON, one event per line. Example:
   "timestamp": "2026-05-14T12:34:56.789Z",
   "level": "Information",
   "message": "Course published",
-  "trace_id": "01H...",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
   "tenant_id": "...",
   "user_id": "...",
   "module": "education",
@@ -402,8 +402,9 @@ Validated envelopes supply declared parents. A recovery read before the app-role
 envelope acknowledgement, recipient submission before a child exists, and the
 payload-free terminal lane start independent roots. Recipient startup clears the
 caller's tenant context before `Start`, then installs its route context using the
-actual span ID. Its root has no invented tenant attribution; submission spans
-inside that context receive normal enrichment. External provider and terminal
+actual span ID. Process-wide listeners skip tenant enrichment for that exact
+root, including listeners attached by another service provider. Submission
+spans inside the resolved context receive normal enrichment. External provider and terminal
 spans acquire no tenant authority for tracing. Activity restoration and tenant
 restoration are attempted independently through arbitrary observer faults.
 Step 9's delivery record owns qualification; named tracing alone does not close
@@ -466,6 +467,11 @@ backend treat business rejections as system failures.
 
 ### Required Metrics
 
+Use only the listed labels. Keep tenant and organization identifiers off
+metrics, including classroom and search instruments. See
+[Metrics Stack](../architecture/33-cross-cutting-concerns.md#7-metrics-stack)
+for attribution on spans.
+
 | Metric | Type | Labels |
 |--------|------|--------|
 | `learnstack_http_request_duration_seconds` | histogram | route, method, status |
@@ -512,10 +518,10 @@ backend treat business rejections as system failures.
 | `learnstack_job_component_state` | observable gauge | component, pool, state, reason |
 | `learnstack_job_control_total` | observable counter | operation, pool |
 | `learnstack_provider_request_duration_seconds` | histogram | provider, operation, outcome |
-| `learnstack_classroom_active_sessions` | gauge | tenant |
-| `learnstack_classroom_participants_active` | gauge | tenant |
-| `learnstack_classroom_recording_minutes_total` | counter | tenant |
-| `learnstack_search_query_duration_seconds` | histogram | tenant |
+| `learnstack_classroom_active_sessions` | gauge | — |
+| `learnstack_classroom_participants_active` | gauge | — |
+| `learnstack_classroom_recording_minutes_total` | counter | — |
+| `learnstack_search_query_duration_seconds` | histogram | — |
 | `learnstack_cache_hit_total` | counter | `cache.name` |
 | `learnstack_cache_miss_total` | counter | `cache.name` |
 | `learnstack_cache_store_total` | counter | `cache.name` |

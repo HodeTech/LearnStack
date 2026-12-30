@@ -451,7 +451,7 @@ internal sealed class ProtectedReceiptProbeStore(ProtectedIdempotencyProbeState 
         Interlocked.Increment(ref state.Claims);
         var claim = await _inner.TryClaimAsync(tenantId, key, fingerprint, cancellationToken);
         return state.CorruptStoredTarget && claim.Stored is { } stored
-            ? claim with { Stored = stored with { ReplayTarget = null } } : claim;
+            ? new IdempotencyClaimResult(claim.Outcome, claim.Token, stored with { ReplayTarget = null }) : claim;
     }
     public Task<bool> CompleteAsync(TenantId tenantId, string key, Guid token, IdempotentResponse? response, CancellationToken cancellationToken)
     {

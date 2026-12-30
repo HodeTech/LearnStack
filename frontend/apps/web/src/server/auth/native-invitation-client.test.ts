@@ -59,6 +59,50 @@ const problem = (code: string, status: number) => ({
 });
 
 describe('native recipient invitation client', () => {
+  it('accepts an exact 16 KiB invitation and clears the delivered chunk', async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(inspection).padEnd(16 * 1024));
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    const api = createNativeInvitationApi(
+      configuration,
+      async () => new Response(body, { headers: json(inspection).headers }),
+    );
+    expect(await api.inspect('token', binding, input, signal())).toMatchObject({ invitationId });
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
+    expect(body.locked).toBe(false);
+  });
+
+  it.each([200, 403])(
+    'cancels an open invitation stream at 16 KiB + 1 and clears both chunks (%i)',
+    async (status) => {
+      const cancel = vi.fn();
+      const first = new Uint8Array(16 * 1024).fill(65);
+      const last = new Uint8Array([66]);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(first);
+          controller.enqueue(last);
+        },
+        cancel,
+      });
+      const api = createNativeInvitationApi(
+        configuration,
+        async () => new Response(body, { status, headers: json(inspection, status).headers }),
+      );
+      await expect(api.inspect('token', binding, input, signal())).rejects.toMatchObject({
+        reason: 'response',
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(first.every((byte) => byte === 0)).toBe(true);
+      expect(last[0]).toBe(0);
+      expect(body.locked).toBe(false);
+    },
+  );
+
   it('uses the three exact SDK POSTs with scope-null source proof and version only on acceptance', async () => {
     const transport = vi
       .fn<typeof fetch>()

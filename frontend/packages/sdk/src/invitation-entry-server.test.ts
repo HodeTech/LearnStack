@@ -128,7 +128,10 @@ describe('closed recipient entry SDK', () => {
     expect(
       (
         await createInvitationEntryServerSdk(
-          async () => new Response(' '.repeat(16 * 1024 + 1)),
+          async () =>
+            new Response(' '.repeat(16 * 1024 + 1), {
+              headers: { 'Content-Type': 'application/json' },
+            }),
         ).getOwnInvitationResult(input)
       ).kind,
     ).toBe('invalid-response');
@@ -246,7 +249,9 @@ describe('closed recipient entry SDK', () => {
       },
       { highWaterMark: 0 },
     );
-    const transport = vi.fn(async () => new Response(stream));
+    const transport = vi.fn(
+      async () => new Response(stream, { headers: { 'Content-Type': 'application/json' } }),
+    );
     expect(
       (await createInvitationEntryServerSdk(transport).getOwnInvitationResult(input)).kind,
     ).toBe('invalid-response');
@@ -274,7 +279,9 @@ describe('closed recipient entry SDK', () => {
       },
       { highWaterMark: 0 },
     );
-    const transport = vi.fn(async () => new Response(stream));
+    const transport = vi.fn(
+      async () => new Response(stream, { headers: { 'Content-Type': 'application/json' } }),
+    );
     expect(
       await createInvitationEntryServerSdk(transport).getOwnInvitationResult(input, {
         signal: controller.signal,
@@ -315,7 +322,10 @@ describe('closed recipient entry SDK', () => {
     const cancel = vi.fn();
     const stream = new ReadableStream<Uint8Array>({ pull, cancel }, { highWaterMark: 0 });
     const transport = vi.fn(
-      async () => new Response(stream, { headers: { 'Content-Length': String(16 * 1024 + 1) } }),
+      async () =>
+        new Response(stream, {
+          headers: { 'Content-Type': 'application/json', 'Content-Length': String(16 * 1024 + 1) },
+        }),
     );
     expect(
       (await createInvitationEntryServerSdk(transport).getOwnInvitationResult(input)).kind,

@@ -19,8 +19,8 @@ public sealed class OrganizationMembershipsController(ISender sender) : ApiContr
     [ProducesResponseType<Page<MembershipDirectoryItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit)
-            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid();
+        if (!AdministrationHttpInput.TryPage(Request, out var cursor, out var limit, out var invalidField)
+            || !await AdministrationHttpInput.ReadHasNoBodyAsync(HttpContext)) return AdministrationHttpInput.Invalid(invalidField);
         return (await sender.Send(new ListOrganizationMembershipsQuery(cursor, limit), cancellationToken)).ToActionResult();
     }
 }

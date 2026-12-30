@@ -5,7 +5,7 @@ import type {
   CustomFieldDefinition,
   CustomFieldInput,
 } from '@learnstack/sdk/administration-server';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { FieldControls } from './custom-field-controls';
@@ -13,12 +13,14 @@ import type { FieldCopy } from './custom-field-controls';
 import {
   envelopeSchema,
   fieldPropertyKeys,
+  fieldKeyOrder,
   readFieldSchema,
   validFieldKey,
   hasDisabledFieldTranslations,
 } from './custom-field-schema';
 import type { ControlLabels, FieldSchema } from './custom-field-schema';
 import { CustomFieldTextEditor } from './custom-field-text-editor';
+import { draftEditEvent } from './draft-edit';
 
 type DraftNode = {
   type: FieldSchema['type'] | 'enum';
@@ -138,9 +140,7 @@ function compile(
         items: compile(node.item ?? fresh(), childLocation(0), metadata, locales),
       };
     case 'object': {
-      const children = [...node.children].sort((a, b) =>
-        a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
-      );
+      const children = [...node.children].sort((a, b) => fieldKeyOrder(a.key, b.key));
       if (new Set(children.map((child) => child.key)).size !== children.length)
         throw new Error('Invalid structure');
       return {
@@ -171,6 +171,12 @@ type NodeEditorProps = Readonly<{
   depth: number;
   onTextValidity: (id: string, valid: boolean) => void;
 }>;
+function defaultBounds(type: DraftNode['type']) {
+  if (type === 'array') return { minimum: '0', maximum: '3' };
+  if (type === 'integer' || type === 'number') return { minimum: '-100', maximum: '100' };
+  return { minimum: '1', maximum: '32' };
+}
+
 function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }: NodeEditorProps) {
   const typeLabels = {
     string: copy.string,
@@ -193,10 +199,7 @@ function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }
           onChange({
             ...node,
             type,
-            minimum:
-              type === 'array' ? '0' : type === 'integer' || type === 'number' ? '-100' : '1',
-            maximum:
-              type === 'array' ? '3' : type === 'integer' || type === 'number' ? '100' : '32',
+            ...defaultBounds(type),
             item: type === 'array' ? (node.item ?? fresh()) : node.item,
           });
         }}
@@ -303,7 +306,7 @@ function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }
                   focusAfterChange(id + '-add-choice');
                 }}
               >
-                {copy.remove_property} {index + 1}
+                {copy.remove_choice} {index + 1}
               </button>
             </fieldset>
           ))}
@@ -324,7 +327,7 @@ function NodeEditor({ node, onChange, locales, copy, id, depth, onTextValidity }
                 focusAfterChange(id + '-choice-' + node.choices.length);
               }}
             >
-              {copy.add_property}
+              {copy.add_choice}
             </button>
           }
         </>
@@ -444,6 +447,30 @@ type BuilderProps = Readonly<{
   locale: string;
   copy: FieldCopy;
 }>;
+function withinAuthoringLimits(input: CustomFieldInput, bytes: number, schemaBytes: number) {
+  const fits = (text: string) => new TextEncoder().encode(text).length <= 128;
+  return (
+    bytes <= 4096 &&
+    Number.isSafeInteger(input.schemaVersion) &&
+    input.schemaVersion >= 1 &&
+    input.schemaVersion <= 2147483647 &&
+    Number.isSafeInteger(input.sort) &&
+    input.sort >= 0 &&
+    input.sort <= 32767 &&
+    schemaBytes <= 2048 &&
+    Object.values(input.labels).every(fits) &&
+    Object.values(input.notices ?? {}).every(
+      (text) => new TextEncoder().encode(text).length <= 512,
+    ) &&
+    (input.formLabels ?? []).every((entry) =>
+      [
+        ...Object.values(entry.labels ?? {}),
+        ...(entry.choices ?? []).flatMap((choice) => Object.values(choice)),
+      ].every(fits),
+    )
+  );
+}
+
 /** Progressive authoring; the submitted payload always contains a real schema object. */
 export function CustomFieldBuilder({
   initial,
@@ -455,6 +482,7 @@ export function CustomFieldBuilder({
   locale,
   copy,
 }: BuilderProps) {
+  const editor = useRef<HTMLFormElement>(null);
   const [enhanced, setEnhanced] = useState(false);
   useEffect(() => {
     setEnhanced(true);
@@ -466,7 +494,7 @@ export function CustomFieldBuilder({
       : fresh(),
   );
   const [schemaVersion, setSchemaVersion] = useState(
-    String(initial ? initial.schemaVersion + (successor ? 1 : 0) : 1),
+    String(initial ? initial.schemaVersion + Number(successor) : 1),
   );
   const [key, setKey] = useState(initial?.key ?? '');
   const [category, setCategory] = useState(initial?.piiCategory ?? '');
@@ -524,26 +552,7 @@ export function CustomFieldBuilder({
         formLabels: metadata.length ? metadata : null,
       };
       bytes = new TextEncoder().encode(JSON.stringify(input)).length;
-      if (
-        bytes <= 4096 &&
-        Number.isSafeInteger(input.schemaVersion) &&
-        input.schemaVersion >= 1 &&
-        input.schemaVersion <= 2147483647 &&
-        Number.isSafeInteger(input.sort) &&
-        input.sort >= 0 &&
-        input.sort <= 32767 &&
-        new TextEncoder().encode(JSON.stringify(schema)).length <= 2048 &&
-        Object.values(labels).every((text) => new TextEncoder().encode(text).length <= 128) &&
-        Object.values(localizedNotices).every(
-          (text) => new TextEncoder().encode(text).length <= 512,
-        ) &&
-        metadata.every((entry) =>
-          [
-            ...Object.values(entry.labels ?? {}),
-            ...(entry.choices ?? []).flatMap((choice) => Object.values(choice)),
-          ].every((text) => new TextEncoder().encode(text).length <= 128),
-        )
-      )
+      if (withinAuthoringLimits(input as CustomFieldInput, bytes, schemaBytes))
         payload = input as CustomFieldInput;
     }
   } catch {
@@ -559,6 +568,7 @@ export function CustomFieldBuilder({
   return (
     <>
       <form
+        ref={editor}
         hidden={!enhanced}
         className="custom-field-editor custom-field-js-builder"
         action={revise ? '/api/studio/custom-field-revise' : '/api/studio/custom-field-create'}
@@ -660,7 +670,11 @@ export function CustomFieldBuilder({
         <NodeEditor
           onTextValidity={onTextValidity}
           node={node}
-          onChange={setNode}
+          onChange={(next) => {
+            setNode(next);
+            // A button can edit the structure without an input or change event.
+            editor.current?.dispatchEvent(new Event(draftEditEvent, { bubbles: true }));
+          }}
           locales={locales}
           copy={copy}
           id="definition-control"

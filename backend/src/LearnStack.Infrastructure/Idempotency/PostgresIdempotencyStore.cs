@@ -11,6 +11,25 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
     public const int MaxEntriesPerTenant = 1_000;
     public const int MaxStoredResponseBytes = 256 * 1024;
     public const int MaxProtectedResponseBytes = 1024;
+    private const string ClaimParameter = "claim";
+    private const string TenantParameter = "tenant";
+
+    // UPDATE can test a lease before waiting for an unchanged row and never test it again.
+    // Only the materialized FOR UPDATE result supplies expiry to the outer clock check.
+    // Keep the entire operation in one statement without taking the capacity fence.
+    private const string LockClaim = """
+        WITH owned AS MATERIALIZED (
+            SELECT expires_at FROM public.idempotency_keys
+            WHERE tenant_id=@tenant AND key=@key AND claim_token=@claim AND state='in_flight'
+            FOR UPDATE
+        )
+        """ + "\n";
+    private const string RequireLiveClaim = """
+
+        WHERE tenant_id=@tenant AND key=@key AND claim_token=@claim AND state='in_flight'
+            AND EXISTS (SELECT FROM owned WHERE expires_at > clock_timestamp())
+        """;
+
     private readonly Lazy<NpgsqlDataSource> _dataSource;
     private readonly Func<IdempotencyStoreStage, Task>? _observe;
 
@@ -33,7 +52,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
         if (!JsonValue.IsStorableText(fingerprint)) throw new ArgumentException("Idempotency fingerprint is invalid.", nameof(fingerprint));
         return OwnAsync<IdempotentResponse?>(tenantId, async (connection, transaction, token) =>
         {
-            var existing = await ReadAsync(connection, transaction, key, fingerprint, locked: false, token);
+            var existing = await ReadAsync(connection, transaction, tenantId, key, fingerprint, locked: false, token);
             return existing is { Outcome: IdempotencyClaim.Completed } ? existing.Stored : null;
         }, cancellationToken);
     }
@@ -48,43 +67,48 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
         {
             // Never take a key row lock before capacity: reclaimers take capacity
             // then a recyclable row, so the reverse order would form a deadlock.
-            var existing = await ReadAsync(connection, transaction, key, fingerprint, locked: false, token);
+            var existing = await ReadAsync(connection, transaction, tenantId, key, fingerprint, locked: false, token);
             if (existing is not null) return existing;
             await ExecuteAsync(connection, transaction, "SELECT pg_catalog.pg_advisory_xact_lock(@capacity)", token,
                 ("capacity", IdempotencyTenantCapacityKey.ForTenant(tenantId)));
             await ObserveAsync(IdempotencyStoreStage.CapacityHeld);
 
             // A fresh READ COMMITTED statement after the wait owns the decision.
-            existing = await ReadAsync(connection, transaction, key, fingerprint, locked: true, token);
+            existing = await ReadAsync(connection, transaction, tenantId, key, fingerprint, locked: true, token);
             if (existing is not null) return existing;
-            var claim = Guid.NewGuid(); // Fencing nonce, not an aggregate identifier.
-            var renewed = await ResetAsync(connection, transaction, key, key, fingerprint, claim, token);
-            if (!renewed)
-            {
-                var expired = await ScalarAsync<string?>(connection, transaction, """
-                    SELECT key FROM public.idempotency_keys
-                    WHERE expires_at <= clock_timestamp()
-                    ORDER BY expires_at, key LIMIT 1 FOR UPDATE
-                    """, token);
-                if (expired is not null)
-                {
-                    if (!await ResetAsync(connection, transaction, expired, key, fingerprint, claim, token))
-                        throw new IdempotencyStoreException();
-                }
-                else
-                {
-                    var count = await ScalarAsync<long>(connection, transaction,
-                        "SELECT count(*) FROM public.idempotency_keys", token);
-                    if (count >= MaxEntriesPerTenant) return Result(IdempotencyClaim.CapacityExhausted);
-                    await ExecuteAsync(connection, transaction, """
-                        WITH instant AS (SELECT clock_timestamp() AS at)
-                        INSERT INTO public.idempotency_keys(tenant_id,key,fingerprint,claim_token,state,claimed_at,expires_at)
-                        SELECT @tenant,@key,@fingerprint,@claim,'in_flight',at,at + interval '5 minutes' FROM instant
-                        """, token, ("tenant", tenantId.Value), ("key", key), ("fingerprint", fingerprint), ("claim", claim));
-                }
-            }
-            return new IdempotencyClaimResult(IdempotencyClaim.Acquired, claim, null);
+            return await AcquireAsync(connection, transaction, tenantId, key, fingerprint, token);
         }, cancellationToken);
+    }
+
+    private static async Task<IdempotencyClaimResult> AcquireAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        TenantId tenantId, string key, string fingerprint, CancellationToken token)
+    {
+        var claim = Guid.NewGuid(); // Fencing nonce, not an aggregate identifier.
+        var replacement = (key, fingerprint, claim);
+        var acquired = new IdempotencyClaimResult(IdempotencyClaim.Acquired, claim, null);
+        if (await ResetAsync(connection, transaction, tenantId, key, replacement, token)) return acquired;
+
+        var expired = await ScalarAsync<string?>(connection, transaction, """
+            SELECT key FROM public.idempotency_keys
+            WHERE tenant_id=@tenant AND expires_at <= clock_timestamp()
+            ORDER BY expires_at, key LIMIT 1 FOR UPDATE
+            """, token, (TenantParameter, tenantId.Value));
+        if (expired is not null)
+        {
+            if (!await ResetAsync(connection, transaction, tenantId, expired, replacement, token))
+                throw new IdempotencyStoreException();
+            return acquired;
+        }
+
+        var count = await ScalarAsync<long>(connection, transaction,
+            "SELECT count(*) FROM public.idempotency_keys WHERE tenant_id=@tenant", token, (TenantParameter, tenantId.Value));
+        if (count >= MaxEntriesPerTenant) return Result(IdempotencyClaim.CapacityExhausted);
+        await ExecuteAsync(connection, transaction, """
+            WITH instant AS (SELECT clock_timestamp() AS at)
+            INSERT INTO public.idempotency_keys(tenant_id,key,fingerprint,claim_token,state,claimed_at,expires_at)
+            SELECT @tenant,@key,@fingerprint,@claim,'in_flight',at,at + interval '5 minutes' FROM instant
+            """, token, (TenantParameter, tenantId.Value), ("key", key), ("fingerprint", fingerprint), (ClaimParameter, claim));
+        return acquired;
     }
 
     public Task<bool> CompleteAsync(TenantId tenantId, string key, Guid token, IdempotentResponse? response,
@@ -95,15 +119,15 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
         var stored = PostgresIdempotencyResponse.Capture(response);
         return OwnAsync(tenantId, async (connection, transaction, cancellation) =>
         {
-            await using var command = Command(connection, transaction, """
+            await using var command = Command(connection, transaction, LockClaim + """
                 UPDATE public.idempotency_keys
                 SET state=@state,status_code=@status,content_type=@content,headers=@headers,body=@body,
                     replay_target_kind=@kind,replay_target_id=@target,
                     expires_at=clock_timestamp() + interval '24 hours'
-                WHERE key=@key AND claim_token=@claim AND state='in_flight'
-                """);
+                """ + RequireLiveClaim);
+            command.Parameters.AddWithValue(TenantParameter, tenantId.Value);
             command.Parameters.AddWithValue("key", key);
-            command.Parameters.AddWithValue("claim", token);
+            command.Parameters.AddWithValue(ClaimParameter, token);
             PostgresIdempotencyResponse.AddParameters(command, stored);
             return await command.ExecuteNonQueryAsync(cancellation) == 1;
         }, cancellationToken);
@@ -114,21 +138,21 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
         Guard(tenantId, key);
         if (token == Guid.Empty) throw new ArgumentException("Idempotency claim token is invalid.", nameof(token));
         return OwnAsync(tenantId, async (connection, transaction, cancellation) =>
-            await ExecuteAsync(connection, transaction, """
-                UPDATE public.idempotency_keys SET expires_at=clock_timestamp() - interval '1 microsecond',
+            await ExecuteAsync(connection, transaction, LockClaim + """
+                UPDATE public.idempotency_keys SET claim_token=@released, expires_at=clock_timestamp() - interval '1 microsecond',
                     status_code=NULL,content_type=NULL,headers=NULL,body=NULL,replay_target_kind=NULL,replay_target_id=NULL
-                WHERE key=@key AND claim_token=@claim AND state='in_flight'
-                """, cancellation, ("key", key), ("claim", token)) == 1, cancellationToken);
+                """ + RequireLiveClaim, cancellation, (TenantParameter, tenantId.Value), ("key", key), (ClaimParameter, token), ("released", Guid.NewGuid())) == 1, cancellationToken);
     }
 
     private static async Task<IdempotencyClaimResult?> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        string key, string fingerprint, bool locked, CancellationToken cancellationToken)
+        TenantId tenantId, string key, string fingerprint, bool locked, CancellationToken cancellationToken)
     {
         await using var command = Command(connection, transaction, """
             SELECT fingerprint,expires_at <= clock_timestamp(),state,status_code,content_type,headers::text,body,
                 replay_target_kind,replay_target_id
-            FROM public.idempotency_keys WHERE key=@key
+            FROM public.idempotency_keys WHERE tenant_id=@tenant AND key=@key
             """ + (locked ? " FOR UPDATE" : string.Empty));
+        command.Parameters.AddWithValue(TenantParameter, tenantId.Value);
         command.Parameters.AddWithValue("key", key);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
@@ -146,14 +170,15 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
     }
 
     private static async Task<bool> ResetAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        string oldKey, string key, string fingerprint, Guid claim, CancellationToken cancellationToken) =>
+        TenantId tenantId, string oldKey, (string Key, string Fingerprint, Guid Claim) replacement, CancellationToken cancellationToken) =>
         await ExecuteAsync(connection, transaction, """
             WITH instant AS (SELECT clock_timestamp() AS at)
             UPDATE public.idempotency_keys SET key=@key,fingerprint=@fingerprint,claim_token=@claim,state='in_flight',
                 status_code=NULL,content_type=NULL,headers=NULL,body=NULL,replay_target_kind=NULL,replay_target_id=NULL,
                 claimed_at=instant.at,expires_at=instant.at + interval '5 minutes'
-            FROM instant WHERE key=@old AND expires_at <= instant.at
-            """, cancellationToken, ("old", oldKey), ("key", key), ("fingerprint", fingerprint), ("claim", claim)) == 1;
+            FROM instant WHERE tenant_id=@tenant AND key=@old AND expires_at <= instant.at
+            """, cancellationToken, (TenantParameter, tenantId.Value), ("old", oldKey),
+            ("key", replacement.Key), ("fingerprint", replacement.Fingerprint), (ClaimParameter, replacement.Claim)) == 1;
 
     private static IdempotencyClaimResult Result(IdempotencyClaim outcome) => new(outcome, Guid.Empty, null);
 

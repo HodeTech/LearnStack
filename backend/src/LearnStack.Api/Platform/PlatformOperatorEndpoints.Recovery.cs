@@ -256,7 +256,7 @@ internal static partial class PlatformOperatorEndpoints
             {
                 OperatorRecoveryOutcome.Applied => Results.Ok(new RecoveryResponse(
                     "applied", tenantId, eventId, subscriptionId, result.CountAfter ?? 0,
-                    admission.Operator.CorrelationId ?? http.TraceIdentifier)),
+                    admission.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http))),
                 OperatorRecoveryOutcome.StaleFence => ResultProblem(http, Rule("fence", "lockey_stale_fence")),
                 OperatorRecoveryOutcome.NotRecoverable => ResultProblem(http, Rule("state", "lockey_not_recoverable", result.Refusal)),
                 _ => Problem(http, StatusCodes.Status404NotFound, "lockey_not_found"),

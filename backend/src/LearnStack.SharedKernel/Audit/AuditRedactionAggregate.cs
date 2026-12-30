@@ -24,7 +24,8 @@ namespace LearnStack.SharedKernel.Audit;
 /// redaction selected in each only up to <see cref="MaximumListedTenants"/>; beyond, it carries the tenant count and the
 /// totals alone (ADR-0108 § 8). A listed entry is one identifier and one count, and the platform and total reports are
 /// closed objects over the two closed vocabularies, so the document stays under <see cref="MaximumClosedJsonBytes"/>
-/// whatever the counts: half of the 32 KiB a row's state may hold, which leaves the rest to the owner's own closed fields.
+/// whatever the counts. The 16 KiB bound fits the largest report and leaves room for the owner's other fields
+/// within the 256 KiB limit per audit JSON value.
 /// </para>
 /// <para>
 /// <b>Summing.</b> <see cref="Total"/> adds every pass, the platform pass included: the rows selected, the rows changed

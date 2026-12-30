@@ -1,3 +1,4 @@
+using LearnStack.Api.Common;
 using LearnStack.Infrastructure.PlatformOperator;
 using LearnStack.SharedKernel.Audit;
 using LearnStack.SharedKernel.DataProtection;
@@ -224,7 +225,7 @@ internal static partial class PlatformOperatorEndpoints
                     new ClosureGroupsResponse(
                         result.Groups.Served, result.Groups.Started, result.Groups.Adopted, result.Groups.Waiting,
                         result.Groups.Failed, result.Groups.Unserved),
-                    admission!.Operator.CorrelationId ?? http.TraceIdentifier)),
+                    admission!.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http))),
                 ClosureBeginOutcome.RefusedWindow or ClosureBeginOutcome.RefusedHold
                     or ClosureBeginOutcome.RefusedLastAdministrator => ResultProblem(
                         http, Rule("refusal", "lockey_data_request_closure_refused", result.Refusal)),
@@ -297,7 +298,7 @@ internal static partial class PlatformOperatorEndpoints
                                 entry => DataRequestCodes.RetainedKinds.ToCode(entry.Kind), entry => entry.Count, StringComparer.Ordinal))
                         : null,
                     result.Retained ?? new Dictionary<string, long>(StringComparer.Ordinal),
-                    admission!.Operator.CorrelationId ?? http.TraceIdentifier)),
+                    admission!.Operator.CorrelationId ?? CorrelationHeaderMiddleware.Resolve(http))),
                 ClosureFinalizeOutcome.NotFound => Problem(http, StatusCodes.Status404NotFound, "lockey_not_found"),
                 ClosureFinalizeOutcome.NotClosure => ResultProblem(http, Rule("kind", "lockey_data_request_not_closure")),
                 ClosureFinalizeOutcome.NotFinalizable => ResultProblem(

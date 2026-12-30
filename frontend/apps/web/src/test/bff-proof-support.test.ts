@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ import {
   createBffCookieScanner,
   rememberBffCookies,
   observeBffProofShutdown,
+  withoutNavigationPrompt,
   withProofWaiters,
   waitForBffProofListener,
 } from '../../scripts/bff-proof-support.mjs';
@@ -24,6 +26,20 @@ import en from '../i18n/messages/en/auth.json';
 import tr from '../i18n/messages/tr/auth.json';
 
 describe('BFF proof observation ownership', () => {
+  it('reports unexpected prompts and always removes its dialog observer', async () => {
+    const page = new EventEmitter();
+    const accept = vi.fn(async () => {});
+    await expect(
+      withoutNavigationPrompt(page, () => page.emit('dialog', { accept })),
+    ).rejects.toThrow('No other draft needs a warning');
+    expect(accept).toHaveBeenCalledOnce();
+    expect(page.listenerCount('dialog')).toBe(0);
+    const error = new Error('Action failed');
+    await expect(withoutNavigationPrompt(page, () => Promise.reject(error))).rejects.toBe(error);
+    expect(page.listenerCount('dialog')).toBe(0);
+    expect(await withoutNavigationPrompt(page, () => true)).toBe(true);
+    expect(page.listenerCount('dialog')).toBe(0);
+  });
   it('distinguishes an actual zero-exit leader from inherited stdout/stderr still held by its descendant', async () => {
     expect(process.platform).not.toBe('win32');
     const control = await createHeldChildControl();
@@ -237,19 +253,30 @@ describe('BFF proof observation ownership', () => {
       }
     },
   );
-  it('refuses missing readiness at the existing twenty-second startup deadline', async () => {
-    vi.useFakeTimers();
-    try {
-      const child = new ChildProcess();
-      const waiting = waitForBffProofListener(child).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(await waiting).toEqual(new Error('listener startup deadline'));
-      for (const event of ['message', 'close', 'error']) expect(child.listenerCount(event)).toBe(0);
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  it.each([
+    [false, 20_000],
+    [true, 35_000],
+  ] as const)(
+    'bounds listener startup for development=%s at %i ms',
+    async (development, budget) => {
+      vi.useFakeTimers();
+      try {
+        const child = new ChildProcess();
+        const waiting = waitForBffProofListener(child, development).catch(
+          (error: unknown) => error,
+        );
+        await vi.advanceTimersByTimeAsync(budget - 1);
+        expect(child.listenerCount('message')).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await waiting).toEqual(new Error('listener startup deadline'));
+        for (const event of ['message', 'close', 'error'])
+          expect(child.listenerCount(event)).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   it.each(['exitCode', 'signalCode'] as const)(
     'rejects an already closed child with %s',
     async (field) => {
@@ -453,6 +480,7 @@ describe('BFF proof observation ownership', () => {
         ),
       ).toBe('');
     },
+    10_000,
   );
   it('checks literal raw cookie attributes independently of browser SameSite defaults', () => {
     const value = 'A'.repeat(43);
@@ -516,7 +544,7 @@ describe('BFF proof observation ownership', () => {
         },
       ),
     ).toBe('');
-  });
+  }, 10_000);
 
   it('preserves an observation failure and returns actual successful waiter results', async () => {
     const first = new Error('private observation failure');

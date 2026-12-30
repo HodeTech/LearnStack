@@ -80,8 +80,8 @@ public sealed class FederationConnection : AuditableEntity<FederationConnectionI
         string displayName, FederationConfiguration configuration, FederationOperationId operation, DateTimeOffset at, UserId actor)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        if (!ValidId(id) || !StronglyTypedId.IsAssigned(tenant)
-            || tenant == TenantId.PlatformSentinel || !Enum.IsDefined(protocol) || !ValidActor(actor) || !ValidInstant(at)
+        if (!ValidId(id) || !TenantOwnership.IsRealTenant(tenant)
+            || !Enum.IsDefined(protocol) || !ValidActor(actor) || !ValidInstant(at)
             || !FederationDisplayName.TryNormalize(displayName, out var name) || !ValidConfiguration(protocol, configuration)
             || !ValidId(operation))
             return Result<FederationConnection>.Fail(IdentityFailures.Refused());
@@ -191,7 +191,7 @@ public sealed class FederationConnection : AuditableEntity<FederationConnectionI
             return Result<bool>.Fail(IdentityFailures.Refused());
         if (PendingOperationId is not { } pending || pending != operation) return Result<bool>.Ok(false);
         if (at < PendingStartedAt || !IsMonotonic(at) || Version == long.MaxValue) return Result<bool>.Fail(IdentityFailures.Refused());
-        var kind = PendingOperationKind!.Value;
+        if (PendingOperationKind is not { } kind) return Result<bool>.Fail(IdentityFailures.Refused());
         if (outcome == FederationOperationOutcome.Uncertain)
         {
             if (attempt is not null) return Result<bool>.Fail(IdentityFailures.Refused());
@@ -203,7 +203,7 @@ public sealed class FederationConnection : AuditableEntity<FederationConnectionI
             // Applied means the readback equalled the desired digest; anything else is drift, not success.
             if (!string.Equals(providerDigest, PendingDesiredDigest, StringComparison.Ordinal)
                 || (kind == FederationOperationKind.TestStart) != attempt is not null
-                || kind == FederationOperationKind.TestStart && (State != FederationConnectionState.Draft || !ValidAttempt(attempt!.Value)))
+                || kind == FederationOperationKind.TestStart && (State != FederationConnectionState.Draft || attempt is null || !ValidAttempt(attempt.Value)))
                 return Result<bool>.Fail(IdentityFailures.Refused());
             var starter = PendingActor;
             // SoftDelete advances the version itself; one settled write is exactly one row version.
@@ -304,7 +304,7 @@ public sealed class FederationConnection : AuditableEntity<FederationConnectionI
     /// </summary>
     public Result<None> RecordDrift(string providerDigest, DateTimeOffset at, UserId actor)
     {
-        if (IsDeleted || State == FederationConnectionState.Deleted || !ValidDigest(providerDigest)
+        if (HasPendingOperation || IsDeleted || State == FederationConnectionState.Deleted || !ValidDigest(providerDigest)
             || string.Equals(providerDigest, DesiredDigest, StringComparison.Ordinal) || !ValidActor(actor) || !ValidInstant(at)
             || !IsMonotonic(at) || Version == long.MaxValue)
             return IdentityFailures.BusinessRule();

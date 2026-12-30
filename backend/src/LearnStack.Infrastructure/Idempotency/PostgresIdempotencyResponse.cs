@@ -47,7 +47,7 @@ internal sealed record PostgresIdempotencyResponse(int Status, string? Content, 
         }
     }
 
-    private static void Validate(IdempotentResponse response)
+    internal static void Validate(IdempotentResponse response)
     {
         if (response.StatusCode is < 100 or > 599 || response.Body is null || response.Headers is null
             || response.ContentType is { } content && !JsonValue.IsStorableText(content)) Invalid();

@@ -230,6 +230,7 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
                          "browser-devtools-unreadable", "browser-devtools-missing", "browser-devtools-empty", "browser-devtools-malformed",
                          "browser-not-live", "browser-connect", "browser-context", "browser-entry-confirmation",
                          "browser-administration-pages", "browser-no-script",
+                         "browser-custom-field-exact-text", "browser-profile-cancel-navigation",
                          "browser-custom-field-author-boolean", "browser-custom-field-author-number", "browser-custom-field-author-enum", "browser-custom-field-own-consent", "browser-custom-field-retirement", "browser-custom-field-no-script",
                          "browser-no-script-anonymous", "browser-no-script-signin", "browser-no-script-confirm", "browser-no-script-select", "browser-no-script-controls", "browser-no-script-submit", "browser-no-script-origin", "browser-no-script-result", "browser-no-script-cache", "browser-no-script-saved", "browser-no-script-privacy", "browser-no-script-signout", "browser-no-script-headers",
                          "browser-administration-counter-progress", "browser-administration-counter-status", "browser-administration-counter-cache",
@@ -569,11 +570,18 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
                 authenticatedReads.Count(row => row.Organization is null).Should().Be(12);
                 database.Observation.Reads.Should().BeGreaterThan(readsBefore,
                     "the retained physical ReadOnly application-role observer actually ran");
-                await NextAnonymousWindowAsync(anonymousWindow);
-                var learner = SeedData.IdentityMemberships.Single(member => member.Identity.Tenant == tenant && !member.IsFirstAdmin);
-                await AssertLearnerMembershipRevocationAsync(database, provider, admin, native, api, learner,
-                    passwords.GetValueOrDefault(learner.Identity.Username) ?? KeycloakFixture.DemoPassword);
                 await native.CompleteAsync();
+                // The learner starts an independent session with no administrator
+                // cookies or native state. Give it its own real visitor budget.
+                var learner = SeedData.IdentityMemberships.Single(member => member.Identity.Tenant == tenant && !member.IsFirstAdmin);
+                var learnerSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+                var learnerSourceSecret = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+                await using var learnerApi = StartApi(database, learnerSecret, learnerSourceSecret, provider);
+                await using var learnerNative = await BffNativeDriver.StartAsync(root,
+                    NativeConfiguration(provider, database, learnerApi, learnerSecret, learnerSourceSecret));
+                await AssertLearnerMembershipRevocationAsync(database, provider, admin, learnerNative, learnerApi, learner,
+                    passwords.GetValueOrDefault(learner.Identity.Username) ?? KeycloakFixture.DemoPassword);
+                await learnerNative.CompleteAsync();
                 output.WriteLine("Real warm BFF host completed: locale={0}; authenticated witnesses={1}; native lifecycle={2:F3}s.",
                     tenant.Curriculum!.Locales.Single(locale => locale.IsDefault).Locale, authenticatedReads.Length, started.Elapsed.TotalSeconds);
             }
@@ -598,7 +606,7 @@ public sealed partial class TenantBffSessionTests(PublicReadFixture publicDataba
         }
     }
 
-    // These independent journeys deliberately exceed the real 60/min visitor
+    // These steps share a live administrator session and exceed the real 60/min visitor
     // budget. Pace their boundaries instead of enlarging or bypassing it.
     private static async Task NextAnonymousWindowAsync(Stopwatch elapsed)
     {

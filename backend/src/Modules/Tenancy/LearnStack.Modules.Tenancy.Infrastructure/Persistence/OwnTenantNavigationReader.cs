@@ -74,7 +74,7 @@ public sealed class OwnTenantNavigationReader(TenancyDbContext db, IUnitOfWork u
                 || final.Value.HasTenantMembership != access.HasTenantMembership) return Fail("lockey_not_found");
             var page = OwnTenantNavigationPageBudget.Select(items, limit);
             var next = items.Count > page.Length && page.Length != 0 ? OwnTenantNavigationCursor.Encode(scope, page[^1].OrganizationId) : null;
-            return Result.Ok(new Page<OwnTenantNavigationItem>(page, new PageInfo(next, null, next is not null, false)));
+            return Result.Ok(new Page<OwnTenantNavigationItem>(page, PageInfo.Forward(next)));
         }
         catch (TenancyAdministrationStorageException)
         {

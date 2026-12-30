@@ -126,7 +126,7 @@ sequenceDiagram
     Customer->>Hub: Sign up at hub.learnstack.dev<br/>or sales-assisted onboarding
     Hub->>Hub: Pick plan (Starter / Growth / Scale / Enterprise)
     Hub->>Hub: Stripe / Iyzico checkout
-    Hub->>Keycloak: Provision tenant realm in `learnstack` realm<br/>(or new dedicated realm for Enterprise)
+    Note over LS,Keycloak: Use the shared learnstack realm
     Hub->>LS: POST /api/internal/tenants<br/>(create Tenant + default Organization rows)
     LS->>LS: Create tenant_id row in `tenants` table<br/>Create default_org row in `organizations` table<br/>Apply RLS policies for both
     LS-->>Hub: Tenant ready (tenant_id, default_org_id)
@@ -135,6 +135,11 @@ sequenceDiagram
     Customer->>LS: Login at {slug}.learnstack.app<br/>(or custom domain when DNS verified)
     LS->>LS: Build their education platform:<br/>content types, courses, lessons,<br/>users, organizations
 ```
+
+The planned Hub flow provisions the tenant and default organization in
+LearnStack. Tenant users sign in through the
+[shared realm](13-identity-and-auth.md#multi-tenant-identity-model). A dedicated
+issuer would require a separate decision.
 
 ## 3. Domain model (high level)
 
@@ -206,7 +211,7 @@ under ADR-0018. The [roadmap](../roadmap/README.md) owns delivery.
 | **User management** | Identity, authentication, MFA, federation, RBAC | Roles & their permission mix, invitation flow copy |
 | **Organization** | Org aggregate, org-scoped permissions, default-org auto-create | Org names, branding overrides per org |
 | **Content catalog** | Course / CourseVersion / Module / Lesson / LessonItem aggregates with publish workflow | Content types, custom fields, page blocks |
-| **Enrollment & progress** | Enrollment, entitlement, cohort, progress aggregates | Completion rules (DSL), grading scales |
+| **Enrollment & progress** | Enrollment, [course access](../glossary.md#enrollment--access), cohorts and progress | Completion rules (DSL), grading scales |
 | **Live classroom** | LiveKit-backed sessions, scheduling, attendance, recording metadata | Roles, classroom layout, materials types |
 | **Assessment** | Question banks, attempts, scoring engine | Question types (custom content), scoring rules (DSL), level taxonomies |
 | **Notifications** | Email / SMS / WhatsApp / in-app channels, template engine | Templates, trigger workflows, sender identity |
@@ -292,7 +297,7 @@ one of them goes through a named adapter — `IEntitlementProvider`, `IUsageRepo
 | `display_name` | **LearnStack** | Hub | LearnStack publishes `learnstack.tenancy.tenant.renamed`; Hub consumer updates its mirror |
 | `status` (Trial/Active/Suspended/Archived) | Hub | LearnStack | `PUT /api/internal/tenants/{id}/status` |
 | `plan_code` | Hub | LearnStack | Carried inside entitlement projection (`PUT /api/internal/tenants/{id}/entitlements`) |
-| `features` / `limits` / `compliance` | Hub | LearnStack (`platform_entitlement_cache`) | `PUT /api/internal/tenants/{id}/entitlements`; eagerly invalidated by Dapr event `learnstack.hub.entitlement` |
+| `features` / `limits` / `compliance` | Hub | LearnStack (`platform_entitlement_cache`) | `PUT /api/internal/tenants/{id}/entitlements`. [Phase 11 invalidation](24-learnstack-hub.md#cache-ttl) uses Dapr on its ADR-0035 trigger. |
 | Custom-domain `host → tenant` mapping | Hub | LearnStack (`platform_host_to_tenant`) | Hub pushes after DNS / TLS verification via `PUT /api/internal/tenants/{id}/host-mappings`, which carries the tuple only — certificate material moves by secret-store replication and is referenced by path. LearnStack resolves hosts from `platform_host_to_tenant` and **never** calls the Hub |
 | Branding (logo, colours, typography) | **LearnStack** | Hub (denormalised summary only, optional) | LearnStack-side write only; no sync needed today |
 | Organizations + memberships | **LearnStack** | — | Hub does not mirror; tenant-internal shape |
@@ -307,11 +312,10 @@ write them, only a LearnStack-published event the Hub consumer mirrors. Adding a
 Hub-side write for `display_name` would require a new ADR, because the contract surface
 is a cross-repository agreement.
 
-**Mirror staleness budget.** The entitlement projection is **eagerly** invalidated via
-Dapr and otherwise has a 15-min TTL. The host → tenant mapping is invalidated by Dapr
-on activate/deactivate; the TTL fallback is 60s. Usage aggregates roll up daily on
-the Hub side. Anything outside these windows is a Hub-side incident, not a normal
-operating condition.
+**Mirror freshness.** Phase 02c pushes the durable entitlement projection.
+The [Hub cache policy](24-learnstack-hub.md#cache-ttl) separates its lifetime
+from the cache TTLs and Phase 11 invalidation. Host lookup uses the local
+mapping and [host resolver](27-custom-domain-tls.md).
 
 ## 7. Customer profile examples
 

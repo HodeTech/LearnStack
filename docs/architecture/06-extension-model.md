@@ -30,8 +30,8 @@ consumers. [§ 5](#5-provider-adapter-ports) identifies the defaults that run to
 | Email delivery | `IEmailProvider` |
 | SMS delivery | `ISmsProvider` |
 | WhatsApp delivery | `IWhatsAppProvider` |
-| Object storage | `IFileStorageService` |
-| Search | `ITenantSearch` / `IPlatformSearch` per ADR-0012 |
+| Object storage | `IStorageProvider` (intended name pending [Phase 04 G15](../roadmap/phase-04-cms-media-pages.md#packets-and-decision-gates)) |
+| Search | `ITenantSearch` ([Phase 04](../roadmap/phase-04-cms-media-pages.md#search--the-port-and-its-postgresql-default)) and `IPlatformSearch` ([Phase 09](../roadmap/phase-09-billing-integrations-analytics.md)) |
 | Live classroom transport | `ILiveClassProvider` |
 | Recording egress | `IRecordingEgressProvider` |
 | Identity provider | (covered by Keycloak baseline; ADR-0004) |
@@ -155,8 +155,8 @@ identify the defaults that run today.
 | `IPaymentProvider` | `StripePaymentProvider`, `IyzicoPaymentProvider`, `OfflinePaymentProvider` |
 | `IEmailProvider` | `PostmarkEmailProvider`, `ResendEmailProvider`, `SmtpEmailProvider` |
 | `ISmsProvider` | `TwilioSmsProvider`, `NetGsmSmsProvider` |
-| `ILiveClassProvider` | `LiveKitSelfHostedProvider`, `LiveKitCloudProvider` |
-| `IFileStorageService` | SeaweedFS through its S3-compatible API ([Phase 04](../roadmap/phase-04-cms-media-pages.md)) |
+| `ILiveClassProvider` | One `LiveKitProvider` for both targets ([Phase 08c](../roadmap/phase-08c-classroom.md#provider-abstraction)) |
+| `IStorageProvider` (planned) | SeaweedFS through its S3-compatible API ([Phase 04](../roadmap/phase-04-cms-media-pages.md)) |
 | `IEventBus` | `InProcessEventBus` (registered today, Packet 5), `DaprEventBus` (demand-gated to Phase 11) |
 | `ICacheService` | `InMemoryCacheService` (registered today, Packet 5), `DaprCacheService` (demand-gated to Phase 11) |
 | `ISecretProvider` | `ConfigurationSecretProvider` (**registered today**, shipped in Packet 3), `DaprSecretProvider` (demand-gated to Phase 11) |
@@ -212,10 +212,8 @@ or implement `IModuleExtension`.
 - **Loss of compile-time type safety.** Vertical pack registrations were typed; data-
   driven customization is JSON-schema-typed. Mitigation: schema validation on every save;
   primitive renderer pipeline is type-safe in TypeScript.
-- **Some advanced features can't be expressed declaratively.** Audio analysis, generative
-  AI feedback, video proctoring, etc. These become LearnStack-team-built features
-  available via plan entitlement (ADR-0021). Tenants don't bring their own code;
-  LearnStack ships the feature, gates it by plan.
+- **Scope of tenant rules.** Apply the [genericity boundary](01-platform-vision.md#genericity-boundary)
+  before extending the evaluator or accepting a new customization type.
 - **Renderer composite set is closed.** A tenant wanting a truly novel UI pattern must
   either compose existing primitives (fast path) or request LearnStack to add a new
   composite through the [platform registry and review process above](#6-frontend-rendering-of-customization-data).

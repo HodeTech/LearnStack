@@ -320,20 +320,16 @@ public sealed partial class OutboxDispatchConventionTests
         foreach (var subject in RecipientSubjects())
             if (!types.ContainsKey(subject)) offenders.Add("Missing recipient authority subject: " + subject.Type);
         if (offenders.Count != 0) return offenders;
-        var sites = OwnedCallSites(census).ToArray();
-        RecordDetachedTargets(offenders, sites);
+        var bodies = OwnedBodies(census);
+        var writes = new List<(FieldReference Field, string Writer)>();
+        var calls = IndexMethodUses(bodies, offenders, (owner, instruction, field) =>
+        {
+            if ((instruction.OpCode == OpCodes.Stfld || instruction.OpCode == OpCodes.Ldflda)
+                && (field.DeclaringType.FullName == RecipientClaim || field.DeclaringType.FullName == JobRecipientParticipant))
+                writes.Add((field, MethodId(owner) + ":" + instruction.OpCode.Name));
+        });
         if (offenders.Count != 0) return offenders;
-        var bodies = OwnedBodies(census).ToArray();
-        var calls = sites.ToLookup(site => (site.Target.DeclaringType.FullName, site.Target.Name));
-        var instructions = bodies.SelectMany(item => item.Body.Body.Instructions)
-            .Where(instruction => instruction.Operand is MethodReference)
-            .ToLookup(instruction => (((MethodReference)instruction.Operand).DeclaringType.FullName, ((MethodReference)instruction.Operand).Name));
-        var fieldWrites = bodies.SelectMany(item => item.Body.Body.Instructions.Where(instruction =>
-                instruction.Operand is FieldReference target
-                && (target.DeclaringType.FullName == RecipientClaim || target.DeclaringType.FullName == JobRecipientParticipant)
-                && (instruction.OpCode == OpCodes.Stfld || instruction.OpCode == OpCodes.Ldflda))
-            .Select(instruction => (Field: (FieldReference)instruction.Operand, Writer: MethodId(item.Owner) + ":" + instruction.OpCode.Name)))
-            .ToLookup(write => (write.Field.DeclaringType.FullName, write.Field.Name), write => write.Writer);
+        var fieldWrites = writes.ToLookup(write => (write.Field.DeclaringType.FullName, write.Field.Name), write => write.Writer);
         var claim = types[(DeliveryApplication, RecipientClaim)];
         var participant = types[(DeliveryApplication, JobRecipientParticipant)];
         var provider = types[(InfrastructureAssembly, RecipientPostgres)];
@@ -509,7 +505,7 @@ public sealed partial class OutboxDispatchConventionTests
                     + (fieldName == "_budgetState" ? ":ldflda" : ":stfld")));
         }
 
-        var registrations = sites.Where(site => site.Target is GenericInstanceMethod generic && generic.Name == "TryAddScoped"
+        var registrations = calls["TryAddScoped"].Where(site => site.Target is GenericInstanceMethod generic
             && generic.GenericArguments.Count == 2 && generic.GenericArguments[0].FullName == JobRecipientParticipant
             && generic.GenericArguments[1].FullName == RecipientPostgres).Select(site => MethodId(site.Owner));
         CheckSet(offenders, "closed recipient participant registration", registrations,
@@ -605,11 +601,11 @@ public sealed partial class OutboxDispatchConventionTests
                     || copies[0].ReturnType.FullName != "System.Void")
                     offenders.Add("Occurrence input permits only its typed constructor and exact private record-copy constructor");
             }
-            CheckSet(offenders, "recipient capability " + type + "." + name, calls[(type, name)]
-                    .Where(site => type != RecipientOccurrence || ParametersMatch(site.Target, parameters)).Select(site => MethodId(site.Owner)),
+            var matches = calls[name].Where(site => site.Target.DeclaringType.FullName == type
+                && (type != RecipientOccurrence || ParametersMatch(site.Target, parameters))).ToArray();
+            CheckSet(offenders, "recipient capability " + type + "." + name, matches.Select(site => MethodId(site.Owner)),
                 owners.Select(owner => JobOwner(offenders, types, owner.Assembly, owner.Type, owner.Method)));
-            foreach (var instruction in instructions[(type, name)].Where(instruction => type != RecipientOccurrence
-                         || ParametersMatch((MethodReference)instruction.Operand, parameters)))
+            foreach (var instruction in matches.Select(site => site.Instruction))
                 if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt
                     && !(name == ".ctor" && instruction.OpCode == OpCodes.Newobj))
                     offenders.Add(type + "." + name + " cannot escape as a delegate");

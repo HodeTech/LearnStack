@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAccountSiteCaller } from './account-client';
 import type { NativePageSnapshot } from './page-contract';
+import { pageFormCount } from './page-form-keys';
 import type { SessionDependencies } from './session-contract';
 import { bffFixture, bffHost, bffRequest, bffSource } from '../../test/bff-fixture';
 import { heldWork, snapshotRequest, SnapshotWire } from '../../test/page-response-fixture';
@@ -513,7 +514,7 @@ describe('Store page preparation through the actual private native port', () => 
       kind: 'ready',
       view: { kind: 'data_request_erasure', target },
     });
-    expect(prepared.formKeys).toHaveLength(32);
+    expect(prepared.formKeys).toHaveLength(pageFormCount('data_request_erasure'));
     expect(f.administration.mock.calls.map((call) => call[2].kind)).toEqual([
       'getOwnCapabilities',
       'getOwnProfile',

@@ -69,7 +69,7 @@ owns first adoption into Tenant Admin; declaration alone grants nothing. No
 Organization Tenancy pair or generic settings power is selected. The virtual
 Portal Public definition above remains nonassignable and separate.
 
-**Six write handlers and four verification queries have finite Seed admission.**
+**Seven write commands and four verification queries have finite Seed admission.**
 `TenancyOperationPolicySource` binds each request to its declared Seed source under
 the [live contract](../../standards/19-permissions.md#live-permission-enforcement-contract).
 The verification queries remain audit Off. These bindings add no HTTP or
@@ -83,7 +83,9 @@ finite source/request gate.
 `CreateOrganizationCommand`, `MapHostToTenantCommand` and the three P02d-2 writers
 run resolved and derive their tenant from context, never request input. Finite
 source admission and database isolation independently constrain these writes.
-The Seeder remains their production caller.
+The Seeder remains their production caller. The seventh command,
+`AdoptSeedAdministrationOriginCommand`, requires the separate
+[fixed-origin completion check](../../standards/05-database.md#fixed-seed-completion-read-authority).
 [Phase 02c](../../roadmap/phase-02c-hub-foundation.md) owns the planned Hub-internal
 routes: tenant creation invokes `ProvisionTenantCommand`, which also creates the
 default organization, and host mapping invokes `MapHostToTenantCommand`. It adds

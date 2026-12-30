@@ -1,10 +1,10 @@
 # LiveKit OSS + Coturn (Dev)
 
-Self-hosted live-classroom media stack per
-[ADR-0005 (Live Classroom Media Stack)](../../docs/decisions/0005-live-classroom-media-stack.md).
-The .NET application talks to LiveKit through the `ILiveClassProvider`
-abstraction (Phase 08c); the LiveKit server SDK is never imported by any
-LearnStack module — only by `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
+Local development uses LiveKit OSS and standalone Coturn.
+[Phase 08c](../../docs/roadmap/phase-08c-classroom.md#deployment-posture-which-livekit-and-when)
+starts the hosted classroom on LiveKit Cloud and owns the trigger for
+self-hosting. The planned .NET adapter uses `ILiveClassProvider` under
+[ADR-0005](../../docs/decisions/0005-live-classroom-media-stack.md).
 
 ## Access
 
@@ -12,16 +12,14 @@ LearnStack module — only by `LearnStack.Infrastructure.LiveClassroom.LiveKit`.
 |----------|---------|---------|
 | WebSocket signaling | `ws://localhost:7880` | LiveKit client connects here for room join + signaling |
 | TCP fallback | `tcp://localhost:7881` | WebRTC TCP fallback when UDP is blocked |
-| TURN/TLS | `tcp://localhost:7882` | Encrypted TURN listener (dev: no real cert) |
 | WebRTC media | UDP `50000-50100` | LiveKit media plane |
 | STUN/TURN (Coturn) | `udp/tcp://localhost:3478` | NAT reflexive-address + media relay |
-| TURN/TLS (Coturn) | `tcp://localhost:5349` | Encrypted TURN listener |
 | Relay range (Coturn) | UDP `49152-49200` | TURN relay port range (dev: narrowed from production) |
 
 ## Dev API key
 
-LiveKit room tokens are signed with a single dev key/secret pair declared in
-`infra/livekit/livekit.yaml`:
+[Compose](../compose/dev.yml) supplies the `LIVEKIT_KEYS` map from
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. The local defaults are
 
 | Key | Secret |
 |-----|--------|
@@ -38,10 +36,15 @@ do not reuse these strings.
 |------|----------|
 | `devuser` | `devsecret` |
 
-These are **static long-term credentials** — fine for a developer poking at
-TURN with `turnutils_uclient`, but production switches to the
-`use-auth-secret` shared-secret pattern so LiveKit can issue per-session
-ephemeral credentials.
+Compose renders `COTURN_USER` and `COTURN_PASSWORD` into the `coturn-local`
+file. [Local credential rules](../compose/README.md#dev-credentials-are-dev-credentials)
+apply to both services. Standalone Coturn denies multicast, loopback,
+private, shared and link-local peer addresses. Local TURN has no certificate,
+so TLS and DTLS listeners are disabled. LiveKit's built-in TURN is also disabled.
+Phase 08c owns per-session credentials and production relay addressing.
+Keep IPv6 loopback as a single denied address (`::1`). In the pinned image
+a range starting at `::` also rejects public IPv4 peers. Use the
+[relay check](../compose/README.md#live-media-phase-01-packet-5) after changing this policy.
 
 ## How LearnStack uses LiveKit
 
@@ -65,5 +68,4 @@ The full integration arrives in Phase 08c. Summary:
 - Production TLS cert provisioning — ADR-0022 + the same Let's Encrypt
   adapter family APISIX uses.
 - Custom WebRTC SFU — explicitly out of scope per ADR-0005 + ADR-0018.
-- Cloud LiveKit (managed) — supported as a swap-in path through the same
-  `ILiveClassProvider` adapter; dev defaults to self-hosted OSS.
+- LiveKit Cloud credentials and production configuration.

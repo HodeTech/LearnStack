@@ -2,6 +2,7 @@ using LearnStack.Api.Authentication;
 using LearnStack.Api.Common;
 using LearnStack.Modules.Identity.Application;
 using LearnStack.Modules.Identity.Application.Contracts.Entry;
+using LearnStack.SharedKernel.Identifiers;
 using LearnStack.SharedKernel.Localization;
 using LearnStack.SharedKernel.Results;
 using MediatR;
@@ -29,6 +30,14 @@ public sealed class NativeSessionAdmissionController(ISender sender) : ApiContro
             || native.Actor != result.Value.ActorId || native.Tenant != result.Value.TenantId
             || native.Organization != result.Value.OrganizationId)
             return Result.Fail<NativeSessionScopeAdmission>(new Error(new LocalizedMessage("lockey_not_found"))).ToActionResult();
-        return result.ToActionResult();
+        var scope = result.Value;
+        return Ok(new NativeSessionScopeAdmission(scope.ActorId, scope.TenantId, scope.OrganizationId,
+            scope.AuthorityId.Value.ToString("D"), scope.SubjectKey.Hex));
     }
+}
+
+public sealed record NativeSessionScopeAdmission(UserId ActorId, TenantId TenantId, OrganizationId? OrganizationId,
+    string AuthorityId, string SubjectKey)
+{
+    public override string ToString() => nameof(NativeSessionScopeAdmission);
 }

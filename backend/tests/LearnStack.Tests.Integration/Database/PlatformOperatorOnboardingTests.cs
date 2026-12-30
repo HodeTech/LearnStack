@@ -207,8 +207,14 @@ public sealed class PlatformOperatorOnboardingTests(PublicReadFixture parent)
     {
         await using var proof = await Proof.CreateAsync(parent);
         var v4 = Guid.NewGuid();
+        var invalidVariant = Guid.Parse("01944444-1111-7333-0111-111111111111");
         var tenant = Ids.Next();
 
+        (await proof.PutAsync(Full, $"/tenants/{invalidVariant}", ProvisionBody("variant-" + Ids.Short(), Ids.Next()))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await proof.PutAsync(Full, $"/tenants/{tenant}", ProvisionBody("variant-" + Ids.Short(), invalidVariant))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await proof.CountAsync(invalidVariant, "tenants")).Should().Be(0);
         (await proof.PutAsync(Full, $"/tenants/{v4}", ProvisionBody("v4-" + Ids.Short(), Ids.Next()))).StatusCode
             .Should().Be(HttpStatusCode.BadRequest, "the tenant id is the act's identity and must be a UUIDv7");
         (await proof.PutAsync(Full, $"/tenants/{tenant}", ProvisionBody("v4-" + Ids.Short(), v4))).StatusCode
@@ -351,6 +357,13 @@ public sealed class PlatformOperatorOnboardingTests(PublicReadFixture parent)
         (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", "{}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", """{"isActive":true}""")).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
+        foreach (var invalid in new[] { Guid.NewGuid(), Guid.Parse("01944444-1111-7333-0111-111111111111"), UserId.SystemActor.Value })
+        {
+            (await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}",
+                JsonSerializer.Serialize(new { organizationId = invalid, isActive = true, isPubliclyLive = true }))).StatusCode
+                .Should().Be(HttpStatusCode.BadRequest);
+            (await proof.PutAsync(Full, $"/tenants/{first}/roles/{invalid}", RoleBody())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
         (await proof.HostMappingsAsync(host)).Should().BeEmpty();
 
         await AssertOkAsync(await proof.PutAsync(Full, $"/tenants/{first}/host-mappings/{host}", LiveFlags));

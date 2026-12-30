@@ -29,11 +29,23 @@ const pageInfo = { nextCursor: null, previousCursor: null, hasNext: false, hasPr
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: {
+      'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+      ...headers,
+    },
   });
 }
 
 describe('bounded invitation administration SDK', () => {
+  it('rejects a successful response for a different invitation', async () => {
+    const sdk = createAdministrationServerSdk(async () =>
+      json(row, 200, { ETag: '"' + version + '"' }),
+    );
+    expect(await sdk.getInvitation(roleId)).toEqual({
+      kind: 'invalid-response',
+      reason: 'invalid-success',
+    });
+  });
   it('creates through the exact path and preserves Int64 versions without a precondition or secret response', async () => {
     const transport = vi.fn<AdministrationFetch>(async () =>
       json({ version }, 201, {

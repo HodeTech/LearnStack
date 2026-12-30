@@ -23,69 +23,87 @@ internal sealed class ProviderEventMirrorService(IServiceProvider services, ISer
     private IdentityEventRead? _recent;
     private bool _sourceBlocked = true;
 
+    // BackgroundService requests cancellation before waiting. An expired host token
+    // must not let the root dispose the intake source while a read or scope still owns it.
+    public override Task StopAsync(CancellationToken cancellationToken) => base.StopAsync(CancellationToken.None);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();
         while (!stoppingToken.IsCancellationRequested)
         {
             var stage = ProviderMirrorStage.Activation;
+            var delay = TimeSpan.FromSeconds(1);
             try
             {
                 var source = services.GetRequiredService<ProviderEventIntakeSource>();
                 if (clock.UtcNow >= _sourceResumeAfter)
-                {
-                    try
-                    {
-                        stage = ProviderMirrorStage.SourcePolicy;
-                        await ReadSourceSliceAsync(source, value => stage = value, stoppingToken);
-                        _sourceBlocked = false;
-                    }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                    catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
-                    {
-                        _sourceBlocked = true; _sourceResumeAfter = clock.UtcNow.AddSeconds(30);
-                        var failure = (error as IdentityEventProviderException)?.Failure;
-                        health.Blocked(stage, failure); ProviderEventMirrorLog.Blocked(logger, stage, failure);
-                    }
-                }
+                    await TryReadSourceAsync(source, stoppingToken);
                 if (source.IsQualified)
                 {
-                    // Once activated, provider outage cannot prevent already-accepted targets
-                    // from reaching outbox. A failed claimed target cannot monopolize siblings.
                     stage = ProviderMirrorStage.Production;
-                    for (var count = 0; count < 16; count++)
-                    {
-                        var claim = await source.ClaimAsync(Guid.CreateVersion7(), stoppingToken);
-                        if (claim is null) break;
-                        try { await ProduceAsync(claim, stoppingToken); }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-                        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
-                        {
-                            health.ProductionFailed(); ProviderEventMirrorLog.Blocked(logger, stage, null);
-                        }
-                    }
+                    await ProduceSliceAsync(source, stoppingToken);
                     if (clock.UtcNow >= _maintenanceDue)
                     {
                         stage = ProviderMirrorStage.Maintenance;
                         await source.RetireAsync(stoppingToken);
                         var snapshot = await source.ReadHealthAsync(stoppingToken);
                         health.Observe(snapshot, !_sourceBlocked);
-                        // Backlog gets another finite slice on the next ordinary
-                        // loop, after source reads and target production get a turn.
+                        // Backlog gets another finite slice after reads and production get a turn.
                         _maintenanceDue = snapshot.HasRetirementBacklog ? clock.UtcNow : clock.UtcNow.AddSeconds(30);
                     }
                 }
-                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
             {
-                // Never attach provider/database errors, payloads, query values, tokens or subjects to diagnostics.
-                var sourceFailure = (error as IdentityEventProviderException)?.Failure;
-                health.Blocked(stage, sourceFailure);
-                ProviderEventMirrorLog.Blocked(logger, stage, sourceFailure);
-                try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                ReportBlocked(stage, error);
+                delay = TimeSpan.FromSeconds(30);
+            }
+            try { await Task.Delay(delay, stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+        }
+    }
+
+    private async Task TryReadSourceAsync(ProviderEventIntakeSource source, CancellationToken token)
+    {
+        var stage = ProviderMirrorStage.SourcePolicy;
+        try
+        {
+            await ReadSourceSliceAsync(source, value => stage = value, token);
+            _sourceBlocked = false;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            _sourceBlocked = true;
+            _sourceResumeAfter = clock.UtcNow.AddSeconds(30);
+            ReportBlocked(stage, error);
+        }
+    }
+
+    private void ReportBlocked(ProviderMirrorStage stage, Exception error)
+    {
+        // Never attach provider/database errors, payloads, query values, tokens or subjects to diagnostics.
+        var failure = (error as IdentityEventProviderException)?.Failure;
+        health.Blocked(stage, failure);
+        ProviderEventMirrorLog.Blocked(logger, stage, failure);
+    }
+
+    private async Task ProduceSliceAsync(ProviderEventIntakeSource source, CancellationToken token)
+    {
+        // Once activated, provider outage cannot prevent already-accepted targets
+        // from reaching outbox. A failed claimed target cannot monopolize siblings.
+        for (var count = 0; count < 16; count++)
+        {
+            var claim = await source.ClaimAsync(Guid.CreateVersion7(), token);
+            if (claim is null) return;
+            try { await ProduceAsync(claim, token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+            {
+                health.ProductionFailed();
+                ProviderEventMirrorLog.Blocked(logger, ProviderMirrorStage.Production, null);
             }
         }
     }
@@ -140,8 +158,6 @@ internal sealed class ProviderEventMirrorService(IServiceProvider services, ISer
             }, token);
         if (result.IsFailure) throw new InvalidOperationException("Provider target production was refused.");
     }
-
-    public override Task StopAsync(CancellationToken cancellationToken) => base.StopAsync(CancellationToken.None);
 
     private static DateTimeOffset MillisecondCeiling(DateTimeOffset value)
     {

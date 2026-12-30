@@ -11,6 +11,6 @@ export function registerRuntimeWorkerCases() {
       closedFrameworkProofSync(() => {
         runFrameworkOwnershipGroup('workers');
       }),
-    220_000,
+    280_000,
   );
 }

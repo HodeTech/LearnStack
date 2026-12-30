@@ -65,8 +65,7 @@ public sealed class TenancyAdministrationReader(TenancyDbContext db, IUnitOfWork
             var items = page.Take(limit).Select(row => new OrganizationDirectoryItem(row.Id, row.Slug, row.DisplayName,
                 Map(row.Status), row.Id == rows[0].DefaultOrganizationId, row.Version)).ToImmutableArray();
             return new OrganizationDirectoryPage(items, rows[0].DefaultOrganizationId, rows[0].TenantVersion,
-                new PageInfo(hasNext ? TenancyOrganizationCursor.Encode(scope, items[^1].OrganizationId) : null,
-                    null, hasNext, false));
+                PageInfo.Forward(hasNext ? TenancyOrganizationCursor.Encode(scope, items[^1].OrganizationId) : null));
         });
     }
 

@@ -69,7 +69,9 @@ const nonRuntimeFiles = new Set([
   'frontend/framework/next-response-cleanup/README.md',
   'frontend/pnpm-workspace.yaml',
   'scripts/adr-status.py',
-  'scripts/assert-tests-ran.py',
+  'scripts/catalogue-references.py',
+  'scripts/test-catalogue-references.py',
+  'scripts/check-compose.py',
   'scripts/ci-native-environment.py',
   'scripts/ci-native-provisioning.py',
   'scripts/ci-native-tests.py',
@@ -79,6 +81,7 @@ const nonRuntimeFiles = new Set([
   'scripts/connection-string.awk',
   'scripts/delivery-log-index.py',
   'scripts/install-leakwatch.py',
+  'scripts/scan-examples.py',
   'scripts/install-oasdiff.py',
   'scripts/markdown-fragment-audit.py',
   'scripts/openapi-ci.py',
@@ -118,7 +121,9 @@ const nonRuntimeFiles = new Set([
   'third-party/hangfire/dependency-notices/Apache-2.0.txt',
   'third-party/hangfire/dependency-notices/Dapper-2.0.123-LICENSE.txt',
   'third-party/hangfire/dependency-notices/Dapper.AOT-1.0.48-LICENSE.txt',
+  'third-party/hangfire/dependency-notices/Microsoft.Extensions-LICENSE.txt',
   'third-party/hangfire/dependency-notices/Newtonsoft.Json-13.0.4-LICENSE.md',
+  'third-party/hangfire/dependency-notices/Npgsql-10.0.0-LICENSE.txt',
   'third-party/hangfire/material-sha256.json',
   'third-party/hangfire/original-binaries.json',
   'third-party/hangfire/postgres/COPYING',
@@ -211,6 +216,9 @@ export function omitIgnoredDemoLocalFile(
   ]);
   return (
     (environment.has(name) ||
+      (path.startsWith('scripts/') &&
+        posix.basename(posix.dirname(path)) === '__pycache__' &&
+        name.endsWith('.pyc')) ||
       name === '.DS_Store' ||
       name === 'Thumbs.db' ||
       /\.(?:swp|log|suo|rsuser)$/.test(name)) &&
@@ -634,6 +642,9 @@ export function productionDemoSources(
   if (sdkConfig) {
     const config = JSON.parse(sdkConfig);
     const expected = [
+      'src/index.ts',
+      'src/server.ts',
+      'src/server-marker.ts',
       'src/authenticated-server.ts',
       'src/administration-server.ts',
       'src/invitation-entry-server.ts',
@@ -691,6 +702,19 @@ export function productionDemoSources(
       const filename = fileURLToPath(new URL(edge, `file:///learnstack/${path}`));
       if (!filename.startsWith('/learnstack/')) return refused(path);
       return local(filename.slice('/learnstack/'.length), path);
+    }
+    if (edge === '#server-only' && path.startsWith('frontend/packages/sdk/')) {
+      const root = 'frontend/packages/sdk';
+      const mapping = packages.find((pkg) => pkg.root === root)?.manifest.imports?.[edge];
+      if (
+        !mapping ||
+        JSON.stringify(Object.keys(mapping)) !== JSON.stringify(['types', 'node', 'default']) ||
+        mapping.types !== './src/server-marker.ts' ||
+        mapping.node !== './dist/server-marker.js' ||
+        mapping.default !== 'server-only'
+      )
+        return refused(path);
+      return mapped(mapping.node, root, path);
     }
     if (edge === '#tls-server-qualification' && path.startsWith('frontend/apps/web/')) {
       const owner = packages.find((pkg) => pkg.root === 'frontend/apps/web');
@@ -838,10 +862,10 @@ export function productionDemoSources(
       proofHarness &&
       (
         [
-          [path, '4bd01b6e8da18086137b72c2a273ad8dff092ffc21722a538aa4b599238442ee'],
+          [path, 'e1bb7363c425183ee1a1fed3ceaf9ccde0f6e1d6d2b4f3eb0258e546cf410dba'],
           [
             'frontend/apps/web/scripts/bff-proof-host.mjs',
-            '290edcf1b04f9198c15ebc4216ac4a0b41237c94380266f65faf944e495116e5',
+            '396baa6adb3b085c43e75791584867cf2187913415dd1b46ec26f6574e6f8dc7',
           ],
           [
             'frontend/apps/web/scripts/bff-custom-fields-fixture.mjs',
