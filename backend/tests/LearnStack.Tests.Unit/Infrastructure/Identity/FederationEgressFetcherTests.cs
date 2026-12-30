@@ -320,19 +320,28 @@ public sealed class FederationEgressFetcherTests
     public async Task The_fetch_sends_no_trace_context_to_the_tenant_chosen_host()
     {
         // A W3C traceparent, tracestate or baggage header would hand a tenant-chosen host this platform's trace identifiers.
+        // Listeners are process-wide. Keep HTTP instrumentation active without
+        // changing the sampling decisions of unrelated parallel tests.
+        using var source = new System.Diagnostics.ActivitySource("federation-egress-test");
         using var listener = new System.Diagnostics.ActivityListener
         {
-            ShouldListenTo = _ => true,
+            ShouldListenTo = candidate => ReferenceEquals(candidate, source) || candidate.Name == "System.Net.Http",
             Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllData,
         };
         System.Diagnostics.ActivitySource.AddActivityListener(listener);
-        using var source = new System.Diagnostics.ActivitySource("federation-egress-test");
-        using var caller = source.StartActivity("caller");
-        caller.Should().NotBeNull("the control needs a current activity to propagate");
+        using var unrelated = new System.Diagnostics.ActivitySource(source.Name);
+        listener.ShouldListenTo(unrelated).Should().BeFalse("even a caller with the same name belongs to a separate test");
+        using var http = new System.Diagnostics.ActivitySource("System.Net.Http");
+        listener.ShouldListenTo(http).Should().BeTrue("the HTTP transport must remain observable");
+        using var caller = source.StartActivity("caller")
+            ?? throw new InvalidOperationException("The control needs a current activity to propagate.");
+        caller.TraceStateString = "sample=state";
+        caller.AddBaggage("sample", "value");
         await using var server = new FederationTlsServer(Host, _ => FederationTlsServer.Json("{\"keys\":[]}"));
         await Fetcher(server).FetchJwksAsync(new Uri($"https://{Host}:{server.Port}/certs"));
         var request = server.Requests.Should().ContainSingle().Which.ToLowerInvariant();
-        request.Should().Contain("get /certs").And.NotContain("traceparent").And.NotContain("tracestate").And.NotContain("baggage");
+        request.Should().Contain("get /certs").And.NotContain("traceparent").And.NotContain("tracestate")
+            .And.NotContain("baggage").And.NotContain("correlation-context");
     }
 
     [Fact]
