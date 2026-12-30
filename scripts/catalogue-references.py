@@ -46,19 +46,22 @@ def test_methods(tests):
     return methods
 
 
-def owner_errors(root, name, status, methods):
-    """Require an actual name match, an explicit composite witness or a test file."""
-    owners = OWNER.findall(status)
-    found = False
+def declaration_errors(name, owners, methods):
+    """Validate every named class and every explicitly qualified method."""
     for owner, method in owners:
         declared = methods.get(owner, set())
         if not declared:
             yield f'{name}: unknown xUnit test class {owner}'
-        explicit = method and method != 'cs'
-        if explicit and method not in declared:
+        if method and method != 'cs' and method not in declared:
             yield f'{name}: unknown xUnit test method {owner}.{method}'
-        elif (method if explicit else name) in declared:
-            found = True
+
+
+def owner_errors(root, name, status, methods):
+    """Require an actual name match, an explicit composite witness or a test file."""
+    owners = OWNER.findall(status)
+    yield from declaration_errors(name, owners, methods)
+    found = any((method if method and method != 'cs' else name) in methods.get(owner, set())
+                for owner, method in owners)
     files = FILE.findall(status)
     for path in files:
         if '..' in Path(path).parts or not (root / path).is_file():
@@ -73,11 +76,15 @@ def references(root, catalogue, methods):
     mapping, _, rest = after.partition('## How to add an entry')
     aliases = set(TABLE_ROW.findall(mapping))
     names = {name for entry in ENTRY.finditer(catalogue) for name in IDENTIFIER.findall(entry[1])}
-    names.update(TABLE_ROW.findall(before + rest))
-    # A named companion is also checkable, but only if both sources actually cite it.
-    companions = set(RULE.findall(catalogue)) & set().union(*methods.values())
-    companions.update(method for owner, method in OWNER.findall(catalogue)
+    current = before + rest
+    names.update(TABLE_ROW.findall(current))
+    # The introductory companion list names concrete owners. A historical
+    # mapping is neither a declaration nor a current catalogue reference.
+    yield from declaration_errors(CATALOGUE, OWNER.findall(STATUS.sub('', before)), methods)
+    companions = set(RULE.findall(current)) & set().union(*methods.values())
+    companions.update(method for owner, method in OWNER.findall(current)
                       if method in methods.get(owner, set()))
+    companions.difference_update(aliases)
     for area in ('decisions', 'standards', 'architecture'):
         allowed = names | companions | NOTATION
         if area == 'decisions':

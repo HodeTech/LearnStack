@@ -60,9 +60,10 @@ function readString(
   name: string,
 ) {
   try {
+    const textMode = typeof mode === 'string' ? mode : '';
     const value = schema.enum
       ? decodeCustomFieldChoice(raw, schema.enum)
-      : decodeCustomFieldText(raw, typeof mode === 'string' ? mode : '');
+      : decodeCustomFieldText(raw, textMode);
     const length = [...value].length;
     if (length >= schema.minLength && length <= schema.maxLength) return value;
   } catch {

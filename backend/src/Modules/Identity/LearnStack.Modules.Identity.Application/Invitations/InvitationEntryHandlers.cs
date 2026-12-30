@@ -42,11 +42,11 @@ public sealed class InvitationEntryAuthorization(IOperationInvocationContext inv
         var state = await lifecycle.ReadAsync(context.TenantId, context.OrganizationId, cancellationToken);
         if (!state.TenantExistsAndNotDeleted || !state.TenantAllowsOrdinaryWork
             || context.OrganizationId is not null && (!state.OrganizationBelongsToTenant || !state.OrganizationAllowsOrdinaryWork))
-            return Fail<InvitationMessageContext>("lockey_not_found");
+            return NotFound<InvitationMessageContext>();
         var current = await labels.ReadEntryAsync(witness.Host, cancellationToken);
         if (current.IsFailure) return current;
         return witness.IsActive && offer.EntryOrigin == origins.ForHost(current.Value.EntryHost)
-            ? current : Fail<InvitationMessageContext>("lockey_not_found");
+            ? current : NotFound<InvitationMessageContext>();
     }
     internal bool CanDelegate(Invitation offer, Role role, IdentityAuthorizationResult facts)
     {
@@ -68,6 +68,7 @@ public sealed class InvitationEntryAuthorization(IOperationInvocationContext inv
                         || pair.Scope == PermissionScope.Organization && held.Scope == PermissionScope.Tenant));
             });
     }
+    internal static Result<T> NotFound<T>() => Fail<T>("lockey_not_found");
     internal static Result<T> Fail<T>(string key) => InvitationAdministrationAuthorization.Fail<T>(key);
     internal static bool SameOffer(Invitation offer, InvitationEntryScopeWitness witness) =>
         offer.Id.Value == witness.Offer.InvitationId && offer.TenantId == witness.Offer.TenantId
@@ -85,10 +86,10 @@ public sealed class InspectInvitationQueryHandler(IInvitationAcceptanceReadStore
     public async Task<Result<InvitationInspection>> Handle(InspectInvitationQuery request, CancellationToken cancellationToken)
     {
         var witness = authorization.For(request, request.InvitationId, request.Code);
-        if (witness is null || witness.Offer.Accepted) return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
+        if (witness is null || witness.Offer.Accepted) return InvitationEntryAuthorization.NotFound<InvitationInspection>();
         var offer = await reads.ReadOfferAsync(InvitationId.From(request.InvitationId), cancellationToken);
         if (offer is null || !InvitationEntryAuthorization.SameOffer(offer, witness) || !offer.MatchesPendingVerifier(witness.VerifierDigest)
-            || offer.IsExpired(await reads.DatabaseNowAsync(cancellationToken))) return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
+            || offer.IsExpired(await reads.DatabaseNowAsync(cancellationToken))) return InvitationEntryAuthorization.NotFound<InvitationInspection>();
         var observed = await recipient.ReadAsync(witness.Invocation, cancellationToken);
         if (observed.IsFailure) return Result<InvitationInspection>.Fail(observed.Error);
         if (!InvitationEntryAuthorization.MatchesRecipient(observed.Value, witness, offer, out var normalized))
@@ -98,12 +99,10 @@ public sealed class InspectInvitationQueryHandler(IInvitationAcceptanceReadStore
         var role = await roles.ReadAsync(offer.RoleId, cancellationToken);
         if (role is null || role.IsDeleted || role.Version != offer.PinnedRoleVersion
             || role.PermissionScope != (offer.OrganizationId is null ? PermissionScope.Tenant : PermissionScope.Organization)
-            || !observed.Value.IsFor(witness.Invocation)) return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
+            || !observed.Value.IsFor(witness.Invocation)) return InvitationEntryAuthorization.NotFound<InvitationInspection>();
         var labels = scope.Value;
-        string? organization = null;
-        if (!InvitationDisplayLabel.TryForRecipient(labels.TenantLabel, labels.EntryHost, out var tenant)
-            || labels.OrganizationLabel is { } branch && !InvitationDisplayLabel.TryForRecipient(branch, labels.EntryHost, out organization))
-            return InvitationEntryAuthorization.Fail<InvitationInspection>("lockey_not_found");
+        if (!InvitationDisplayLabel.TryForOffer(labels.TenantLabel, labels.OrganizationLabel, labels.EntryHost, out var tenant, out var organization))
+            return InvitationEntryAuthorization.NotFound<InvitationInspection>();
         return Result.Ok(new InvitationInspection(offer.Id.Value, offer.Version, offer.ExpiresAt, tenant,
             organization, role.Id.Value, role.BuiltInKey.ToString(), role.PermissionScope.ToString(), normalized));
     }
@@ -119,21 +118,21 @@ public sealed class AcceptInvitationCommandHandler(IInvitationWriteStore invitat
     public async Task<Result<InvitationAcceptanceResult>> Handle(AcceptInvitationCommand request, CancellationToken cancellationToken)
     {
         var witness = authorization.For(request, request.InvitationId, request.Code);
-        if (witness is null || witness.Offer.Accepted) return Fail("lockey_not_found");
+        if (witness is null || witness.Offer.Accepted) return NotFound();
         if (request.ExpectedVersion < 0) return Fail("lockey_validation_failed");
         try
         {
             var before = await reads.ReadOfferAsync(InvitationId.From(request.InvitationId), cancellationToken);
-            if (before is null || before.Status != InvitationStatus.Pending || !before.MatchesPendingVerifier(witness.VerifierDigest)) return Fail("lockey_not_found");
+            if (before is null || before.Status != InvitationStatus.Pending || !before.MatchesPendingVerifier(witness.VerifierDigest)) return NotFound();
             if (!InvitationEntryAuthorization.SameOffer(before, witness) || before.Version != request.ExpectedVersion) return Fail("lockey_concurrency_conflict");
-            if (before.IsExpired(await reads.DatabaseNowAsync(cancellationToken))) return Fail("lockey_not_found");
+            if (before.IsExpired(await reads.DatabaseNowAsync(cancellationToken))) return NotFound();
             // No User/Tenant/row lock has been acquired during this fresh provider observation.
             var observed = await recipient.ReadAsync(witness.Invocation, cancellationToken);
             if (observed.IsFailure) return Result<InvitationAcceptanceResult>.Fail(observed.Error);
             if (!InvitationEntryAuthorization.MatchesRecipient(observed.Value, witness, before, out _)) return Fail("lockey_forbidden");
             var memberBefore = await reads.ReadMemberAsync(witness.Offer.Actor, cancellationToken);
             var roleBefore = await roles.ReadAsync(before.RoleId, cancellationToken);
-            if (roleBefore is null || roleBefore.IsDeleted) return Fail("lockey_not_found");
+            if (roleBefore is null || roleBefore.IsDeleted) return NotFound();
             var plan = Plan(before, memberBefore, roleBefore, witness.Offer.Actor);
             await locks.AcquireAsync(plan, cancellationToken);
             await roles.LockAsync(before.RoleId, cancellationToken);
@@ -143,7 +142,7 @@ public sealed class AcceptInvitationCommandHandler(IInvitationWriteStore invitat
             if (currentMember is not null) await memberships.LockAsync(currentMember.Id, cancellationToken);
             var postWait = await lookup.RecheckAsync(witness, cancellationToken);
             if (postWait is null) return Fail("lockey_concurrency_conflict");
-            if (postWait.Actor != witness.Offer.Actor || !postWait.InviterGloballyAdmitted) return Fail("lockey_not_found");
+            if (postWait.Actor != witness.Offer.Actor || !postWait.InviterGloballyAdmitted) return NotFound();
             if (postWait.Accepted || postWait.Version != before.Version || postWait.GenerationId != before.GenerationId.Value) return Fail("lockey_concurrency_conflict");
             var role = await roles.ReadAsync(before.RoleId, cancellationToken);
             if (role is null || role.IsDeleted || role.Version != before.PinnedRoleVersion) return Fail("lockey_concurrency_conflict");
@@ -161,7 +160,7 @@ public sealed class AcceptInvitationCommandHandler(IInvitationWriteStore invitat
                 || !SamePlan(plan, Plan(target, member, role, witness.Offer.Actor))) return Fail("lockey_concurrency_conflict");
             if (member?.Status == MembershipStatus.Suspended) return Fail("lockey_concurrency_conflict");
             var at = await reads.DatabaseNowAsync(cancellationToken);
-            if (target.IsExpired(at)) return Fail("lockey_not_found");
+            if (target.IsExpired(at)) return NotFound();
             if (!InvitationEntryAuthorization.MatchesRecipient(observed.Value, witness, target, out _)) return Fail("lockey_dependency_unavailable");
             locks.RequireCurrent(plan);
             var disposition = member is null ? InvitationAcceptanceDisposition.Created : InvitationAcceptanceDisposition.AlreadyMember;
@@ -193,6 +192,7 @@ public sealed class AcceptInvitationCommandHandler(IInvitationWriteStore invitat
             && role.BuiltInKey == BuiltInRoleKey.TenantAdmin ? IdentityTenantLockMode.Exclusive : IdentityTenantLockMode.Shared);
     private static bool SamePlan(IdentityMutationLockPlan first, IdentityMutationLockPlan second) => first.TenantId == second.TenantId
         && first.TenantMode == second.TenantMode && first.UserIds.SequenceEqual(second.UserIds);
+    private static Result<InvitationAcceptanceResult> NotFound() => InvitationEntryAuthorization.NotFound<InvitationAcceptanceResult>();
     private static Result<InvitationAcceptanceResult> Fail(string key) => InvitationEntryAuthorization.Fail<InvitationAcceptanceResult>(key);
 }
 
@@ -202,12 +202,12 @@ public sealed class GetOwnInvitationResultQueryHandler(IInvitationAcceptanceRead
     public async Task<Result<InvitationAcceptanceResult>> Handle(GetOwnInvitationResultQuery request, CancellationToken cancellationToken)
     {
         var witness = authorization.For(request, request.InvitationId, request.Code);
-        if (witness is null || !witness.Offer.Accepted) return InvitationEntryAuthorization.Fail<InvitationAcceptanceResult>("lockey_not_found");
+        if (witness is null || !witness.Offer.Accepted) return InvitationEntryAuthorization.NotFound<InvitationAcceptanceResult>();
         var offer = await reads.ReadOfferAsync(InvitationId.From(request.InvitationId), cancellationToken);
         if (offer is null || offer.AcceptedBy != witness.Offer.Actor || !offer.MatchesConsumedVerifier(witness.VerifierDigest)
             || offer.ResultMembershipId is not { } memberId || memberId.Value != witness.Offer.ResultMembershipId
             || await reads.ReadResultAsync(memberId, witness.Offer.Actor, cancellationToken) is null || !witness.IsActive)
-            return InvitationEntryAuthorization.Fail<InvitationAcceptanceResult>("lockey_not_found");
+            return InvitationEntryAuthorization.NotFound<InvitationAcceptanceResult>();
         var scope = await authorization.CurrentScopeAsync(offer, witness, cancellationToken);
         if (scope.IsFailure) return Result<InvitationAcceptanceResult>.Fail(scope.Error);
         return Result.Ok(InvitationEntryResultProjection.From(offer));

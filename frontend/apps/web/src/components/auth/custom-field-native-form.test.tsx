@@ -24,9 +24,23 @@ const operation = {
 const patch = { set: [operation], remove: [] };
 const proof = { csrfToken: 'A'.repeat(43), idempotencyKey: 'K'.repeat(43), version: '7' };
 
+// Exercise native constraint validation and our submit handler, stopping only
+// the final navigation which jsdom cannot perform.
+function requestSubmission(form: HTMLFormElement) {
+  let accepted: boolean | undefined;
+  const observe = (event: SubmitEvent) => {
+    accepted = !event.defaultPrevented;
+    event.preventDefault();
+  };
+  form.addEventListener('submit', observe);
+  act(() => form.requestSubmit());
+  form.removeEventListener('submit', observe);
+  return accepted;
+}
+
 // jsdom does not emit the browser's formdata event on native submission.
 function submittedFields(form: HTMLFormElement) {
-  expect(fireEvent.submit(form)).toBe(true);
+  expect(requestSubmission(form)).toBe(true);
   const data = new FormData(form);
   const event = new Event('formdata');
   Object.defineProperty(event, 'formData', { value: data });
@@ -188,6 +202,97 @@ it('preserves a scalar answer edited in exact mode, including a carriage return'
     host.remove();
   }
 });
+
+const score = { type: 'integer', minimum: 0, maximum: 10 } as const;
+it.each([
+  {
+    kind: 'unused item',
+    schema: { type: 'array', minItems: 1, maxItems: 2, items: score },
+    initial: [1],
+    include: 'count_0',
+    active: '2',
+    inactive: '1',
+  },
+  {
+    kind: 'optional answer',
+    schema: {
+      type: 'object',
+      properties: { first: score, second: score },
+      required: ['first'],
+      additionalProperties: false,
+    },
+    initial: { first: 1 },
+    include: 'presence_0_1',
+    active: 'on',
+    inactive: 'off',
+  },
+] as const)(
+  'ignores a pasted tab in an excluded $kind only after hydration and until included',
+  async ({ schema, initial, include, active, inactive }) => {
+    const props = {
+      schema,
+      labels: { en: 'Group' },
+      formLabels: [
+        { location: '/0', labels: { en: 'Score' } },
+        { location: '/1', labels: { en: 'Extra' } },
+      ],
+      locale: 'en',
+      defaultLocale: 'en',
+      copy: enAdmin.custom_fields,
+      prefix: '0',
+      value: initial,
+    } as const;
+    const editor = (
+      <CustomFieldNativeForm
+        action="/api/account/custom-fields"
+        patch={patch}
+        schemata={[envelopeSchema(schema)]}
+        complex
+        copy={props.copy}
+        nativeFallback={
+          <form>
+            <StaticFieldControls {...props} />
+          </form>
+        }
+      >
+        <FieldControls {...props} />
+      </CustomFieldNativeForm>
+    );
+    const host = document.createElement('div');
+    let root: Root | undefined;
+    document.body.append(host);
+    try {
+      host.innerHTML = renderToString(editor);
+      const form = host.querySelector('form')!;
+      const draft = form.querySelector<HTMLInputElement>('[name="answer_0_1"]')!;
+      const selector = form.elements.namedItem(include) as HTMLSelectElement;
+      draft.value = '\t1';
+      expect(draft.validity.patternMismatch).toBe(true);
+      expect(requestSubmission(form)).toBeUndefined();
+      await act(async () => {
+        root = hydrateRoot(host, editor);
+      });
+      expect(form).toBeVisible();
+      expect(form.noValidate).toBe(false);
+      expect(selector.value).toBe(inactive);
+      expect(
+        JSON.parse(String(submittedFields(form).get('payload'))).set[0].envelope.value,
+      ).toEqual(initial);
+      fireEvent.change(selector, { target: { value: active } });
+      expect(requestSubmission(form)).toBe(false);
+      expect(host.querySelector('[role="alert"]')).toHaveTextContent(props.copy.answer_padding);
+      expect(draft).toHaveAttribute('aria-invalid', 'true');
+      expect(draft).toHaveValue('\t1');
+      fireEvent.change(selector, { target: { value: inactive } });
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(requestSubmission(form)).toBe(true);
+      expect(draft).toHaveValue('\t1');
+    } finally {
+      act(() => root?.unmount());
+      host.remove();
+    }
+  },
+);
 
 it.each([false, true])(
   'submits the visible complex editor after hydration (native input edited beforehand: %s)',

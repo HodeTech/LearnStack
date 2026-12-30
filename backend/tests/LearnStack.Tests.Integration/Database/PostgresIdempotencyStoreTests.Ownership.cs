@@ -51,7 +51,7 @@ public sealed partial class PostgresIdempotencyStoreTests
             """, holder, tx);
         hold.Parameters.AddWithValue("key", Key);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        Assert.Equal(true, await hold.ExecuteScalarAsync(deadline.Token));
+        Assert.True(Assert.IsType<bool>(await hold.ExecuteScalarAsync(deadline.Token)));
         var pending = complete ? store.CompleteAsync(tenant, Key, claim.Token, Receipt(), deadline.Token)
             : store.AbandonAsync(tenant, Key, claim.Token, deadline.Token);
         await using var blocked = new NpgsqlCommand("""
@@ -63,7 +63,7 @@ public sealed partial class PostgresIdempotencyStoreTests
             Assert.False(pending.IsCompleted);
             await Task.Delay(10, deadline.Token);
         }
-        Assert.Equal(true, await hold.ExecuteScalarAsync(deadline.Token));
+        Assert.True(Assert.IsType<bool>(await hold.ExecuteScalarAsync(deadline.Token)));
         while (await hold.ExecuteScalarAsync(deadline.Token) is true)
             await Task.Delay(10, deadline.Token);
         Assert.False(pending.IsCompleted);
@@ -91,7 +91,7 @@ public sealed partial class PostgresIdempotencyStoreTests
         Assert.Equal(IdempotencyClaim.Acquired, claimed.Outcome);
         await using var capacity = new NpgsqlCommand("SELECT pg_try_advisory_xact_lock(@key)", business, businessTransaction);
         capacity.Parameters.AddWithValue("key", IdempotencyTenantCapacityKey.ForTenant(tenant));
-        Assert.Equal(true, await capacity.ExecuteScalarAsync());
+        Assert.True(Assert.IsType<bool>(await capacity.ExecuteScalarAsync()));
     }
 
     [Fact]

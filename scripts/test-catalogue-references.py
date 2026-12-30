@@ -114,6 +114,28 @@ class CatalogueReferences(unittest.TestCase):
         self.write('docs/standards/example.md', '`Earlier_Name`')
         self.assertIn('unknown catalogue rule Earlier_Name', self.check())
 
+    def test_history_cannot_replace_a_qualified_companion_or_validate_its_owner(self):
+        self.write(SUITE / 'HttpTests.cs', SOURCE.replace('TenantTests', 'HttpTests')
+                   .replace('Tenant_Is_Present', 'Current_Proof'))
+        self.write('docs/decisions/example.md', '`Earlier_Proof` and `Current_Proof`')
+        text = """## Implementation status
+
+- `HttpTests.Current_Proof`
+
+## Canonical names and superseded spellings
+
+| `Earlier_Proof` | `Current_Proof` |
+
+## How to add an entry
+
+""" + RULE
+        self.write(catalogue.CATALOGUE, text)
+        self.assertEqual('', self.check())
+        self.write(catalogue.CATALOGUE, text.replace('HttpTests.', 'TenantTests.'))
+        self.assertIn('unknown xUnit test method TenantTests.Current_Proof', self.check())
+        self.write(catalogue.CATALOGUE, text.replace('- `HttpTests.Current_Proof`', ''))
+        self.assertIn('unknown catalogue rule Current_Proof', self.check())
+
     def test_reference_grammar_includes_every_live_catalogue_heading(self):
         source = (catalogue.ROOT / catalogue.CATALOGUE).read_text()
         identifiers = {name for entry in catalogue.ENTRY.finditer(source)

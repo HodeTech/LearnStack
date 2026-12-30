@@ -202,10 +202,11 @@ The email and confirmation screen use the same single-line tenant label.
 They retain U+200C and U+200D for scripts and joined emoji, and replace
 controls, line separators and other formatting marks with word breaks.
 If a stored nonblank name contains only such marks or join controls, the
-recipient sees the complete approved entry host. If it exceeds the label
-budget, creation and reissue return a business rule error before staging.
-Inspection applies the same rules to branch labels and withholds an offer
-whose labels cannot be displayed.
+recipient sees the complete approved entry host. Creation and reissue
+check both the tenant and any branch label before staging. If either
+needs a fallback and the host exceeds the 200-character label budget,
+the command returns a business rule error. Inspection rechecks both
+labels and withholds an offer whose labels cannot be displayed.
 
 `CreateInvitationCommand` automatically uses `IInvitationEmailStager` to enroll
 its encrypted envelope and identifier-only typed external job on the Invitation's

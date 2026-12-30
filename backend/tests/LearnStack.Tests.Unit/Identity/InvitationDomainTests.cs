@@ -62,6 +62,23 @@ public sealed class InvitationDomainTests
     }
 
     [Fact]
+    public void An_offer_with_a_joiner_only_branch_requires_the_whole_host_to_fit_the_branch_label()
+    {
+        var host = string.Join('.', Enumerable.Repeat(new string('a', 49), 4)) + "a";
+        host.Length.Should().Be(InvitationDisplayLabel.MaximumLength);
+        InvitationDisplayLabel.TryForOffer("Academy", "\u200d", host, out var tenant, out var branch).Should().BeTrue();
+        tenant.Should().Be("Academy");
+        branch.Should().Be(host);
+
+        var longerHost = host + "b";
+        EffectiveHost.Normalize(longerHost).Should().Be(longerHost);
+        InvitationDisplayLabel.TryForOffer("Academy", "\u200d", longerHost, out _, out _).Should().BeFalse();
+        InvitationDisplayLabel.TryForOffer("Academy", "Branch", longerHost, out _, out _).Should().BeTrue();
+        InvitationDisplayLabel.TryForOffer("Academy", null, longerHost, out _, out var absent).Should().BeTrue();
+        absent.Should().BeNull();
+    }
+
+    [Fact]
     public void Display_label_keeps_the_stored_length_bound()
     {
         InvitationDisplayLabel.TryNormalize(new string('a', InvitationDisplayLabel.MaximumLength), out _).Should().BeTrue();

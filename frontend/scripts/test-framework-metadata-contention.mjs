@@ -219,6 +219,22 @@ function verifyReaderRollback(frontendRoot) {
   }
 }
 
+async function verifyRetirement(first, held, readerCount) {
+  first.send('release');
+  await first.next('releasing');
+  await delay(30);
+  assert.equal(
+    first.has('released'),
+    false,
+    'retirement cannot finish while the metadata gate remains held',
+  );
+  assert.equal(readerCount(), 1, 'the remaining reader is not retired by elapsed time');
+  held.send('release');
+  await held.next('physically-released');
+  await first.next('released');
+  assert.equal(readerCount(), 0);
+}
+
 /** Timers bound observations or schedule an actual rmdir; they acknowledge no lease. */
 export async function runFrameworkMetadataControl(mode) {
   assert.ok(MODES.includes(mode));
@@ -257,19 +273,7 @@ export async function runFrameworkMetadataControl(mode) {
     if (mode === 'compatible') verifyReaderRollback(frontendRoot);
     if (mode === 'retirement') {
       held = await spawnHolder();
-      first.send('release');
-      await first.next('releasing');
-      await delay(30);
-      assert.equal(
-        first.has('released'),
-        false,
-        'retirement cannot finish while the metadata gate remains held',
-      );
-      assert.equal(readerCount(), 1, 'the remaining reader is not retired by elapsed time');
-      held.send('release');
-      await held.next('physically-released');
-      await first.next('released');
-      assert.equal(readerCount(), 0);
+      await verifyRetirement(first, held, readerCount);
       return { mode, result: 'pass', observed: 'retirement joined actual gate release' };
     }
     const second = await spawnReader('two', mode === 'incompatible' ? 'install' : 'production');

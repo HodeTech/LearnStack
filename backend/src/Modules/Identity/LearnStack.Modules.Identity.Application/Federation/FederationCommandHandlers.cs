@@ -111,33 +111,6 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
     public Task<Result<FederationOperationReceipt>> Handle(CompleteFederationOperationCommand request, CancellationToken cancellationToken) =>
         ActAsync(request, (connection, now, actor) => CompleteAsync(request, connection, now, actor, cancellationToken), cancellationToken);
 
-    private async Task<Result<FederationOperationReceipt>> CompleteAsync(CompleteFederationOperationCommand request,
-        FederationConnection? connection, DateTimeOffset now, UserId actor, CancellationToken cancellationToken)
-    {
-        // A superseded identifier changes nothing; this request's MUST row records that it arrived.
-        if (connection is null || connection.Id.Value != request.ConnectionId || connection.PendingOperationId?.Value != request.OperationId)
-            return Result.Ok(new FederationOperationReceipt(request.ConnectionId, connection?.Id.Value == request.ConnectionId
-                ? connection.Version : 0, FederationResultKind.Superseded));
-        if (!Enum.IsDefined(request.Outcome) || request.TestAttemptId is { } raw && raw.Version != 7)
-            return Refuse<FederationOperationReceipt>(FederationErrors.Validation);
-        var outcome = FederationMapping.Map(request.Outcome);
-        var attempt = request.TestAttemptId is { } value ? FederationTestAttemptId.From(value) : (FederationTestAttemptId?)null;
-        var completed = connection.Complete(FederationOperationId.From(request.OperationId), outcome, request.ProviderDigest, attempt, now, actor);
-        if (completed.IsFailure) return Refuse<FederationOperationReceipt>(FederationErrors.BusinessRule);
-        if (!completed.Value) return Result.Ok(new FederationOperationReceipt(connection.Id.Value, connection.Version, FederationResultKind.Superseded));
-        await store.UpdateAsync(connection, cancellationToken);
-        if (outcome == FederationOperationOutcome.Failed && request.ProviderDigest is { } observed
-            && connection.State != FederationConnectionState.Deleted
-            && !string.Equals(observed, connection.DesiredDigest, StringComparison.Ordinal))
-            return await DriftAsync(connection, observed, now, actor, cancellationToken);
-        return Result.Ok(new FederationOperationReceipt(connection.Id.Value, connection.Version, outcome switch
-        {
-            FederationOperationOutcome.Applied => FederationResultKind.Applied,
-            FederationOperationOutcome.Failed => FederationResultKind.Failed,
-            _ => FederationResultKind.Uncertain,
-        }, outcome == FederationOperationOutcome.Failed ? request.Reason : null));
-    }
-
     public Task<Result<FederationOperationReceipt>> Handle(EnableFederationCommand request, CancellationToken cancellationToken) =>
         ActAsync(request, async (connection, now, actor) =>
         {
@@ -184,6 +157,33 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
     public Task<Result<FederationOperationReceipt>> Handle(ReconcileFederationConnectionCommand request, CancellationToken cancellationToken) =>
         ActAsync(request, (connection, now, actor) => ReconcileAsync(request, connection, now, actor, cancellationToken), cancellationToken);
 
+    private async Task<Result<FederationOperationReceipt>> CompleteAsync(CompleteFederationOperationCommand request,
+        FederationConnection? connection, DateTimeOffset now, UserId actor, CancellationToken cancellationToken)
+    {
+        // A superseded identifier changes nothing; this request's MUST row records that it arrived.
+        if (connection is null || connection.Id.Value != request.ConnectionId || connection.PendingOperationId?.Value != request.OperationId)
+            return Result.Ok(new FederationOperationReceipt(request.ConnectionId, connection?.Id.Value == request.ConnectionId
+                ? connection.Version : 0, FederationResultKind.Superseded));
+        if (!Enum.IsDefined(request.Outcome) || request.TestAttemptId is { } raw && raw.Version != 7)
+            return Refuse<FederationOperationReceipt>(FederationErrors.Validation);
+        var outcome = FederationMapping.Map(request.Outcome);
+        var attempt = request.TestAttemptId is { } value ? FederationTestAttemptId.From(value) : (FederationTestAttemptId?)null;
+        var completed = connection.Complete(FederationOperationId.From(request.OperationId), outcome, request.ProviderDigest, attempt, now, actor);
+        if (completed.IsFailure) return Refuse<FederationOperationReceipt>(FederationErrors.BusinessRule);
+        if (!completed.Value) return Result.Ok(new FederationOperationReceipt(connection.Id.Value, connection.Version, FederationResultKind.Superseded));
+        await store.UpdateAsync(connection, cancellationToken);
+        if (outcome == FederationOperationOutcome.Failed && request.ProviderDigest is { } observed
+            && connection.State != FederationConnectionState.Deleted
+            && !string.Equals(observed, connection.DesiredDigest, StringComparison.Ordinal))
+            return await DriftAsync(connection, observed, now, actor, cancellationToken);
+        return Result.Ok(new FederationOperationReceipt(connection.Id.Value, connection.Version, outcome switch
+        {
+            FederationOperationOutcome.Applied => FederationResultKind.Applied,
+            FederationOperationOutcome.Failed => FederationResultKind.Failed,
+            _ => FederationResultKind.Uncertain,
+        }, outcome == FederationOperationOutcome.Failed ? request.Reason : null));
+    }
+
     private async Task<Result<FederationOperationReceipt>> ReconcileAsync(ReconcileFederationConnectionCommand request,
         FederationConnection? connection, DateTimeOffset now, UserId actor, CancellationToken cancellationToken)
     {
@@ -205,8 +205,9 @@ public sealed class FederationCommandHandlers(IFederationConnectionStore store, 
         var held = FederationMapping.ProviderEnabled(connection.State) ? null : request.ProviderConfigurationDigest;
         var corrective = !string.Equals(request.ProviderDigest, StateDigest(connection, held), StringComparison.Ordinal);
         if (!expired && !drift && !corrective) return Refuse<FederationOperationReceipt>(FederationErrors.BusinessRule);
-        var outcome = drift ? FederationResultKind.Drift : FederationResultKind.Recorded;
-        if (expired) outcome = FederationResultKind.Expired;
+        // ADR-0099 requires a first-load drift notice even when the test window also expired.
+        var outcome = expired ? FederationResultKind.Expired : FederationResultKind.Recorded;
+        if (drift) outcome = FederationResultKind.Drift;
         if (corrective) return await DisableBrokerAsync(connection, outcome, now, actor, cancellationToken, held);
         var reason = drift ? FederationFailureReason.Drift : (FederationFailureReason?)null;
         return Result.Ok(new FederationOperationReceipt(connection.Id.Value, connection.Version, outcome, reason));

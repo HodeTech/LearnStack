@@ -343,6 +343,21 @@ function authorShape(fields: URLSearchParams) {
   return value;
 }
 
+function authorTranslation(fields: URLSearchParams, content: string, field: RegExpExecArray) {
+  let decoded: string;
+  try {
+    decoded = decodeCustomFieldText(
+      content,
+      required(fields, 'authorTextMode_' + field[1] + '_' + field[2]),
+    );
+  } catch {
+    return fail();
+  }
+  const limit = field[1] === 'Label' ? 128 : 512;
+  if (new TextEncoder().encode(decoded).length > limit) return fail();
+  return decoded;
+}
+
 function authorTranslations(fields: URLSearchParams) {
   const labels: Record<string, string> = Object.create(null) as Record<string, string>;
   const notices: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -351,17 +366,7 @@ function authorTranslations(fields: URLSearchParams) {
     if (mode && !fields.has('author' + mode[1] + '_' + mode[2])) return fail();
     const field = /^author(Label|Notice)_(.+)$/.exec(name);
     if (!field) continue;
-    let decoded: string;
-    try {
-      decoded = decodeCustomFieldText(
-        content,
-        required(fields, 'authorTextMode_' + field[1] + '_' + field[2]),
-      );
-    } catch {
-      return fail();
-    }
-    if (new TextEncoder().encode(decoded).length > (field[1] === 'Label' ? 128 : 512))
-      return fail();
+    const decoded = authorTranslation(fields, content, field);
     if (decoded !== '') (field[1] === 'Label' ? labels : notices)[field[2]!] = decoded;
   }
   return { labels, notices };

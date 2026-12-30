@@ -64,9 +64,9 @@ function scope(body) {
     },
   };
 }
-function execute(fixture, extra = {}, args = [fixture.app, fixture.template]) {
+function execute(fixture, extra = {}, args = [fixture.app, fixture.template], cwd = fixture.app) {
   return spawnSync(process.execPath, [fixture.path, ...args], {
-    cwd: fixture.app,
+    cwd,
     encoding: 'utf8',
     timeout: 5000,
     env: { ...fixtureEnvironment({ root: fixture.root }), ...extra },
@@ -101,7 +101,10 @@ test('dirty helper environment and wrong arguments refuse without diagnostic pay
   try {
     closed(execute(fixture, { NODE_OPTIONS: '--no-warnings' }), 1);
     closed(execute(fixture, {}, [fixture.app]), 1);
-    closed(execute(fixture, { TMPDIR: fixture.owner }), 1);
+    // Ambient temp paths cannot select a destination. Only the installed
+    // helper, its exact application working directory and argv may agree.
+    closed(execute(fixture, { TMPDIR: join(fixture.owner, 'absent') }), 0);
+    closed(execute(fixture, {}, [fixture.app, fixture.template], fixture.owner), 1);
     chmodSync(fixture.root, 0o750);
     closed(execute(fixture), 1);
     chmodSync(fixture.root, 0o700);

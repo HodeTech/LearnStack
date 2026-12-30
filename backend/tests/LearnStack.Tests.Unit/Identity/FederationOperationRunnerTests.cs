@@ -219,6 +219,34 @@ public sealed class FederationOperationRunnerTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Expiry_does_not_hide_new_drift_corrected_by_the_same_detail_load(bool passed)
+    {
+        using var harness = new FederationHarness();
+        await harness.Runner().ConfigureAsync(OidcInput(), null, CancellationToken.None);
+        var started = await harness.Runner().StartTestAsync(harness.Connection!.Version, CancellationToken.None);
+        if (passed)
+            await harness.Runner().RecordTestResultAsync(harness.Connection.Version, started.Value!.TestAttemptId!.Value,
+                true, CancellationToken.None);
+        Assert.Equal(passed ? FederationConnectionState.TestPassed : FederationConnectionState.TestOpen, harness.Connection.State);
+        var alias = harness.Connection.Alias;
+        var broker = harness.Provider.Find(alias)!;
+        harness.Provider.Put(alias, broker with { State = broker.State with { DisplayName = "Tampered" } });
+        harness.Clock.Advance(passed ? FederationConnection.ActivationWindow : FederationConnection.TestWindow);
+
+        var detail = await harness.Runner().ReadAsync(CancellationToken.None);
+
+        Assert.Equal(FederationConnectionStatus.Draft, detail.Value!.Connection!.Status);
+        Assert.Equal(FederationProviderObservation.Drift, detail.Value.Provider);
+        Assert.Equal(broker.State with { Enabled = false }, harness.Provider.Find(alias)!.State);
+        harness.Log.Clear();
+        var settled = await harness.Runner().ReadAsync(CancellationToken.None);
+        Assert.Equal(FederationProviderObservation.Matches, settled.Value!.Provider);
+        Assert.Equal(["begin:GetFederationConnectionQuery", "provider:read"], harness.Log);
+    }
+
+    [Theory]
     [InlineData(false, FederationProviderObservation.Drift)]
     [InlineData(true, FederationProviderObservation.Unavailable)]
     public async Task An_expired_test_never_reports_the_pre_correction_match_when_disable_fails(

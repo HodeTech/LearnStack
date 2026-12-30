@@ -13,10 +13,12 @@ from pathlib import Path
 from urllib.parse import unquote
 
 SOURCES = {'.md', '.py', '.cs', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'}
-FENCE = re.compile(r'^\s*(```|~~~)')
+FENCE = re.compile(r'^\s*(`{3,}|~{3,})')
 HEADING = re.compile(r'^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$')
 CODE_SPAN = re.compile(r'(`+)(?:(?!\1).)+?\1')
-LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|\bhref="([^"]+)"')
+LINK = re.compile(
+    r'''\]\(\s*(?:<([^>]+)>|([^)\s<>]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)'''
+    r'|\bhref="([^"]+)"')
 EXPLICIT = re.compile(r'<a\s+[^>]*\b(?:id|name)="([^"]+)"')
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
 
@@ -38,12 +40,16 @@ def slug(text):
 
 def content_lines(text, markdown=True):
     """Skip fenced examples and break the paragraph on either boundary."""
-    fenced = False
+    fence = None
     for number, line in enumerate(text.splitlines(), 1):
-        if markdown and FENCE.match(line):
-            fenced = not fenced
+        marker = FENCE.match(line) if markdown else None
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
+                fence = None
+        elif marker:
+            fence = marker[1]
             yield number, ''
-        elif not fenced:
+        else:
             yield number, line
 
 
@@ -74,7 +80,7 @@ def links(path, text, whole_tree=False):
         if markdown:
             line = CODE_SPAN.sub('', line)
         for match in LINK.finditer(line):
-            target = match.group(1) or match.group(2)
+            target = match[1] or match[2] or match[3]
             if not SCHEME.match(target) and ('#' in target or (whole_tree and markdown)):
                 yield number, target
 
@@ -105,6 +111,13 @@ def private_references(relative, text):
             yield f'{relative}:{number}: private reference'
 
 
+def check_fragment(root, destination, fragment, location, cache, problems):
+    if destination not in cache:
+        cache[destination] = anchors(destination.read_text(encoding='utf-8', errors='replace'))
+    if unquote(fragment) not in cache[destination]:
+        problems.append(f'{location}: #{fragment} is not an anchor of {destination.relative_to(root)}')
+
+
 def check_links(root, source, text, whole_tree, cache, problems):
     checked = 0
     for number, target in links(source, text, whole_tree):
@@ -121,11 +134,8 @@ def check_links(root, source, text, whole_tree, cache, problems):
         # Partial fixture trees and non-Markdown destinations have no heading census.
         if not separator or destination.suffix != '.md' or not destination.is_file():
             continue
-        if destination not in cache:
-            cache[destination] = anchors(destination.read_text(encoding='utf-8', errors='replace'))
+        check_fragment(root, destination, fragment, location, cache, problems)
         checked += 1
-        if unquote(fragment) not in cache[destination]:
-            problems.append(f'{location}: #{fragment} is not an anchor of {destination.relative_to(root)}')
     return checked
 
 

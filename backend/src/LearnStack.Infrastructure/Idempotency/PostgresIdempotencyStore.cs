@@ -11,6 +11,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
     public const int MaxEntriesPerTenant = 1_000;
     public const int MaxStoredResponseBytes = 256 * 1024;
     public const int MaxProtectedResponseBytes = 1024;
+    private const string ClaimParameter = "claim";
     private const string TenantParameter = "tenant";
 
     // UPDATE can test a lease before waiting for an unchanged row and never test it again.
@@ -106,7 +107,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
             WITH instant AS (SELECT clock_timestamp() AS at)
             INSERT INTO public.idempotency_keys(tenant_id,key,fingerprint,claim_token,state,claimed_at,expires_at)
             SELECT @tenant,@key,@fingerprint,@claim,'in_flight',at,at + interval '5 minutes' FROM instant
-            """, token, (TenantParameter, tenantId.Value), ("key", key), ("fingerprint", fingerprint), ("claim", claim));
+            """, token, (TenantParameter, tenantId.Value), ("key", key), ("fingerprint", fingerprint), (ClaimParameter, claim));
         return acquired;
     }
 
@@ -126,7 +127,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
                 """ + RequireLiveClaim);
             command.Parameters.AddWithValue(TenantParameter, tenantId.Value);
             command.Parameters.AddWithValue("key", key);
-            command.Parameters.AddWithValue("claim", token);
+            command.Parameters.AddWithValue(ClaimParameter, token);
             PostgresIdempotencyResponse.AddParameters(command, stored);
             return await command.ExecuteNonQueryAsync(cancellation) == 1;
         }, cancellationToken);
@@ -140,7 +141,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
             await ExecuteAsync(connection, transaction, LockClaim + """
                 UPDATE public.idempotency_keys SET claim_token=@released, expires_at=clock_timestamp() - interval '1 microsecond',
                     status_code=NULL,content_type=NULL,headers=NULL,body=NULL,replay_target_kind=NULL,replay_target_id=NULL
-                """ + RequireLiveClaim, cancellation, (TenantParameter, tenantId.Value), ("key", key), ("claim", token), ("released", Guid.NewGuid())) == 1, cancellationToken);
+                """ + RequireLiveClaim, cancellation, (TenantParameter, tenantId.Value), ("key", key), (ClaimParameter, token), ("released", Guid.NewGuid())) == 1, cancellationToken);
     }
 
     private static async Task<IdempotencyClaimResult?> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
@@ -177,7 +178,7 @@ public sealed partial class PostgresIdempotencyStore : IIdempotencyStore
                 claimed_at=instant.at,expires_at=instant.at + interval '5 minutes'
             FROM instant WHERE tenant_id=@tenant AND key=@old AND expires_at <= instant.at
             """, cancellationToken, (TenantParameter, tenantId.Value), ("old", oldKey),
-            ("key", replacement.Key), ("fingerprint", replacement.Fingerprint), ("claim", replacement.Claim)) == 1;
+            ("key", replacement.Key), ("fingerprint", replacement.Fingerprint), (ClaimParameter, replacement.Claim)) == 1;
 
     private static IdempotencyClaimResult Result(IdempotencyClaim outcome) => new(outcome, Guid.Empty, null);
 

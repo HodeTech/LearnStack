@@ -79,12 +79,13 @@ public sealed class InvitationAdministrationHandlers(IInvitationAdministrationSt
                 if (policy.IsFailure) return Result<InvitationMutationResult>.Fail(policy.Error);
                 var deliveryContext = await messageContext.ReadAsync(cancellationToken);
                 if (deliveryContext.IsFailure) return Result<InvitationMutationResult>.Fail(deliveryContext.Error);
-                if (!InvitationDisplayLabel.TryForRecipient(deliveryContext.Value.TenantLabel, deliveryContext.Value.EntryHost, out var label))
+                var labels = deliveryContext.Value;
+                if (!InvitationDisplayLabel.TryForOffer(labels.TenantLabel, labels.OrganizationLabel, labels.EntryHost, out var label, out _))
                     return Fail<InvitationMutationResult>("lockey_business_rule_violation");
                 var id = target?.Id ?? InvitationId.From(ids.NewUuidV7());
                 var recipient = create?.Email ?? target!.RecipientEmail;
                 var delivery = await stager.StageAsync(id, InvitationGenerationId.From(ids.NewUuidV7()), recipient,
-                    origins.ForHost(deliveryContext.Value.EntryHost), deliveryContext.Value.Locale, label,
+                    origins.ForHost(labels.EntryHost), labels.Locale, label,
                     policy.Value.Value?.Days ?? InvitationLifetimePolicy.DefaultDays, cancellationToken);
                 // Staging qualifies server diagnostic privacy before the first recipient-bearing root INSERT.
                 if (target is null)

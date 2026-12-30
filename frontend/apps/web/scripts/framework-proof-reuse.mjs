@@ -21,8 +21,8 @@ try {
   // temporary-directory preference, and qualify both private owners.
   const fixtureRoot = resolve(import.meta.dirname, '../../../..');
   requirePrivateDirectory(fixtureRoot);
-  assert.equal(realpathSync(process.env.TMPDIR), fixtureRoot);
   const appRoot = realpathSync(app);
+  assert.equal(realpathSync(process.cwd()), appRoot);
   assert.equal(appRoot, join(fixtureRoot, 'frontend/apps/web'));
   const templateApp = realpathSync(template);
   const templateOwner = resolve(templateApp, '../../../..');

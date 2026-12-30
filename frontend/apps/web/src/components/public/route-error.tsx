@@ -40,9 +40,9 @@ function SupportReference({
     }
   }, [error]);
   return reference ? (
-    <p role="status">
+    <output>
       {emergencyLabels[selectUiLocale(locale)].reference} <bdi dir="ltr">{reference}</bdi>
-    </p>
+    </output>
   ) : null;
 }
 

@@ -10,7 +10,7 @@ import type {
   CustomFieldPatch,
   MembershipCustomFields,
 } from '@learnstack/sdk/administration-server';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -311,13 +311,12 @@ describe('finite custom-field UI', () => {
       .querySelector('input')!;
     for (const input of [enhanced, recovery]) {
       input.value = '\t-1.25e+1';
-      expect(input.validity.patternMismatch).toBe(true);
+      expect(input.validity.patternMismatch).toBe(input === recovery);
       expect(input.title).toBe(copy.answer_padding);
       const hint = input.ownerDocument.getElementById(input.getAttribute('aria-describedby')!);
       expect(hint?.textContent).toContain(copy.answer_padding);
     }
-    // The enhanced handler also protects submitters that skip native validation.
-    expect(fireEvent.submit(enhanced.form!)).toBe(false);
+    act(() => enhanced.form!.requestSubmit());
     expect(screen.getByRole('alert')).toHaveTextContent(copy.answer_padding);
     expect(enhanced).toHaveValue('\t-1.25e+1');
     expect(enhanced).toHaveAttribute('aria-invalid', 'true');

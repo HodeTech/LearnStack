@@ -394,7 +394,7 @@
     "answer_invalid": "Yanıtları kontrol edip yeniden deneyin. Değişiklik gönderilmedi.",
     "go_to_answer": "Yanıta git",
     "no_js_answers": "Grup ve liste yanıtları",
-    "no_js_answers_hint": "Listeye kaç öğe ekleyeceğinizi seçin ve yalnızca ilk seçtiğiniz sayıdaki öğeleri doldurun. İsteğe bağlı bir yanıtı eklemek için Evet, dışarıda bırakmak için Hayır seçin. Diğer liste öğeleri ve dışarıda bırakılan isteğe bağlı yanıtlar dikkate alınmaz. Gönderene kadar hiçbir yanıt kaydedilmez.",
+    "no_js_answers_hint": "Öğe sayısını seçin ve listenin başından itibaren o kadar öğeyi doldurun. İsteğe bağlı bir yanıtı eklemek için Evet, dışarıda bırakmak için Hayır seçin. JavaScript kapalıysa kullanılmayanlar dahil tüm sayı alanlarından sekme karakterlerini silin. Gönderene kadar hiçbir yanıt kaydedilmez.",
     "disabled_translations_hint": "Bu kayıt yalnızca kurumun etkin dillerini içerir. Devre dışı dillerdeki çeviriler taslağa taşınmaz; yayımlanmış sürümler özgün çevirilerini korur. Etiketi ve özel nitelikli veriler için bildirimi güncel varsayılan dilde girin.",
     "default_locale": "Güncel varsayılan dil",
     "required_first": "Önce eksik zorunlu yanıtları tamamlayın. Ardından diğer yanıtları ayrı ayrı düzenleyebilirsiniz. Saklanan bir yanıtı kaldırma seçeneği kullanılabilir.",

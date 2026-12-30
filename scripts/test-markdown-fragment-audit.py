@@ -76,6 +76,34 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(1, checked)
             self.assertEqual(['docs/start.md:2: missing link target setup%2520guide.md'], problems)
 
+    def test_titles_and_angle_destinations_are_checked_in_both_cli_modes(self):
+        directory, root = tree({'scripts/markdown-fragment-audit.py': SCRIPT.read_text(),
+                                'setup guide.md': '# Setup\n',
+                                'start.md': """[ok](<setup guide.md#setup> "Guide")
+[missing](<deleted guide.md>)
+[single](gone.md 'Title')
+[paren](old.md (Title))
+[bad fragment](<setup guide.md#old>)
+"""})
+        with directory:
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '--', '*.md'], cwd=root, check=True)
+            for args in ([], ['--changed-links', '']):
+                with self.subTest(args=args):
+                    result = subprocess.run([sys.executable, str(root / 'scripts/markdown-fragment-audit.py'), *args],
+                                            cwd=root, capture_output=True, text=True)
+                    self.assertEqual(1, result.returncode, result.stderr)
+                    for name in ('deleted guide.md', 'gone.md', 'old.md'):
+                        self.assertIn(name, result.stdout)
+                    self.assertNotIn('start.md:1:', result.stdout)
+                    self.assertEqual(not args, 'start.md:5: #old' in result.stdout)
+
+    def test_only_matching_fence_closes_an_example(self):
+        for inner in ('~~~', '````', '~~~~ example'):
+            with self.subTest(inner=inner):
+                sample = f'~~~~md\n{inner}\n[ignored](example.md)\n~~~~~\n[check](missing.md)'
+                self.assertEqual([(5, 'missing.md')], list(audit.links(Path('start.md'), sample, True)))
+
     def test_every_resolvable_shape_passes(self):
         problems, checked = self.run_audit()
         self.assertEqual([], problems)

@@ -8,7 +8,7 @@ import {
   normalizeCustomFieldEditorLines,
 } from '@learnstack/sdk';
 import type { CustomFieldTextMode } from '@learnstack/sdk';
-import { createContext, useContext, useLayoutEffect, useState } from 'react';
+import { createContext, use, useContext, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { numericAnswerPattern } from './custom-field-answer';
@@ -21,6 +21,9 @@ import type { FieldSchema } from './custom-field-schema';
 export const HydratingAnswers = createContext<ReadonlyMap<string, string> | null>(null);
 
 export const AnswerFeedback = createContext<AnswerIssue | null>(null);
+
+/** Only the hydrated member editor validates and serializes active answers on submit. */
+export const ActiveAnswerValidation = createContext(false);
 
 type ControlNodeProps = Omit<FieldControlsProps, 'schema' | 'value' | 'required'> &
   Readonly<{
@@ -350,13 +353,15 @@ function ScalarInput({
       </select>
     );
   }
+  // Subscribe only numeric controls to the post-hydration handoff.
+  const validateOnSubmit = use(ActiveAnswerValidation);
   const stored = typeof current === 'number' ? String(current) : '';
   return (
     <input
       {...common}
       type="text"
       inputMode="decimal"
-      pattern={numericAnswerPattern}
+      pattern={validateOnSubmit ? undefined : numericAnswerPattern}
       title={copy.answer_padding}
       defaultValue={posted ?? stored}
       maxLength={128}

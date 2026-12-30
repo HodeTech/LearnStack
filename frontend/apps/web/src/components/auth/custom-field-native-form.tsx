@@ -6,7 +6,11 @@ import type { ReactNode } from 'react';
 
 import { AnswerError, readAnswer } from './custom-field-answer';
 import type { AnswerIssue } from './custom-field-answer';
-import { AnswerFeedback, HydratingAnswers } from './custom-field-control-node';
+import {
+  ActiveAnswerValidation,
+  AnswerFeedback,
+  HydratingAnswers,
+} from './custom-field-control-node';
 import type { FieldCopy } from './custom-field-controls';
 import type { FieldEnvelopeSchema } from './custom-field-schema';
 import { selectChanged } from './select-changed';
@@ -120,7 +124,8 @@ export function CustomFieldNativeForm({
   const [edits, setEdits] = useState(() =>
     typeof document === 'undefined' ? null : editedAnswers(document.getElementById(editorId)),
   );
-  const [enhanced, setEnhanced] = useState(false);
+  const [editor, setEditor] = useState<'native' | 'retained' | 'enhanced'>('native');
+  const enhanced = editor === 'enhanced';
   const [issue, setIssue] = useState<(AnswerIssue & { location: string }) | null>(null);
   function goToAnswer(control: string) {
     const form = native.current?.querySelector('form') ?? formRef.current;
@@ -196,16 +201,17 @@ export function CustomFieldNativeForm({
     // Never replace a native editor that was focused or changed before hydration.
     // A delayed bundle must not discard an answer the user has started typing.
     const fallback = native.current;
-    if (
-      !fallback ||
-      (!fallback.contains(document.activeElement) &&
-        !fallback.querySelector('form[data-edited-before-hydration]') &&
-        !editedAnswers(fallback))
-    )
-      setEnhanced(true);
+    const retain =
+      fallback &&
+      (fallback.contains(document.activeElement) ||
+        fallback.querySelector('form[data-edited-before-hydration]') ||
+        editedAnswers(fallback));
+    // Once the submit listener owns numeric padding checks, the native pattern
+    // would reject even an unused draft before the listener could exclude it.
+    setEditor(retain ? 'retained' : 'enhanced');
   }, []);
   return (
-    <>
+    <ActiveAnswerValidation.Provider value={editor !== 'native'}>
       {complex && !enhanced && (
         <div id={editorId} ref={native}>
           <AnswerFeedback.Provider value={issue}>
@@ -237,6 +243,6 @@ export function CustomFieldNativeForm({
           )}
         </div>
       )}
-    </>
+    </ActiveAnswerValidation.Provider>
   );
 }

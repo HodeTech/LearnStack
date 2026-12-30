@@ -20,13 +20,15 @@ import {
 } from './custom-field-native-html';
 import { authoredText, fieldControlLabelsSupported, readFieldSchema } from './custom-field-schema';
 
-const lifecycleActions = [
-  '/api/studio/custom-field-publish',
-  '/api/studio/custom-field-retire',
-  '/api/studio/custom-field-discard',
-  '/api/account/consent-grant',
-  '/api/account/consent-withdraw',
-];
+function isLifecycleAction(path: string): boolean {
+  return (
+    path === '/api/studio/custom-field-publish' ||
+    path === '/api/studio/custom-field-retire' ||
+    path === '/api/studio/custom-field-discard' ||
+    path === '/api/account/consent-grant' ||
+    path === '/api/account/consent-withdraw'
+  );
+}
 
 type RecoveryPage = Extract<NativeActionPage, { kind: 'mutation_error' }>;
 const isControl = (name: string) => /^(?:answer|presence|count|textmode)_/.test(name);
@@ -219,7 +221,7 @@ export function customFieldMutationContent(
   const author =
     page.action === '/api/studio/custom-field-create' ||
     page.action === '/api/studio/custom-field-revise';
-  if (page.reason !== 'validation' || !(member || author || lifecycleActions.includes(page.action)))
+  if (page.reason !== 'validation' || !(member || author || isLifecycleAction(page.action)))
     return null;
   const { copy } = createAuthTranslator(locale);
   const text = getAdministrationCatalogue(locale).messages.admin.custom_fields;
