@@ -30,8 +30,7 @@ function writePrivateFileSync(path: string, source: Parameters<typeof writeFileS
   writeFileSync(path, source, { mode: 0o600 });
 }
 
-// Model Compose's resolved environment independently of the launcher, including
-// legacy private files whose import-only overrides are absent.
+// Model Compose's resolved environment from the selected private file.
 const composeRealmFixture = `
 import { parseEnv as parseFixture } from 'node:util';
 import { readFileSync as readFixture } from 'node:fs';

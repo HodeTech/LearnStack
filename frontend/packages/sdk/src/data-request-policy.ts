@@ -219,11 +219,11 @@ export function retainedScopeLabel(value: unknown): boolean {
     fields(value, ['displayName']) && (value.displayName === null || displayName(value.displayName))
   );
 }
-export function retainedScopePage(value: unknown): boolean {
+export function retainedScopePage(value: unknown, maximum: number): boolean {
   return (
     fields(value, ['items', 'pageInfo']) &&
     Array.isArray(value.items) &&
-    value.items.length <= 20 &&
+    value.items.length <= maximum &&
     value.items.every(
       (item) =>
         fields(item, ['tenantId', 'organizationId']) &&

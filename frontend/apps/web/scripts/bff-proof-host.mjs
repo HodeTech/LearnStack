@@ -1216,10 +1216,9 @@ export const config = { runtime: 'nodejs', matcher: ['/((?!_next/|favicon\\.ico$
       const ready = (async () => {
         if (isolatedProtocol || randomListener) {
           try {
-            listenerPort = await waitForBffProofListener(
-              server.proofChannel,
-              developmentDiagnostics,
-            );
+            // Matrix fixtures choose the compiler at launch. Their development
+            // startup has the same cost even when diagnostics are disabled.
+            listenerPort = await waitForBffProofListener(server.proofChannel, development);
           } catch (error) {
             const detail = bffListenerFailureDetail(error);
             if (detail && !['prepare-sigterm', 'matrix'].includes(ownershipCase))

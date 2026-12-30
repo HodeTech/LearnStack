@@ -280,19 +280,32 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       options,
     );
   };
+  // Capture the query once. A caller can reuse its options while transport
+  // is pending, but the response must still fit the page that was requested.
+  function list<T>(
+    path: string,
+    options: AdministrationPageOptions | undefined,
+    validate: (value: unknown, maximum: number) => boolean,
+    maximum: 20 | 100,
+    cursorLength: 36 | 1024,
+    group?: string,
+  ) {
+    const { cursor, limit } = options ?? {};
+    return request<T>(
+      {
+        path: page(path, { cursor, limit }, maximum, cursorLength, group),
+        method: 'GET',
+        etag: 'none',
+      },
+      (value) => validate(value, limit ?? 20),
+      200,
+      options,
+    );
+  }
   const index = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= 511;
   return Object.freeze({
     listOwnDataRequests: (options?: AdministrationPageOptions) =>
-      request<OwnDataRequestPage>(
-        {
-          path: page(own, options, 100, 1024),
-          method: 'GET',
-          etag: 'none',
-        },
-        (value) => ownDataRequestPage(value, options?.limit ?? 100),
-        200,
-        options,
-      ),
+      list<OwnDataRequestPage>(own, options, ownDataRequestPage, 100, 1024),
     getOwnDataRequest: (id: string, options?: AdministrationReadOptions) =>
       request<OwnDataRequest>(
         { path: resource(id), method: 'GET', etag: 'version' },
@@ -343,19 +356,9 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
         options,
       ),
     listRetainedDataRequestScopes: (options?: AdministrationPageOptions) =>
-      request<RetainedDataRequestScopePage>(
-        { path: page(entry + '/scopes', options, 20, 36), method: 'GET', etag: 'none' },
-        retainedScopePage,
-        200,
-        options,
-      ),
+      list<RetainedDataRequestScopePage>(entry + '/scopes', options, retainedScopePage, 20, 36),
     listRetainedDataRequests: (group: DataRequestGroup, options?: AdministrationPageOptions) =>
-      request<OwnDataRequestPage>(
-        { path: page(entry + '/requests', options, 20, 1024, group), method: 'GET', etag: 'none' },
-        (value) => ownDataRequestPage(value, 20),
-        200,
-        options,
-      ),
+      list<OwnDataRequestPage>(entry + '/requests', options, ownDataRequestPage, 20, 1024, group),
     createRetainedDataExport: (group: DataRequestGroup, options: AdministrationCreateOptions) =>
       create('export', grouped(group, 'exports'), undefined)(options),
     createRetainedDataErasure: (group: DataRequestGroup, options: AdministrationCreateOptions) =>
@@ -422,16 +425,7 @@ export function createDataRequestServerSdk(transport: AdministrationFetch) {
       ),
     /** The group's export and erasure requests, newest first: status and counts only (MUST read-sensitive). */
     listDataRequests: (options?: AdministrationPageOptions) =>
-      request<SubjectDataRequestPage>(
-        {
-          path: page(administered, options, 100, 1024),
-          method: 'GET',
-          etag: 'none',
-        },
-        (value) => subjectDataRequestPage(value, options?.limit ?? 100),
-        200,
-        options,
-      ),
+      list<SubjectDataRequestPage>(administered, options, subjectDataRequestPage, 100, 1024),
     getDataRequest: (id: string, options?: AdministrationReadOptions) =>
       request<SubjectDataRequest>(
         { path: resource(id, '', administered), method: 'GET', etag: 'version' },

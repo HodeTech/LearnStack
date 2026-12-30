@@ -88,6 +88,25 @@ class LifecycleTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'previous amendment'):
                 status.check_record(base, base.replace('Old', 'Updated') + note + invalid)
 
+    def test_another_decisions_amendment_does_not_identify_a_local_correction(self):
+        base = '## Status\nAccepted\n## Amendments\n### Amendment 1 — History (2026-10-01)\nOld.\n'
+        updated = base.replace('Old.', 'Updated.') + '### Amendment 2 — Correction (2026-12-30)\n'
+        path = 'docs/decisions/0024-api-versioning-policy.md'
+        with self.assertRaisesRegex(ValueError, 'previous amendment'):
+            status.check_record(base, updated + 'See [ADR-0041 Amendment 1](0041-other.md).\n', path)
+        status.check_record(base, updated + 'Corrects ADR-0024 Amendment 1.\n', path)
+
+    def test_a_date_cannot_disambiguate_two_legacy_amendments(self):
+        first = '2026-05-19 — First entry'
+        second = '2026-05-19 — Second entry (detail)'
+        base = ('## Status\nAccepted\n## Decision\nPolicy.\n## Amendments\n'
+                f'### {first}\nFirst.\n### {second}\nSecond.\n')
+        updated = base.replace('Second.\n', 'Corrected.\n') + '### Amendment 1 — Correction (2026-12-30)\n'
+        for reference in ('2026-05-19', first):
+            with self.subTest(reference=reference), self.assertRaisesRegex(ValueError, 'previous amendment'):
+                status.check_record(base, updated + f'Corrects {reference}.\n')
+        status.check_record(base, updated + f'Corrects {second}.\n')
+
     def test_multiline_comments_cannot_join_heading_fragments(self):
         self.assertEqual([], status.amendment_entries(
             '### Amend<!-- hidden\nsecond -->ment 1 — Fabricated (2026-12-30)\nNothing.\n'))

@@ -96,7 +96,17 @@ def amendment_sections(source, entries):
     return sections
 
 
-def check_disclosure(previous, current):
+def local_disclosure(source, path):
+    """An explicit reference to another ADR cannot identify a local correction."""
+    prose_text = '\n'.join(visible_prose(source))
+    def local_reference(match):
+        if path and path.startswith(f'docs/decisions/{match[1]}-'):
+            return match[2]
+        return ''
+    return re.sub(r'\bADR-([0-9]{4})\s+(Amendment \d+)\b', local_reference, prose_text, flags=re.I)
+
+
+def check_disclosure(previous, current, path=None):
     old = amendment_entries(previous)
     entries = amendment_entries(current)
     if [title for _, title, _ in old] != [title for _, title, _ in entries[:len(old)]]:
@@ -111,14 +121,14 @@ def check_disclosure(previous, current):
     after_references = bool(history and history[-1][0])
     if any(after != after_references for after, _ in updated[len(old):]):
         raise ValueError('place amendments before References unless continuing legacy history')
+    disclosures = [local_disclosure(source, path) for _, source in updated[len(old):]]
     for (number, title, _), (_, body), (_, changed) in zip(old, history, updated):
         if changed == body:
             continue
         # ADR-0041 allows explicit corrections inside earlier amendments.
         # Reviewers still judge the evidence and the permitted mechanism.
-        marker = rf'\bAmendment {number}\b' if number else re.escape(title.split()[1])
-        if not changed or not any(re.search(marker, '\n'.join(visible_prose(disclosure)), re.I)
-                                  for _, disclosure in updated[len(old):]):
+        marker = rf'\bAmendment {number}\b' if number else re.escape(title.split(' ', 1)[1].strip())
+        if not changed or not any(re.search(marker, text, re.I) for text in disclosures):
             raise ValueError('preserve previous amendment text or name the corrected entry in the disclosure')
     last = max((number for number, _, _ in old), default=0)
     for number, title, body in additions:
@@ -211,7 +221,7 @@ def check_record(previous, current, path=None, records=()):
     elif state != 'Deprecated':
         raise ValueError('invalid lifecycle transition')
     if previous_text != current_text:
-        check_disclosure(previous, current)
+        check_disclosure(previous, current, path)
 
 
 def git(*arguments):

@@ -253,19 +253,30 @@ describe('BFF proof observation ownership', () => {
       }
     },
   );
-  it('refuses missing readiness at the existing twenty-second startup deadline', async () => {
-    vi.useFakeTimers();
-    try {
-      const child = new ChildProcess();
-      const waiting = waitForBffProofListener(child).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(await waiting).toEqual(new Error('listener startup deadline'));
-      for (const event of ['message', 'close', 'error']) expect(child.listenerCount(event)).toBe(0);
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  it.each([
+    [false, 20_000],
+    [true, 35_000],
+  ] as const)(
+    'bounds listener startup for development=%s at %i ms',
+    async (development, budget) => {
+      vi.useFakeTimers();
+      try {
+        const child = new ChildProcess();
+        const waiting = waitForBffProofListener(child, development).catch(
+          (error: unknown) => error,
+        );
+        await vi.advanceTimersByTimeAsync(budget - 1);
+        expect(child.listenerCount('message')).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await waiting).toEqual(new Error('listener startup deadline'));
+        for (const event of ['message', 'close', 'error'])
+          expect(child.listenerCount(event)).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   it.each(['exitCode', 'signalCode'] as const)(
     'rejects an already closed child with %s',
     async (field) => {

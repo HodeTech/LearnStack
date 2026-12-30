@@ -26,7 +26,7 @@ export function bffListenerFailureDetail(error: unknown): Readonly<{
 }> | null;
 export function waitForBffProofListener(
   child: ChildProcess,
-  developmentDiagnostics?: boolean,
+  development?: boolean,
 ): Promise<number>;
 export function bffProofCopy(locale: string, key: string): string;
 export function bffPageKind(

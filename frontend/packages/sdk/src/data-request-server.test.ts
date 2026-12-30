@@ -985,6 +985,46 @@ describe('the data-request response gate', () => {
       reason: 'invalid-success',
     });
   });
+  it.each(['listOwnDataRequests', 'listDataRequests'] as const)(
+    '%s validates the original query even if its options change before the response',
+    async (method) => {
+      const create = method === 'listOwnDataRequests' ? item : subject;
+      const items = Array.from({ length: 21 }, (_, index) =>
+        create({ id: '019a154b-0000-7000-8000-' + String(index + 1).padStart(12, '0') }),
+      );
+      for (const initial of [1, 2]) {
+        const options = { cursor: 'original', limit: initial };
+        const { sdk, transport } = sdkWith(json({ items: items.slice(0, 2), pageInfo }));
+        const result = sdk[method](options);
+        options.limit = initial === 1 ? 2 : 1;
+        options.cursor = 'changed';
+        expect(sent(transport).path).toContain('?cursor=original&limit=' + initial);
+        expect((await result).kind).toBe(initial === 1 ? 'invalid-response' : 'success');
+      }
+      const { sdk } = sdkWith(
+        json({ items, pageInfo }),
+        json({ items: items.slice(0, 20), pageInfo }),
+      );
+      expect((await sdk[method]()).kind).toBe('invalid-response');
+      expect((await sdk[method]()).kind).toBe('success');
+    },
+  );
+  it('binds both retained lists to their smaller requested pages', async () => {
+    const { sdk } = sdkWith(
+      json({
+        items: [
+          { tenantId: id, organizationId: null },
+          { tenantId: id, organizationId: organization },
+        ],
+        pageInfo,
+      }),
+      json({ items: [item(), item({ id: organization })], pageInfo }),
+    );
+    expect((await sdk.listRetainedDataRequestScopes({ limit: 1 })).kind).toBe('invalid-response');
+    expect((await sdk.listRetainedDataRequests(organization, { limit: 1 })).kind).toBe(
+      'invalid-response',
+    );
+  });
   it('accepts the largest administrative receipt page within the documented bounds', async () => {
     const uuid = (value: number) =>
       '019a154b-0000-7000-8000-' + value.toString(16).padStart(12, '0');

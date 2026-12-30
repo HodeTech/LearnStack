@@ -132,7 +132,7 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         // rather than the hard one their names suggest.
         //
         // Closing it means live counters — incremented on insert, decremented on every
-        // removal path including the sweep, the abandon and the completion expiry — which
+        // removal path including the sweep and the completion expiry — which
         // is a change to a concurrent structure where getting the decrements wrong is
         // worse than the current softness. It belongs with the durable store, whose
         // trigger [ADR-0037 Amendment 1](../../../../docs/decisions/0037-idempotency-key-contract.md)
@@ -222,14 +222,15 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
     {
         Guard(tenantId, key);
 
-        // Fenced for the mirror-image reason: a timed-out attempt releasing
-        // "its" key would delete the successor's claim, and two requests would
-        // then run the operation concurrently.
+        // Match the durable release. Retain the fingerprint until reclamation
+        // and fence the previous owner without touching a successor's claim.
         if (_entries.TryGetValue((tenantId, key), out var current)
             && current.State == EntryState.Claimed && current.Token == token && current.IsUsable(clock.UtcNow))
         {
-            return Task.FromResult(
-                _entries.TryRemove(new KeyValuePair<(TenantId, string), Entry>((tenantId, key), current)));
+            return Task.FromResult(_entries.TryUpdate(
+                (tenantId, key),
+                current with { State = EntryState.Abandoned, Token = Guid.NewGuid() },
+                current));
         }
 
         return Task.FromResult(false);
@@ -337,6 +338,9 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         /// <summary>An attempt holds the key and has not finished.</summary>
         Claimed,
 
+        /// <summary>A released claim is immediately reclaimable by the same request.</summary>
+        Abandoned,
+
         /// <summary>An attempt finished and its response can be replayed.</summary>
         Completed,
 
@@ -367,8 +371,11 @@ public sealed class InMemoryIdempotencyStore(IClock clock) : IIdempotencyStore
         /// does not hold the key for a day.
         /// </summary>
         public bool IsUsable(DateTimeOffset now) =>
-            State == EntryState.Claimed
-                ? now - ClaimedAt < ClaimTimeout
-                : now - ClaimedAt < Retention;
+            State switch
+            {
+                EntryState.Abandoned => false,
+                EntryState.Claimed => now - ClaimedAt < ClaimTimeout,
+                _ => now - ClaimedAt < Retention,
+            };
     }
 }

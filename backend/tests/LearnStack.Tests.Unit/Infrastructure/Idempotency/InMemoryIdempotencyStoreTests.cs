@@ -144,15 +144,20 @@ public sealed class InMemoryIdempotencyStoreTests
     }
 
     [Fact]
-    public async Task An_Abandoned_Key_Is_Free_Again()
+    public async Task An_Abandoned_Key_Is_Immediately_Free_For_The_Same_Request_Only()
     {
         var (store, _) = NewStore();
         var claim = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
 
-        await store.AbandonAsync(Tenant, Key, claim.Token, default);
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeTrue();
+        (await store.AbandonAsync(Tenant, Key, claim.Token, default)).Should().BeFalse();
+        (await store.CompleteAsync(Tenant, Key, claim.Token, Response(200), default)).Should().BeFalse();
+        (await store.TryClaimAsync(Tenant, Key, "fingerprint-b", default))
+            .Outcome.Should().Be(IdempotencyClaim.Mismatched);
 
-        (await store.TryClaimAsync(Tenant, Key, Fingerprint, default))
-            .Outcome.Should().Be(IdempotencyClaim.Acquired);
+        var retry = await store.TryClaimAsync(Tenant, Key, Fingerprint, default);
+        retry.Outcome.Should().Be(IdempotencyClaim.Acquired);
+        retry.Token.Should().NotBe(claim.Token);
     }
 
     [Fact]
